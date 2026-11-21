@@ -24,6 +24,12 @@ _Last updated: October 2026. Questions? Reach the team through the app or the su
 - Sensitive deployment secrets are encrypted at rest with AES-256-GCM.
 - Photos you upload are re-processed on our servers: location data (EXIF/GPS) is stripped and large photos are resized before anyone can see them.
 
+## Most Valuable Partner referrals
+
+When you open a product through a Most Valuable Partner (MVP) recommendation link, Mudaala may set a first-party, HTTP-only referral cookie containing an opaque referral code and expiry. This helps associate a later enquiry or shop-reported sale with that specific product recommendation during the stated attribution window. It is not a cross-site advertising cookie and is not used to build an advertising profile. We may record referral visits, the product and partner relationship, and related enquiry attribution. A visit is a recorded visit, not proof of a unique person or a purchase.
+
+For the programme, Mudaala also stores offer conditions, the programme-terms version and acceptance time, the shop-specific conditions accepted, shop-reported sale details, calculated reward amounts, payment references entered by the shop, and any dispute or moderation records. Shops can see information needed to administer their own offers and attributed activity. An MVP can see their own referral and reward records, but does not receive a buyer's private enquiry messages, phone number or exact address simply because they shared a product. A payment marked as paid is a shop-entered record, not independent financial verification. Read the [Most Valuable Partner Programme Terms](/mvp-terms) for programme rules.
+
 ## Deleting your data
 
 You can delete any listing yourself, any time. To delete your whole account, contact support through the app. We will remove your account, listings and shop, except the small records we must keep to honour the law and to keep abusers out.
