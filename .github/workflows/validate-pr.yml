@@ -533,8 +533,8 @@ jobs:
           SET ROLE mudaala_runtime;
           INSERT INTO public."AffiliateOffer" ("id","merchantId","listingId","commissionType","commissionValue","updatedAt")
           VALUES ('mvp-migration-offer','mvp-migration-merchant','mvp-migration-listing','PERCENT',8,CURRENT_TIMESTAMP);
-          INSERT INTO public."AffiliatePartnership" ("id","offerId","mvpId","status","acceptedCommissionType","acceptedCommissionValue","acceptedCurrency","acceptedAt","updatedAt")
-          VALUES ('mvp-migration-partner','mvp-migration-offer','mvp-migration-partner','APPROVED','PERCENT',8,'UGX',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."AffiliatePartnership" ("id","offerId","mvpId","status","acceptedCommissionType","acceptedCommissionValue","acceptedCurrency","acceptedTermsText","acceptedProgrammeTermsVersion","acceptedProgrammeTermsAt","acceptedOfferTermsAt","acceptedAt","updatedAt")
+          VALUES ('mvp-migration-partner','mvp-migration-offer','mvp-migration-partner','APPROVED','PERCENT',8,'UGX','Reward is cleared after delivery and the stated return period; shop pays within seven calendar days of clearing.','v1.0-2026-11-21',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
           INSERT INTO public."AffiliateReferral" ("id","partnershipId","code")
           VALUES ('mvp-migration-referral','mvp-migration-partner','mvp-migration-referral-code-1234');
           -- The Telegram commerce migration has already installed the existing
