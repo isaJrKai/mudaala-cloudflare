@@ -13,6 +13,18 @@ The affiliate does not need to buy, own, store or deliver the product. The merch
 
 Mudaala supplies the relationship and measurement infrastructure: offers, partner applications, trackable referrals, enquiry attribution, seller-confirmed conversion records, commission calculations, a ledger and payment-status evidence.
 
+### Public product language
+
+In the Mudaala interface, an affiliate is called a **Most Valuable Partner (MVP)**. Use natural language rather than advertising/affiliate-industry jargon:
+- "Become an MVP" / "Most Valuable Partners";
+- "reward" or "what you earn" rather than "commission ledger";
+- "product link" or "recommendation link" rather than "affiliate URL";
+- "people who asked to join" rather than "affiliate applications";
+- "shop-recorded sale" rather than "conversion";
+- "reward waiting", "ready to be paid", and "recorded as paid" for settlement states.
+
+The first time the initials appear, spell out **Most Valuable Partner**. Do not use "MVP" to mean "minimum viable product" in user-facing copy. Internal model/API names may retain `Affiliate` because they describe the implementation domain.
+
 **Core promise:** earn by recommending real products from real Mudaala shops. No joining fee, inventory purchase or recruitment requirement.
 
 ## 2. Explicit boundaries
