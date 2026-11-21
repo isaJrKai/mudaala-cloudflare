@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces } from "next/font/google";
+import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
@@ -7,13 +7,21 @@ import { siteUrl } from "@/lib/site";
 import { copy } from "@/lib/copy";
 import { FeedbackButton } from "@/components/commerce/feedback-button";
 
-// Body type is ONE sans: Inter where a device has it, system-ui otherwise
-// (see globals.css). The display serif is kept ONLY for the logo wordmark
-// and shop names - a market shop's name on a painted signboard is serif;
-// nothing else in the app dresses up.
+// Inter is bundled with the app so system-wide phone fonts cannot change
+// Mudaala's typography. Fraunces remains ONLY for the logo wordmark and shop
+// names - a market shop's name on a painted signboard is serif; nothing else
+// in the app dresses up.
 const fraunces = Fraunces({
   variable: "--font-fraunces",
   subsets: ["latin"],
+});
+
+// Self-hosted at build time by next/font: the same Inter files render on
+// every phone and desktop, regardless of the device's custom system font.
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -48,7 +56,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${fraunces.variable} antialiased bg-background text-foreground`}>
+      <body className={`${inter.variable} ${fraunces.variable} antialiased bg-background text-foreground`}>
         {children}
         <FeedbackButton floating />
         <PwaInstallPrompt />
