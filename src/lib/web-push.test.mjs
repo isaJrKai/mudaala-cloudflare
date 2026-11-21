@@ -73,7 +73,7 @@ describe('Web Push cryptography', () => {
       title: 'Your shop has a new opportunity',
       body: 'Add a product photo and share it with customers.',
       url: '/#/publish',
-      notificationId: 'notification-1',
+      notificationId: null,
     })
 
     expect(encrypted.slice(0, 16)).toHaveLength(16) // random salt
