@@ -64,7 +64,6 @@ export function WholesalePartnershipsView() {
   const programme = programmeQuery.data?.programme ?? null
   const ownerApplications = applicationsQuery.data?.applications ?? []
   const publicProgrammes = publicQuery.data?.programmes ?? []
-  const requiredCount = programme?.requirements.filter((item) => item.kind === 'REQUIRED').length ?? 0
 
   const saveProgramme = useMutation({
     mutationFn: (status: 'DRAFT' | 'PUBLISHED' | 'PAUSED') => apiFetch('/api/my/wholesale-programme', {
