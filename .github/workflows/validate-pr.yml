@@ -60,6 +60,9 @@ jobs:
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
+      - name: Test wholesale programme and retailer requirement rules
+        run: bun test src/lib/wholesale-partnerships.test.mjs
+
       - name: Test public listing continues when expiry sweep fails
         run: npm run test:public-listing-expiry
 
@@ -554,6 +557,70 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify wholesale retailer partnership migration and RLS
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mudaala_runtime') THEN
+              CREATE ROLE mudaala_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+            END IF;
+          END
+          $roles$;
+          DROP TABLE IF EXISTS public."WholesalePartnership", public."RetailerApplicationEvent",
+            public."RetailerApplication", public."WholesaleProgrammeProduct",
+            public."WholesaleCriterion", public."WholesaleProgramme" CASCADE;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261121200000_wholesale_partnerships/migration.sql
+          table_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership')")
+          rls_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership') AND c.relrowsecurity")
+          policy_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")
+          grant_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          pending_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='RetailerApplication' AND indexname='RetailerApplication_one_pending_per_programme_retailer_key'")
+          if [ "$table_count" != "6" ] || [ "$rls_count" != "6" ] || [ "$policy_count" != "12" ] || [ "$grant_count" != "24" ] || [ "$pending_index" != "1" ]; then
+            echo "Wholesale migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count pending_index=$pending_index"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id","phone","name","passwordHash","createdAt","updatedAt")
+          VALUES ('wholesale-migration-wholesaler','+256700000093','Wholesale migration wholesaler','fixture-hash',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
+                 ('wholesale-migration-retailer','+256700000092','Wholesale migration retailer','fixture-hash',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."Listing" ("id","userId","type","title","description","category","county","contactPhone","expiresAt","updatedAt")
+          VALUES ('wholesale-migration-listing','wholesale-migration-wholesaler','OFFER','Wholesale migration product','Migration test listing.','food','Kampala','+256700000093',CURRENT_TIMESTAMP + INTERVAL '10 days',CURRENT_TIMESTAMP);
+          SET ROLE mudaala_runtime;
+          INSERT INTO public."WholesaleProgramme" ("id","wholesalerId","title","status","updatedAt")
+          VALUES ('wholesale-migration-programme','wholesale-migration-wholesaler','Migration retailer programme','ACTIVE',CURRENT_TIMESTAMP);
+          INSERT INTO public."WholesaleCriterion" ("id","programmeId","title","importance","timing","updatedAt")
+          VALUES ('wholesale-migration-criterion','wholesale-migration-programme','Active retail shop','REQUIRED','APPLICATION',CURRENT_TIMESTAMP);
+          INSERT INTO public."WholesaleProgrammeProduct" ("id","programmeId","listingId","wholesalePrice","minimumQuantity","packIncrement","updatedAt")
+          VALUES ('wholesale-migration-product','wholesale-migration-programme','wholesale-migration-listing',7000,12,6,CURRENT_TIMESTAMP);
+          INSERT INTO public."RetailerApplication" ("id","programmeId","retailerId","businessNameSnapshot","businessPhoneSnapshot","answers","status","updatedAt")
+          VALUES ('wholesale-migration-application','wholesale-migration-programme','wholesale-migration-retailer','Retailer migration fixture','+256700000092','[{"criterionId":"wholesale-migration-criterion","response":"Active shop"}]'::jsonb,'SUBMITTED',CURRENT_TIMESTAMP);
+          INSERT INTO public."RetailerApplicationEvent" ("id","applicationId","actorId","eventType","message")
+          VALUES ('wholesale-migration-event','wholesale-migration-application','wholesale-migration-retailer','SUBMITTED','Fixture application created.');
+          INSERT INTO public."WholesalePartnership" ("id","programmeId","retailerId","applicationId","status","allowedListingIds","termsSnapshot","updatedAt")
+          VALUES ('wholesale-migration-partnership','wholesale-migration-programme','wholesale-migration-retailer','wholesale-migration-application','ACTIVE','["wholesale-migration-listing"]'::jsonb,'{"products":[]}'::jsonb,CURRENT_TIMESTAMP);
+          DO $unique_check$
+          BEGIN
+            BEGIN
+              INSERT INTO public."RetailerApplication" ("id","programmeId","retailerId","businessNameSnapshot","businessPhoneSnapshot","answers","status","updatedAt")
+              VALUES ('wholesale-migration-duplicate','wholesale-migration-programme','wholesale-migration-retailer','Duplicate retailer','+256700000092','[]'::jsonb,'SUBMITTED',CURRENT_TIMESTAMP);
+              RAISE EXCEPTION 'pending retailer application uniqueness was not enforced';
+            EXCEPTION WHEN unique_violation THEN
+              NULL;
+            END;
+          END
+          $unique_check$;
+          RESET ROLE;
+          DELETE FROM public."User" WHERE "id" IN ('wholesale-migration-wholesaler','wholesale-migration-retailer');
+          SQL
+          echo "Wholesale migration passed: six application-owned tables, RLS, runtime-only grants, unique pending applications and a successful runtime-role programme/application/partnership write."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Validate SQLite product collection migration and constraints
         run: |
           python3 - <<'PY'
@@ -804,6 +871,18 @@ jobs:
 
       - name: Test Mudaala Most Valuable Partner offers, referrals and reward lifecycle
         run: npx tsx scripts/test-mvp-affiliates.ts
+        env:
+          APP_URL: http://localhost:3000
+          DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          ALLOW_BEARER_AUTH: "1"
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          APP_ORIGIN: http://localhost:3000
+          SETTINGS_ENCRYPTION_KEY: ci-only-settings-encryption-key-32chars
+          CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
+
+      - name: Test wholesaler retailer programmes, private prices and applications
+        run: npx tsx scripts/test-wholesale-partnerships.ts
         env:
           APP_URL: http://localhost:3000
           DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
