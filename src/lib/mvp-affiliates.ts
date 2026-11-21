@@ -21,13 +21,14 @@ export const mvpOfferCreateSchema = z.object({
 
 export const mvpProgrammeTermsAcceptanceSchema = z.object({
   acceptProgrammeTerms: z.literal(true),
+  acceptOfferTerms: z.literal(true),
   programmeTermsVersion: z.literal(MVP_PROGRAMME_TERMS_VERSION),
 })
 
 export const mvpOfferUpdateSchema = z.object({
   status: z.enum(['ACTIVE', 'PAUSED', 'ENDED']).optional(),
   commissionValue: money.optional(),
-  termsText: z.string().trim().max(1200).optional(),
+  termsText: z.string().trim().min(40, 'Offer conditions must explain qualifying sales, returns and reward payment timing.').max(1200).optional(),
 }).refine((value) => Object.keys(value).length > 0, 'Choose what to update')
 
 export const mvpConversionCreateSchema = z.object({
