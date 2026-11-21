@@ -147,6 +147,14 @@ async function run() {
   const partnerCannotReadBuyerMessages = await requestJson('/api/enquiries/' + encodeURIComponent(enquiryId) + '/messages', {}, mvp.token)
   assertStatus(partnerCannotReadBuyerMessages.status, 404, 'MVP cannot read a buyer private conversation')
 
+  // Ending a partnership stops new referrals, but it must not erase a referral
+  // already preserved on a private enquiry before the relationship ended.
+  const revoke = await requestJson('/api/my/affiliate-partnerships/' + encodeURIComponent(partnershipId), {
+    method: 'PATCH', body: JSON.stringify({ decision: 'REVOKE' }),
+  }, merchant.token)
+  assertStatus(revoke.status, 200, 'merchant can end an approved MVP partnership')
+  assert.equal(revoke.body.partnership.status, 'REVOKED', 'partnership ends for future referrals')
+
   const idempotencyKey = randomUUID()
   const conversionPayload = {
     referralCode, enquiryId, quantity: 1, productSubtotal: 100000,
