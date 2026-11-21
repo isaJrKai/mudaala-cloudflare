@@ -41,6 +41,7 @@ CREATE TABLE "AffiliatePartnership" (
   "acceptedTermsText" TEXT NOT NULL DEFAULT '',
   "acceptedProgrammeTermsVersion" TEXT NOT NULL,
   "acceptedProgrammeTermsAt" TIMESTAMP(3) NOT NULL,
+  "acceptedOfferTermsAt" TIMESTAMP(3) NOT NULL,
   "acceptedAt" TIMESTAMP(3),
   "revokedAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
