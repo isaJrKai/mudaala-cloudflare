@@ -7,10 +7,9 @@
   --color-background: var(--background);
   --color-mango: var(--mango);
   --color-foreground: var(--foreground);
-  /* ONE sans for everything except the logo and shop names: Inter where a
-     device ships it, system-ui otherwise. No display sans, no mono voices. */
-  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: var(--font-sans);
+  /* One bundled sans for all app text; never inherit the phone's custom font. */
+  --font-sans: var(--font-inter), sans-serif;
+  --font-mono: var(--font-inter), sans-serif;
   /* Display serif (Fraunces) - ONLY the logo wordmark and shop names. */
   --font-display: var(--font-fraunces);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -134,10 +133,15 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: var(--font-sans);
+    font-family: var(--font-inter), sans-serif;
     font-size: 14px;
     line-height: 1.55;
     -webkit-tap-highlight-color: transparent;
+  }
+  /* Native controls use the same bundled typography as surrounding UI. */
+  :where(button, input, optgroup, select, textarea) {
+    font: inherit;
+    letter-spacing: inherit;
   }
   /* Restrained typography scale */
   h1 { font-size: 1.375rem; line-height: 1.25; letter-spacing: -0.01em; }
