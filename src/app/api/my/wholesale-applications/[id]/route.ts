@@ -18,7 +18,7 @@ export async function PATCH(request: Request, context: Context) {
       include: {
         programme: {
           include: {
-            products: { where: { isActive: true }, include: { listing: { select: { id: true, title: true, category: true, photos: true } } } },
+            products: { where: { isActive: true }, include: { listing: { select: { id: true, title: true, category: true, price: true, unit: true, photos: true } } } },
             criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
           },
         },
@@ -85,6 +85,8 @@ export async function PATCH(request: Request, context: Context) {
                   title: item.listing.title,
                   category: item.listing.category,
                   photos: item.listing.photos,
+                  listedPrice: item.listing.price?.toString() ?? null,
+                  unit: item.listing.unit,
                   wholesalePrice: item.wholesalePrice.toString(),
                   minimumQuantity: item.minimumQuantity.toString(),
                   packIncrement: item.packIncrement.toString(),

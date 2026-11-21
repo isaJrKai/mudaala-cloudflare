@@ -99,6 +99,12 @@ async function run() {
     products: [{ listingId: listing.id, wholesalePrice: 7000, minimumQuantity: 12, packIncrement: 6 }],
   }
 
+  const invalidPrice = await requestJson('/api/my/wholesale-programme', {
+    method: 'PUT',
+    body: JSON.stringify({ ...programmeBody, products: [{ ...programmeBody.products[0], wholesalePrice: 12000 }] }),
+  }, wholesaler.token)
+  assertStatus(invalidPrice.status, 400, 'wholesale price must be below the current public listed price')
+
   const invalidProduct = await requestJson('/api/my/wholesale-programme', {
     method: 'PUT',
     body: JSON.stringify({ ...programmeBody, products: [{ ...programmeBody.products[0], listingId: retailerListing.id }] }),
@@ -122,6 +128,7 @@ async function run() {
   assert.equal(publicText.includes('wholesalePrice'), false, 'public programme never exposes wholesale prices')
   assert.equal(publicText.includes('7000'), false, 'public programme never exposes agreed wholesale amounts')
   assert.equal(publicProgramme.body.programme.products.length, 1, 'public programme shows the product catalogue')
+  assert.equal(publicProgramme.body.programme.products[0].listedPrice, 12000, 'public programme shows the ordinary listed price as a reference')
   const discovery = await requestJson('/api/wholesale-programmes')
   assertStatus(discovery.status, 200, 'public retailer programme directory is available')
   assert.ok(discovery.body.programmes.some((item: { id: string }) => item.id === programme.id), 'active programme appears in discovery')
@@ -177,6 +184,8 @@ async function run() {
   assert.ok(ownApplication, 'retailer can find their application')
   assert.equal(ownApplication.partnership.status, 'PENDING_ACCEPTANCE', 'wholesaler approval waits for retailer acceptance')
   assert.equal(ownApplication.partnership.offeredProducts.length, 1, 'retailer can review the proposed prices and pack terms')
+  assert.equal(ownApplication.partnership.offeredProducts[0].listedPrice, 12000, 'retailer can compare the public listed price with the wholesale offer')
+  assert.equal(ownApplication.partnership.offeredProducts[0].potentialPriceGap, 5000, 'retailer can see the indicative difference before operating costs')
   assert.equal(ownApplication.partnership.products.length, 0, 'wholesale access is not active before retailer acceptance')
   assert.equal(ownApplication.programme.preOrderReady, false, 'required first-order standard remains outstanding')
 
@@ -236,6 +245,7 @@ async function run() {
   assert.equal(ownApplication.partnership.products[0].wholesalePrice, 7000, 'existing retailer retains the original agreed price after programme updates')
   assert.equal(ownApplication.partnership.products[0].minimumQuantity, 12, 'existing retailer retains the original agreed minimum quantity')
   assert.equal(ownApplication.partnership.products[0].packIncrement, 6, 'existing retailer retains the original agreed pack increment')
+  assert.equal(ownApplication.partnership.products[0].potentialPriceGap, 5000, 'agreed reference price and indicative gap remain unchanged after programme edits')
 
   const endedApplicationWrongOwner = await requestJson('/api/my/retailer-applications/' + encodeURIComponent(applicationId), {
     method: 'PATCH', body: JSON.stringify({ answers: [] }),

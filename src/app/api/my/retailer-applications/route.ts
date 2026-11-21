@@ -52,13 +52,18 @@ export async function GET() {
             'title' in item && typeof item.title === 'string' &&
             'category' in item && typeof item.category === 'string' &&
             'photos' in item && typeof item.photos === 'string' &&
+            'listedPrice' in item && (typeof item.listedPrice === 'string' || item.listedPrice === null) &&
+            'unit' in item && (typeof item.unit === 'string' || item.unit === null) &&
             'wholesalePrice' in item && typeof item.wholesalePrice === 'string' &&
             'minimumQuantity' in item && typeof item.minimumQuantity === 'string' &&
             'packIncrement' in item && typeof item.packIncrement === 'string')
           .map((item) => ({
             listingId: item.listingId, title: item.title, category: item.category,
             photos: (() => { try { const value: unknown = JSON.parse(item.photos); return Array.isArray(value) ? value.filter((photo): photo is string => typeof photo === 'string') : [] } catch { return [] } })(),
+            listedPrice: item.listedPrice === null ? null : Number(item.listedPrice),
+            unit: item.unit,
             wholesalePrice: Number(item.wholesalePrice),
+            potentialPriceGap: item.listedPrice === null ? null : Number(item.listedPrice) - Number(item.wholesalePrice),
             minimumQuantity: Number(item.minimumQuantity),
             packIncrement: Number(item.packIncrement),
           }))

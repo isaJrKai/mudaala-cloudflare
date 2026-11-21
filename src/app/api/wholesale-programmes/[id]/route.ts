@@ -16,7 +16,7 @@ export async function GET(_request: Request, context: Context) {
         criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
         products: {
           where: { isActive: true, listing: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } },
-          include: { listing: { select: { id: true, title: true, description: true, category: true, photos: true } } },
+          include: { listing: { select: { id: true, title: true, description: true, category: true, price: true, unit: true, photos: true } } },
           orderBy: { createdAt: 'asc' },
         },
       },
@@ -45,6 +45,8 @@ export async function GET(_request: Request, context: Context) {
         products: programme.products.map((item) => ({
           listingId: item.listing.id, title: item.listing.title,
           description: item.listing.description, category: item.listing.category,
+          listedPrice: item.listing.price,
+          unit: item.listing.unit,
           photos: (() => { try { return JSON.parse(item.listing.photos) } catch { return [] } })(),
         })),
       },

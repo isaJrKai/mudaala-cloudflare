@@ -38,7 +38,7 @@ export async function GET() {
         criteria: { orderBy: { sortOrder: 'asc' } },
         products: {
           where: { isActive: true },
-          include: { listing: { select: { id: true, title: true, description: true, category: true, price: true, currency: true, photos: true, status: true } } },
+          include: { listing: { select: { id: true, title: true, description: true, category: true, price: true, unit: true, currency: true, photos: true, status: true } } },
           orderBy: { createdAt: 'asc' },
         },
       },
@@ -66,10 +66,17 @@ export async function PUT(request: Request) {
           id: { in: listingIds }, userId: user.id, type: 'OFFER', status: 'ACTIVE',
           isSeed: false, expiresAt: { gt: new Date() },
         },
-        select: { id: true },
+        select: { id: true, price: true },
       })
       if (owned.length !== listingIds.length) {
         throw new ApiError(400, 'Only your own active, published products can be added to a retailer programme.')
+      }
+      const referencePrices = new Map(owned.map((listing) => [listing.id, listing.price]))
+      for (const product of data.products) {
+        const listedPrice = referencePrices.get(product.listingId)
+        if (listedPrice !== null && listedPrice !== undefined && product.wholesalePrice >= listedPrice) {
+          throw new ApiError(400, 'Each wholesale price must be lower than that product’s current public listed price.')
+        }
       }
     }
 

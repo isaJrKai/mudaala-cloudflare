@@ -16,7 +16,7 @@ type Programme = {
   openingOrderMinimum: number | null; reorderOrderMinimum: number | null
   wholesaler: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null; description: string | null; phone: string | null; whatsapp: string | null }
   criteria: Array<{ id: string; title: string; description: string; importance: string; timing: string; evidenceType: string }>
-  products: Array<{ listingId: string; title: string; description: string; category: string; photos: string[] }>
+  products: Array<{ listingId: string; title: string; description: string; category: string; listedPrice: number | null; unit: string | null; photos: string[] }>
 }
 const money = (value: number | null) => value === null ? 'Discuss with wholesaler' : new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX', maximumFractionDigits: 0 }).format(value)
 
@@ -56,7 +56,7 @@ export function RetailerProgrammeView({ programmeId }: { programmeId: string }) 
       </header>
       <section className="rounded-2xl border bg-card p-5 sm:p-6">
         <div><h2 className="text-lg font-semibold">Products in this programme</h2><p className="mt-1 text-sm text-muted-foreground">Wholesale prices are shared privately after the wholesaler approves your application.</p></div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">{programme.products.map((product) => <article key={product.listingId} className="overflow-hidden rounded-xl border"><div className="flex aspect-[16/7] items-center justify-center bg-secondary/35">{product.photos[0] ? <img src={product.photos[0]} alt="" className="size-full object-cover" /> : <Store className="size-7 text-muted-foreground" aria-hidden />}</div><div className="p-3"><p className="font-medium">{product.title}</p><p className="mt-1 text-xs text-muted-foreground">{product.category}</p></div></article>)}</div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">{programme.products.map((product) => <article key={product.listingId} className="overflow-hidden rounded-xl border"><div className="flex aspect-[16/7] items-center justify-center bg-secondary/35">{product.photos[0] ? <img src={product.photos[0]} alt="" className="size-full object-cover" /> : <Store className="size-7 text-muted-foreground" aria-hidden />}</div><div className="p-3"><p className="font-medium">{product.title}</p><p className="mt-1 text-xs text-muted-foreground">{product.category}</p><p className="mt-1 text-xs text-muted-foreground">Current listed price: {money(product.listedPrice)}</p></div></article>)}</div>
       </section>
       <section className="rounded-2xl border bg-card p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Apply to become a retailer</h2>

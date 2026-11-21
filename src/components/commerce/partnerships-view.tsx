@@ -24,7 +24,7 @@ type Programme = {
   id: string; title: string; description: string; serviceArea: string | null; updatedAt?: string; status: 'DRAFT' | 'ACTIVE' | 'PAUSED'
   openingOrderMinimum: number | null; reorderOrderMinimum: number | null
   criteria: Array<Criterion & { id: string; isActive: boolean }>
-  products: Array<ProgrammeProduct & { id: string; listing: { id: string; title: string; category: string; photos: string } }>
+  products: Array<ProgrammeProduct & { id: string; listing: { id: string; title: string; category: string; price: number | null; unit: string | null; photos: string } }>
 }
 type ProgrammeDraft = {
   title: string
@@ -63,8 +63,8 @@ type RetailerApplication = {
   partnership: null | {
     id: string; status: string; paymentMethod: string; conditionText: string | null;
     termsVersion: string | null; proposedStatus: string | null; acceptedTermsAt: string | null;
-    offeredProducts: Array<{ listingId: string; title: string; category: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number }>
-    products: Array<{ listingId: string; title: string; category: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number }>
+    offeredProducts: Array<{ listingId: string; title: string; category: string; listedPrice: number | null; unit: string | null; wholesalePrice: number; potentialPriceGap: number | null; minimumQuantity: number; packIncrement: number }>
+    products: Array<{ listingId: string; title: string; category: string; listedPrice: number | null; unit: string | null; wholesalePrice: number; potentialPriceGap: number | null; minimumQuantity: number; packIncrement: number }>
   }
 }
 
@@ -320,11 +320,11 @@ export function PartnershipsView() {
                         })()} />
                         <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}</span></span>
                       </label>
-                      {product ? <div className="grid grid-cols-3 gap-2 sm:w-[390px]">
+                      {product ? <div className="space-y-2 sm:w-[390px]"><div className="grid grid-cols-3 gap-2">
                         <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Wholesale price</Label><Input id={'price-' + listing.id} type="number" min="0" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
                         <div><Label className="text-[11px]" htmlFor={'min-' + listing.id}>Min. qty</Label><Input id={'min-' + listing.id} type="number" min="0.001" step="0.001" value={product.minimumQuantity} onChange={(e) => updateProduct(listing, 'minimumQuantity', Number(e.target.value))} /></div>
                         <div><Label className="text-[11px]" htmlFor={'pack-' + listing.id}>Pack of</Label><Input id={'pack-' + listing.id} type="number" min="0.001" step="0.001" value={product.packIncrement} onChange={(e) => updateProduct(listing, 'packIncrement', Number(e.target.value))} /></div>
-                      </div> : null}
+                      </div><p className="text-[11px] text-muted-foreground">Current public listed price: {ugx(listing.price)}. {listing.price !== null ? 'Potential price gap: ' + ugx(listing.price - product.wholesalePrice) + ' per listed unit, before your costs.' : 'No public price reference is set.'}</p></div> : null}
                     </div>
                   )
                 })}
@@ -524,9 +524,9 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
             <div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Reorder minimum</p><p className="mt-1 font-semibold">{ugx(application.programme.reorderOrderMinimum)}</p></div>
           </div>
           <div className="divide-y divide-border/70">
-            {application.partnership.offeredProducts.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}
+            {application.partnership.offeredProducts.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p><p className="text-xs text-muted-foreground">Listed: {ugx(product.listedPrice)} · price gap: {product.potentialPriceGap === null ? 'Not available' : ugx(product.potentialPriceGap) + ' per unit'}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}
           </div>
-          <p className="text-xs text-muted-foreground">Payment is prepaid and arranged directly with the wholesaler. Mudaala does not collect or verify payment or arrange delivery. Your approved status: {application.partnership.proposedStatus === 'CONDITIONAL' ? 'conditional approval' : 'standard approval'}.</p>
+          <p className="text-xs text-muted-foreground">The price gap compares the current public listed price with the accepted wholesale price; it is not guaranteed profit and excludes your operating costs. Payment is prepaid and arranged directly with the wholesaler. Mudaala does not collect or verify payment or arrange delivery. Your approved status: {application.partnership.proposedStatus === 'CONDITIONAL' ? 'conditional approval' : 'standard approval'}.</p>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I have reviewed and accept the listed wholesale prices, minimum quantities, order minimums, any stated conditions and prepaid arrangement.</span></label>
           <Button size="sm" disabled={!termsAccepted || busy || !application.partnership.termsVersion || application.partnership.offeredProducts.length === 0} onClick={acceptPartnership}>{busy ? 'Accepting…' : 'Accept wholesale partnership'}</Button>
         </section>
@@ -538,7 +538,7 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
           <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Opening order</p><p className="mt-1 font-semibold">{ugx(application.programme.openingOrderMinimum)}</p></div><div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Reorders</p><p className="mt-1 font-semibold">{ugx(application.programme.reorderOrderMinimum)}</p></div></div>
           {application.programme.criteria.some((item) => item.timing === 'ONGOING') ? <div className="rounded-xl bg-secondary/30 p-3"><p className="text-xs font-semibold">Ongoing retailer standards</p><ul className="mt-2 space-y-1">{application.programme.criteria.filter((item) => item.timing === 'ONGOING').map((item) => <li key={item.id} className="text-xs text-muted-foreground">{item.title}{item.description ? ' — ' + item.description : ''}</li>)}</ul></div> : null}
           {application.partnership.products.length > 0 ? (
-            <div className="divide-y divide-border/70">{application.partnership.products.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}</div>
+            <div className="divide-y divide-border/70">{application.partnership.products.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p><p className="text-xs text-muted-foreground">Listed: {ugx(product.listedPrice)} · price gap: {product.potentialPriceGap === null ? 'Not available' : ugx(product.potentialPriceGap) + ' per unit'}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}</div>
           ) : <p className="rounded-lg bg-secondary/35 p-3 text-sm text-muted-foreground">{pendingAcceptance ? 'Review and accept the wholesale offer above to activate your partnership.' : application.programme.preOrderReady ? 'Your wholesale product list is currently unavailable. Contact the wholesaler.' : 'Your wholesale prices are locked until required first-order standards are completed.'}</p>}
           <p className="text-xs text-muted-foreground">Payment is arranged directly with the wholesaler. Mudaala does not process this wholesale order.</p>
           <div className="flex flex-wrap gap-2">{application.wholesaler.phone ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'tel:' + application.wholesaler.phone}>Call wholesaler</a> : null}{application.wholesaler.whatsapp ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'https://wa.me/' + application.wholesaler.whatsapp.replace(/[^0-9]/g, '')} target="_blank" rel="noreferrer">Arrange first order on WhatsApp</a> : null}</div>
