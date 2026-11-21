@@ -166,12 +166,13 @@ All operational exceptions must have an owner, documented reason, expiry/review 
 Before public expansion beyond a limited pilot:
 - have a Ugandan lawyer review the public Programme Terms, general marketplace terms, privacy notice, merchant disclosures and allocation of liability;
 - confirm the operator's correct legal identity and customer contact details are disclosed in the appropriate legal notices;
+- audit the live seller/product journey against the electronic-commerce supplier disclosures in the Electronic Transactions Act: seller's full name and legal status, physical address and contact details, relevant registration details, product characteristics, full price and additional costs, payment method, applicable terms, delivery timing, transaction records, returns/exchanges/refunds, and privacy/payment-security information. The current marketplace profile model may not capture every one of these fields; do not claim the platform fully satisfies this disclosure checklist until the product journey has been audited and gaps are closed;
 - review the programme against applicable data-protection, electronic-transactions, consumer, tax, advertising and payment-services requirements;
 - confirm complaint and dispute ownership, escalation access and retention arrangements;
 - confirm merchants have a workable way to report eligible sales and fulfilment/return outcomes;
 - verify the product disclosure, consent record, offer-specific terms, referral attribution and direct-payment disclaimer in production; and
 - approve any future wallet, custody, payout automation or payments integration separately.
 
-Legal-review starting points include the [Data Protection and Privacy Act, Cap. 97 (ULII consolidation)](https://ulii.org/en/akn/ug/act/2019/9/eng%402023-12-31) and the [Electronic Transactions Act, Cap. 99 (ULII consolidation)](https://ulii.org/en/akn/ug/act/2011/8/eng%402023-12-31), including its electronic-commerce consumer-information provisions. Counsel must confirm the versions, amendments, regulations and other applicable requirements in force at the time of launch.
+Legal-review starting points include the [Data Protection and Privacy Act, Cap. 97 (ULII consolidation)](https://ulii.org/en/akn/ug/act/2019/9/eng%402023-12-31), the [Electronic Transactions Act, Cap. 99 (ULII consolidation)](https://ulii.org/en/akn/ug/act/2011/8/eng%402023-12-31), and the [NITA-U published Electronic Transactions Act text](https://www.nita.go.ug/sites/default/files/2026-02/Electronic%20Transactions%20Act%202011%20%28Act%20No.%208%20of%202011%29.pdf), including the Act's electronic-commerce consumer-information provisions. Counsel must confirm the versions, amendments, regulations and other applicable requirements in force at the time of launch.
 
 This pilot policy is an operational baseline, not evidence of formal legal compliance or government approval. Record gaps openly and do not describe a planned control as already operating.
