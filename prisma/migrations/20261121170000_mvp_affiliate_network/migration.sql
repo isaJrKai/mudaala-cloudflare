@@ -28,6 +28,7 @@ CREATE TABLE "AffiliateOffer" (
 CREATE INDEX "AffiliateOffer_merchantId_status_updatedAt_idx" ON "AffiliateOffer"("merchantId","status","updatedAt");
 CREATE INDEX "AffiliateOffer_listingId_status_idx" ON "AffiliateOffer"("listingId","status");
 CREATE INDEX "AffiliateOffer_status_startsAt_endsAt_idx" ON "AffiliateOffer"("status","startsAt","endsAt");
+CREATE UNIQUE INDEX "AffiliateOffer_one_active_per_listing_key" ON "AffiliateOffer"("listingId") WHERE "status" = 'ACTIVE';
 
 CREATE TABLE "AffiliatePartnership" (
   "id" TEXT NOT NULL,
