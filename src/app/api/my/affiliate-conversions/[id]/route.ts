@@ -45,6 +45,19 @@ export async function PATCH(request: Request, context: Context) {
       await tx.affiliateConversionEvent.create({
         data: { conversionId: id, actorId: merchant.id, eventType, reason: data.action === 'REVERSE' ? data.reason : data.action === 'CLEAR' ? (data.reason || 'Merchant confirmed the customer terms are complete.') : 'Merchant recorded a direct payment. This is a merchant record, not a payment verified by Mudaala.' },
       })
+      await tx.notification.create({
+        data: {
+          userId: conversion.mvpId,
+          type: data.action === 'CLEAR' ? 'MVP_REWARD_CLEARED' : data.action === 'RECORD_PAYMENT' ? 'MVP_REWARD_PAID' : 'MVP_REWARD_REVERSED',
+          category: 'SOCIAL',
+          priority: data.action === 'RECORD_PAYMENT' ? 'HIGH' : 'NORMAL',
+          title: data.action === 'CLEAR' ? 'Your partner reward is ready' : data.action === 'RECORD_PAYMENT' ? 'The shop recorded your partner payment' : 'A partner reward was cancelled',
+          body: data.action === 'CLEAR' ? 'The shop has cleared your reward. Contact them if you need to arrange payment.' : data.action === 'RECORD_PAYMENT' ? 'The shop recorded a direct payment. Check the reference and confirm it reached you.' : 'The shop recorded a reason for cancelling this reward. Open your partner activity for details.',
+          actionUrl: '/#/mvps',
+          actionLabel: 'View partner activity',
+          dedupeKey: 'mvp-reward-event:' + id + ':' + eventType,
+        },
+      })
       return updated
     })
     return jsonOk({
