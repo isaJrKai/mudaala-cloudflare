@@ -213,11 +213,12 @@ export function PartnershipsView() {
       products: {
         ...products,
         [listing.id]: {
-          listingId: listing.id,
-          wholesalePrice: current?.wholesalePrice ?? 0,
-          minimumQuantity: current?.minimumQuantity ?? 1,
-          packIncrement: current?.packIncrement ?? 1,
-          ...current,
+          ...(current ?? {
+            listingId: listing.id,
+            wholesalePrice: 0,
+            minimumQuantity: 1,
+            packIncrement: 1,
+          }),
           [field]: value,
         },
       },
