@@ -175,9 +175,30 @@ async function run() {
   assertStatus(retailerHome.status, 200, 'retailer can view their own application status')
   let ownApplication = retailerHome.body.applications.find((item: { id: string }) => item.id === applicationId)
   assert.ok(ownApplication, 'retailer can find their application')
-  assert.equal(ownApplication.partnership.status, 'CONDITIONAL', 'retailer sees approved conditional partnership')
-  assert.equal(ownApplication.partnership.products.length, 0, 'wholesale prices remain locked until first-order requirements are completed')
+  assert.equal(ownApplication.partnership.status, 'PENDING_ACCEPTANCE', 'wholesaler approval waits for retailer acceptance')
+  assert.equal(ownApplication.partnership.offeredProducts.length, 1, 'retailer can review the proposed prices and pack terms')
+  assert.equal(ownApplication.partnership.products.length, 0, 'wholesale access is not active before retailer acceptance')
   assert.equal(ownApplication.programme.preOrderReady, false, 'required first-order standard remains outstanding')
+
+  const retailerCannotSkipAcceptance = await requestJson('/api/my/retailer-applications/' + encodeURIComponent(applicationId), {
+    method: 'PATCH',
+    body: JSON.stringify({ answers: [{ criterionId: preOrderCriterion.id, response: 'We will collect the order.' }] }),
+  }, retailer.token)
+  assertStatus(retailerCannotSkipAcceptance.status, 409, 'retailer cannot submit first-order standards before accepting the offer')
+
+  const wrongRetailerAcceptance = await requestJson('/api/my/wholesale-partnerships/' + encodeURIComponent(applicationId) + '/accept', {
+    method: 'POST',
+    body: JSON.stringify({ acceptTerms: true, termsVersion: 'wholesale-v1.0-2026-11-21' }),
+  }, outsider.token)
+  assertStatus(wrongRetailerAcceptance.status, 404, 'another retailer cannot accept this offer')
+
+  const acceptance = await requestJson('/api/my/wholesale-partnerships/' + encodeURIComponent(applicationId) + '/accept', {
+    method: 'POST',
+    body: JSON.stringify({ acceptTerms: true, termsVersion: 'wholesale-v1.0-2026-11-21' }),
+  }, retailer.token)
+  assertStatus(acceptance.status, 200, 'retailer explicitly accepts the proposed wholesale terms')
+  assert.equal(acceptance.body.partnership.status, 'CONDITIONAL', 'accepted conditional offer activates only its approved product scope')
+  assert.ok(acceptance.body.partnership.acceptedTermsAt, 'retailer acceptance timestamp is recorded')
 
   const retailerPrivacy = await requestJson('/api/my/retailer-applications', {}, outsider.token)
   assertStatus(retailerPrivacy.status, 200, 'another retailer can view only their own application list')
@@ -195,6 +216,12 @@ async function run() {
     method: 'PUT', body: JSON.stringify(revisedProgramme),
   }, wholesaler.token)
   assertStatus(updateProgramme.status, 200, 'wholesaler can update future programme terms')
+
+  const retailerAfterAcceptance = await requestJson('/api/my/retailer-applications', {}, retailer.token)
+  assertStatus(retailerAfterAcceptance.status, 200, 'retailer can view access after accepting')
+  ownApplication = retailerAfterAcceptance.body.applications.find((item: { id: string }) => item.id === applicationId)
+  assert.equal(ownApplication.partnership.status, 'CONDITIONAL', 'retailer partnership is active with its agreed scope')
+  assert.equal(ownApplication.partnership.products.length, 0, 'required first-order standards still gate order-ready access')
 
   const preOrderUpdate = await requestJson('/api/my/retailer-applications/' + encodeURIComponent(applicationId), {
     method: 'PATCH',
@@ -220,7 +247,7 @@ async function run() {
   assert.equal(wholesalerProgramme.body.programme.products[0].wholesalePrice, 9500, 'future programme rate reflects the wholesaler edit')
   assert.equal(wholesalerProgramme.body.programme.products[0].minimumQuantity, 24, 'future programme minimum reflects the wholesaler edit')
 
-  console.log('Wholesale retailer workflow passed: programme publishing, private pricing, discovery, applications, ownership, review, conditional approval, first-order gates and immutable agreed price snapshots.')
+  console.log('Wholesale retailer workflow passed: programme publishing, private pricing, discovery, applications, ownership, review, explicit retailer acceptance, conditional access, first-order gates and immutable agreed price snapshots.')
 }
 
 run().catch((error) => {
