@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { route, jsonOk, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
-import { offerIsAvailable } from '@/lib/mvp-affiliates'
+import { offerIsAvailable, mvpProgrammeTermsAcceptanceSchema } from '@/lib/mvp-affiliates'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -11,6 +11,10 @@ export async function POST(_request: Request, context: Context) {
     const user = await requireUser('Sign in to become an MVP')
     const limit = await hit('mvp-apply:user:' + user.id, 15, 60 * 60 * 1000)
     if (!limit.ok) throw new ApiError(429, 'You have sent several partner requests recently. Try again later.')
+    const acceptance = await (async () => {
+      const { parseBody } = await import('@/lib/api')
+      return parseBody(_request, mvpProgrammeTermsAcceptanceSchema)
+    })()
     const { id } = await context.params
     const offer = await db.affiliateOffer.findUnique({
       where: { id },
@@ -36,6 +40,8 @@ export async function POST(_request: Request, context: Context) {
         acceptedCommissionValue: offer.commissionValue,
         acceptedCurrency: offer.currency,
         acceptedTermsText: offer.termsText,
+        acceptedProgrammeTermsVersion: acceptance.programmeTermsVersion,
+        acceptedProgrammeTermsAt: now,
         acceptedAt: approved ? now : null,
         ...(approved ? { referral: { create: { code: randomBytes(18).toString('base64url') } } } : {}),
       },
