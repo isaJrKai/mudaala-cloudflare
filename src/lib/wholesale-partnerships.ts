@@ -77,10 +77,10 @@ export const retailerApplicationResponseSchema = z.object({
 type CriterionRequirement = { id: string; isActive: boolean; importance: string; timing: string }
 type CriterionAnswer = { criterionId: string; response: string }
 
-export function missingRequiredAnswers(criteria: CriterionRequirement[], answers: CriterionAnswer[]): string[] {
+export function missingRequiredAnswers(criteria: CriterionRequirement[], answers: CriterionAnswer[], timing: 'APPLICATION' | 'BEFORE_FIRST_ORDER' = 'APPLICATION'): string[] {
   const supplied = new Map(answers.map((item) => [item.criterionId, item.response.trim()]))
   return criteria
-    .filter((criterion) => criterion.isActive && criterion.importance === 'REQUIRED' && criterion.timing === 'APPLICATION')
+    .filter((criterion) => criterion.isActive && criterion.importance === 'REQUIRED' && criterion.timing === timing)
     .filter((criterion) => !supplied.get(criterion.id))
     .map((criterion) => criterion.id)
 }
