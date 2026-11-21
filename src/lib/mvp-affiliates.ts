@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MVP_PROGRAMME_TERMS_VERSION } from '@/lib/mvp-policy'
 
 const money = z.number().finite().positive().max(100_000_000)
   .refine((value) => Math.round(value * 100) === value * 100, 'Use no more than two decimal places')
@@ -11,11 +12,16 @@ export const mvpOfferCreateSchema = z.object({
   commissionValue: money,
   applicationMode: z.enum(['OPEN', 'APPROVAL']).default('APPROVAL'),
   attributionWindowDays: z.number().int().min(1).max(30).default(14),
-  termsText: z.string().trim().max(1200).default(''),
+  termsText: z.string().trim().min(40, 'Explain the sale, return and reward payment conditions for this offer.').max(1200),
 }).superRefine((value, ctx) => {
   if (value.commissionType === 'PERCENT' && value.commissionValue > 50) {
     ctx.addIssue({ code: 'custom', path: ['commissionValue'], message: 'Percentage commission cannot exceed 50%' })
   }
+})
+
+export const mvpProgrammeTermsAcceptanceSchema = z.object({
+  acceptProgrammeTerms: z.literal(true),
+  programmeTermsVersion: z.literal(MVP_PROGRAMME_TERMS_VERSION),
 })
 
 export const mvpOfferUpdateSchema = z.object({
