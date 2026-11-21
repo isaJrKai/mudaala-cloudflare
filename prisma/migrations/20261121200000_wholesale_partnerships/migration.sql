@@ -89,6 +89,7 @@ CREATE TABLE "RetailerApplication" (
 );
 CREATE INDEX "RetailerApplication_programmeId_status_submittedAt_idx" ON "RetailerApplication"("programmeId","status","submittedAt");
 CREATE INDEX "RetailerApplication_retailerId_status_updatedAt_idx" ON "RetailerApplication"("retailerId","status","updatedAt");
+CREATE UNIQUE INDEX "RetailerApplication_one_pending_per_programme_retailer_key" ON "RetailerApplication"("programmeId","retailerId") WHERE "status" IN ('SUBMITTED','UNDER_REVIEW','NEEDS_INFORMATION');
 
 CREATE TABLE "RetailerApplicationEvent" (
   "id" TEXT NOT NULL,

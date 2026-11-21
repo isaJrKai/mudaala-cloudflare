@@ -92,7 +92,7 @@ model User {
   affiliateConversionsAsMerchant AffiliateConversion[] @relation("AffiliateConversionMerchant")
   affiliateConversionsAsMVP AffiliateConversion[] @relation("AffiliateConversionMVP")
   affiliateConversionEvents AffiliateConversionEvent[] @relation("AffiliateConversionActor")
-  wholesaleProgrammes WholesaleProgramme[] @relation("WholesaleProgrammeWholesaler")
+  wholesaleProgramme WholesaleProgramme? @relation("WholesaleProgrammeWholesaler")
   retailerApplications RetailerApplication[] @relation("RetailerApplicationRetailer")
   wholesalePartnerships WholesalePartnership[] @relation("WholesalePartnershipRetailer")
   retailerApplicationEvents RetailerApplicationEvent[] @relation("RetailerApplicationEventActor")
