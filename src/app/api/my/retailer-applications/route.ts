@@ -86,6 +86,7 @@ export async function GET() {
           title: application.programme.title,
           description: application.programme.description,
           serviceArea: application.programme.serviceArea,
+          criteria: application.programme.criteria.map((item) => ({ id: item.id, title: item.title, description: item.description, importance: item.importance, timing: item.timing, evidenceType: item.evidenceType })),
           openingOrderMinimum: application.partnership?.openingOrderMinimum === null || !application.partnership
             ? null : Number(application.partnership.openingOrderMinimum),
           reorderOrderMinimum: application.partnership?.reorderOrderMinimum === null || !application.partnership

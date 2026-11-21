@@ -32,6 +32,12 @@ type Application = {
   informationRequest: string | null; decisionReason: string | null
   retailer: { id: string; name: string; profile: { businessName: string | null; phone: string | null; county: string | null; area: string | null; description: string | null } | null }
 }
+type PublicProgramme = {
+  id: string; title: string; description: string; serviceArea: string | null
+  openingOrderMinimum: number | null
+  wholesaler: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null }
+  products: Array<{ listingId: string; title: string; category: string; photo: string | null }>
+}
 type RetailerApplication = {
   id: string; status: string; submittedAt: string; answers: Array<{ criterionId: string; response: string }>
   informationRequest: string | null; decisionReason: string | null; reapplyAt: string | null
@@ -56,7 +62,7 @@ export function PartnershipsView() {
   const { user } = useSession()
   const { setAuthOpen, navigate } = useAppStore()
   const qc = useQueryClient()
-  const [tab, setTab] = useState<'programme' | 'applications' | 'retailer'>('programme')
+  const [tab, setTab] = useState<'programme' | 'applications' | 'retailer' | 'discover'>('programme')
   const [title, setTitle] = useState('Retailer partnership')
   const [description, setDescription] = useState('')
   const [serviceArea, setServiceArea] = useState('')
@@ -73,6 +79,11 @@ export function PartnershipsView() {
   const [feedback, setFeedback] = useState('')
   const [copied, setCopied] = useState(false)
 
+  const discoverQuery = useQuery({
+    queryKey: ['public-wholesale-programmes'],
+    queryFn: () => apiGet<{ programmes: PublicProgramme[] }>('/api/wholesale-programmes'),
+    staleTime: 60_000,
+  })
   const programmeQuery = useQuery({
     queryKey: ['wholesale-programme', user?.id], enabled: Boolean(user),
     queryFn: () => apiGet<{ programme: Programme | null }>('/api/my/wholesale-programme'), retry: false,
@@ -196,6 +207,7 @@ export function PartnershipsView() {
           ['programme', 'Your programme'],
           ['applications', 'Applications' + (pendingCount ? ' · ' + pendingCount : '')],
           ['retailer', 'My retailer relationships'],
+          ['discover', 'Find programmes'],
         ] as const).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setTab(key)}
             className={'rounded-full border px-3.5 py-2 text-sm font-medium transition-colors ' + (tab === key ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground/75 hover:bg-secondary')}>
@@ -348,11 +360,32 @@ export function PartnershipsView() {
         </section>
       ) : null}
 
+      {tab === 'discover' ? (
+        <section className="space-y-4">
+          <div><h2 className="text-lg font-semibold">Retailer programmes</h2><p className="text-sm text-muted-foreground">Explore wholesalers accepting applications. Their wholesale prices stay private until they approve your shop.</p></div>
+          {(discoverQuery.data?.programmes ?? []).map((item) => (
+            <article key={item.id} className="rounded-2xl border bg-card p-4 sm:p-5">
+              <div className="flex items-start gap-3">
+                <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-secondary">{item.wholesaler.photoUrl ? <img src={item.wholesaler.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
+                <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{[item.wholesaler.area, item.wholesaler.county, item.serviceArea].filter(Boolean).join(' · ') || 'Uganda'}</p><h3 className="mt-0.5 font-semibold">{item.title}</h3><p className="text-sm text-muted-foreground">{item.wholesaler.name}</p></div>
+                <Button size="sm" onClick={() => navigate({ name: 'retailer-programme', id: item.id })}>View programme</Button>
+              </div>
+              {item.description ? <p className="mt-3 line-clamp-2 text-sm text-muted-foreground">{item.description}</p> : null}
+              <div className="mt-3 flex flex-wrap gap-2">{item.products.map((product) => <span key={product.listingId} className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs">{product.photo ? <img src={product.photo} alt="" className="size-5 rounded-full object-cover" /> : null}{product.title}</span>)}</div>
+              <p className="mt-3 text-xs text-muted-foreground">Opening minimum: {ugx(item.openingOrderMinimum)} · Wholesale prices are shown privately after approval.</p>
+            </article>
+          ))}
+          {discoverQuery.isLoading ? <div className="space-y-3"><Skeleton className="h-36" /><Skeleton className="h-36" /></div> : null}
+          {discoverQuery.isError ? <p className="rounded-xl border p-4 text-sm text-muted-foreground">Retailer programmes could not be loaded. Try again.</p> : null}
+          {!discoverQuery.isLoading && !discoverQuery.isError && !discoverQuery.data?.programmes.length ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><p className="mt-3 font-semibold">No open programmes yet</p><p className="mt-1 text-sm text-muted-foreground">Wholesalers will appear here when they publish a retailer programme.</p></div> : null}
+        </section>
+      ) : null}
+
       {tab === 'retailer' ? (
         <section className="space-y-3">
           <div><h2 className="text-lg font-semibold">My retailer relationships</h2><p className="text-sm text-muted-foreground">Applications and wholesale access you've received from other businesses.</p></div>
           {outgoing.map((item) => <RetailerRelationshipCard key={item.id} application={item} onUpdated={() => qc.invalidateQueries({ queryKey: ['retailer-applications', user?.id] })} />)}
-          {outgoing.length === 0 ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><h3 className="mt-3 font-semibold">No retailer applications yet</h3><p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">When you apply to a wholesaler's programme, your application status and any wholesale access will appear here.</p><Button className="mt-4" variant="outline" onClick={() => navigate({ name: 'browse' })}>Explore businesses <ArrowRight className="ml-2 size-4" aria-hidden /></Button></div> : null}
+          {outgoing.length === 0 ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><h3 className="mt-3 font-semibold">No retailer applications yet</h3><p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">When you apply to a wholesaler's programme, your application status and any wholesale access will appear here.</p><Button className="mt-4" variant="outline" onClick={() => setTab('discover')}>Find retailer programmes <ArrowRight className="ml-2 size-4" aria-hidden /></Button></div> : null}
         </section>
       ) : null}
     </div>
