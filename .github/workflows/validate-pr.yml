@@ -536,7 +536,6 @@ jobs:
           VALUES ('mvp-migration-partner','mvp-migration-offer','mvp-migration-partner','APPROVED','PERCENT',8,'UGX',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
           INSERT INTO public."AffiliateReferral" ("id","partnershipId","code")
           VALUES ('mvp-migration-referral','mvp-migration-partner','mvp-migration-referral-code-1234');
-          RESET ROLE;
           -- The Telegram commerce migration has already installed the existing
           -- Enquiry runtime grant and RLS policy; prove the new referral link
           -- is writable together with the new MVP records under that role.
