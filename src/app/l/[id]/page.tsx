@@ -50,7 +50,7 @@ import { categoryLabel, countryDef, unitLabel, type ListingStatus, type ListingT
 
 export const dynamic = 'force-dynamic'
 
-type Params = { params: Promise<{ id: string }> }
+type Params = { params: Promise<{ id: string }>; searchParams: Promise<{ via?: string }> }
 
 // Request-scoped wrapper: turns the row loader into the page contract.
 // Missing or no-longer-active ads are a 404 (the segment not-found boundary
@@ -153,9 +153,11 @@ function Sparkline({ values, className }: { values: number[]; className?: string
   )
 }
 
-export default async function AdPage({ params }: Params) {
+export default async function AdPage({ params, searchParams }: Params) {
   return withRequestDb(async () => {
   const { id } = await params
+  const query = await searchParams
+  const cameFromMvp = query.via === 'mvp'
   const listing = await loadAd(id)
   const canonicalUrl = `${siteUrl}/l/${listing.id}`
 
@@ -224,6 +226,11 @@ export default async function AdPage({ params }: Params) {
       </header>
 
       <main className="space-y-4 px-4 py-4">
+        {cameFromMvp ? (
+          <aside className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm leading-relaxed text-foreground">
+            Recommended by a Mudaala Most Valuable Partner. The person who shared this product may earn a reward if you complete a purchase. You buy directly from the shop.
+          </aside>
+        ) : null}
         {/* Large, uncropped product images with the same arrow-based viewer as the in-app detail page. */}
         {photos.length > 0 ? (
           <div className="overflow-hidden rounded-lg border border-border/80 bg-secondary/55 p-2 sm:p-3">
