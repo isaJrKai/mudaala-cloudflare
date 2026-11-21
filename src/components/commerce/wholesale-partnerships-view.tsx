@@ -104,10 +104,9 @@ export function WholesalePartnershipsView() {
 
   // Populate the editor once when the saved programme is first loaded.
   const [loadedProgrammeId, setLoadedProgrammeId] = useState<string | null>(null)
+  /* eslint-disable react-hooks/set-state-in-effect -- Hydrate controlled editor fields after the async programme query resolves. */
   useEffect(() => {
     if (!programme || loadedProgrammeId === programme.id) return
-    // Hydrate asynchronously loaded programme data into the editor fields.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoadedProgrammeId(programme.id)
     setTitle(programme.title)
     setDescription(programme.description)
@@ -116,6 +115,7 @@ export function WholesalePartnershipsView() {
     setBenefitText(programme.benefits.join('\n'))
     setTermsText(programme.termsText ?? '')
   }, [programme, loadedProgrammeId])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (!user) return <div className="rounded-2xl border bg-card p-6 text-center"><Handshake className="mx-auto size-8 text-primary" /><h1 className="mt-3 text-lg font-semibold">Retailer partnerships</h1><p className="mt-1 text-sm text-muted-foreground">Sign in to create a retailer programme or apply to join a wholesaler.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button></div>
   if (programmeQuery.isLoading || applicationsQuery.isLoading || publicQuery.isLoading || mineQuery.isLoading) return <div className="space-y-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-48" /><Skeleton className="h-32" /></div>
