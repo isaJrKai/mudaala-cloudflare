@@ -46,7 +46,7 @@ export async function GET() {
           }))
       const offeredProducts = application.partnership && ['PENDING_ACCEPTANCE', 'ACTIVE', 'CONDITIONAL'].includes(application.partnership.status)
         ? savedProductTerms
-          .filter((item): item is { listingId: string; title: string; category: string; photos: string; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
+          .filter((item): item is { listingId: string; title: string; category: string; photos: string; listedPrice: string | null; unit: string | null; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
             typeof item === 'object' && item !== null &&
             'listingId' in item && typeof item.listingId === 'string' && allowed.includes(item.listingId) &&
             'title' in item && typeof item.title === 'string' &&
