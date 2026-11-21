@@ -82,6 +82,9 @@
   },
   "overrides": {
     "deepmerge-ts": "^8.0.0",
-    "effect": "3.22.1"
+    "effect": "3.22.1",
+    "@opennextjs/cloudflare": {
+      "glob": "14.0.6"
+    }
   }
 }
