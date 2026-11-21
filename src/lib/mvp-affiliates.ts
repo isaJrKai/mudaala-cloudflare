@@ -22,6 +22,7 @@ export const mvpOfferCreateSchema = z.object({
 export const mvpProgrammeTermsAcceptanceSchema = z.object({
   acceptProgrammeTerms: z.literal(true),
   acceptOfferTerms: z.literal(true),
+  offerTermsText: z.string().trim().min(40).max(1200),
   programmeTermsVersion: z.literal(MVP_PROGRAMME_TERMS_VERSION),
 })
 
