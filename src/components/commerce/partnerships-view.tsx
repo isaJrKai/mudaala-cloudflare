@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, Copy, Handshake, Plus, Store, Users } from 'lucide-react'
 import { apiFetch, apiGet, apiPatch, apiPost } from '@/lib/client'
@@ -26,6 +26,17 @@ type Programme = {
   criteria: Array<Criterion & { id: string; isActive: boolean }>
   products: Array<ProgrammeProduct & { id: string; listing: { id: string; title: string; category: string; photos: string } }>
 }
+type ProgrammeDraft = {
+  title: string
+  description: string
+  serviceArea: string
+  status: 'DRAFT' | 'ACTIVE' | 'PAUSED'
+  openingMinimum: string
+  reorderMinimum: string
+  criteria: Criterion[]
+  products: Record<string, ProgrammeProduct>
+}
+
 type Application = {
   id: string; status: string; businessName: string; businessPhone: string; businessArea: string | null
   submittedAt: string; answers: Array<{ criterionId: string; response: string }>
@@ -75,14 +86,7 @@ export function PartnershipsView() {
   const { setAuthOpen, navigate } = useAppStore()
   const qc = useQueryClient()
   const [tab, setTab] = useState<'programme' | 'applications' | 'retailer' | 'discover'>('programme')
-  const [title, setTitle] = useState('Retailer partnership')
-  const [description, setDescription] = useState('')
-  const [serviceArea, setServiceArea] = useState('')
-  const [programmeStatus, setProgrammeStatus] = useState<'DRAFT' | 'ACTIVE' | 'PAUSED'>('DRAFT')
-  const [openingMinimum, setOpeningMinimum] = useState('')
-  const [reorderMinimum, setReorderMinimum] = useState('')
-  const [criteria, setCriteria] = useState<Criterion[]>(defaultCriteria)
-  const [products, setProducts] = useState<Record<string, ProgrammeProduct>>({})
+  const [programmeDraft, setProgrammeDraft] = useState<ProgrammeDraft | null>(null)
   const [selectedApplication, setSelectedApplication] = useState('')
   const [reviewMessage, setReviewMessage] = useState('')
   const [reviewNote, setReviewNote] = useState('')
@@ -121,47 +125,57 @@ export function PartnershipsView() {
   const pendingCount = incoming.filter((item) => ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION'].includes(item.status)).length
   const selectedIncoming = incoming.find((item) => item.id === selectedApplication) ?? null
 
-  useEffect(() => {
-    const status = (programmeQuery.error as (Error & { status?: number }) | null)?.status
-    if (programmeQuery.isError && status === 403 && tab === 'programme') setTab('retailer')
-  }, [programmeQuery.isError, programmeQuery.error, tab])
-
-  useEffect(() => {
-    if (!programme) return
-    setTitle(programme.title)
-    setDescription(programme.description)
-    setServiceArea(programme.serviceArea ?? '')
-    setProgrammeStatus(programme.status)
-    setOpeningMinimum(programme.openingOrderMinimum?.toString() ?? '')
-    setReorderMinimum(programme.reorderOrderMinimum?.toString() ?? '')
-    setCriteria(programme.criteria.filter((item) => item.isActive).map((item) => ({
-      id: item.id, title: item.title, description: item.description,
-      importance: item.importance, timing: item.timing, evidenceType: item.evidenceType,
-      sortOrder: item.sortOrder,
-    })))
-    setProducts(Object.fromEntries(programme.products.map((item) => [item.listingId, {
-      listingId: item.listingId, wholesalePrice: item.wholesalePrice,
-      minimumQuantity: item.minimumQuantity, packIncrement: item.packIncrement,
-    }])))
-  }, [programme?.id, programme?.updatedAt, programmeQuery.dataUpdatedAt])
+  const baseProgrammeDraft = useMemo<ProgrammeDraft>(() => ({
+    title: programme?.title ?? 'Retailer partnership',
+    description: programme?.description ?? '',
+    serviceArea: programme?.serviceArea ?? '',
+    status: programme?.status ?? 'DRAFT',
+    openingMinimum: programme?.openingOrderMinimum?.toString() ?? '',
+    reorderMinimum: programme?.reorderOrderMinimum?.toString() ?? '',
+    criteria: programme
+      ? programme.criteria.filter((item) => item.isActive).map((item) => ({
+          id: item.id, title: item.title, description: item.description,
+          importance: item.importance, timing: item.timing, evidenceType: item.evidenceType,
+          sortOrder: item.sortOrder,
+        }))
+      : defaultCriteria,
+    products: programme
+      ? Object.fromEntries(programme.products.map((item) => [item.listingId, {
+          listingId: item.listingId,
+          wholesalePrice: item.wholesalePrice,
+          minimumQuantity: item.minimumQuantity,
+          packIncrement: item.packIncrement,
+        }]))
+      : {},
+  }), [programme])
+  const currentDraft = programmeDraft ?? baseProgrammeDraft
+  const { title, description, serviceArea, status: programmeStatus, openingMinimum, reorderMinimum, criteria, products } = currentDraft
+  const updateProgrammeDraft = (patch: Partial<ProgrammeDraft>) => {
+    setProgrammeDraft((current) => ({ ...(current ?? baseProgrammeDraft), ...patch }))
+  }
+  const programmeAccessDenied = (programmeQuery.error as (Error & { status?: number }) | null)?.status === 403
+  const activeTab = programmeAccessDenied && (tab === 'programme' || tab === 'applications') ? 'retailer' : tab
 
   const saveProgramme = useMutation({
     mutationFn: async (status?: 'DRAFT' | 'ACTIVE' | 'PAUSED') => {
-      const selectedProducts = Object.values(products)
+      const selectedProducts = Object.values(currentDraft.products)
       return apiFetch<{ programme: Programme }>('/api/my/wholesale-programme', {
         method: 'PUT',
         body: JSON.stringify({
-          title, description, serviceArea: serviceArea.trim() || null,
-          status: status ?? programmeStatus,
-          openingOrderMinimum: openingMinimum.trim() ? Number(openingMinimum) : null,
-          reorderOrderMinimum: reorderMinimum.trim() ? Number(reorderMinimum) : null,
-          criteria: criteria.map((item, index) => ({ ...item, sortOrder: index })),
+          title: currentDraft.title,
+          description: currentDraft.description,
+          serviceArea: currentDraft.serviceArea.trim() || null,
+          status: status ?? currentDraft.status,
+          openingOrderMinimum: currentDraft.openingMinimum.trim() ? Number(currentDraft.openingMinimum) : null,
+          reorderOrderMinimum: currentDraft.reorderMinimum.trim() ? Number(currentDraft.reorderMinimum) : null,
+          criteria: currentDraft.criteria.map((item, index) => ({ ...item, sortOrder: index })),
           products: selectedProducts,
         }),
       })
     },
     onSuccess: async (data) => {
       setFeedback('Your retailer programme has been saved.')
+      setProgrammeDraft(null)
       await qc.setQueryData(['wholesale-programme', user?.id], { programme: data.programme })
       await qc.invalidateQueries({ queryKey: ['wholesale-programme', user?.id] })
     },
@@ -194,10 +208,20 @@ export function PartnershipsView() {
   }
 
   const updateProduct = (listing: Listing, field: keyof ProgrammeProduct, value: number) => {
-    setProducts((current) => ({
-      ...current,
-      [listing.id]: { listingId: listing.id, wholesalePrice: 0, minimumQuantity: 1, packIncrement: 1, ...current[listing.id], [field]: value },
-    }))
+    const current = products[listing.id]
+    updateProgrammeDraft({
+      products: {
+        ...products,
+        [listing.id]: {
+          listingId: listing.id,
+          wholesalePrice: current?.wholesalePrice ?? 0,
+          minimumQuantity: current?.minimumQuantity ?? 1,
+          packIncrement: current?.packIncrement ?? 1,
+          ...current,
+          [field]: value,
+        },
+      },
+    })
   }
   const copyProgrammeLink = async () => {
     if (!programme?.id) return
@@ -221,13 +245,16 @@ export function PartnershipsView() {
 
       <nav aria-label="Partnership sections" className="flex flex-wrap gap-2">
         {([
-          ['programme', 'Your programme'],
-          ['applications', 'Applications' + (pendingCount ? ' · ' + pendingCount : '')],
+          ...(!programmeAccessDenied ? [
+            ['programme', 'Your programme'],
+            ['applications', 'Applications' + (pendingCount ? ' · ' + pendingCount : '')],
+          ] as const : []),
           ['retailer', 'My retailer relationships'],
           ['discover', 'Find programmes'],
-        ] as const).map(([key, label]) => (
-          <button key={key} type="button" onClick={() => setTab(key)}
-            className={'rounded-full border px-3.5 py-2 text-sm font-medium transition-colors ' + (tab === key ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground/75 hover:bg-secondary')}>
+        ]).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setTab(key as typeof tab)}
+            aria-current={activeTab === key ? 'page' : undefined}
+            className={'rounded-full border px-3.5 py-2 text-sm font-medium transition-colors ' + (activeTab === key ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground/75 hover:bg-secondary')}>
             {label}
           </button>
         ))}
@@ -235,7 +262,7 @@ export function PartnershipsView() {
 
       {feedback ? <div role="status" className="rounded-xl border bg-secondary/40 px-4 py-3 text-sm">{feedback}</div> : null}
 
-      {tab === 'programme' ? (
+      {activeTab === 'programme' ? (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,.8fr)]">
           <div className="space-y-5">
             <section className="rounded-2xl border bg-card p-4 sm:p-5">
@@ -244,29 +271,29 @@ export function PartnershipsView() {
                 <span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + (programmeStatus === 'ACTIVE' ? 'bg-primary/10 text-primary' : 'bg-secondary text-muted-foreground')}>{programmeStatus === 'ACTIVE' ? 'Published' : programmeStatus === 'PAUSED' ? 'Paused' : 'Draft'}</span>
               </div>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-title">Programme name</Label><Input id="wholesale-title" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></div>
-                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-description">What retailers can expect</Label><Textarea id="wholesale-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={1000} placeholder="Describe your products, service and how your retailer network works." /></div>
-                <div className="space-y-1.5"><Label htmlFor="wholesale-area">Service area</Label><Input id="wholesale-area" value={serviceArea} onChange={(e) => setServiceArea(e.target.value)} placeholder="e.g. Kampala and Wakiso" /></div>
-                <div className="space-y-1.5"><Label htmlFor="wholesale-open-min">Opening order minimum (UGX)</Label><Input id="wholesale-open-min" type="number" min="0" value={openingMinimum} onChange={(e) => setOpeningMinimum(e.target.value)} placeholder="Optional" /></div>
-                <div className="space-y-1.5"><Label htmlFor="wholesale-reorder-min">Reorder minimum (UGX)</Label><Input id="wholesale-reorder-min" type="number" min="0" value={reorderMinimum} onChange={(e) => setReorderMinimum(e.target.value)} placeholder="Optional" /></div>
+                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-title">Programme name</Label><Input id="wholesale-title" value={title} maxLength={80} onChange={(e) => updateProgrammeDraft({ title: e.target.value })} /></div>
+                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-description">What retailers can expect</Label><Textarea id="wholesale-description" value={description} onChange={(e) => updateProgrammeDraft({ description: e.target.value })} rows={3} maxLength={1000} placeholder="Describe your products, service and how your retailer network works." /></div>
+                <div className="space-y-1.5"><Label htmlFor="wholesale-area">Service area</Label><Input id="wholesale-area" value={serviceArea} onChange={(e) => updateProgrammeDraft({ serviceArea: e.target.value })} placeholder="e.g. Kampala and Wakiso" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wholesale-open-min">Opening order minimum (UGX)</Label><Input id="wholesale-open-min" type="number" min="0" value={openingMinimum} onChange={(e) => updateProgrammeDraft({ openingMinimum: e.target.value })} placeholder="Optional" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wholesale-reorder-min">Reorder minimum (UGX)</Label><Input id="wholesale-reorder-min" type="number" min="0" value={reorderMinimum} onChange={(e) => updateProgrammeDraft({ reorderMinimum: e.target.value })} placeholder="Optional" /></div>
               </div>
             </section>
 
             <section className="rounded-2xl border bg-card p-4 sm:p-5">
-              <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">Retailer standards</h2><p className="mt-1 text-sm text-muted-foreground">Choose what applicants must answer and what you expect after approval.</p></div><Button variant="outline" size="sm" onClick={() => setCriteria((items) => [...items, { title: '', description: '', importance: 'REQUIRED', timing: 'APPLICATION', evidenceType: 'TEXT', sortOrder: items.length }])}><Plus className="mr-1 size-4" aria-hidden /> Add standard</Button></div>
+              <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">Retailer standards</h2><p className="mt-1 text-sm text-muted-foreground">Choose what applicants must answer and what you expect after approval.</p></div><Button variant="outline" size="sm" onClick={() => updateProgrammeDraft({ criteria: [...criteria, { title: '', description: '', importance: 'REQUIRED', timing: 'APPLICATION', evidenceType: 'TEXT', sortOrder: criteria.length }] })}><Plus className="mr-1 size-4" aria-hidden /> Add standard</Button></div>
               <div className="mt-4 space-y-3">
                 {criteria.map((item, index) => (
                   <div key={item.id ?? 'new-' + index} className="rounded-xl border border-border/70 p-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Input aria-label="Requirement title" value={item.title} onChange={(e) => setCriteria((all) => all.map((x, i) => i === index ? { ...x, title: e.target.value } : x))} placeholder="e.g. Operating retail shop" />
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setCriteria((all) => all.filter((_, i) => i !== index))}>Remove</Button>
+                      <Input aria-label="Requirement title" value={item.title} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, title: e.target.value } : x) })} placeholder="e.g. Operating retail shop" />
+                      <Button type="button" variant="ghost" size="sm" onClick={() => updateProgrammeDraft({ criteria: criteria.filter((_, i) => i !== index) })}>Remove</Button>
                     </div>
-                    <Textarea className="mt-2" aria-label="Requirement description" value={item.description} onChange={(e) => setCriteria((all) => all.map((x, i) => i === index ? { ...x, description: e.target.value } : x))} rows={2} placeholder="Explain what the retailer should provide." />
+                    <Textarea className="mt-2" aria-label="Requirement description" value={item.description} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, description: e.target.value } : x) })} rows={2} placeholder="Explain what the retailer should provide." />
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      <select aria-label="Requirement type" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.importance} onChange={(e) => setCriteria((all) => all.map((x, i) => i === index ? { ...x, importance: e.target.value as Criterion['importance'] } : x))}>
+                      <select aria-label="Requirement type" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.importance} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, importance: e.target.value as Criterion['importance'] } : x) })}>
                         <option value="REQUIRED">Required</option><option value="PREFERRED">Preferred</option><option value="ONGOING">Ongoing standard</option>
                       </select>
-                      <select aria-label="When it applies" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.timing} onChange={(e) => setCriteria((all) => all.map((x, i) => i === index ? { ...x, timing: e.target.value as Criterion['timing'] } : x))}>
+                      <select aria-label="When it applies" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.timing} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, timing: e.target.value as Criterion['timing'] } : x) })}>
                         <option value="APPLICATION">During application</option><option value="BEFORE_FIRST_ORDER">Before first order</option><option value="ONGOING">While partnered</option>
                       </select>
                     </div>
@@ -284,12 +311,12 @@ export function PartnershipsView() {
                   return (
                     <div key={listing.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start">
                       <label className="flex min-w-0 flex-1 items-start gap-3 text-sm">
-                        <input type="checkbox" className="mt-1 size-4 accent-primary" checked={Boolean(product)} onChange={(e) => setProducts((all) => {
-                          const next = { ...all }
+                        <input type="checkbox" className="mt-1 size-4 accent-primary" checked={Boolean(product)} onChange={(e) => (() => {
+                          const next = { ...products }
                           if (e.target.checked) next[listing.id] = { listingId: listing.id, wholesalePrice: listing.price ?? 0, minimumQuantity: 1, packIncrement: 1 }
                           else delete next[listing.id]
-                          return next
-                        })} />
+                          updateProgrammeDraft({ products: next })
+                        })()} />
                         <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}</span></span>
                       </label>
                       {product ? <div className="grid grid-cols-3 gap-2 sm:w-[390px]">
@@ -329,7 +356,7 @@ export function PartnershipsView() {
         </div>
       ) : null}
 
-      {tab === 'applications' ? (
+      {activeTab === 'applications' ? (
         <section className="grid items-start gap-4 lg:grid-cols-[minmax(260px,.75fr)_minmax(0,1.25fr)]">
           <div className="overflow-hidden rounded-2xl border bg-card">
             <div className="border-b p-4"><h2 className="font-semibold">Retailer applications</h2><p className="mt-1 text-xs text-muted-foreground">Private to your shop</p></div>
@@ -377,7 +404,7 @@ export function PartnershipsView() {
         </section>
       ) : null}
 
-      {tab === 'discover' ? (
+      {activeTab === 'discover' ? (
         <section className="space-y-4">
           <div><h2 className="text-lg font-semibold">Retailer programmes</h2><p className="text-sm text-muted-foreground">Explore wholesalers accepting applications. Their wholesale prices stay private until they approve your shop.</p></div>
           {(discoverQuery.data?.programmes ?? []).map((item) => (
@@ -398,7 +425,7 @@ export function PartnershipsView() {
         </section>
       ) : null}
 
-      {tab === 'retailer' ? (
+      {activeTab === 'retailer' ? (
         <section className="space-y-3">
           <div><h2 className="text-lg font-semibold">My retailer relationships</h2><p className="text-sm text-muted-foreground">Applications and wholesale access you've received from other businesses.</p></div>
           {outgoing.map((item) => <RetailerRelationshipCard key={item.id} application={item} onUpdated={() => qc.invalidateQueries({ queryKey: ['retailer-applications', user?.id] })} />)}
