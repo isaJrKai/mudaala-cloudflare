@@ -22,6 +22,7 @@ export type ViewName =
   | 'messages'
   | 'following'
   | 'business'
+  | 'mvps'
 
 export interface View {
   name: ViewName
