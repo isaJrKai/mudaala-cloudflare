@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { Prisma } from '@prisma/client'
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
@@ -51,7 +52,7 @@ export async function POST(request: Request, context: Context) {
         retailerId: retailer.id,
         businessNameSnapshot: profile.businessName,
         programmeTitleSnapshot: programme.title,
-        requirementsSnapshot: programme.requirements,
+        requirementsSnapshot: programme.requirements as Prisma.InputJsonValue,
         acceptedTermsText: programme.termsText,
         acceptedTermsAt: programme.termsText?.trim() ? new Date() : null,
         profileSnapshot: {
