@@ -22,7 +22,22 @@ export async function PATCH(request: Request, context: Context) {
       throw new ApiError(409, 'Wholesale access is not active for this partnership.')
     }
     const timing = isInformationRequest ? 'APPLICATION' : 'BEFORE_FIRST_ORDER'
-    const allowedCriteria = application.programme.criteria.filter((item) => item.timing === timing)
+    const savedTerms = application.partnership?.termsSnapshot
+    const savedRequirements = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms) && 'requirements' in savedTerms && Array.isArray(savedTerms.requirements)
+      ? savedTerms.requirements
+      : []
+    const agreedCriteria = savedRequirements
+      .filter((item): item is { id: string; title: string; description: string; importance: string; timing: string; evidenceType: string } =>
+        typeof item === 'object' && item !== null &&
+        'id' in item && typeof item.id === 'string' &&
+        'title' in item && typeof item.title === 'string' &&
+        'description' in item && typeof item.description === 'string' &&
+        'importance' in item && typeof item.importance === 'string' &&
+        'timing' in item && typeof item.timing === 'string' &&
+        'evidenceType' in item && typeof item.evidenceType === 'string')
+      .map((item) => ({ ...item, isActive: true }))
+    const allowedCriteria = (isInformationRequest ? application.programme.criteria : agreedCriteria)
+      .filter((item) => item.timing === timing)
     const allowedIds = new Set(allowedCriteria.map((item) => item.id))
     if (data.answers.some((item) => !allowedIds.has(item.criterionId))) {
       throw new ApiError(400, 'Your response includes a requirement that is not open for this step.')
