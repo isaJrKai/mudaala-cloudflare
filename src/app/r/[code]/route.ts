@@ -18,7 +18,7 @@ export async function GET(request: Request, context: Context) {
               include: {
                 listing: {
                   select: {
-                    id: true, type: true, status: true, isSeed: true, expiresAt: true,
+                    id: true, type: true, status: true, isSeed: true, availabilityStatus: true, expiresAt: true,
                     user: { select: { suspendedAt: true, profile: { select: { moderationStatus: true, isSeed: true } } } },
                   },
                 },
@@ -34,7 +34,7 @@ export async function GET(request: Request, context: Context) {
     const listing = offer?.listing
     if (!referral || !partnership || partnership.status !== 'APPROVED' || !offer || offer.status !== 'ACTIVE' ||
       (offer.startsAt && offer.startsAt > now) || (offer.endsAt && offer.endsAt <= now) ||
-      !listing || listing.type !== 'OFFER' || listing.status !== 'ACTIVE' || listing.isSeed ||
+      !listing || listing.type !== 'OFFER' || listing.status !== 'ACTIVE' || listing.isSeed || listing.availabilityStatus === 'OUT_OF_STOCK' ||
       listing.expiresAt <= now || listing.user.suspendedAt || listing.user.profile?.moderationStatus !== 'ACTIVE' || listing.user.profile?.isSeed) {
       throw new ApiError(404, 'This recommendation link is no longer active.')
     }
