@@ -39,6 +39,8 @@ CREATE TABLE "AffiliatePartnership" (
   "acceptedCommissionValue" DECIMAL(14,2) NOT NULL,
   "acceptedCurrency" TEXT NOT NULL,
   "acceptedTermsText" TEXT NOT NULL DEFAULT '',
+  "acceptedProgrammeTermsVersion" TEXT NOT NULL,
+  "acceptedProgrammeTermsAt" TIMESTAMP(3) NOT NULL,
   "acceptedAt" TIMESTAMP(3),
   "revokedAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
