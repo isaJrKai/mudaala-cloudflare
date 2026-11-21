@@ -108,9 +108,14 @@ export function MvpsView() {
     ])
   }
   const apply = useMutation({
-    mutationFn: (id: string) => apiPost<{ message?: string }>('/api/mvp/offers/' + encodeURIComponent(id) + '/apply', {
-      acceptProgrammeTerms: true, acceptOfferTerms: true, programmeTermsVersion: MVP_PROGRAMME_TERMS_VERSION,
-    }),
+    mutationFn: (id: string) => {
+      const offer = opportunitiesQuery.data?.offers.find((item) => item.id === id)
+      if (!offer) throw new Error('This offer is no longer available. Refresh the page and try again.')
+      return apiPost<{ message?: string }>('/api/mvp/offers/' + encodeURIComponent(id) + '/apply', {
+        acceptProgrammeTerms: true, acceptOfferTerms: true,
+        offerTermsText: offer.termsText, programmeTermsVersion: MVP_PROGRAMME_TERMS_VERSION,
+      })
+    },
     onMutate: (id) => setWorking(id),
     onSuccess: async (result) => { setFeedback(result.message || 'Your request has been sent.'); await refresh() },
     onError: (error: Error) => setFeedback(error.message),
@@ -260,7 +265,7 @@ export function MvpsView() {
               <div className="space-y-1"><Label htmlFor="mvp-reward-value">{commissionType === 'PERCENT' ? 'Reward percentage' : 'Reward for each item (UGX)'}</Label><Input id="mvp-reward-value" type="number" min="0.01" max={commissionType === 'PERCENT' ? 50 : 100000000} step="0.01" value={commissionValue} onChange={(event) => setCommissionValue(event.target.value)} /></div>
               <div className="space-y-1"><Label htmlFor="mvp-approval">Who can join?</Label><select id="mvp-approval" value={applicationMode} onChange={(event) => setApplicationMode(event.target.value as 'OPEN' | 'APPROVAL')} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="APPROVAL">I approve each request</option><option value="OPEN">People can join straight away</option></select></div>
             </div>
-            <div className="space-y-1"><Label htmlFor="mvp-terms">Shop-specific reward conditions (required)</Label><Input id="mvp-terms" maxLength={1200} value={termsText} onChange={(event) => setTermsText(event.target.value)} placeholder="State when a sale qualifies, how returns are handled and when you pay the reward." /><p className="text-xs text-muted-foreground">Be specific about fulfilment, cancellations or returns, when the reward is cleared and payment timing. MVPs must see these conditions before joining.</p></div>
+            <div className="space-y-1"><Label htmlFor="mvp-terms">Shop-specific reward conditions (required)</Label><textarea id="mvp-terms" maxLength={1200} rows={3} value={termsText} onChange={(event) => setTermsText(event.target.value)} placeholder="State when a sale qualifies, how returns are handled and when you pay the reward." className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" /><p className="text-xs text-muted-foreground">Be specific about fulfilment, cancellations or returns, when the reward is cleared and payment timing. MVPs must see these conditions before joining.</p></div>
             <Button disabled={!listingId || !commissionValue || Number(commissionValue) <= 0 || termsText.trim().length < 40 || createOffer.isPending} onClick={() => createOffer.mutate()}>{createOffer.isPending ? 'Publishing…' : 'Publish MVP offer'}</Button>
           </div>
         ) : null}
