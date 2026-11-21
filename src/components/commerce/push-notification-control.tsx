@@ -40,8 +40,21 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
 
   useEffect(() => {
     let cancelled = false
+    let configurationReady = false
+    let configurationCheck: Promise<void> | null = null
 
-    async function refreshStatus() {
+    async function ensureConfigured() {
+      if (configurationReady) return
+      if (!configurationCheck) {
+        configurationCheck = apiGet<PublicKeyResponse>('/api/push-subscriptions').then(() => {
+          configurationReady = true
+          if (!cancelled) setConfigured(true)
+        })
+      }
+      await configurationCheck
+    }
+
+    async function refreshStatus(syncExisting = false) {
       const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
         || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
       const standalone = window.matchMedia('(display-mode: standalone)').matches
@@ -77,9 +90,8 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
       }
 
       try {
-        await apiGet<PublicKeyResponse>('/api/push-subscriptions')
+        await ensureConfigured()
         if (cancelled) return
-        setConfigured(true)
 
         const registration = await navigator.serviceWorker.getRegistration('/')
         const subscription = await registration?.pushManager.getSubscription()
@@ -88,24 +100,23 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
           return
         }
 
-        // A browser subscription can survive a sign-out or a lost database
-        // row. Re-save the already-authorized endpoint for this signed-in
-        // account; this does not display a notification or request permission.
-        await apiPost('/api/push-subscriptions', serializeSubscription(subscription))
+        // Re-save only on the first mount so an authorized browser endpoint
+        // can recover after sign-in, without writing on every tab focus.
+        if (syncExisting) await apiPost('/api/push-subscriptions', serializeSubscription(subscription))
         if (!cancelled) {
           setEnabled(true)
-          setMessage('')
+          if (syncExisting) setMessage('')
         }
       } catch {
         if (!cancelled) {
-          setConfigured(false)
+          if (!configurationReady) setConfigured(false)
           setEnabled(false)
           setMessage('Mudaala could not check device alerts right now. Your in-app alerts are still available.')
         }
       }
     }
 
-    void refreshStatus()
+    void refreshStatus(true)
     const onFocus = () => { void refreshStatus() }
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') void refreshStatus()
@@ -129,6 +140,21 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
       setMessage(error instanceof Error ? error.message : 'Mudaala could not send the test alert. Try again.')
     } finally {
       setTesting(false)
+    }
+  }
+
+  async function testCurrentDevice() {
+    try {
+      const registration = await navigator.serviceWorker.getRegistration('/')
+      const subscription = await registration?.pushManager.getSubscription()
+      if (!subscription) {
+        setEnabled(false)
+        setMessage('This browser no longer has a push subscription. Turn alerts on again to reconnect it.')
+        return
+      }
+      await sendTestAlert(subscription.endpoint)
+    } catch {
+      setMessage('Mudaala could not reach this device connection. Turn alerts off and on again, then try the test.')
     }
   }
 
@@ -267,14 +293,7 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {enabled ? (
             <>
-              <Button type="button" size="sm" variant="outline" className="h-9 gap-1.5 border-[#174a35]/25 text-[#174a35]" onClick={() => {
-                void navigator.serviceWorker.getRegistration('/').then((registration) =>
-                  registration?.pushManager.getSubscription(),
-                ).then((subscription) => {
-                  if (subscription) void sendTestAlert(subscription.endpoint)
-                  else setMessage('This browser no longer has a push subscription. Turn alerts on again to reconnect it.')
-                })
-              }} disabled={testing || busy}>
+              <Button type="button" size="sm" variant="outline" className="h-9 gap-1.5 border-[#174a35]/25 text-[#174a35]" onClick={() => { void testCurrentDevice() }} disabled={testing || busy}>
                 {testing ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
                 {testing ? 'Sending' : 'Send test'}
               </Button>
