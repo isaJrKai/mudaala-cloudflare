@@ -241,7 +241,7 @@ export default async function AdPage({ params }: Params) {
       <main className="space-y-4 px-4 py-4">
         {cameFromMvp ? (
           <aside className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm leading-relaxed text-foreground">
-            Recommended by a Mudaala Most Valuable Partner. The person who shared this product may earn a reward if you complete a purchase. You buy directly from the shop.
+            Recommended by a Mudaala Most Valuable Partner. The person who shared this product may earn a reward if you complete a purchase. You buy directly from the shop. <a href="/mvp-terms" className="font-medium underline underline-offset-2">Read the programme terms</a>.
           </aside>
         ) : null}
         {/* Large, uncropped product images with the same arrow-based viewer as the in-app detail page. */}
