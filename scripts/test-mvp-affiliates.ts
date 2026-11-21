@@ -48,6 +48,12 @@ async function requestJson(path: string, options: RequestInit = {}, token?: stri
 }
 
 async function run() {
+  const publicTerms = await fetch(BASE + '/mvp-terms')
+  assertStatus(publicTerms.status, 200, 'public Most Valuable Partner programme terms page is available')
+  const publicTermsHtml = await publicTerms.text()
+  assert.match(publicTermsHtml, /Most Valuable Partner Programme Terms/, 'public terms page exposes its title')
+  assert.match(publicTermsHtml, /v1\.0-2026-11-21/, 'public terms page exposes the current version')
+
   const merchant = await createUser('merchant')
   const mvp = await createUser('partner')
   const buyer = await createUser('buyer')
