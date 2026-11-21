@@ -111,6 +111,26 @@ async function run() {
   }, wholesaler.token)
   assertStatus(invalidProduct.status, 400, 'wholesaler cannot add another shop product to their programme')
 
+  // A wholesaler may publish an open-access programme without inventing a mandatory qualification question.
+  // Preferred and ongoing standards remain available when they are genuinely useful.
+  const noMandatoryCriteria = await requestJson('/api/my/wholesale-programme', {
+    method: 'PUT',
+    body: JSON.stringify({
+      ...programmeBody,
+      criteria: [{
+        title: 'Relevant product experience',
+        description: 'Experience serving customers in this product category.',
+        importance: 'PREFERRED', timing: 'APPLICATION', evidenceType: 'TEXT', sortOrder: 0,
+      }],
+    }),
+  }, wholesaler.token)
+  assertStatus(noMandatoryCriteria.status, 200, 'active programme may use preferred standards without forcing a mandatory criterion')
+
+  const restoreRequiredCriteria = await requestJson('/api/my/wholesale-programme', {
+    method: 'PUT', body: JSON.stringify(programmeBody),
+  }, wholesaler.token)
+  assertStatus(restoreRequiredCriteria.status, 200, 'wholesaler can restore required application and first-order standards')
+
   const savedProgramme = await requestJson('/api/my/wholesale-programme', {
     method: 'PUT', body: JSON.stringify(programmeBody),
   }, wholesaler.token)
