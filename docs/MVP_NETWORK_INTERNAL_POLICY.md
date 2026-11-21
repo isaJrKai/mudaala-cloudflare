@@ -172,4 +172,6 @@ Before public expansion beyond a limited pilot:
 - verify the product disclosure, consent record, offer-specific terms, referral attribution and direct-payment disclaimer in production; and
 - approve any future wallet, custody, payout automation or payments integration separately.
 
+Legal-review starting points include the [Data Protection and Privacy Act, Cap. 97 (ULII consolidation)](https://ulii.org/en/akn/ug/act/2019/9/eng%402023-12-31) and the [Electronic Transactions Act, Cap. 99 (ULII consolidation)](https://ulii.org/en/akn/ug/act/2011/8/eng%402023-12-31), including its electronic-commerce consumer-information provisions. Counsel must confirm the versions, amendments, regulations and other applicable requirements in force at the time of launch.
+
 This pilot policy is an operational baseline, not evidence of formal legal compliance or government approval. Record gaps openly and do not describe a planned control as already operating.
