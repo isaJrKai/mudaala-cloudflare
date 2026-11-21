@@ -92,6 +92,10 @@ model User {
   affiliateConversionsAsMerchant AffiliateConversion[] @relation("AffiliateConversionMerchant")
   affiliateConversionsAsMVP AffiliateConversion[] @relation("AffiliateConversionMVP")
   affiliateConversionEvents AffiliateConversionEvent[] @relation("AffiliateConversionActor")
+  wholesaleProgrammes WholesaleProgramme[] @relation("WholesaleProgrammeWholesaler")
+  retailerApplications RetailerApplication[] @relation("RetailerApplicationRetailer")
+  wholesalePartnerships WholesalePartnership[] @relation("WholesalePartnershipRetailer")
+  retailerApplicationEvents RetailerApplicationEvent[] @relation("RetailerApplicationEventActor")
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -602,6 +606,130 @@ model AffiliateConversionEvent {
 
   @@index([conversionId, createdAt])
   @@index([actorId, createdAt])
+}
+
+// Wholesaler-owned retailer programmes. A programme belongs to one seller account;
+// each retailer application and its resulting commercial permissions are private to
+// that specific wholesaler-retailer relationship.
+model WholesaleProgramme {
+  id                   String   @id @default(cuid())
+  wholesalerId         String   @unique
+  wholesaler           User     @relation("WholesaleProgrammeWholesaler", fields: [wholesalerId], references: [id], onDelete: Cascade)
+  title                String   @default("Retailer partnership")
+  description          String   @default("")
+  serviceArea          String?
+  status               String   @default("DRAFT") // DRAFT | ACTIVE | PAUSED
+  openingOrderMinimum  Decimal? @db.Decimal(14, 2)
+  reorderOrderMinimum  Decimal? @db.Decimal(14, 2)
+  currency             String   @default("UGX")
+  criteria             WholesaleCriterion[]
+  products             WholesaleProgrammeProduct[]
+  applications         RetailerApplication[]
+  partnerships         WholesalePartnership[]
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([status, updatedAt])
+}
+
+model WholesaleCriterion {
+  id          String   @id @default(cuid())
+  programmeId String
+  programme   WholesaleProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @default("")
+  importance  String   @default("REQUIRED") // REQUIRED | PREFERRED | ONGOING
+  timing      String   @default("APPLICATION") // APPLICATION | BEFORE_FIRST_ORDER | ONGOING
+  evidenceType String  @default("TEXT") // TEXT | ACKNOWLEDGEMENT
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([programmeId, isActive, sortOrder])
+}
+
+model WholesaleProgrammeProduct {
+  id               String   @id @default(cuid())
+  programmeId      String
+  programme        WholesaleProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  listingId        String
+  listing          Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  wholesalePrice   Decimal  @db.Decimal(14, 2)
+  minimumQuantity  Decimal  @default(1) @db.Decimal(14, 3)
+  packIncrement    Decimal  @default(1) @db.Decimal(14, 3)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([programmeId, listingId])
+  @@index([programmeId, isActive])
+  @@index([listingId])
+}
+
+model RetailerApplication {
+  id                    String   @id @default(cuid())
+  programmeId           String
+  programme             WholesaleProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  retailerId            String
+  retailer              User     @relation("RetailerApplicationRetailer", fields: [retailerId], references: [id], onDelete: Cascade)
+  status                String   @default("SUBMITTED") // SUBMITTED | UNDER_REVIEW | NEEDS_INFORMATION | APPROVED | CONDITIONAL | DECLINED | WITHDRAWN
+  businessNameSnapshot  String
+  businessPhoneSnapshot String
+  businessAreaSnapshot  String?
+  answers               Json
+  informationRequest    String?
+  decisionReason        String?
+  reviewerNote          String?
+  reapplyAt             DateTime?
+  submittedAt           DateTime @default(now())
+  decidedAt             DateTime?
+  events                RetailerApplicationEvent[]
+  partnership           WholesalePartnership?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([programmeId, status, submittedAt])
+  @@index([retailerId, status, updatedAt])
+}
+
+model RetailerApplicationEvent {
+  id            String   @id @default(cuid())
+  applicationId String
+  application   RetailerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actorId       String?
+  actor         User?    @relation("RetailerApplicationEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  eventType     String
+  message       String?
+  visibility    String   @default("PUBLIC") // PUBLIC | INTERNAL
+  createdAt     DateTime @default(now())
+
+  @@index([applicationId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model WholesalePartnership {
+  id                  String   @id @default(cuid())
+  programmeId         String
+  programme           WholesaleProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  retailerId          String
+  retailer            User     @relation("WholesalePartnershipRetailer", fields: [retailerId], references: [id], onDelete: Cascade)
+  applicationId       String   @unique
+  application         RetailerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status              String   @default("ACTIVE") // ACTIVE | CONDITIONAL | PAUSED | SUSPENDED | ENDED
+  allowedListingIds   Json
+  openingOrderMinimum Decimal? @db.Decimal(14, 2)
+  reorderOrderMinimum Decimal? @db.Decimal(14, 2)
+  paymentMethod       String   @default("PREPAID")
+  conditionText       String?
+  termsSnapshot       Json?
+  acceptedTermsAt     DateTime @default(now())
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([programmeId, retailerId])
+  @@index([retailerId, status, updatedAt])
+  @@index([programmeId, status, updatedAt])
 }
 
 // A buyer follows a shop to keep that seller in their personal market.
