@@ -47,6 +47,8 @@ function CurrentViewContent() {
   switch (view.name) {
     case 'home':
       return <HomeDashboard />
+    case 'mvps':
+      return <Suspense fallback={<div className="p-4 text-sm text-muted-foreground" role="status">Loading your MVP activity...</div>}><MvpsView /></Suspense>
     case 'business':
       return (
         <Suspense fallback={<div className="p-4 text-sm text-muted-foreground" role="status">Loading your business...</div>}>
