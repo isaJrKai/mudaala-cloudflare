@@ -36,6 +36,18 @@ function assertStatus(actual: number, expected: number, label: string) {
   assert.equal(actual, expected, label + ': expected HTTP ' + expected + ', got ' + actual)
 }
 
+function containsKeyDeep(value: unknown, key: string): boolean {
+  if (Array.isArray(value)) return value.some((item) => containsKeyDeep(item, key))
+  if (!value || typeof value !== 'object') return false
+  return Object.entries(value).some(([entryKey, child]) => entryKey === key || containsKeyDeep(child, key))
+}
+
+function containsExactValueDeep(value: unknown, expected: number): boolean {
+  if (Array.isArray(value)) return value.some((item) => containsExactValueDeep(item, expected))
+  if (value && typeof value === 'object') return Object.values(value).some((child) => containsExactValueDeep(child, expected))
+  return value === expected || value === String(expected)
+}
+
 async function requestJson(path: string, options: RequestInit = {}, token?: string) {
   const headers = new Headers(options.headers)
   headers.set('content-type', 'application/json')
@@ -139,9 +151,8 @@ async function run() {
 
   const publicProgramme = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id))
   assertStatus(publicProgramme.status, 200, 'public programme is viewable without a session')
-  const publicText = JSON.stringify(publicProgramme.body)
-  assert.equal(publicText.includes('wholesalePrice'), false, 'public programme never exposes wholesale prices')
-  assert.equal(publicText.includes('7000'), false, 'public programme never exposes agreed wholesale amounts')
+  assert.equal(containsKeyDeep(publicProgramme.body, 'wholesalePrice'), false, 'public programme never exposes wholesale price fields')
+  assert.equal(containsExactValueDeep(publicProgramme.body, 7000), false, 'public programme never exposes the agreed wholesale amount')
   assert.equal(publicProgramme.body.programme.products.length, 1, 'public programme shows the product catalogue')
   assert.equal(publicProgramme.body.programme.products[0].listedPrice, 12000, 'public programme shows the ordinary listed price as a reference')
   const discovery = await requestJson('/api/wholesale-programmes')
