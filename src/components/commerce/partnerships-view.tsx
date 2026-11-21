@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, Copy, Handshake, Plus, Store, Users } from 'lucide-react'
-import { apiFetch, apiGet, apiPatch } from '@/lib/client'
+import { apiFetch, apiGet, apiPatch, apiPost } from '@/lib/client'
 import type { Listing } from '@/lib/client'
 import { useSession } from '@/hooks/use-session'
 import { useAppStore } from '@/lib/store'
@@ -49,7 +49,12 @@ type RetailerApplication = {
     preOrderRequirements: Array<{ id: string; title: string; description: string; importance: string; response: string }>
     preOrderReady: boolean
   }
-  partnership: null | { status: string; paymentMethod: string; conditionText: string | null; products: Array<{ listingId: string; title: string; category: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number }> }
+  partnership: null | {
+    id: string; status: string; paymentMethod: string; conditionText: string | null;
+    termsVersion: string | null; proposedStatus: string | null; acceptedTermsAt: string | null;
+    offeredProducts: Array<{ listingId: string; title: string; category: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number }>
+    products: Array<{ listingId: string; title: string; category: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number }>
+  }
 }
 
 const ugx = (value: number | null) => value === null ? 'Not set' : new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX', maximumFractionDigits: 0 }).format(value)
@@ -402,9 +407,11 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [termsAccepted, setTermsAccepted] = useState(false)
   const existing = new Map((application.answers ?? []).map((item) => [item.criterionId, item.response]))
   const status = statusLabel[application.status] ?? application.status
   const informationRequest = application.status === 'NEEDS_INFORMATION'
+  const pendingAcceptance = application.partnership?.status === 'PENDING_ACCEPTANCE'
   const preOrderOpen = Boolean(
     application.partnership &&
     ['ACTIVE', 'CONDITIONAL'].includes(application.partnership.status) &&
@@ -414,6 +421,21 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
   const editableCriteria = informationRequest
     ? application.programme.criteria.filter((item) => item.timing === 'APPLICATION')
     : application.programme.preOrderRequirements
+
+  const acceptPartnership = async () => {
+    if (!application.partnership?.termsVersion) return
+    setBusy(true); setNotice('')
+    try {
+      await apiPost('/api/my/wholesale-partnerships/' + application.id + '/accept', {
+        acceptTerms: true,
+        termsVersion: application.partnership.termsVersion,
+      })
+      setNotice('You accepted the wholesale terms. Complete any required first-order standards before arranging your first order.')
+      setTermsAccepted(false)
+      onUpdated()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not accept this partnership.') }
+    finally { setBusy(false) }
+  }
 
   const sendInformation = async () => {
     setBusy(true); setNotice('')
@@ -456,6 +478,25 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
       ) : null}
 
       {application.decisionReason ? <p className="mt-3 text-sm text-muted-foreground">{application.decisionReason}</p> : null}
+      {pendingAcceptance && application.partnership ? (
+        <section className="mt-4 space-y-3 rounded-xl border border-primary/30 bg-card p-4">
+          <div>
+            <h4 className="font-semibold">Wholesale offer waiting for your acceptance</h4>
+            <p className="mt-1 text-sm text-muted-foreground">The wholesaler has approved your application. Review the exact prices, quantities and prepaid arrangement before accepting. You are not committed until you confirm below.</p>
+          </div>
+          {application.partnership.conditionText ? <p className="rounded-lg bg-secondary/40 p-3 text-sm">{application.partnership.conditionText}</p> : null}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Opening order minimum</p><p className="mt-1 font-semibold">{ugx(application.programme.openingOrderMinimum)}</p></div>
+            <div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Reorder minimum</p><p className="mt-1 font-semibold">{ugx(application.programme.reorderOrderMinimum)}</p></div>
+          </div>
+          <div className="divide-y divide-border/70">
+            {application.partnership.offeredProducts.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}
+          </div>
+          <p className="text-xs text-muted-foreground">Payment is prepaid and arranged directly with the wholesaler. Mudaala does not collect or verify payment or arrange delivery. Your approved status: {application.partnership.proposedStatus === 'CONDITIONAL' ? 'conditional approval' : 'standard approval'}.</p>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I have reviewed and accept the listed wholesale prices, minimum quantities, order minimums, any stated conditions and prepaid arrangement.</span></label>
+          <Button size="sm" disabled={!termsAccepted || busy || !application.partnership.termsVersion || application.partnership.offeredProducts.length === 0} onClick={acceptPartnership}>{busy ? 'Accepting…' : 'Accept wholesale partnership'}</Button>
+        </section>
+      ) : null}
       {application.partnership ? (
         <div className="mt-4 space-y-3 border-t pt-4">
           <div className="flex items-center justify-between"><h4 className="font-semibold">Your wholesale access</h4><span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{statusLabel[application.partnership.status] ?? application.partnership.status}</span></div>
@@ -464,7 +505,7 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
           {application.programme.criteria.some((item) => item.timing === 'ONGOING') ? <div className="rounded-xl bg-secondary/30 p-3"><p className="text-xs font-semibold">Ongoing retailer standards</p><ul className="mt-2 space-y-1">{application.programme.criteria.filter((item) => item.timing === 'ONGOING').map((item) => <li key={item.id} className="text-xs text-muted-foreground">{item.title}{item.description ? ' — ' + item.description : ''}</li>)}</ul></div> : null}
           {application.partnership.products.length > 0 ? (
             <div className="divide-y divide-border/70">{application.partnership.products.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}</div>
-          ) : <p className="rounded-lg bg-secondary/35 p-3 text-sm text-muted-foreground">{application.programme.preOrderReady ? 'Your wholesale product list is currently unavailable. Contact the wholesaler.' : 'Your wholesale prices are locked until required first-order standards are completed.'}</p>}
+          ) : <p className="rounded-lg bg-secondary/35 p-3 text-sm text-muted-foreground">{pendingAcceptance ? 'Review and accept the wholesale offer above to activate your partnership.' : application.programme.preOrderReady ? 'Your wholesale product list is currently unavailable. Contact the wholesaler.' : 'Your wholesale prices are locked until required first-order standards are completed.'}</p>}
           <p className="text-xs text-muted-foreground">Payment is arranged directly with the wholesaler. Mudaala does not process this wholesale order.</p>
           <div className="flex flex-wrap gap-2">{application.wholesaler.phone ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'tel:' + application.wholesaler.phone}>Call wholesaler</a> : null}{application.wholesaler.whatsapp ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'https://wa.me/' + application.wholesaler.whatsapp.replace(/[^0-9]/g, '')} target="_blank" rel="noreferrer">Arrange first order on WhatsApp</a> : null}</div>
         </div>
