@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     const partnership = referral.partnership
     const offer = partnership.offer
     if (offer.merchantId !== merchant.id || offer.listing.userId !== merchant.id) throw new ApiError(404, 'This referral does not belong to your shop.')
-    if (!['APPROVED', 'PAUSED'].includes(partnership.status)) throw new ApiError(409, 'This MVP partnership is not active.')
+    if (!['APPROVED', 'PAUSED'].includes(partnership.status) && !(partnership.status === 'REVOKED' && data.enquiryId)) throw new ApiError(409, 'This MVP partnership is not active for new referrals.')
     if (partnership.mvpId === merchant.id) throw new ApiError(409, 'Your own account cannot earn a commission from your shop.')
     if (offer.listing.currency !== offer.currency) throw new ApiError(409, 'The product currency has changed. Review this offer before recording a sale.')
 
