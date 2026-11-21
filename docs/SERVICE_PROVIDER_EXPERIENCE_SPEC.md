@@ -259,5 +259,5 @@ The specification was rechecked against the current `main` Prisma schema and pro
 
 ### Current release boundary
 
-The 2026-11-21 read-only operational recheck still finds the execution freeze active. Cloudflare recorded 38 `exceededCpu` / HTTP 503 terminations and 2 CPU-limit events without a normal response status in the preceding 24 hours. The current Worker version had only one observed request in the first ten-minute sample after deployment, which is insufficient to establish recovery. The remaining backup, physical-device, feedback-delivery, legacy-thumbnail and phone-verification gates also remain open. This document remains documentation-only; do not start Stage 1 until the canonical master checklist formally clears the freeze.
+The 2026-11-21 read-only operational recheck still finds the execution freeze active. Cloudflare recorded 38 `exceededCpu` events: 36 with HTTP 503 and 2 without a normal response status in the preceding 24 hours. The current Worker version had only one observed request in the first ten-minute sample after deployment, which is insufficient to establish recovery. The remaining backup, physical-device, feedback-delivery, legacy-thumbnail and phone-verification gates also remain open. This document remains documentation-only; do not start Stage 1 until the canonical master checklist formally clears the freeze.
 
