@@ -191,7 +191,7 @@ async function run() {
     method: 'PATCH', body: JSON.stringify({ action: 'RECORD_PAYMENT', paymentChannel: 'MOBILE_MONEY', paymentReference: 'CI-MOMO-' + suffix }),
   }, merchant.token)
   assertStatus(payment.status, 200, 'merchant records direct payment evidence')
-  assert.match(payment.body.note, /not a payment verified by Mudaala/, 'API explicitly does not claim payment verification')
+  assert.match(payment.body.note, /Mudaala has not independently verified the transfer/, 'API explicitly does not claim payment verification')
   assert.equal(payment.body.conversion.status, 'PAID', 'reward is marked as recorded paid')
 
   const paidActivity = await requestJson('/api/mvp/me', {}, mvp.token)
