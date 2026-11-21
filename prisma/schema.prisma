@@ -92,6 +92,8 @@ model User {
   affiliateConversionsAsMerchant AffiliateConversion[] @relation("AffiliateConversionMerchant")
   affiliateConversionsAsMVP AffiliateConversion[] @relation("AffiliateConversionMVP")
   affiliateConversionEvents AffiliateConversionEvent[] @relation("AffiliateConversionActor")
+  wholesaleProgrammes WholesaleProgramme[] @relation("WholesaleProgrammeOwner")
+  wholesaleApplications WholesaleApplication[] @relation("WholesaleApplicationRetailer")
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -1116,4 +1118,49 @@ model ShopTagDailyStat {
   qrScans Int     @default(0)
 
   @@unique([tagId, day])
+}
+
+
+// A wholesaler-owned retailer programme. Requirements and benefits are
+// structured JSON so each wholesaler can configure its own standards without
+// forcing every business into one rigid qualification checklist.
+model WholesaleProgramme {
+  id          String   @id @default(cuid())
+  wholesalerId String
+  wholesaler  User     @relation("WholesaleProgrammeOwner", fields: [wholesalerId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @db.Text
+  status      String   @default("DRAFT") // DRAFT | PUBLISHED | PAUSED
+  requirements Json   @default("[]") // [{id,label,kind:REQUIRED|PREFERRED,description}]
+  benefits    Json     @default("[]") // plain-language benefits; no implied credit or fulfilment
+  termsText   String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  applications WholesaleApplication[]
+
+  @@unique([wholesalerId])
+  @@index([status, updatedAt])
+}
+
+model WholesaleApplication {
+  id                String   @id @default(cuid())
+  programmeId       String
+  programme         WholesaleProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  retailerId        String
+  retailer          User     @relation("WholesaleApplicationRetailer", fields: [retailerId], references: [id], onDelete: Cascade)
+  status            String   @default("PENDING") // PENDING | NEEDS_INFO | APPROVED | DECLINED | WITHDRAWN
+  businessNameSnapshot String
+  profileSnapshot   Json
+  answers           Json     @default("{}")
+  evidence          Json     @default("[]") // private evidence metadata; never returned publicly
+  applicantMessage  String?  @db.Text
+  reviewMessage     String?  @db.Text
+  reviewerId        String?
+  reviewedAt        DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([programmeId, retailerId])
+  @@index([retailerId, status, updatedAt])
+  @@index([programmeId, status, createdAt])
 }
