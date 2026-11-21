@@ -39,6 +39,7 @@ export async function POST(_request: Request, context: Context) {
         acceptedTermsText: offer.termsText,
         acceptedProgrammeTermsVersion: acceptance.programmeTermsVersion,
         acceptedProgrammeTermsAt: now,
+        acceptedOfferTermsAt: now,
         acceptedAt: approved ? now : null,
         ...(approved ? { referral: { create: { code: randomBytes(18).toString('base64url') } } } : {}),
       },
