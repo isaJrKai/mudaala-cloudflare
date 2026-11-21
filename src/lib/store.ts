@@ -101,6 +101,8 @@ export function viewToHash(view: View): string {
       return '#/following'
     case 'business':
       return '#/business'
+    case 'mvps':
+      return '#/mvps'
   }
 }
 
