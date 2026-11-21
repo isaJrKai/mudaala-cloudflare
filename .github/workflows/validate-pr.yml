@@ -213,10 +213,16 @@ jobs:
           VALUES ('mvp-migration-partner','mvp-migration-offer','mvp-migration-partner','APPROVED','PERCENT',8,'UGX',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
           INSERT INTO public."AffiliateReferral" ("id","partnershipId","code")
           VALUES ('mvp-migration-referral','mvp-migration-partner','mvp-migration-referral-code-1234');
+          RESET ROLE;
+          -- Enquiry's original runtime grants are applied by its chronological
+          -- commerce migration later in this workflow. Use the migration owner
+          -- here to prove the new nullable referral foreign key without
+          -- conflating this test with that separate pre-existing grant step.
           INSERT INTO public."Enquiry" ("id","listingId","merchantId","shopperId","contactChannel","affiliateReferralId")
           VALUES ('mvp-migration-enquiry','mvp-migration-listing','mvp-migration-merchant','mvp-migration-partner','WEB','mvp-migration-referral');
+          SET ROLE mudaala_runtime;
           INSERT INTO public."AffiliateConversion" ("id","referralId","partnershipId","offerId","merchantId","mvpId","listingId","enquiryId","idempotencyKey","quantity","productSubtotal","commissionAmount","currency","commissionTypeSnapshot","commissionValueSnapshot","updatedAt")
-          VALUES ('mvp-migration-conversion','mvp-migration-referral','mvp-migration-partner','mvp-migration-offer','mvp-migration-merchant','mvp-migration-partner','mvp-migration-listing','mvp-migration-enquiry','mvp-migration-idem',1,100000,8000,'UGX','PERCENT',8,CURRENT_TIMESTAMP);
+          VALUES ('mvp-migration-conversion','mvp-migration-referral','mvp-migration-partner','mvp-migration-offer','mvp-migration-merchant','mvp-migration-partner','mvp-migration-listing',NULL,'mvp-migration-idem',1,100000,8000,'UGX','PERCENT',8,CURRENT_TIMESTAMP);
           INSERT INTO public."AffiliateConversionEvent" ("id","conversionId","actorId","eventType")
           VALUES ('mvp-migration-event','mvp-migration-conversion','mvp-migration-merchant','CONFIRMED');
           RESET ROLE;
