@@ -519,8 +519,9 @@ jobs:
           grant_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('AffiliateOffer','AffiliatePartnership','AffiliateReferral','AffiliateConversion','AffiliateConversionEvent') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
           referral_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Enquiry' AND column_name='affiliateReferralId'")
           active_offer_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='AffiliateOffer' AND indexname='AffiliateOffer_one_active_per_listing_key'")
-          if [ "$table_count" != "5" ] || [ "$rls_count" != "5" ] || [ "$policy_count" != "10" ] || [ "$grant_count" != "20" ] || [ "$referral_column" != "1" ] || [ "$active_offer_index" != "1" ]; then
-            echo "MVP migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count enquiry_referral=$referral_column active_offer_index=$active_offer_index"
+          programme_acceptance_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='AffiliatePartnership' AND column_name IN ('acceptedProgrammeTermsVersion','acceptedProgrammeTermsAt')")
+          if [ "$table_count" != "5" ] || [ "$rls_count" != "5" ] || [ "$policy_count" != "10" ] || [ "$grant_count" != "20" ] || [ "$referral_column" != "1" ] || [ "$active_offer_index" != "1" ] || [ "$programme_acceptance_columns" != "2" ]; then
+            echo "MVP migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count enquiry_referral=$referral_column active_offer_index=$active_offer_index programme_acceptance_columns=$programme_acceptance_columns"
             exit 1
           fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
