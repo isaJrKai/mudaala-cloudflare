@@ -539,8 +539,8 @@ jobs:
           -- The Telegram commerce migration has already installed the existing
           -- Enquiry runtime grant and RLS policy; prove the new referral link
           -- is writable together with the new MVP records under that role.
-          INSERT INTO public."Enquiry" ("id","listingId","merchantId","shopperId","contactChannel","affiliateReferralId")
-          VALUES ('mvp-migration-enquiry','mvp-migration-listing','mvp-migration-merchant','mvp-migration-partner','WEB','mvp-migration-referral');
+          INSERT INTO public."Enquiry" ("id","listingId","merchantId","shopperId","contactChannel","affiliateReferralId","lastMessageAt","createdAt","updatedAt")
+          VALUES ('mvp-migration-enquiry','mvp-migration-listing','mvp-migration-merchant','mvp-migration-partner','WEB','mvp-migration-referral',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
           INSERT INTO public."AffiliateConversion" ("id","referralId","partnershipId","offerId","merchantId","mvpId","listingId","enquiryId","idempotencyKey","quantity","productSubtotal","commissionAmount","currency","commissionTypeSnapshot","commissionValueSnapshot","updatedAt")
           VALUES ('mvp-migration-conversion','mvp-migration-referral','mvp-migration-partner','mvp-migration-offer','mvp-migration-merchant','mvp-migration-partner','mvp-migration-listing',NULL,'mvp-migration-idem',1,100000,8000,'UGX','PERCENT',8,CURRENT_TIMESTAMP);
           INSERT INTO public."AffiliateConversionEvent" ("id","conversionId","actorId","eventType")
