@@ -102,6 +102,7 @@ export async function PATCH(request: Request, context: Context) {
               requirements: application.programme.criteria.map((item) => ({
                 id: item.id, title: item.title, description: item.description,
                 importance: item.importance, timing: item.timing,
+                evidenceType: item.evidenceType,
               })),
             },
           },
