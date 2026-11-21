@@ -42,7 +42,13 @@ type RetailerApplication = {
   id: string; status: string; submittedAt: string; answers: Array<{ criterionId: string; response: string }>
   informationRequest: string | null; decisionReason: string | null; reapplyAt: string | null
   wholesaler: { id: string; name: string; phone: string | null; whatsapp: string | null; county: string | null; area: string | null; photoUrl: string | null }
-  programme: { id: string; title: string; description: string; openingOrderMinimum: number | null; reorderOrderMinimum: number | null }
+  programme: {
+    id: string; title: string; description: string;
+    openingOrderMinimum: number | null; reorderOrderMinimum: number | null;
+    criteria: Array<{ id: string; title: string; description: string; importance: string; timing: string; evidenceType: string }>
+    preOrderRequirements: Array<{ id: string; title: string; description: string; importance: string; response: string }>
+    preOrderReady: boolean
+  }
   partnership: null | { status: string; paymentMethod: string; conditionText: string | null; products: Array<{ listingId: string; title: string; category: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number }> }
 }
 
@@ -398,13 +404,27 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
   const [busy, setBusy] = useState(false)
   const existing = new Map((application.answers ?? []).map((item) => [item.criterionId, item.response]))
   const status = statusLabel[application.status] ?? application.status
+  const informationRequest = application.status === 'NEEDS_INFORMATION'
+  const preOrderOpen = Boolean(
+    application.partnership &&
+    ['ACTIVE', 'CONDITIONAL'].includes(application.partnership.status) &&
+    !application.programme.preOrderReady &&
+    application.programme.preOrderRequirements.length > 0
+  )
+  const editableCriteria = informationRequest
+    ? application.programme.criteria.filter((item) => item.timing === 'APPLICATION')
+    : application.programme.preOrderRequirements
 
   const sendInformation = async () => {
     setBusy(true); setNotice('')
     try {
-      const payload = Object.keys(answers).map((criterionId) => ({ criterionId, response: answers[criterionId] }))
+      const payload = editableCriteria.map((item) => ({
+        criterionId: item.id,
+        response: answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? ''),
+      }))
       await apiPatch('/api/my/retailer-applications/' + application.id, { answers: payload })
-      setNotice('Your updated information has been sent.')
+      setNotice(informationRequest ? 'Your updated application has been sent.' : 'Your first-order requirements have been sent to the wholesaler.')
+      setAnswers({})
       onUpdated()
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not send your response.') }
     finally { setBusy(false) }
@@ -420,14 +440,31 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
         <span className="text-xs text-muted-foreground">{new Date(application.submittedAt).toLocaleDateString()}</span>
       </div>
       {application.informationRequest ? <div className="mt-4 rounded-xl bg-secondary/40 p-3"><p className="text-xs font-semibold">Information requested</p><p className="mt-1 text-sm">{application.informationRequest}</p></div> : null}
-      {application.status === 'NEEDS_INFORMATION' ? <div className="mt-4 space-y-2"><p className="text-sm font-medium">Update your application answers</p>{Array.from(existing.entries()).map(([id, response]) => <div key={id}><Label htmlFor={application.id + id}>Your answer</Label><Textarea id={application.id + id} rows={2} defaultValue={response} onChange={(e) => setAnswers((all) => ({ ...all, [id]: e.target.value }))} /></div>)}<Button size="sm" disabled={busy || Object.keys(answers).length === 0} onClick={sendInformation}>{busy ? 'Sending…' : 'Send updated information'}</Button></div> : null}
+
+      {informationRequest || preOrderOpen ? (
+        <div className="mt-4 space-y-3 rounded-xl border p-3">
+          <div><p className="text-sm font-semibold">{informationRequest ? 'Update your application answers' : 'Before your first wholesale order'}</p><p className="mt-1 text-xs text-muted-foreground">{informationRequest ? 'The wholesaler has asked for more information. Review your previous answers and complete any required fields.' : 'Complete these retailer standards to unlock your agreed wholesale prices.'}</p></div>
+          {editableCriteria.map((item) => (
+            <div key={item.id} className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2"><Label htmlFor={application.id + item.id}>{item.title}</Label><span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">{item.importance === 'REQUIRED' ? 'Required' : 'Preferred'}</span></div>
+              {item.description ? <p className="text-xs text-muted-foreground">{item.description}</p> : null}
+              <Textarea id={application.id + item.id} rows={2} value={answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')} onChange={(e) => setAnswers((all) => ({ ...all, [item.id]: e.target.value }))} placeholder="Your answer" />
+            </div>
+          ))}
+          <Button size="sm" disabled={busy || editableCriteria.some((item) => item.importance === 'REQUIRED' && !(answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')).trim())} onClick={sendInformation}>{busy ? 'Sending…' : informationRequest ? 'Send updated information' : 'Complete first-order requirements'}</Button>
+        </div>
+      ) : null}
+
       {application.decisionReason ? <p className="mt-3 text-sm text-muted-foreground">{application.decisionReason}</p> : null}
       {application.partnership ? (
         <div className="mt-4 space-y-3 border-t pt-4">
           <div className="flex items-center justify-between"><h4 className="font-semibold">Your wholesale access</h4><span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{statusLabel[application.partnership.status] ?? application.partnership.status}</span></div>
           {application.partnership.conditionText ? <p className="rounded-lg bg-secondary/40 p-3 text-sm">{application.partnership.conditionText}</p> : null}
           <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Opening order</p><p className="mt-1 font-semibold">{ugx(application.programme.openingOrderMinimum)}</p></div><div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Reorders</p><p className="mt-1 font-semibold">{ugx(application.programme.reorderOrderMinimum)}</p></div></div>
-          <div className="divide-y divide-border/70">{application.partnership.products.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}</div>
+          {application.programme.criteria.some((item) => item.timing === 'ONGOING') ? <div className="rounded-xl bg-secondary/30 p-3"><p className="text-xs font-semibold">Ongoing retailer standards</p><ul className="mt-2 space-y-1">{application.programme.criteria.filter((item) => item.timing === 'ONGOING').map((item) => <li key={item.id} className="text-xs text-muted-foreground">{item.title}{item.description ? ' — ' + item.description : ''}</li>)}</ul></div> : null}
+          {application.partnership.products.length > 0 ? (
+            <div className="divide-y divide-border/70">{application.partnership.products.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}</div>
+          ) : <p className="rounded-lg bg-secondary/35 p-3 text-sm text-muted-foreground">{application.programme.preOrderReady ? 'Your wholesale product list is currently unavailable. Contact the wholesaler.' : 'Your wholesale prices are locked until required first-order standards are completed.'}</p>}
           <p className="text-xs text-muted-foreground">Payment is arranged directly with the wholesaler. Mudaala does not process this wholesale order.</p>
           <div className="flex flex-wrap gap-2">{application.wholesaler.phone ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'tel:' + application.wholesaler.phone}>Call wholesaler</a> : null}{application.wholesaler.whatsapp ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'https://wa.me/' + application.wholesaler.whatsapp.replace(/[^0-9]/g, '')} target="_blank" rel="noreferrer">Arrange first order on WhatsApp</a> : null}</div>
         </div>

@@ -63,6 +63,7 @@ export async function GET() {
       const missingPreOrderRequirements = preOrderRequirements
         .filter((item) => item.importance === 'REQUIRED' && !item.response.trim())
         .map((item) => item.id)
+      const authorizedProducts = missingPreOrderRequirements.length === 0 ? privateProducts : []
       return {
         id: application.id, status: application.status,
         businessName: application.businessNameSnapshot,
@@ -98,7 +99,7 @@ export async function GET() {
           status: application.partnership.status,
           paymentMethod: application.partnership.paymentMethod,
           conditionText: application.partnership.conditionText,
-          products: privateProducts,
+          products: authorizedProducts,
         } : null,
       }
     }) })
