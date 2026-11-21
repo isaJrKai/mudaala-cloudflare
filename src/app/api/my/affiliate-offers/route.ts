@@ -50,9 +50,10 @@ export async function POST(request: Request) {
         expiresAt: { gt: new Date() },
         user: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } },
       },
-      select: { id: true, currency: true },
+      select: { id: true, currency: true, availabilityStatus: true },
     })
     if (!listing) throw new ApiError(404, 'Choose one of your active products from an active shop.')
+    if (listing.availabilityStatus === 'OUT_OF_STOCK') throw new ApiError(409, 'This product is marked out of stock. Update its availability before inviting MVPs to recommend it.')
     const existing = await db.affiliateOffer.findFirst({
       where: { listingId: listing.id, status: 'ACTIVE' },
       select: { id: true },
