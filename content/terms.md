@@ -37,6 +37,10 @@ Breaking this rule can get your listing removed without notice and your account 
 
 Anyone can report a listing with the Report button. When a listing gathers several independent reports it is hidden automatically while our team reviews it. Sellers are told why, and can appeal. We may hide or remove listings and ban accounts that break these rules.
 
+## Most Valuable Partner recommendations
+
+Some products may be shared by a Mudaala Most Valuable Partner (MVP). An MVP is an independent person who may earn a shop-funded reward if a genuine eligible sale is completed and recorded. The MVP does not own the product or represent Mudaala or the shop. The shop remains responsible for the product, price, availability, fulfilment, customer service, returns, refunds and payment of any agreed reward. Mudaala records referrals and shop-reported sales but does not hold or independently verify MVP reward payments. Customers buy directly from the shop. Read the [Most Valuable Partner Programme Terms](/mvp-terms) for the full rules.
+
 ## Limits of our responsibility
 
 Mudaala provides the marketplace "as is". We do not promise that any listing is true, that any seller will deliver, or that any buyer will pay. To the fullest extent the law allows, Mudaala is not liable for losses arising from deals made between users.
