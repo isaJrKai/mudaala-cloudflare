@@ -49,6 +49,9 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
         configurationCheck = apiGet<PublicKeyResponse>('/api/push-subscriptions').then(() => {
           configurationReady = true
           if (!cancelled) setConfigured(true)
+        }).catch((error: unknown) => {
+          configurationCheck = null
+          throw error
         })
       }
       await configurationCheck
