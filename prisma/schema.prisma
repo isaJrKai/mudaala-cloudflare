@@ -515,6 +515,8 @@ model AffiliatePartnership {
   acceptedCommissionValue  Decimal  @db.Decimal(14, 2)
   acceptedCurrency         String
   acceptedTermsText        String   @default("")
+  acceptedProgrammeTermsVersion String
+  acceptedProgrammeTermsAt DateTime
   acceptedAt               DateTime?
   revokedAt                DateTime?
   createdAt                DateTime @default(now())
