@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+export const WHOLESALE_TERMS_VERSION = 'wholesale-v1.0-2026-11-21'
+
 const money = z.number().finite().min(0).max(100_000_000)
   .refine((value) => Math.round(value * 100) === value * 100, 'Use no more than two decimal places')
 const quantity = z.number().finite().positive().max(1_000_000)

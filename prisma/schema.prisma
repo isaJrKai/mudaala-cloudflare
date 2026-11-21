@@ -717,14 +717,14 @@ model WholesalePartnership {
   retailer            User     @relation("WholesalePartnershipRetailer", fields: [retailerId], references: [id], onDelete: Cascade)
   applicationId       String   @unique
   application         RetailerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  status              String   @default("ACTIVE") // ACTIVE | CONDITIONAL | PAUSED | SUSPENDED | ENDED
+  status              String   @default("PENDING_ACCEPTANCE") // PENDING_ACCEPTANCE | ACTIVE | CONDITIONAL | PAUSED | SUSPENDED | ENDED
   allowedListingIds   Json
   openingOrderMinimum Decimal? @db.Decimal(14, 2)
   reorderOrderMinimum Decimal? @db.Decimal(14, 2)
   paymentMethod       String   @default("PREPAID")
   conditionText       String?
   termsSnapshot       Json?
-  acceptedTermsAt     DateTime @default(now())
+  acceptedTermsAt     DateTime?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
