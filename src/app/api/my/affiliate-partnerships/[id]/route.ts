@@ -14,7 +14,7 @@ export async function PATCH(request: Request, context: Context) {
     const result = await db.$transaction(async (tx) => {
       const partnership = await tx.affiliatePartnership.findFirst({
         where: { id, offer: { merchantId: user.id }, status: 'PENDING' },
-        include: { offer: true, mvp: { select: { name: true } }, referral: true },
+        include: { offer: { include: { listing: { select: { title: true } } } }, mvp: { select: { name: true } }, referral: true },
       })
       if (!partnership) throw new ApiError(404, 'This MVP request is no longer waiting for a response.')
       if (decision === 'REJECT') {
@@ -41,7 +41,7 @@ export async function PATCH(request: Request, context: Context) {
           category: 'SOCIAL',
           priority: 'HIGH',
           title: 'A shop approved your MVP request',
-          body: partnership.offer.listingId + ' is ready for you to recommend. Open your partner page to share the product link.',
+          body: partnership.offer.listing.title + ' is ready for you to recommend. Open your partner page to share the product link.',
           actionUrl: '/#/mvps',
           actionLabel: 'Open your partner page',
           dedupeKey: 'mvp-approved:' + partnership.id,
