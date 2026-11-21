@@ -1,0 +1,66 @@
+import { describe, expect, test } from 'bun:test'
+import {
+  missingRequiredAnswers,
+  retailerApplicationDecisionSchema,
+  wholesaleProgrammeSaveSchema,
+} from './wholesale-partnerships.ts'
+
+const programme = {
+  title: 'Retailer partnership',
+  description: 'A simple wholesale programme.',
+  status: 'ACTIVE',
+  openingOrderMinimum: 500000,
+  reorderOrderMinimum: 200000,
+  criteria: [{
+    title: 'Operating shop',
+    description: 'You operate a retail shop.',
+    importance: 'REQUIRED',
+    timing: 'APPLICATION',
+    evidenceType: 'TEXT',
+    sortOrder: 0,
+  }],
+  products: [{
+    listingId: 'listing_1',
+    wholesalePrice: 10000,
+    minimumQuantity: 1,
+    packIncrement: 6,
+  }],
+}
+
+describe('wholesale partnerships', () => {
+  test('accepts a published UGX programme with requirements and wholesale products', () => {
+    expect(wholesaleProgrammeSaveSchema.safeParse(programme).success).toBe(true)
+  })
+
+  test('does not allow publishing without a product or a required standard', () => {
+    expect(wholesaleProgrammeSaveSchema.safeParse({ ...programme, products: [] }).success).toBe(false)
+    expect(wholesaleProgrammeSaveSchema.safeParse({
+      ...programme,
+      criteria: [{ ...programme.criteria[0], importance: 'PREFERRED' }],
+    }).success).toBe(false)
+  })
+
+  test('requires answers to each required application-time criterion', () => {
+    const criteria = [{ id: 'required', importance: 'REQUIRED', timing: 'APPLICATION', isActive: true }]
+    expect(missingRequiredAnswers(criteria, [])).toEqual(['required'])
+    expect(missingRequiredAnswers(criteria, [{ criterionId: 'required', response: 'We operate in Kampala.' }])).toEqual([])
+  })
+
+  test('only allows conditional approval with an explicit condition and a restricted product set', () => {
+    expect(retailerApplicationDecisionSchema.safeParse({
+      action: 'APPROVE_WITH_CONDITIONS',
+      conditionText: 'Cold-storage products remain locked until reviewed.',
+      allowedListingIds: ['listing_1'],
+    }).success).toBe(true)
+    expect(retailerApplicationDecisionSchema.safeParse({
+      action: 'APPROVE_WITH_CONDITIONS',
+      conditionText: 'Ok',
+      allowedListingIds: [],
+    }).success).toBe(false)
+  })
+
+  test('does not allow unstructured decision actions', () => {
+    expect(retailerApplicationDecisionSchema.safeParse({ action: 'APPROVE' }).success).toBe(true)
+    expect(retailerApplicationDecisionSchema.safeParse({ action: 'IGNORE' }).success).toBe(false)
+  })
+})
