@@ -21,6 +21,7 @@ export async function POST(_request: Request, context: Context) {
     if (!offer || !offerIsAvailable(offer, now) || offer.listing.type !== 'OFFER' || offer.listing.status !== 'ACTIVE' || offer.listing.isSeed || offer.listing.availabilityStatus === 'OUT_OF_STOCK' || offer.listing.expiresAt <= now || offer.listing.user.suspendedAt || offer.listing.user.profile?.moderationStatus !== 'ACTIVE' || offer.listing.user.profile?.isSeed) {
       throw new ApiError(404, 'This opportunity is no longer available.')
     }
+    if (acceptance.offerTermsText !== offer.termsText) throw new ApiError(409, 'The shop has updated these conditions. Review the latest offer terms and try again.')
     if (offer.merchantId === user.id) throw new ApiError(409, 'You cannot become an MVP for your own shop.')
     const existing = await db.affiliatePartnership.findUnique({
       where: { offerId_mvpId: { offerId: id, mvpId: user.id } },
@@ -36,7 +37,7 @@ export async function POST(_request: Request, context: Context) {
         acceptedCommissionType: offer.commissionType,
         acceptedCommissionValue: offer.commissionValue,
         acceptedCurrency: offer.currency,
-        acceptedTermsText: offer.termsText,
+        acceptedTermsText: acceptance.offerTermsText,
         acceptedProgrammeTermsVersion: acceptance.programmeTermsVersion,
         acceptedProgrammeTermsAt: now,
         acceptedOfferTermsAt: now,
