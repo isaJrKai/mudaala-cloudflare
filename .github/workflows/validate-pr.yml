@@ -781,8 +781,9 @@ jobs:
           runtime_policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('EmailAuthChallenge','ListingVariant') AND policyname='mudaala_runtime_access'")
           deny_policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('EmailAuthChallenge','ListingVariant') AND policyname='deny_direct_api_clients'")
           runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EmailAuthChallenge','ListingVariant') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
-          if [ "$rls_tables" != "2" ] || [ "$runtime_policies" != "2" ] || [ "$deny_policies" != "2" ] || [ "$runtime_grants" != "8" ]; then
-            echo "Late-table RLS verification failed: rls=$rls_tables runtime_policies=$runtime_policies deny_policies=$deny_policies grants=$runtime_grants"
+          direct_api_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EmailAuthChallenge','ListingVariant') AND grantee IN ('anon','authenticated')")
+          if [ "$rls_tables" != "2" ] || [ "$runtime_policies" != "2" ] || [ "$deny_policies" != "2" ] || [ "$runtime_grants" != "8" ] || [ "$direct_api_grants" != "0" ]; then
+            echo "Late-table RLS verification failed: rls=$rls_tables runtime_policies=$runtime_policies deny_policies=$deny_policies runtime_grants=$runtime_grants direct_api_grants=$direct_api_grants"
             exit 1
           fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
