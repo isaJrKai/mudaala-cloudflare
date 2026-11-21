@@ -4,7 +4,7 @@ export type PushPayload = {
   title: string
   body: string
   url: string
-  notificationId: string
+  notificationId: string | null
   actionLabel?: string
   priority?: 'LOW' | 'NORMAL' | 'HIGH'
 }

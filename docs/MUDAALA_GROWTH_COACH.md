@@ -167,9 +167,9 @@ Do not equate notification delivery/opening with business success. Do not expose
 - The current Notification model supports only type/title/body/listingId/read/createdAt; it does not yet support action destinations, snoozing, archival, completion, or deduplication.
 - The current app has a PWA manifest but no discovered push-subscription/service-worker implementation.
 - Shop poster generation exists in the shop view, but a poster download/share is not proof of external sharing. Explicit merchant-side share events are needed.
-- Existing Cloudflare Cron currently runs the maintenance sweep at 03:00 UTC (06:00 Uganda time). Schedule changes must be coordinated with the new orchestration endpoint and must preserve the existing expiry/price-snapshot sweep.
-- Production currently uses Supabase/Postgres through the existing Prisma/Hyperdrive path. Do not add a second database or external notification vendor without a concrete need.
-- No push provider secrets or VAPID credentials should be assumed to exist. Push delivery must remain disabled until keys are configured and opt-in flows are verified.
+- Cloudflare Cron invokes the Growth Coach orchestration endpoint every 15 minutes; the existing expiry/price-snapshot sweep still runs at 03:00 UTC (06:00 Uganda time). Preserve both schedules.
+- Production uses Supabase/Postgres through the existing Prisma/Hyperdrive path. Do not add a second database or external notification vendor without a concrete need.
+- Production Web Push is configured with a public VAPID key and a private JWK secret in Cloudflare Worker bindings. The private key is never committed or exposed. Each browser installation must opt in separately; permission cannot be granted silently by a website.
 
 ## Implementation status in PR #230
 
@@ -181,14 +181,17 @@ The current branch now includes:
 - A notification centre with snooze, archive/restore, dismiss, and category views.
 - Poster generation/share event capture, shop-visit tracking, shop-creation welcome notification, and an 15-minute in-app notification scheduler.
 
+Current push-delivery state:
+- The production VAPID public key and private JWK secret are configured in Cloudflare Worker bindings; the secret value is not stored in the repository.
+- The service worker displays background push notifications and supports opening the relevant Mudaala screen and snoozing for 15, 30, or 60 minutes.
+- The notification centre has an explicit opt-in flow, browser-specific recovery guidance, and a user-triggered test alert scoped to the current account and device. The test route is rate-limited and does not create a fake notification record.
+- When Mudaala is open and device push is not enabled, newly arriving unread alerts can appear as an in-app toast instead.
+- A production inventory check found one existing subscription, on a Windows browser. This is not evidence of Android or iOS delivery; every phone/browser must opt in separately and real-device verification remains open.
+
 Still not implemented in this PR:
-- Production VAPID key generation and Cloudflare Worker secret configuration.
-- Real Android/iOS/desktop browser delivery verification and cross-device QA.
 - Fully event-driven recommendation completion for every product/profile change.
 - A user-facing timezone and quiet-hours settings screen.
-- Cross-device delivery verification on real Android/iOS devices.
-
-The 15-minute scheduler persists notifications to the authenticated in-app inbox and attempts Web Push delivery when VAPID keys are configured. The service worker supports opening the relevant Mudaala screen and snoozing for 15, 30, or 60 minutes. Device pop-ups remain inactive until the production VAPID public key and private secret are configured.
+- Physical-device verification across Android, iOS Home Screen web apps, and desktop browsers.
 
 ## Non-negotiable release criteria
 

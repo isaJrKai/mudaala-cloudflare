@@ -20,7 +20,7 @@ export function BottomNav() {
   const { user } = useSession()
 
   const notificationsQuery = useQuery({
-    queryKey: ['notifications', 'badge'],
+    queryKey: ['notifications', 'badge', user?.id],
     enabled: Boolean(user),
     queryFn: () => apiGet<{ notifications: unknown[]; unreadCount: number }>('/api/notifications'),
     refetchInterval: 60_000,

@@ -1136,6 +1136,29 @@ async function main() {
     const ss: Jar = { cookie: '' }
     await register(ss, uniquePhone(), 'Carol Watcher', 'password789')
 
+    const anonymousPushKeys = await call('GET', '/api/push-subscriptions')
+    ok('device push key endpoint requires sign-in', anonymousPushKeys.status === 401)
+    const anonymousPushTest = await call('POST', '/api/push-subscriptions/test', {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/anonymous-test',
+    })
+    ok('device test alert requires sign-in', anonymousPushTest.status === 401)
+
+    const foreignPushEndpoint = 'https://fcm.googleapis.com/fcm/send/foreign-test-' + RUN_SALT
+    const foreignPush = await db.pushSubscription.create({
+      data: {
+        userId: alice.user!.id,
+        endpoint: foreignPushEndpoint,
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        userAgent: 'Mudaala API test fixture',
+      },
+    })
+    const foreignPushTest = await call('POST', '/api/push-subscriptions/test', {
+      endpoint: foreignPushEndpoint,
+    }, ss)
+    ok('a user cannot send a test alert to another account device', foreignPushTest.status === 404)
+    await db.pushSubscription.delete({ where: { id: foreignPush.id } })
+
     const create = await call(
       'POST',
       '/api/saved-searches',
