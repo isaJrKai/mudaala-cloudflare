@@ -9,7 +9,7 @@ export async function GET() {
       include: {
         programme: {
           select: {
-            id: true, title: true, description: true, status: true,
+            id: true, title: true, description: true, status: true, requirements: true,
             wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true } } } },
           },
         },
