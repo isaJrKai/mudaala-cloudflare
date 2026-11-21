@@ -58,19 +58,27 @@ export async function POST(request: Request) {
       select: { id: true },
     })
     if (existing) throw new ApiError(409, 'This product already has an active MVP offer. Pause it before creating another.')
-    const offer = await db.affiliateOffer.create({
-      data: {
-        merchantId: user.id,
-        listingId: listing.id,
-        commissionType: data.commissionType,
-        commissionValue: data.commissionValue.toFixed(2),
-        currency: listing.currency,
-        applicationMode: data.applicationMode,
-        attributionWindowDays: data.attributionWindowDays,
-        termsText: data.termsText,
-      },
-      include: { listing: { select: { id: true, title: true } } },
-    })
+    let offer
+    try {
+      offer = await db.affiliateOffer.create({
+        data: {
+          merchantId: user.id,
+          listingId: listing.id,
+          commissionType: data.commissionType,
+          commissionValue: data.commissionValue.toFixed(2),
+          currency: listing.currency,
+          applicationMode: data.applicationMode,
+          attributionWindowDays: data.attributionWindowDays,
+          termsText: data.termsText,
+        },
+        include: { listing: { select: { id: true, title: true } } },
+      })
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+        throw new ApiError(409, 'This product already has an active MVP offer.')
+      }
+      throw error
+    }
     return jsonOk({
       offer: { ...offer, commissionValue: Number(offer.commissionValue) },
     }, 201)
