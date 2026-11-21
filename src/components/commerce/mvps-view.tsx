@@ -161,7 +161,7 @@ export function MvpsView() {
     return sum
   }, { waiting: 0, ready: 0, paid: 0 }), [conversions])
   const eligibleListings = (listingsQuery.data?.listings ?? []).filter((item) =>
-    item.type === 'OFFER' && item.status === 'ACTIVE' && new Date(item.expiresAt) > new Date()
+    item.type === 'OFFER' && item.status === 'ACTIVE' && item.availabilityStatus !== 'OUT_OF_STOCK' && new Date(item.expiresAt) > new Date()
   )
   const merchantOffers = merchantOffersQuery.data?.offers ?? []
   const merchantConversions = merchantConversionsQuery.data?.conversions ?? []
