@@ -27,6 +27,10 @@ Listings for the following are rejected or removed:
 
 Breaking this rule can get your listing removed without notice and your account banned.
 
+## Information shops must provide
+
+A shop is responsible for giving customers the seller and contact information, accurate product details, total price and additional charges, payment arrangements, delivery or collection timing, and applicable return, exchange and refund conditions required for its transaction. A shop must make those conditions available before the customer commits to buy and must honour applicable consumer rights. Mudaala's marketplace tools do not replace a seller's legal duties. Read the shop's terms and ask questions before paying.
+
 ## How you must treat people
 
 - Be honest in your ads: real photos, real prices, real quantities.
