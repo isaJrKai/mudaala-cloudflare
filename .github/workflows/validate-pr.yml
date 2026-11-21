@@ -764,6 +764,37 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Verify late-created table runtime RLS policies in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          # Simulate production migration ordering: these tables were added after
+          # the original runtime-role migration, so they must receive their own
+          # additive runtime and direct-API policies.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DROP POLICY IF EXISTS mudaala_runtime_access ON public."EmailAuthChallenge";
+          DROP POLICY IF EXISTS deny_direct_api_clients ON public."EmailAuthChallenge";
+          DROP POLICY IF EXISTS mudaala_runtime_access ON public."ListingVariant";
+          DROP POLICY IF EXISTS deny_direct_api_clients ON public."ListingVariant";
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261121170000_late_table_runtime_rls/migration.sql
+          rls_tables=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('EmailAuthChallenge','ListingVariant') AND c.relrowsecurity")
+          runtime_policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('EmailAuthChallenge','ListingVariant') AND policyname='mudaala_runtime_access'")
+          deny_policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('EmailAuthChallenge','ListingVariant') AND policyname='deny_direct_api_clients'")
+          runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EmailAuthChallenge','ListingVariant') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          if [ "$rls_tables" != "2" ] || [ "$runtime_policies" != "2" ] || [ "$deny_policies" != "2" ] || [ "$runtime_grants" != "8" ]; then
+            echo "Late-table RLS verification failed: rls=$rls_tables runtime_policies=$runtime_policies deny_policies=$deny_policies grants=$runtime_grants"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE mudaala_runtime;
+          SELECT count(*) FROM public."EmailAuthChallenge";
+          SELECT count(*) FROM public."ListingVariant";
+          RESET ROLE;
+          SQL
+          echo "Late-table RLS migration passed: runtime can access both tables and direct API roles remain denied."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Verify feedback and policy-violation migrations in disposable PostgreSQL
         run: |
           # db:push created the current schema for the behaviour suite. Recreate
