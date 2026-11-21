@@ -314,17 +314,17 @@ export function PartnershipsView() {
                       <label className="flex min-w-0 flex-1 items-start gap-3 text-sm">
                         <input type="checkbox" className="mt-1 size-4 accent-primary" checked={Boolean(product)} onChange={(e) => (() => {
                           const next = { ...products }
-                          if (e.target.checked) next[listing.id] = { listingId: listing.id, wholesalePrice: listing.price ?? 0, minimumQuantity: 1, packIncrement: 1 }
+                          if (e.target.checked) next[listing.id] = { listingId: listing.id, wholesalePrice: 0, minimumQuantity: 1, packIncrement: 1 }
                           else delete next[listing.id]
                           updateProgrammeDraft({ products: next })
                         })()} />
                         <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}</span></span>
                       </label>
                       {product ? <div className="space-y-2 sm:w-[390px]"><div className="grid grid-cols-3 gap-2">
-                        <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Wholesale price</Label><Input id={'price-' + listing.id} type="number" min="0" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
+                        <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Wholesale price</Label><Input id={'price-' + listing.id} type="number" min="0.01" step="0.01" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
                         <div><Label className="text-[11px]" htmlFor={'min-' + listing.id}>Min. qty</Label><Input id={'min-' + listing.id} type="number" min="0.001" step="0.001" value={product.minimumQuantity} onChange={(e) => updateProduct(listing, 'minimumQuantity', Number(e.target.value))} /></div>
                         <div><Label className="text-[11px]" htmlFor={'pack-' + listing.id}>Pack of</Label><Input id={'pack-' + listing.id} type="number" min="0.001" step="0.001" value={product.packIncrement} onChange={(e) => updateProduct(listing, 'packIncrement', Number(e.target.value))} /></div>
-                      </div><p className="text-[11px] text-muted-foreground">Current public listed price: {ugx(listing.price)}. {listing.price !== null ? 'Potential price gap: ' + ugx(listing.price - product.wholesalePrice) + ' per listed unit, before your costs.' : 'No public price reference is set.'}</p></div> : null}
+                      </div><p className="text-[11px] text-muted-foreground">Current public listed price: {ugx(listing.price)}. {listing.price === null ? 'No public price reference is set.' : product.wholesalePrice > 0 && product.wholesalePrice < listing.price ? 'Potential price gap: ' + ugx(listing.price - product.wholesalePrice) + ' per listed unit, before your costs.' : 'Enter a positive wholesale price below the public listed price.'}</p></div> : null}
                     </div>
                   )
                 })}

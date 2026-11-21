@@ -27,7 +27,8 @@ export const wholesaleProgrammeSaveSchema = z.object({
   criteria: z.array(wholesaleCriterionSchema).max(20),
   products: z.array(z.object({
     listingId: z.string().trim().min(1).max(128),
-    wholesalePrice: money,
+    wholesalePrice: z.number().finite().positive().max(100_000_000)
+      .refine((value) => Math.round(value * 100) === value * 100, 'Use no more than two decimal places'),
     minimumQuantity: quantity,
     packIncrement: quantity,
   })).max(100),

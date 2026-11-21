@@ -50,6 +50,14 @@ export async function PATCH(request: Request, context: Context) {
         if (allowedIds.some((listingId) => !availableIds.includes(listingId)) || allowedIds.length === 0) {
           throw new ApiError(400, 'Choose only products currently included in your retailer programme.')
         }
+        const invalidPrice = application.programme.products.some((item) =>
+          allowedIds.includes(item.listingId) &&
+          item.listing.price !== null &&
+          Number(item.wholesalePrice) >= item.listing.price
+        )
+        if (invalidPrice) {
+          throw new ApiError(409, 'A selected product’s public listed price has changed. Update its wholesale price before approving this retailer.')
+        }
         status = data.action === 'APPROVE' ? 'APPROVED' : 'CONDITIONAL'
         publicMessage = data.action === 'APPROVE'
           ? 'Your retailer application has been approved. Wholesale access is now available in your Partnerships workspace.'
