@@ -201,7 +201,10 @@ export function MvpsView() {
               {partnership.referral ? (
                 <div className="mt-3 flex flex-col gap-3 rounded-lg bg-secondary/45 p-3 sm:flex-row sm:items-center">
                   <div className="flex items-center gap-3"><div className="rounded-md bg-white p-2"><QRCode value={partnership.referral.url} size={92}/></div><div className="min-w-0"><p className="text-sm font-medium">Your product link</p><p className="mt-1 break-all text-xs text-muted-foreground">{partnership.referral.url}</p><p className="mt-1 text-xs text-muted-foreground">{partnership.referral.clickCount.toLocaleString()} recorded visits · not confirmed buyers</p></div></div>
-                  <Button variant="outline" size="sm" className="sm:ml-auto" onClick={() => { void navigator.clipboard.writeText(partnership.referral!.url).then(() => setFeedback('Your link has been copied.')).catch(() => setFeedback('Copy was not available. You can select the link above.')) }}><Copy className="mr-2 size-4" aria-hidden/>Copy link</Button>
+                  <div className="flex gap-2 sm:ml-auto">
+                    <Button variant="outline" size="sm" onClick={() => { void navigator.clipboard.writeText(partnership.referral!.url).then(() => setFeedback('Your link has been copied.')).catch(() => setFeedback('Copy was not available. You can select the link above.')) }}><Copy className="mr-2 size-4" aria-hidden/>Copy link</Button>
+                    <a href={'https://wa.me/?text=' + encodeURIComponent('Have a look at ' + partnership.offer.listing.title + ' on Mudaala: ' + partnership.referral.url)} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center justify-center rounded-md border bg-background px-3 text-sm font-medium hover:bg-accent">WhatsApp</a>
+                  </div>
                 </div>
               ) : null}
               {partnership.conversions.length ? <div className="mt-3 divide-y">{partnership.conversions.map((conversion) => (
