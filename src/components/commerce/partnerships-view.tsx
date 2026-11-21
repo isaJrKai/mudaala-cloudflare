@@ -305,7 +305,7 @@ export function PartnershipsView() {
             </section>
 
             <section className="rounded-2xl border bg-card p-4 sm:p-5">
-              <div><h2 className="text-lg font-semibold">Wholesale products</h2><p className="mt-1 text-sm text-muted-foreground">Only approved retailers will see these prices and purchasing rules.</p></div>
+              <div><h2 className="text-lg font-semibold">Wholesale products</h2><p className="mt-1 text-sm text-muted-foreground">Each approved applicant receives a private offer. Public visitors never see your wholesale prices.</p></div>
               <div className="mt-4 divide-y divide-border/70">
                 {availableListings.map((listing) => {
                   const product = products[listing.id]
