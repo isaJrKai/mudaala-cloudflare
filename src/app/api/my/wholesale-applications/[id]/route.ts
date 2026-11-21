@@ -1,7 +1,7 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
-import { retailerApplicationDecisionSchema } from '@/lib/wholesale-partnerships'
+import { retailerApplicationDecisionSchema, WHOLESALE_TERMS_VERSION } from '@/lib/wholesale-partnerships'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -71,7 +71,7 @@ export async function PATCH(request: Request, context: Context) {
               programmeTitle: programme.title,
               programmeDescription: programme.description,
               serviceArea: programme.serviceArea,
-              termsVersion: 'wholesale-v1.0-2026-11-21',
+              termsVersion: WHOLESALE_TERMS_VERSION,
               approvedStatus: status === 'APPROVED' ? 'ACTIVE' : 'CONDITIONAL',
               currency: programme.currency,
               openingOrderMinimum: programme.openingOrderMinimum?.toString() ?? null,

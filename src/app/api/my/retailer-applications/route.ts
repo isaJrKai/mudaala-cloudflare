@@ -114,6 +114,7 @@ export async function GET() {
           preOrderReady: missingPreOrderRequirements.length === 0,
         },
         partnership: application.partnership ? {
+          id: application.partnership.id,
           status: application.partnership.status,
           paymentMethod: application.partnership.paymentMethod,
           conditionText: application.partnership.conditionText,

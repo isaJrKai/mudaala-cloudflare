@@ -60,6 +60,7 @@ type RetailerApplication = {
 const ugx = (value: number | null) => value === null ? 'Not set' : new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX', maximumFractionDigits: 0 }).format(value)
 const statusLabel: Record<string, string> = {
   SUBMITTED: 'Submitted', UNDER_REVIEW: 'Under review', NEEDS_INFORMATION: 'More information needed',
+  PENDING_ACCEPTANCE: 'Offer awaiting your acceptance',
   APPROVED: 'Approved', CONDITIONAL: 'Approved with conditions', DECLINED: 'Not approved',
   ACTIVE: 'Active partnership', PAUSED: 'Paused', SUSPENDED: 'Suspended', ENDED: 'Ended',
 }
