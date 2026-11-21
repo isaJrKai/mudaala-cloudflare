@@ -1,8 +1,8 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Handshake, Store, Users, CheckCircle2, Clock3 } from 'lucide-react'
+import { ArrowLeft, Handshake, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -96,7 +96,8 @@ export function WholesalePartnershipsView() {
 
   // Populate the editor once when the saved programme is first loaded.
   const [loadedProgrammeId, setLoadedProgrammeId] = useState<string | null>(null)
-  if (programme && loadedProgrammeId !== programme.id) {
+  useEffect(() => {
+    if (!programme || loadedProgrammeId === programme.id) return
     setLoadedProgrammeId(programme.id)
     setTitle(programme.title)
     setDescription(programme.description)
@@ -104,7 +105,7 @@ export function WholesalePartnershipsView() {
     setPreferredText(programme.requirements.filter((item) => item.kind === 'PREFERRED').map((item) => item.label).join('\n'))
     setBenefitText(programme.benefits.join('\n'))
     setTermsText(programme.termsText ?? '')
-  }
+  }, [programme, loadedProgrammeId])
 
   if (!user) return <div className="rounded-2xl border bg-card p-6 text-center"><Handshake className="mx-auto size-8 text-primary" /><h1 className="mt-3 text-lg font-semibold">Retailer partnerships</h1><p className="mt-1 text-sm text-muted-foreground">Sign in to create a retailer programme or apply to join a wholesaler.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button></div>
   if (programmeQuery.isLoading || applicationsQuery.isLoading || publicQuery.isLoading || mineQuery.isLoading) return <div className="space-y-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-48" /><Skeleton className="h-32" /></div>
