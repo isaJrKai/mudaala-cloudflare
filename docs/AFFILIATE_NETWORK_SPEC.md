@@ -1,9 +1,16 @@
-# Mudaala Affiliate Network — Product and Implementation Specification
+# Mudaala Most Valuable Partner Network — Product and Implementation Specification
 
-**Status:** Product specification; not implemented or production-enabled  
+**Status:** Implemented on the feature branch; pending merge, production migration and release  
 **Owner:** Mudaala product  
 **Launch market:** Uganda  
 **Product boundary:** Affiliate selling only. Wholesale purchasing and inventory resale are separate product domains. Computer vision is also separate.
+
+## Governance and policy documents
+
+- Public programme rules: [`content/mvp-partner-terms.md`](../content/mvp-partner-terms.md), published at `/mvp-terms`.
+- Internal administration rules: [`docs/MVP_NETWORK_INTERNAL_POLICY.md`](./MVP_NETWORK_INTERNAL_POLICY.md).
+- Public policy version: `v1.0-2026-11-21`. Every MVP application must explicitly accept this version; the partnership stores the accepted version and timestamp alongside the shop-specific offer terms.
+- Merchants must provide meaningful shop-specific terms before publishing an offer. These must describe the qualifying sale, returns/cancellations, reward clearing and direct-payment timing.
 
 ## 1. Product definition
 
