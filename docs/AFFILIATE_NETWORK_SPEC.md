@@ -9,7 +9,7 @@
 
 - Public programme rules: [`content/mvp-partner-terms.md`](../content/mvp-partner-terms.md), published at `/mvp-terms`.
 - Internal administration rules: [`docs/MVP_NETWORK_INTERNAL_POLICY.md`](./MVP_NETWORK_INTERNAL_POLICY.md).
-- Public policy version: `v1.0-2026-11-21`. Every MVP application must explicitly accept this version; the partnership stores the accepted version and timestamp alongside the shop-specific offer terms.
+- Public policy version: `v1.0-2026-11-21`. Every MVP application must explicitly accept this version; the partnership stores the accepted version and timestamp, plus the separate timestamp and text snapshot for the shop-specific offer terms.
 - Merchants must provide meaningful shop-specific terms before publishing an offer. These must describe the qualifying sale, returns/cancellations, reward clearing and direct-payment timing.
 
 ## 1. Product definition
