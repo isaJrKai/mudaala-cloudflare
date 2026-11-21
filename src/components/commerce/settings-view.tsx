@@ -159,7 +159,7 @@ export function SettingsView() {
               <p className="text-sm font-medium">Device notifications</p>
               <p className="mt-0.5 text-sm text-muted-foreground">Receive important Mudaala updates on this phone or computer.</p>
             </div>
-            <PushNotificationControl />
+            <PushNotificationControl variant="compact" />
           </div>
         </div>
       </Section>}
