@@ -2,7 +2,7 @@
 
 Mudaala is a marketplace for local trade in Uganda. This policy explains, in plain words, what we collect and what we never do. The short version: your phone number is your account, we do not sell your data, and we do not show your contact details to strangers until you choose to.
 
-_Last updated: October 2026. Questions? Reach the team through the app or the support email on your notifications._
+_Last updated: 21 November 2026. Questions? Reach the team through the app or the support email on your notifications._
 
 ## What we collect
 
