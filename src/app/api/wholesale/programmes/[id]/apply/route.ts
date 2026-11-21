@@ -7,6 +7,7 @@ type Context = { params: Promise<{ id: string }> }
 const applicationSchema = z.object({
   answers: z.record(z.string().max(80), z.string().trim().max(500)).default({}),
   applicantMessage: z.string().trim().max(1200).optional().default(''),
+  acceptTerms: z.boolean().optional().default(false),
 })
 
 export async function POST(request: Request, context: Context) {
@@ -38,6 +39,7 @@ export async function POST(request: Request, context: Context) {
     const requirements = Array.isArray(programme.requirements) ? programme.requirements as Array<{ id: string; label: string; kind: string }> : []
     const missing = requirements.filter((item) => item.kind === 'REQUIRED' && !String(data.answers[item.id] ?? '').trim())
     if (missing.length) throw new ApiError(400, 'Answer all required retailer questions before submitting.', Object.fromEntries(missing.map((item) => [item.id, 'This answer is required.'])))
+    if (programme.termsText?.trim() && !data.acceptTerms) throw new ApiError(400, 'Please review and accept the wholesaler’s additional terms before applying.')
     const existing = await db.wholesaleApplication.findUnique({
       where: { programmeId_retailerId: { programmeId: programme.id, retailerId: retailer.id } },
       select: { id: true, status: true },
@@ -48,6 +50,10 @@ export async function POST(request: Request, context: Context) {
         programmeId: programme.id,
         retailerId: retailer.id,
         businessNameSnapshot: profile.businessName,
+        programmeTitleSnapshot: programme.title,
+        requirementsSnapshot: programme.requirements,
+        acceptedTermsText: programme.termsText,
+        acceptedTermsAt: programme.termsText?.trim() ? new Date() : null,
         profileSnapshot: {
           businessName: profile.businessName,
           category: profile.category,
