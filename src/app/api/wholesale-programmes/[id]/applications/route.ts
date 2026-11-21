@@ -41,12 +41,16 @@ export async function POST(request: Request, context: Context) {
         where: { programmeId, retailerId: retailer.id, status: { in: ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION'] } },
         select: { id: true },
       }),
+      // Partnership history is unique for each wholesaler-retailer pair.
+      // Block a second application even if an offer is awaiting acceptance or
+      // a previous agreement has ended; otherwise the unique partnership key
+      // would turn a future approval into an opaque database error.
       db.wholesalePartnership.findFirst({
-        where: { programmeId, retailerId: retailer.id, status: { in: ['ACTIVE', 'CONDITIONAL', 'PAUSED', 'SUSPENDED'] } },
-        select: { id: true },
+        where: { programmeId, retailerId: retailer.id },
+        select: { id: true, status: true },
       }),
     ])
-    if (existingPartnership) throw new ApiError(409, 'You already have a retailer partnership with this wholesaler.')
+    if (existingPartnership) throw new ApiError(409, 'A retailer partnership already exists or has existed with this wholesaler. Contact them to discuss changes to your existing agreement.')
     if (existingApplication) throw new ApiError(409, 'You already have an application waiting for this wholesaler.')
 
     const application = await db.$transaction(async (tx) => {
