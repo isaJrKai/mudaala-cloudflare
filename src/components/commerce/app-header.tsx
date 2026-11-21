@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { basketCount, basketUnits, basketFillLevel, useBasket } from '@/lib/basket'
 import { copy } from '@/lib/copy'
-import { apiGet } from '@/lib/client'
+import { apiGet, type NotificationT } from '@/lib/client'
 import { BasketGlyph } from './basket-icon'
 import { useBellShake } from '@/hooks/use-bell-shake'
 
@@ -37,12 +37,50 @@ export function AppHeader() {
   const notificationsQuery = useQuery({
     queryKey: ['notifications', 'badge'],
     enabled: Boolean(user),
-    queryFn: () => apiGet<{ notifications: unknown[]; unreadCount: number }>('/api/notifications'),
+    queryFn: () => apiGet<{ notifications: NotificationT[]; unreadCount: number }>('/api/notifications'),
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   })
   const unread = user ? (notificationsQuery.data?.unreadCount ?? 0) : 0
   const bellRef = useBellShake(unread)
+  const seenNotificationIdsRef = useRef<Set<string> | null>(null)
+
+  // When Mudaala is open, give a small in-app pop-up for a newly arrived
+  // unread alert if this browser has not enabled OS-level Web Push. The first
+  // fetch only seeds the IDs, so old alerts never replay as new on reload.
+  useEffect(() => {
+    const items = notificationsQuery.data?.notifications
+    if (!items) return
+    const seen = seenNotificationIdsRef.current
+    if (seen === null) {
+      seenNotificationIdsRef.current = new Set(items.map((item) => item.id))
+      return
+    }
+
+    const fresh = items.filter((item) =>
+      !seen.has(item.id) && !item.read && !item.archivedAt && !item.dismissedAt,
+    )
+    seenNotificationIdsRef.current = new Set(items.map((item) => item.id))
+    if (fresh.length === 0 || document.visibilityState !== 'visible') return
+
+    const latest = fresh[0]
+    void (async () => {
+      let hasDevicePush = false
+      try {
+        if ('Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+          const registration = await navigator.serviceWorker.getRegistration('/')
+          hasDevicePush = Boolean(await registration?.pushManager.getSubscription())
+        }
+      } catch {
+        // Fall back to the in-app toast when browser push state cannot be read.
+      }
+      if (hasDevicePush) return
+      toast({
+        title: fresh.length === 1 ? latest.title : `${fresh.length} new Mudaala updates`,
+        description: latest.body,
+      })
+    })()
+  }, [notificationsQuery.data, toast])
 
   // Pop + badge bump fire only when the count GROWS during this visit -
   // never on first render (a page reload with a saved basket must not look
