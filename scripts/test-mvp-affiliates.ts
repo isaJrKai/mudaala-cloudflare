@@ -71,7 +71,7 @@ async function run() {
     body: JSON.stringify({
       listingId: listing.id, commissionType: 'PERCENT', commissionValue: 8,
       applicationMode: 'APPROVAL', attributionWindowDays: 14,
-      termsText: 'Reward is cleared after the customer keeps the item.',
+      termsText: 'Reward is cleared after delivery and the stated return period; shop pays within seven calendar days of clearing.',
     }),
   }, merchant.token)
   assertStatus(createOffer.status, 201, 'merchant creates an MVP offer')
@@ -80,21 +80,27 @@ async function run() {
 
   const duplicateOffer = await requestJson('/api/my/affiliate-offers', {
     method: 'POST',
-    body: JSON.stringify({ listingId: listing.id, commissionType: 'PERCENT', commissionValue: 9, applicationMode: 'OPEN' }),
+    body: JSON.stringify({ listingId: listing.id, commissionType: 'PERCENT', commissionValue: 9, applicationMode: 'OPEN', termsText: 'Reward is cleared after delivery and the stated return period; shop pays within seven calendar days of clearing.' }),
   }, merchant.token)
   assertStatus(duplicateOffer.status, 409, 'same product cannot have two active offers')
 
-  const ownApplication = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST' }, merchant.token)
+  const ownApplication = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST', body: JSON.stringify({ acceptProgrammeTerms: true, programmeTermsVersion: 'v1.0-2026-11-21' }) }, merchant.token)
   assertStatus(ownApplication.status, 409, 'merchant cannot become their own MVP')
 
   const opportunities = await requestJson('/api/mvp/offers', {}, mvp.token)
   assertStatus(opportunities.status, 200, 'MVP can view current opportunities')
   assert.ok(opportunities.body.offers.some((item: { id: string }) => item.id === offerId), 'eligible offer is visible')
 
-  const application = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST' }, mvp.token)
+  const missingAcceptance = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST', body: JSON.stringify({}) }, mvp.token)
+  assertStatus(missingAcceptance.status, 400, 'MVP cannot apply without explicitly accepting the programme terms')
+
+  const application = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST', body: JSON.stringify({ acceptProgrammeTerms: true, programmeTermsVersion: 'v1.0-2026-11-21' }) }, mvp.token)
   assertStatus(application.status, 201, 'MVP applies for a partner offer')
   assert.equal(application.body.partnership.status, 'PENDING', 'approval-required offer waits for shop decision')
   const partnershipId = application.body.partnership.id
+  const acceptanceRecord = await db.affiliatePartnership.findUnique({ where: { id: partnershipId }, select: { acceptedProgrammeTermsVersion: true, acceptedProgrammeTermsAt: true } })
+  assert.equal(acceptanceRecord?.acceptedProgrammeTermsVersion, 'v1.0-2026-11-21', 'accepted programme terms version is recorded against the partnership')
+  assert.ok(acceptanceRecord?.acceptedProgrammeTermsAt instanceof Date, 'programme terms acceptance timestamp is recorded')
 
   const merchantOffers = await requestJson('/api/my/affiliate-offers', {}, merchant.token)
   assertStatus(merchantOffers.status, 200, 'merchant can view their offers')
