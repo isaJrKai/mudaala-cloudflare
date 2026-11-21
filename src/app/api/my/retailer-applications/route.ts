@@ -44,7 +44,7 @@ export async function GET() {
             id: item.id, title: item.title, description: item.description,
             importance: item.importance, timing: item.timing, evidenceType: item.evidenceType,
           }))
-      const privateProducts = application.partnership && ['ACTIVE', 'CONDITIONAL'].includes(application.partnership.status)
+      const offeredProducts = application.partnership && ['PENDING_ACCEPTANCE', 'ACTIVE', 'CONDITIONAL'].includes(application.partnership.status)
         ? savedProductTerms
           .filter((item): item is { listingId: string; title: string; category: string; photos: string; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
             typeof item === 'object' && item !== null &&
@@ -79,7 +79,9 @@ export async function GET() {
       const missingPreOrderRequirements = preOrderRequirements
         .filter((item) => item.importance === 'REQUIRED' && !item.response.trim())
         .map((item) => item.id)
-      const authorizedProducts = missingPreOrderRequirements.length === 0 ? privateProducts : []
+      const authorizedProducts = application.partnership && ['ACTIVE', 'CONDITIONAL'].includes(application.partnership.status) && missingPreOrderRequirements.length === 0
+        ? offeredProducts
+        : []
       return {
         id: application.id, status: application.status,
         businessName: application.businessNameSnapshot,
@@ -115,6 +117,10 @@ export async function GET() {
           status: application.partnership.status,
           paymentMethod: application.partnership.paymentMethod,
           conditionText: application.partnership.conditionText,
+          termsVersion: savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms) && 'termsVersion' in savedTerms && typeof savedTerms.termsVersion === 'string' ? savedTerms.termsVersion : null,
+          proposedStatus: savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms) && 'approvedStatus' in savedTerms && typeof savedTerms.approvedStatus === 'string' ? savedTerms.approvedStatus : null,
+          acceptedTermsAt: application.partnership.acceptedTermsAt,
+          offeredProducts,
           products: authorizedProducts,
         } : null,
       }
