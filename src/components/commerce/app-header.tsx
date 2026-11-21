@@ -35,7 +35,7 @@ export function AppHeader() {
   const basketItems = basketCount(basket)
   const units = basketUnits(basket)
   const notificationsQuery = useQuery({
-    queryKey: ['notifications', 'badge'],
+    queryKey: ['notifications', 'badge', user?.id],
     enabled: Boolean(user),
     queryFn: () => apiGet<{ notifications: NotificationT[]; unreadCount: number }>('/api/notifications'),
     refetchInterval: 60_000,
