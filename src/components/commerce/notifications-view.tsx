@@ -146,9 +146,7 @@ export function NotificationsView() {
         </div>
       </div>
 
-      <div className="rounded-xl border bg-card px-3 py-3">
-        <PushNotificationControl />
-      </div>
+      <PushNotificationControl variant="prominent" />
 
       <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Notification categories">
         {tabs.map((item) => (
