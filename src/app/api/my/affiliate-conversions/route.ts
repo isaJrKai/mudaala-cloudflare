@@ -32,6 +32,19 @@ export async function POST(request: Request) {
     const limit = await hit('mvp-conversion:create:' + merchant.id, 100, 60 * 60 * 1000)
     if (!limit.ok) throw new ApiError(429, 'You have recorded several partner sales recently. Try again later.')
     const data = await parseBody(request, mvpConversionCreateSchema)
+    const replay = await db.affiliateConversion.findUnique({ where: { idempotencyKey: data.idempotencyKey } })
+    if (replay) {
+      if (replay.merchantId !== merchant.id) throw new ApiError(409, 'That request reference has already been used.')
+      return jsonOk({
+        conversion: {
+          ...replay,
+          quantity: Number(replay.quantity),
+          productSubtotal: Number(replay.productSubtotal),
+          commissionAmount: Number(replay.commissionAmount),
+        },
+        replayed: true,
+      })
+    }
     const referral = await db.affiliateReferral.findUnique({
       where: { code: data.referralCode },
       include: {
@@ -72,7 +85,9 @@ export async function POST(request: Request) {
       ? subtotal.mul(value).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
       : quantity.mul(value).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
     if (commission.lte(0) || commission.gt(subtotal)) throw new ApiError(400, 'The calculated partner reward is not valid for this sale.')
-    const created = await db.$transaction(async (tx) => {
+    let created: { conversion: Awaited<ReturnType<typeof db.affiliateConversion.findUniqueOrThrow>>; replayed: boolean }
+    try {
+      created = await db.$transaction(async (tx) => {
       const previous = await tx.affiliateConversion.findUnique({ where: { idempotencyKey: data.idempotencyKey } })
       if (previous) {
         if (previous.merchantId !== merchant.id) throw new ApiError(409, 'That request reference has already been used.')
@@ -114,7 +129,25 @@ export async function POST(request: Request) {
         },
       })
       return { conversion, replayed: false }
-    })
+      })
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+        const previous = await db.affiliateConversion.findUnique({ where: { idempotencyKey: data.idempotencyKey } })
+        if (previous && previous.merchantId === merchant.id) {
+          return jsonOk({
+            conversion: {
+              ...previous,
+              quantity: Number(previous.quantity),
+              productSubtotal: Number(previous.productSubtotal),
+              commissionAmount: Number(previous.commissionAmount),
+            },
+            replayed: true,
+          })
+        }
+        if (data.merchantOrderReference) throw new ApiError(409, 'That merchant order reference already has a partner sale recorded.')
+      }
+      throw error
+    }
     return jsonOk({
       conversion: {
         ...created.conversion,
