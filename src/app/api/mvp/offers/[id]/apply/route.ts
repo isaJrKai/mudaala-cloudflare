@@ -38,6 +38,19 @@ export async function POST(_request: Request, context: Context) {
       },
       include: { referral: { select: { code: true } } },
     })
+    await db.notification.create({
+      data: {
+        userId: offer.merchantId,
+        type: approved ? 'MVP_PARTNER_JOINED' : 'MVP_PARTNER_REQUEST',
+        category: 'SOCIAL',
+        priority: 'NORMAL',
+        title: approved ? 'A new Most Valuable Partner joined' : 'Someone wants to become an MVP',
+        body: user.name + (approved ? ' has joined the partner offer for ' : ' has asked to recommend ') + offer.listing.title + '.',
+        actionUrl: '/#/mvps',
+        actionLabel: 'Open MVP partners',
+        dedupeKey: 'mvp-partnership:' + partnership.id,
+      },
+    }).catch(() => undefined)
     return jsonOk({
       partnership: { id: partnership.id, status: partnership.status, referralUrl: partnership.referral ? 'https://mudaala.store/r/' + partnership.referral.code : null },
       message: approved ? 'You are now an MVP for this shop. Share your product link to get started.' : 'Your request has been sent to the shop.',
