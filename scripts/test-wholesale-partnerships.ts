@@ -209,6 +209,12 @@ async function run() {
   assert.equal(acceptance.body.partnership.status, 'CONDITIONAL', 'accepted conditional offer activates only its approved product scope')
   assert.ok(acceptance.body.partnership.acceptedTermsAt, 'retailer acceptance timestamp is recorded')
 
+  const duplicateAfterApproval = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id) + '/applications', {
+    method: 'POST',
+    body: JSON.stringify({ answers: [{ criterionId: applicationCriterion.id, response: 'We already have a retailer partnership with this wholesaler.' }] }),
+  }, retailer.token)
+  assertStatus(duplicateAfterApproval.status, 409, 'retailer cannot open a second application while an existing partnership is active')
+
   const retailerPrivacy = await requestJson('/api/my/retailer-applications', {}, outsider.token)
   assertStatus(retailerPrivacy.status, 200, 'another retailer can view only their own application list')
   assert.equal(retailerPrivacy.body.applications.length, 0, 'retailer application and private price data are isolated to its owner')
