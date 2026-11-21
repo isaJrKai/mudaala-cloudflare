@@ -106,6 +106,8 @@ export function WholesalePartnershipsView() {
   const [loadedProgrammeId, setLoadedProgrammeId] = useState<string | null>(null)
   useEffect(() => {
     if (!programme || loadedProgrammeId === programme.id) return
+    // Hydrate asynchronously loaded programme data into the editor fields.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoadedProgrammeId(programme.id)
     setTitle(programme.title)
     setDescription(programme.description)
