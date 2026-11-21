@@ -256,7 +256,9 @@ export function MvpsView() {
         {merchantOffers.map((offer) => (
           <article key={offer.id} className="rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">{offer.listing.title}</p><p className="text-xs text-muted-foreground">{commissionLabel(offer.commissionType, offer.commissionValue, offer.currency)} · {offer._count.conversions} sale records</p></div><span className="rounded-full border px-2 py-1 text-xs">{offer.status}</span></div>
-            <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => updateOffer.mutate({ id: offer.id, status: offer.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' })}>{offer.status === 'ACTIVE' ? 'Pause offer' : 'Reopen offer'}</Button></div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {offer.status !== 'ENDED' ? <Button size="sm" variant="outline" onClick={() => updateOffer.mutate({ id: offer.id, status: offer.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' })}>{offer.status === 'ACTIVE' ? 'Pause offer' : 'Reopen offer'}</Button> : <span className="text-xs text-muted-foreground">This offer has ended. Create a new one to invite more partners.</span>}
+            </div>
             {offer.partnerships.filter((item) => item.status !== 'REJECTED').map((partner) => (
               <div key={partner.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">
                 <div><p className="font-medium">{partner.mvp.name}</p><p className="text-xs text-muted-foreground">{statusLabel[partner.status] || partner.status}{partner.referral ? ' · ' + partner.referral.clickCount + ' visits' : ''}</p>{partner.referral ? <p className="break-all text-xs text-muted-foreground">mudaala.store/r/{partner.referral.code}</p> : null}</div>
