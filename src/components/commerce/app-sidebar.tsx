@@ -20,7 +20,7 @@ export function AppSidebar() {
   const { view, navigate } = useAppStore()
   const { user } = useSession()
 
-  if (!isMerchantWorkspaceView(view.name)) return null
+  if (!user || !isMerchantWorkspaceView(view.name)) return null
 
   const items: Array<{ name: ViewName; label: string; icon: React.ReactNode }> = [
     { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },

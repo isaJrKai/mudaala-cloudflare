@@ -153,8 +153,12 @@ export function PartnershipsView() {
   const updateProgrammeDraft = (patch: Partial<ProgrammeDraft>) => {
     setProgrammeDraft((current) => ({ ...(current ?? baseProgrammeDraft), ...patch }))
   }
-  const programmeAccessDenied = (programmeQuery.error as (Error & { status?: number }) | null)?.status === 403
-  const activeTab = programmeAccessDenied && (tab === 'programme' || tab === 'applications') ? 'retailer' : tab
+  const programmeAccessDenied = !user || (programmeQuery.error as (Error & { status?: number }) | null)?.status === 403
+  const activeTab = !user
+    ? 'discover'
+    : programmeAccessDenied && (tab === 'programme' || tab === 'applications')
+      ? 'retailer'
+      : tab
 
   const saveProgramme = useMutation({
     mutationFn: async (status?: 'DRAFT' | 'ACTIVE' | 'PAUSED') => {
@@ -195,14 +199,6 @@ export function PartnershipsView() {
     onError: (error) => setFeedback(error instanceof Error ? error.message : 'Could not update the application.'),
   })
 
-  if (!user) return (
-    <section className="mx-auto max-w-xl rounded-2xl border bg-card p-6 text-center">
-      <Handshake className="mx-auto size-8 text-primary" aria-hidden />
-      <h1 className="mt-3 text-xl font-semibold">Partnerships</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Sign in to manage retailer relationships or view your applications.</p>
-      <Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button>
-    </section>
-  )
   if (programmeQuery.isLoading || listingsQuery.isLoading || applicationsQuery.isLoading || retailerQuery.isLoading) {
     return <div className="space-y-4" aria-busy="true"><Skeleton className="h-10 w-64" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>
   }
@@ -239,9 +235,9 @@ export function PartnershipsView() {
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Partnerships</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Build and manage your retailer network, agree on commercial access and grow beyond your immediate reach.</p>
         </div>
-        <div className="flex gap-2">
+        {user ? <div className="flex gap-2">
           <Button variant="outline" onClick={() => navigate({ name: 'mvps' })}>Manage MVPs</Button>
-        </div>
+        </div> : null}
       </header>
 
       <nav aria-label="Partnership sections" className="flex flex-wrap gap-2">
@@ -250,7 +246,7 @@ export function PartnershipsView() {
             ['programme', 'Your programme'],
             ['applications', 'Applications' + (pendingCount ? ' · ' + pendingCount : '')],
           ] as const : []),
-          ['retailer', 'My retailer relationships'],
+          ...(user ? [['retailer', 'My retailer relationships'] as const] : []),
           ['discover', 'Find programmes'],
         ]).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setTab(key as typeof tab)}
