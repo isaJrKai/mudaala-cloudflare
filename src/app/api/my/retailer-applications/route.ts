@@ -28,6 +28,22 @@ export async function GET() {
       const savedProductTerms = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms) && 'products' in savedTerms && Array.isArray(savedTerms.products)
         ? savedTerms.products
         : []
+      const savedRequirementTerms = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms) && 'requirements' in savedTerms && Array.isArray(savedTerms.requirements)
+        ? savedTerms.requirements
+        : []
+      const partnershipCriteria = application.partnership && savedRequirementTerms.length
+        ? savedRequirementTerms.filter((item): item is { id: string; title: string; description: string; importance: string; timing: string; evidenceType: string } =>
+            typeof item === 'object' && item !== null &&
+            'id' in item && typeof item.id === 'string' &&
+            'title' in item && typeof item.title === 'string' &&
+            'description' in item && typeof item.description === 'string' &&
+            'importance' in item && typeof item.importance === 'string' &&
+            'timing' in item && typeof item.timing === 'string' &&
+            'evidenceType' in item && typeof item.evidenceType === 'string')
+        : application.programme.criteria.map((item) => ({
+            id: item.id, title: item.title, description: item.description,
+            importance: item.importance, timing: item.timing, evidenceType: item.evidenceType,
+          }))
       const privateProducts = application.partnership && ['ACTIVE', 'CONDITIONAL'].includes(application.partnership.status)
         ? savedProductTerms
           .filter((item): item is { listingId: string; title: string; category: string; photos: string; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
@@ -55,7 +71,7 @@ export async function GET() {
         : []
       const answersById = new Map(answerRows.map((item) => [item.criterionId, item.response]))
       const preOrderRequirements = application.partnership
-        ? application.programme.criteria.filter((item) => item.timing === 'BEFORE_FIRST_ORDER').map((item) => ({
+        ? partnershipCriteria.filter((item) => item.timing === 'BEFORE_FIRST_ORDER').map((item) => ({
             id: item.id, title: item.title, description: item.description,
             importance: item.importance, response: answersById.get(item.id) ?? '',
           }))
@@ -87,7 +103,7 @@ export async function GET() {
           title: application.programme.title,
           description: application.programme.description,
           serviceArea: application.programme.serviceArea,
-          criteria: application.programme.criteria.map((item) => ({ id: item.id, title: item.title, description: item.description, importance: item.importance, timing: item.timing, evidenceType: item.evidenceType })),
+          criteria: partnershipCriteria,
           openingOrderMinimum: application.partnership?.openingOrderMinimum === null || !application.partnership
             ? null : Number(application.partnership.openingOrderMinimum),
           reorderOrderMinimum: application.partnership?.reorderOrderMinimum === null || !application.partnership
