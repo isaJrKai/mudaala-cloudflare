@@ -34,6 +34,19 @@ export async function PATCH(request: Request, context: Context) {
         },
         include: { referral: { select: { code: true } } },
       })
+      await tx.notification.create({
+        data: {
+          userId: partnership.mvpId,
+          type: 'MVP_PARTNER_APPROVED',
+          category: 'SOCIAL',
+          priority: 'HIGH',
+          title: 'A shop approved your MVP request',
+          body: partnership.offer.listingId + ' is ready for you to recommend. Open your partner page to share the product link.',
+          actionUrl: '/#/mvps',
+          actionLabel: 'Open your partner page',
+          dedupeKey: 'mvp-approved:' + partnership.id,
+        },
+      })
       return { id: updated.id, status: updated.status, referralUrl: updated.referral ? 'https://mudaala.store/r/' + updated.referral.code : null }
     })
     return jsonOk({ partnership: result })
