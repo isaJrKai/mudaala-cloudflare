@@ -44,7 +44,7 @@ export async function GET(request: Request, context: Context) {
       await db.affiliateReferral.update({ where: { id: referral.id }, data: { clickCount: { increment: 1 }, lastClickedAt: now } })
     }
 
-    const response = NextResponse.redirect(new URL('/l/' + listing.id, request.url), 302)
+    const response = NextResponse.redirect(new URL('/l/' + listing.id + '?via=mvp', request.url), 302)
     response.cookies.set('mudaala_mvp_referral', referral.code, {
       httpOnly: true,
       secure: new URL(request.url).protocol === 'https:',
