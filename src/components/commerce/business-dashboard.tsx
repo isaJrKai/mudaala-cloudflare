@@ -297,6 +297,10 @@ export function BusinessDashboard() {
         </button>
         {moreToolsOpen ? (
           <div className="space-y-6 border-t border-border/70 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3">
+              <div><p className="text-sm font-semibold">Work with Most Valuable Partners</p><p className="mt-0.5 text-xs text-muted-foreground">Let trusted people recommend your products and earn a reward on completed sales.</p></div>
+              <Button size="sm" variant="outline" onClick={() => navigate({ name: "mvps" })}>Manage MVPs</Button>
+            </div>
             <ProductCollectionsManager />
             <BusinessInsightsPanel />
             <BusinessRecordsPanel />
