@@ -1,5 +1,6 @@
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
+import { hit } from '@/lib/rate-limit'
 import { mvpDisputeSchema } from '@/lib/mvp-affiliates'
 
 type Context = { params: Promise<{ id: string }> }
@@ -7,6 +8,8 @@ type Context = { params: Promise<{ id: string }> }
 export async function POST(request: Request, context: Context) {
   return route(async () => {
     const mvp = await requireUser('Sign in to contact the shop about a partner reward')
+    const limit = await hit('mvp-dispute:user:' + mvp.id, 10, 60 * 60 * 1000)
+    if (!limit.ok) throw new ApiError(429, 'You have opened several reward questions recently. Try again later.')
     const { id } = await context.params
     const { reason } = await parseBody(request, mvpDisputeSchema)
     const conversion = await db.affiliateConversion.findFirst({ where: { id, mvpId: mvp.id } })
