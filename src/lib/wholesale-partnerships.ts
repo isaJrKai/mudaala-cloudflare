@@ -46,6 +46,7 @@ export const retailerApplicationSubmitSchema = z.object({
 })
 
 export const retailerApplicationDecisionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('MARK_UNDER_REVIEW'), internalNote: z.string().trim().max(1000).optional() }),
   z.object({ action: z.literal('APPROVE'), internalNote: z.string().trim().max(1000).optional() }),
   z.object({
     action: z.literal('APPROVE_WITH_CONDITIONS'),
