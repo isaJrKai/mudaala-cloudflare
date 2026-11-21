@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { mvpConversionUpdateSchema } from '@/lib/mvp-affiliates'
@@ -14,7 +15,7 @@ export async function PATCH(request: Request, context: Context) {
 
     let nextStatus = conversion.status
     let eventType = data.action
-    const update: Record<string, unknown> = {}
+    const update: Prisma.AffiliateConversionUpdateManyMutationInput = {}
     if (data.action === 'CLEAR') {
       if (!['PENDING', 'DISPUTED'].includes(conversion.status)) throw new ApiError(409, 'Only a waiting or resolved disputed reward can be cleared.')
       nextStatus = 'CLEARED'
