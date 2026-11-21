@@ -1,12 +1,12 @@
 'use client'
 
-import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, PanelsTopLeft } from 'lucide-react'
+import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, PanelsTopLeft, Handshake } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-const WORKSPACE_VIEWS: ViewName[] = ['business', 'my-listings', 'edit', 'account', 'settings', 'enquiries']
+const WORKSPACE_VIEWS: ViewName[] = ['business', 'my-listings', 'edit', 'account', 'settings', 'enquiries', 'partnerships']
 
 export function isMerchantWorkspaceView(name: ViewName): boolean {
   return WORKSPACE_VIEWS.includes(name)
@@ -27,6 +27,7 @@ export function AppSidebar() {
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
     { name: 'account', label: 'Shop profile', icon: <Store aria-hidden /> },
     { name: 'enquiries', label: 'Enquiries', icon: <MessageSquare aria-hidden /> },
+    { name: 'partnerships', label: 'Partnerships', icon: <Handshake aria-hidden /> },
     { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
   ]
 

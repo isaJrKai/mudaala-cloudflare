@@ -21,7 +21,7 @@ type Criterion = {
 }
 type ProgrammeProduct = { listingId: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number }
 type Programme = {
-  id: string; title: string; description: string; serviceArea: string | null; status: 'DRAFT' | 'ACTIVE' | 'PAUSED'
+  id: string; title: string; description: string; serviceArea: string | null; updatedAt?: string; status: 'DRAFT' | 'ACTIVE' | 'PAUSED'
   openingOrderMinimum: number | null; reorderOrderMinimum: number | null
   criteria: Array<Criterion & { id: string; isActive: boolean }>
   products: Array<ProgrammeProduct & { id: string; listing: { id: string; title: string; category: string; photos: string } }>
