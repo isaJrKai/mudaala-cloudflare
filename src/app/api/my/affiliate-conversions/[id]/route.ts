@@ -14,7 +14,7 @@ export async function PATCH(request: Request, context: Context) {
     if (!conversion) throw new ApiError(404, 'Partner sale not found')
 
     let nextStatus = conversion.status
-    let eventType = data.action
+    let eventType: 'CLEARED' | 'PAID' | 'REVERSED' = data.action === 'CLEAR' ? 'CLEARED' : data.action === 'RECORD_PAYMENT' ? 'PAID' : 'REVERSED'
     const update: Prisma.AffiliateConversionUpdateManyMutationInput = {}
     if (data.action === 'CLEAR') {
       if (!['PENDING', 'DISPUTED'].includes(conversion.status)) throw new ApiError(409, 'Only a waiting or resolved disputed reward can be cleared.')
