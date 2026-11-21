@@ -11,12 +11,22 @@ export async function PATCH(request: Request, context: Context) {
     const data = await parseBody(request, mvpOfferUpdateSchema)
     const offer = await db.affiliateOffer.findFirst({
       where: { id, merchantId: user.id },
-      select: { id: true, status: true, commissionType: true },
+      select: { id: true, status: true, commissionType: true, listingId: true },
     })
     if (!offer) throw new ApiError(404, 'MVP offer not found')
     const existingAccepted = await db.affiliatePartnership.count({
       where: { offerId: id, status: { in: ['APPROVED', 'PAUSED'] } },
     })
+    if (data.commissionValue !== undefined && offer.commissionType === 'PERCENT' && data.commissionValue > 50) {
+      throw new ApiError(400, 'Percentage reward cannot exceed 50%.')
+    }
+    if (data.status === 'ACTIVE') {
+      const otherActive = await db.affiliateOffer.findFirst({
+        where: { listingId: offer.listingId, status: 'ACTIVE', id: { not: id } },
+        select: { id: true },
+      })
+      if (otherActive) throw new ApiError(409, 'Another active MVP offer already exists for this product.')
+    }
     // Existing MVPs keep the rate they accepted. The public offer can change
     // for new applicants, but accepted agreements are immutable snapshots.
     if (data.commissionValue !== undefined && existingAccepted > 0 && offer.status === 'ACTIVE') {
