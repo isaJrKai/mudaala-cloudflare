@@ -131,6 +131,46 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
           DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify wholesale retailer partnership migration and RLS
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mudaala_runtime') THEN
+              CREATE ROLE mudaala_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+            END IF;
+          END
+          $roles$;
+          GRANT USAGE ON SCHEMA public TO mudaala_runtime;
+          DROP TABLE IF EXISTS public."WholesaleApplication", public."WholesaleProgramme" CASCADE;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261121190000_wholesale_retailer_partnerships/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261121191000_wholesale_application_snapshots/migration.sql
+          rls_tables=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('WholesaleProgramme','WholesaleApplication') AND c.relrowsecurity")
+          runtime_policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('WholesaleProgramme','WholesaleApplication') AND policyname='mudaala_runtime_access'")
+          deny_policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('WholesaleProgramme','WholesaleApplication') AND policyname='deny_direct_api_clients'")
+          runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleApplication') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          snapshot_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='WholesaleApplication' AND column_name IN ('programmeTitleSnapshot','requirementsSnapshot','acceptedTermsText','acceptedTermsAt')")
+          if [ "$rls_tables" != "2" ] || [ "$runtime_policies" != "2" ] || [ "$deny_policies" != "2" ] || [ "$runtime_grants" != "8" ] || [ "$snapshot_columns" != "4" ]; then
+            echo "Wholesale partnership migration failed: rls=$rls_tables runtime_policies=$runtime_policies deny_policies=$deny_policies grants=$runtime_grants snapshots=$snapshot_columns"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id", "phone", "name", "passwordHash", "createdAt", "updatedAt")
+          VALUES ('wholesale-rls-fixture-user', '+256700000097', 'Wholesale RLS fixture', 'not-a-real-password-hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+          SET ROLE mudaala_runtime;
+          INSERT INTO public."WholesaleProgramme" ("id", "wholesalerId", "title", "description", "updatedAt")
+          VALUES ('wholesale-rls-fixture-programme', 'wholesale-rls-fixture-user', 'Fixture programme', 'RLS migration test programme', CURRENT_TIMESTAMP);
+          RESET ROLE;
+          DELETE FROM public."User" WHERE "id"='wholesale-rls-fixture-user';
+          SQL
+          echo "Wholesale retailer partnership migration passed: snapshots, RLS, deny policies and runtime writes verified."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Apply and verify shop tag runtime RLS migration in disposable PostgreSQL
         run: |
           set -euo pipefail
@@ -804,6 +844,18 @@ jobs:
 
       - name: Test Mudaala Most Valuable Partner offers, referrals and reward lifecycle
         run: npx tsx scripts/test-mvp-affiliates.ts
+        env:
+          APP_URL: http://localhost:3000
+          DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          ALLOW_BEARER_AUTH: "1"
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          APP_ORIGIN: http://localhost:3000
+          SETTINGS_ENCRYPTION_KEY: ci-only-settings-encryption-key-32chars
+          CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
+
+      - name: Test wholesale retailer programme, applications and tenant isolation
+        run: npx tsx scripts/test-wholesale-partnerships.ts
         env:
           APP_URL: http://localhost:3000
           DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
