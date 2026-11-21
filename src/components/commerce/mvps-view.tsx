@@ -40,7 +40,7 @@ type Partnership = {
 type MerchantOffer = {
   id: string; commissionType: string; commissionValue: number; currency: string; status: string; applicationMode: string
   listing: { id: string; title: string; price: number | null; currency: string; status: string }
-  partnerships: Array<{ id: string; status: string; mvp: { id: string; name: string }; referral: { code: string; clickCount: number } | null }>
+  partnerships: Array<{ id: string; status: string; acceptedTermsText: string; mvp: { id: string; name: string }; referral: { code: string; clickCount: number } | null }>
   _count: { conversions: number }
 }
 type MerchantConversion = Conversion & { mvp: { id: string; name: string }; listing: { id: string; title: string } }
@@ -277,7 +277,7 @@ export function MvpsView() {
             </div>
             {offer.partnerships.filter((item) => item.status !== 'REJECTED').map((partner) => (
               <div key={partner.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">
-                <div><p className="font-medium">{partner.mvp.name}</p><p className="text-xs text-muted-foreground">{statusLabel[partner.status] || partner.status}{partner.referral ? ' · ' + partner.referral.clickCount + ' visits' : ''}</p>{partner.referral ? <p className="break-all text-xs text-muted-foreground">mudaala.store/r/{partner.referral.code}</p> : null}</div>
+                <div><p className="font-medium">{partner.mvp.name}</p><p className="text-xs text-muted-foreground">{statusLabel[partner.status] || partner.status}{partner.referral ? ' · ' + partner.referral.clickCount + ' visits' : ''}</p><p className="mt-1 max-w-xl text-xs text-muted-foreground">Accepted conditions: {partner.acceptedTermsText}</p>{partner.referral ? <p className="break-all text-xs text-muted-foreground">mudaala.store/r/{partner.referral.code}</p> : null}</div>
                 {partner.status === 'PENDING' ? <div className="flex gap-2"><Button size="sm" onClick={() => decidePartner.mutate({ id: partner.id, decision: 'APPROVE' })}>Approve</Button><Button size="sm" variant="outline" onClick={() => decidePartner.mutate({ id: partner.id, decision: 'REJECT' })}>Decline</Button></div> : null}
                 {['APPROVED','PAUSED'].includes(partner.status) ? <Button size="sm" variant="outline" onClick={() => { if (window.confirm('End this MVP partnership? New product referrals from this partner will stop. Existing reward records stay available.')) decidePartner.mutate({ id: partner.id, decision: 'REVOKE' }) }}>End partnership</Button> : null}
               </div>
