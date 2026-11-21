@@ -35,7 +35,7 @@ export function RetailerProgrammeView({ programmeId }: { programmeId: string }) 
     mutationFn: () => apiPost<{ application: { id: string; status: string } }>('/api/wholesale-programmes/' + programmeId + '/applications', {
       answers: programme?.criteria.filter((item) => item.timing === 'APPLICATION').map((item) => ({ criterionId: item.id, response: answers[item.id]?.trim() ?? '' })) ?? [],
     }),
-    onSuccess: () => setNotice('Your application has been submitted. You can follow its progress in Partnerships.'),
+    onSuccess: () => setNotice('Your application has been submitted. Open Partnerships to follow the decision and review any offer.'),
     onError: (error) => setNotice(error instanceof Error ? error.message : 'Could not submit your application.'),
   })
 
@@ -68,7 +68,7 @@ export function RetailerProgrammeView({ programmeId }: { programmeId: string }) 
             <Button disabled={application.isPending || programme.criteria.some((item) => item.timing === 'APPLICATION' && item.importance === 'REQUIRED' && !answers[item.id]?.trim())} onClick={() => application.mutate()}>{application.isPending ? 'Submitting…' : 'Submit retailer application'}</Button>
           </div>
         )}
-        {notice ? <p role="status" className="mt-4 flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />{notice}</p> : null}
+        {notice ? <div role="status" className="mt-4 space-y-2 text-sm"><p className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />{notice}</p>{application.isSuccess ? <Button variant="outline" size="sm" onClick={() => navigate({ name: 'partnerships' })}>View my application</Button> : null}</div> : null}
       </section>
     </div>
   )

@@ -122,6 +122,11 @@ export function PartnershipsView() {
   const selectedIncoming = incoming.find((item) => item.id === selectedApplication) ?? null
 
   useEffect(() => {
+    const status = (programmeQuery.error as (Error & { status?: number }) | null)?.status
+    if (programmeQuery.isError && status === 403 && tab === 'programme') setTab('retailer')
+  }, [programmeQuery.isError, programmeQuery.error, tab])
+
+  useEffect(() => {
     if (!programme) return
     setTitle(programme.title)
     setDescription(programme.description)
