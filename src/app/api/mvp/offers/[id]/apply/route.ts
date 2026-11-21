@@ -11,7 +11,7 @@ export async function POST(_request: Request, context: Context) {
     const { id } = await context.params
     const offer = await db.affiliateOffer.findUnique({
       where: { id },
-      include: { listing: { select: { id: true, userId: true, status: true, type: true, isSeed: true, expiresAt: true, user: { select: { suspendedAt: true, profile: { select: { moderationStatus: true, isSeed: true } } } } } } },
+      include: { listing: { select: { id: true, userId: true, title: true, status: true, type: true, isSeed: true, expiresAt: true, user: { select: { suspendedAt: true, profile: { select: { moderationStatus: true, isSeed: true } } } } } } },
     })
     const now = new Date()
     if (!offer || !offerIsAvailable(offer, now) || offer.listing.type !== 'OFFER' || offer.listing.status !== 'ACTIVE' || offer.listing.isSeed || offer.listing.expiresAt <= now || offer.listing.user.suspendedAt || offer.listing.user.profile?.moderationStatus !== 'ACTIVE' || offer.listing.user.profile?.isSeed) {
