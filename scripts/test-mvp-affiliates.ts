@@ -123,10 +123,14 @@ async function run() {
 
   const referralResponse = await fetch(BASE + '/r/' + encodeURIComponent(referralCode), { redirect: 'manual' })
   assertStatus(referralResponse.status, 302, 'referral URL redirects to the product')
-  assert.ok((referralResponse.headers.get('location') || '').includes('/l/' + listing.id + '?via=mvp'), 'referral destination has shopper disclosure marker')
+  assert.equal(new URL(referralResponse.headers.get('location') || 'http://invalid').pathname, '/l/' + listing.id, 'referral uses the canonical product URL without a spoofable query marker')
   const setCookie = referralResponse.headers.get('set-cookie') || ''
   assert.match(setCookie, /mudaala_mvp_referral=/, 'referral response sets the first-party attribution cookie')
   const attributionCookie = setCookie.split(';')[0]
+  const referredProductPage = await fetch(BASE + '/l/' + encodeURIComponent(listing.id), { headers: { cookie: attributionCookie } })
+  assertStatus(referredProductPage.status, 200, 'referred customer can open the public product page')
+  const referredProductHtml = await referredProductPage.text()
+  assert.match(referredProductHtml, /Recommended by a Mudaala Most Valuable Partner/, 'product page discloses the partner reward using the server-validated cookie')
 
   const enquiry = await requestJson('/api/enquiries', {
     method: 'POST',
