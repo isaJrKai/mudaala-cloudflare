@@ -60,6 +60,7 @@ export function MvpsView() {
   const queryClient = useQueryClient()
   const [listingId, setListingId] = useState('')
   const [acceptedProgrammeTerms, setAcceptedProgrammeTerms] = useState(false)
+  const [acceptedOfferTerms, setAcceptedOfferTerms] = useState<string[]>([])
   const [commissionType, setCommissionType] = useState<'PERCENT' | 'FIXED_PER_UNIT'>('PERCENT')
   const [commissionValue, setCommissionValue] = useState('8')
   const [applicationMode, setApplicationMode] = useState<'OPEN' | 'APPROVAL'>('APPROVAL')
@@ -108,7 +109,7 @@ export function MvpsView() {
   }
   const apply = useMutation({
     mutationFn: (id: string) => apiPost<{ message?: string }>('/api/mvp/offers/' + encodeURIComponent(id) + '/apply', {
-      acceptProgrammeTerms: true, programmeTermsVersion: MVP_PROGRAMME_TERMS_VERSION,
+      acceptProgrammeTerms: true, acceptOfferTerms: true, programmeTermsVersion: MVP_PROGRAMME_TERMS_VERSION,
     }),
     onMutate: (id) => setWorking(id),
     onSuccess: async (result) => { setFeedback(result.message || 'Your request has been sent.'); await refresh() },
@@ -229,7 +230,7 @@ export function MvpsView() {
         <div className="rounded-lg border bg-card p-3">
           <label className="flex items-start gap-2 text-sm leading-relaxed">
             <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={acceptedProgrammeTerms} onChange={(event) => setAcceptedProgrammeTerms(event.target.checked)} />
-            <span>I have read and agree to the <a href="/mvp-terms" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Mudaala Most Valuable Partner Programme Terms</a>. I will also review and accept each shop's offer conditions before joining. My acceptance and the terms version will be recorded.</span>
+            <span>I have read and agree to the <a href="/mvp-terms" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Mudaala Most Valuable Partner Programme Terms</a>. My acceptance and the terms version will be recorded.</span>
           </label>
         </div>
         {opportunitiesQuery.isLoading ? <Skeleton className="h-32"/> : null}
@@ -241,7 +242,7 @@ export function MvpsView() {
               <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs text-muted-foreground">{offer.merchantName} · {offer.listing.area || offer.listing.county}</p><h3 className="mt-1 font-semibold">{offer.listing.title}</h3><p className="mt-1 text-sm font-semibold text-primary">{commissionLabel(offer.commissionType, offer.commissionValue, offer.currency)}</p></div><Package className="size-5 shrink-0 text-muted-foreground" aria-hidden/></div>
               {offer.termsText ? <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{offer.termsText}</p> : null}
               <p className="mt-2 text-xs text-muted-foreground">{offer.applicationMode === 'OPEN' ? 'Join now' : 'The shop reviews requests'} · {offer.attributionWindowDays}-day referral window</p>
-              {offer.existingPartnership ? <p className="mt-3 rounded-md bg-secondary px-3 py-2 text-sm">{statusLabel[offer.existingPartnership.status] || offer.existingPartnership.status}</p> : <Button className="mt-3 w-full" size="sm" disabled={apply.isPending || !acceptedProgrammeTerms} onClick={() => apply.mutate(offer.id)}>{working === offer.id ? 'Sending…' : offer.applicationMode === 'OPEN' ? 'Become an MVP' : 'Ask to become an MVP'}</Button>}
+              {offer.existingPartnership ? <p className="mt-3 rounded-md bg-secondary px-3 py-2 text-sm">{statusLabel[offer.existingPartnership.status] || offer.existingPartnership.status}</p> : <div className="mt-3 space-y-2"><label className="flex items-start gap-2 text-xs leading-relaxed"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={acceptedOfferTerms.includes(offer.id)} onChange={(event) => setAcceptedOfferTerms((current) => event.target.checked ? [...current, offer.id] : current.filter((id) => id !== offer.id))} /><span>I have read and accept this shop's conditions for this product.</span></label><Button className="w-full" size="sm" disabled={apply.isPending || !acceptedProgrammeTerms || !acceptedOfferTerms.includes(offer.id)} onClick={() => apply.mutate(offer.id)}>{working === offer.id ? 'Sending…' : offer.applicationMode === 'OPEN' ? 'Become an MVP' : 'Ask to become an MVP'}</Button></div>}
             </article>
           ))}
         </div>
