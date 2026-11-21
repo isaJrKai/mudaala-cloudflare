@@ -15,7 +15,6 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: database
 const BASE = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')
 const suffix = randomUUID().replaceAll('-', '').slice(0, 12)
 const userIds: string[] = []
-const sessionIds: string[] = []
 
 type TestUser = { id: string; token: string; phone: string }
 async function createUser(label: string): Promise<TestUser> {
@@ -27,7 +26,6 @@ async function createUser(label: string): Promise<TestUser> {
   userIds.push(user.id)
   const token = randomBytes(32).toString('hex')
   await db.session.create({ data: { id: token, userId: user.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } })
-  sessionIds.push(token)
   await db.businessProfile.create({ data: { userId: user.id, businessName: 'Test ' + label + ' shop ' + suffix, phone: user.phone } })
   return { id: user.id, phone: user.phone, token }
 }
