@@ -24,6 +24,7 @@ import { useAppStore, hashToView, viewToHash } from '@/lib/store'
 // render. It is loaded only when the user opens My Business.
 const BusinessDashboard = lazy(() => import('./business-dashboard').then((module) => ({ default: module.BusinessDashboard })))
 const MvpsView = lazy(() => import('./mvps-view').then((module) => ({ default: module.MvpsView })))
+const WholesalePartnershipsView = lazy(() => import('./wholesale-partnerships-view').then((module) => ({ default: module.WholesalePartnershipsView })))
 
 function makeQueryClient() {
   return new QueryClient({
@@ -49,6 +50,8 @@ function CurrentViewContent() {
       return <HomeDashboard />
     case 'mvps':
       return <Suspense fallback={<div className="p-4 text-sm text-muted-foreground" role="status">Loading your MVP activity...</div>}><MvpsView /></Suspense>
+    case 'partnerships':
+      return <Suspense fallback={<div className="p-4 text-sm text-muted-foreground" role="status">Loading retailer partnerships...</div>}><WholesalePartnershipsView /></Suspense>
     case 'business':
       return (
         <Suspense fallback={<div className="p-4 text-sm text-muted-foreground" role="status">Loading your business...</div>}>
