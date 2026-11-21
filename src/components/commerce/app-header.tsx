@@ -44,6 +44,7 @@ export function AppHeader() {
   const unread = user ? (notificationsQuery.data?.unreadCount ?? 0) : 0
   const bellRef = useBellShake(unread)
   const seenNotificationIdsRef = useRef<Set<string> | null>(null)
+  const seenNotificationUserRef = useRef<string | null>(null)
 
   // When Mudaala is open, give a small in-app pop-up for a newly arrived
   // unread alert if this browser has not enabled OS-level Web Push. The first
@@ -51,6 +52,11 @@ export function AppHeader() {
   useEffect(() => {
     const items = notificationsQuery.data?.notifications
     if (!items) return
+    if (seenNotificationUserRef.current !== user?.id) {
+      seenNotificationUserRef.current = user?.id ?? null
+      seenNotificationIdsRef.current = new Set(items.map((item) => item.id))
+      return
+    }
     const seen = seenNotificationIdsRef.current
     if (seen === null) {
       seenNotificationIdsRef.current = new Set(items.map((item) => item.id))
@@ -80,7 +86,7 @@ export function AppHeader() {
         description: latest.body,
       })
     })()
-  }, [notificationsQuery.data, toast])
+  }, [notificationsQuery.data, toast, user?.id])
 
   // Pop + badge bump fire only when the count GROWS during this visit -
   // never on first render (a page reload with a saved basket must not look
