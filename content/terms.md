@@ -2,6 +2,8 @@
 
 Welcome to Mudaala. These terms are the rules of the market. By creating an account you agree to them.
 
+_Last updated: 21 November 2026._
+
 _You must be at least 18 years old to have a Mudaala account._
 
 ## What Mudaala is
