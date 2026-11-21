@@ -39,6 +39,9 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
           <Link href="/business-terms" className="hover:text-foreground hover:underline">
             For businesses
           </Link>
+          <Link href="/mvp-terms" className="hover:text-foreground hover:underline">
+            MVP programme
+          </Link>
         </nav>
       </div>
     </footer>

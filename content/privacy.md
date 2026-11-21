@@ -2,7 +2,7 @@
 
 Mudaala is a marketplace for local trade in Uganda. This policy explains, in plain words, what we collect and what we never do. The short version: your phone number is your account, we do not sell your data, and we do not show your contact details to strangers until you choose to.
 
-_Last updated: October 2026. Questions? Reach the team through the app or the support email on your notifications._
+_Last updated: 21 November 2026. Questions? Reach the team through the app or the support email on your notifications._
 
 ## What we collect
 
@@ -23,6 +23,12 @@ _Last updated: October 2026. Questions? Reach the team through the app or the su
 - Sessions are httpOnly cookies; tokens cannot be read by other websites.
 - Sensitive deployment secrets are encrypted at rest with AES-256-GCM.
 - Photos you upload are re-processed on our servers: location data (EXIF/GPS) is stripped and large photos are resized before anyone can see them.
+
+## Most Valuable Partner referrals
+
+When you open a product through a Most Valuable Partner (MVP) recommendation link, Mudaala may set a first-party, HTTP-only referral cookie containing an opaque referral code and expiry. This helps associate a later enquiry or shop-reported sale with that specific product recommendation during the stated attribution window. It is not a cross-site advertising cookie and is not used to build an advertising profile. We may record referral visits, the product and partner relationship, and related enquiry attribution. A visit is a recorded visit, not proof of a unique person or a purchase.
+
+For the programme, Mudaala also stores offer conditions, the programme-terms version and acceptance time, the shop-specific conditions accepted, shop-reported sale details, calculated reward amounts, payment references entered by the shop, and any dispute or moderation records. Shops can see information needed to administer their own offers and attributed activity. An MVP can see their own referral and reward records, but does not receive a buyer's private enquiry messages, phone number or exact address simply because they shared a product. A payment marked as paid is a shop-entered record, not independent financial verification. Read the [Most Valuable Partner Programme Terms](/mvp-terms) for programme rules.
 
 ## Deleting your data
 

@@ -16,6 +16,7 @@
 import type { Metadata } from 'next'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { cache } from 'react'
+import { cookies } from 'next/headers'
 import { MapPin, MessageCircle, Navigation, Package, Store } from 'lucide-react'
 import { PublicPhotoGallery } from '@/components/commerce/public-photo-gallery'
 import { StatusBadge, TypeBadge } from '@/components/commerce/badges'
@@ -157,6 +158,20 @@ export default async function AdPage({ params }: Params) {
   return withRequestDb(async () => {
   const { id } = await params
   const listing = await loadAd(id)
+  const cookieStore = await cookies()
+  const referralCode = cookieStore.get('mudaala_mvp_referral')?.value
+  const cameFromMvp = referralCode
+    ? Boolean(await db.affiliateReferral.findFirst({
+        where: {
+          code: referralCode,
+          partnership: {
+            status: 'APPROVED',
+            offer: { listingId: listing.id },
+          },
+        },
+        select: { id: true },
+      }))
+    : false
   const canonicalUrl = `${siteUrl}/l/${listing.id}`
 
   const { passwordHash: _unused, ...owner } = listing.user
@@ -224,6 +239,11 @@ export default async function AdPage({ params }: Params) {
       </header>
 
       <main className="space-y-4 px-4 py-4">
+        {cameFromMvp ? (
+          <aside className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm leading-relaxed text-foreground">
+            Recommended by a Mudaala Most Valuable Partner. The person who shared this product may earn a reward if you complete a purchase. You buy directly from the shop. <a href="/mvp-terms" className="font-medium underline underline-offset-2">Read the programme terms</a>.
+          </aside>
+        ) : null}
         {/* Large, uncropped product images with the same arrow-based viewer as the in-app detail page. */}
         {photos.length > 0 ? (
           <div className="overflow-hidden rounded-lg border border-border/80 bg-secondary/55 p-2 sm:p-3">

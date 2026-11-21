@@ -495,6 +495,65 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify MVP partner migration and RLS in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mudaala_runtime') THEN
+              CREATE ROLE mudaala_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+            END IF;
+          END
+          $roles$;
+          GRANT USAGE ON SCHEMA public TO mudaala_runtime;
+          ALTER TABLE public."Enquiry" DROP COLUMN IF EXISTS "affiliateReferralId";
+          DROP TABLE IF EXISTS public."AffiliateConversionEvent", public."AffiliateConversion", public."AffiliateReferral", public."AffiliatePartnership", public."AffiliateOffer" CASCADE;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261121170000_mvp_affiliate_network/migration.sql
+          table_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('AffiliateOffer','AffiliatePartnership','AffiliateReferral','AffiliateConversion','AffiliateConversionEvent')")
+          rls_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('AffiliateOffer','AffiliatePartnership','AffiliateReferral','AffiliateConversion','AffiliateConversionEvent') AND c.relrowsecurity")
+          policy_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('AffiliateOffer','AffiliatePartnership','AffiliateReferral','AffiliateConversion','AffiliateConversionEvent') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")
+          grant_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('AffiliateOffer','AffiliatePartnership','AffiliateReferral','AffiliateConversion','AffiliateConversionEvent') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          referral_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Enquiry' AND column_name='affiliateReferralId'")
+          active_offer_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='AffiliateOffer' AND indexname='AffiliateOffer_one_active_per_listing_key'")
+          programme_acceptance_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='AffiliatePartnership' AND column_name IN ('acceptedProgrammeTermsVersion','acceptedProgrammeTermsAt','acceptedOfferTermsAt')")
+          if [ "$table_count" != "5" ] || [ "$rls_count" != "5" ] || [ "$policy_count" != "10" ] || [ "$grant_count" != "20" ] || [ "$referral_column" != "1" ] || [ "$active_offer_index" != "1" ] || [ "$programme_acceptance_columns" != "3" ]; then
+            echo "MVP migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count enquiry_referral=$referral_column active_offer_index=$active_offer_index programme_acceptance_columns=$programme_acceptance_columns"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id","phone","name","passwordHash","createdAt","updatedAt")
+          VALUES ('mvp-migration-merchant','+256700000097','MVP migration merchant','not-a-real-hash',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
+                 ('mvp-migration-partner','+256700000096','MVP migration partner','not-a-real-hash',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."Listing" ("id","userId","type","title","description","category","county","contactPhone","expiresAt","updatedAt")
+          VALUES ('mvp-migration-listing','mvp-migration-merchant','OFFER','MVP migration product','Fixture listing for the isolated migration test.','fashion','Kampala','+256700000097',CURRENT_TIMESTAMP + INTERVAL '10 days',CURRENT_TIMESTAMP);
+          SET ROLE mudaala_runtime;
+          INSERT INTO public."AffiliateOffer" ("id","merchantId","listingId","commissionType","commissionValue","updatedAt")
+          VALUES ('mvp-migration-offer','mvp-migration-merchant','mvp-migration-listing','PERCENT',8,CURRENT_TIMESTAMP);
+          INSERT INTO public."AffiliatePartnership" ("id","offerId","mvpId","status","acceptedCommissionType","acceptedCommissionValue","acceptedCurrency","acceptedTermsText","acceptedProgrammeTermsVersion","acceptedProgrammeTermsAt","acceptedOfferTermsAt","acceptedAt","updatedAt")
+          VALUES ('mvp-migration-partner','mvp-migration-offer','mvp-migration-partner','APPROVED','PERCENT',8,'UGX','Reward is cleared after delivery and the stated return period; shop pays within seven calendar days of clearing.','v1.0-2026-11-21',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."AffiliateReferral" ("id","partnershipId","code")
+          VALUES ('mvp-migration-referral','mvp-migration-partner','mvp-migration-referral-code-1234');
+          -- The Telegram commerce migration has already installed the existing
+          -- Enquiry runtime grant and RLS policy; prove the new referral link
+          -- is writable together with the new MVP records under that role.
+          INSERT INTO public."Enquiry" ("id","listingId","merchantId","shopperId","contactChannel","affiliateReferralId","lastMessageAt","createdAt","updatedAt")
+          VALUES ('mvp-migration-enquiry','mvp-migration-listing','mvp-migration-merchant','mvp-migration-partner','WEB','mvp-migration-referral',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."AffiliateConversion" ("id","referralId","partnershipId","offerId","merchantId","mvpId","listingId","enquiryId","idempotencyKey","quantity","productSubtotal","commissionAmount","currency","commissionTypeSnapshot","commissionValueSnapshot","updatedAt")
+          VALUES ('mvp-migration-conversion','mvp-migration-referral','mvp-migration-partner','mvp-migration-offer','mvp-migration-merchant','mvp-migration-partner','mvp-migration-listing',NULL,'mvp-migration-idem',1,100000,8000,'UGX','PERCENT',8,CURRENT_TIMESTAMP);
+          INSERT INTO public."AffiliateConversionEvent" ("id","conversionId","actorId","eventType")
+          VALUES ('mvp-migration-event','mvp-migration-conversion','mvp-migration-merchant','CONFIRMED');
+          RESET ROLE;
+          DELETE FROM public."AffiliateConversion" WHERE "id"='mvp-migration-conversion';
+          DELETE FROM public."User" WHERE "id" IN ('mvp-migration-merchant','mvp-migration-partner');
+          SQL
+          echo "MVP partner migration passed: tables, relationships, runtime-only RLS and a runtime-role referral-to-conversion write all work."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Validate SQLite product collection migration and constraints
         run: |
           python3 - <<'PY'
@@ -733,6 +792,18 @@ jobs:
 
       - name: Test Telegram commerce token and shortlist boundaries
         run: npx tsx scripts/test-telegram-commerce.ts
+        env:
+          APP_URL: http://localhost:3000
+          DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          ALLOW_BEARER_AUTH: "1"
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          APP_ORIGIN: http://localhost:3000
+          SETTINGS_ENCRYPTION_KEY: ci-only-settings-encryption-key-32chars
+          CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
+
+      - name: Test Mudaala Most Valuable Partner offers, referrals and reward lifecycle
+        run: npx tsx scripts/test-mvp-affiliates.ts
         env:
           APP_URL: http://localhost:3000
           DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala

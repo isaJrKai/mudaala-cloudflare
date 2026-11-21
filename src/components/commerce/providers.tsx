@@ -23,6 +23,7 @@ import { useAppStore, hashToView, viewToHash } from '@/lib/store'
 // Keep the business-management surface out of the initial public marketplace
 // render. It is loaded only when the user opens My Business.
 const BusinessDashboard = lazy(() => import('./business-dashboard').then((module) => ({ default: module.BusinessDashboard })))
+const MvpsView = lazy(() => import('./mvps-view').then((module) => ({ default: module.MvpsView })))
 
 function makeQueryClient() {
   return new QueryClient({
@@ -46,6 +47,8 @@ function CurrentViewContent() {
   switch (view.name) {
     case 'home':
       return <HomeDashboard />
+    case 'mvps':
+      return <Suspense fallback={<div className="p-4 text-sm text-muted-foreground" role="status">Loading your MVP activity...</div>}><MvpsView /></Suspense>
     case 'business':
       return (
         <Suspense fallback={<div className="p-4 text-sm text-muted-foreground" role="status">Loading your business...</div>}>
