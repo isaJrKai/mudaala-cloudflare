@@ -1151,6 +1151,10 @@ model WholesaleApplication {
   status            String   @default("PENDING") // PENDING | NEEDS_INFO | APPROVED | DECLINED | WITHDRAWN
   businessNameSnapshot String
   profileSnapshot   Json
+  programmeTitleSnapshot String
+  requirementsSnapshot Json   @default("[]")
+  acceptedTermsText String?
+  acceptedTermsAt DateTime?
   answers           Json     @default("{}")
   evidence          Json     @default("[]") // private evidence metadata; never returned publicly
   applicantMessage  String?  @db.Text
