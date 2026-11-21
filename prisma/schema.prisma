@@ -517,6 +517,7 @@ model AffiliatePartnership {
   acceptedTermsText        String   @default("")
   acceptedProgrammeTermsVersion String
   acceptedProgrammeTermsAt DateTime
+  acceptedOfferTermsAt     DateTime
   acceptedAt               DateTime?
   revokedAt                DateTime?
   createdAt                DateTime @default(now())
