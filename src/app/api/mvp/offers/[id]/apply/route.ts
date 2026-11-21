@@ -11,10 +11,10 @@ export async function POST(_request: Request, context: Context) {
     const { id } = await context.params
     const offer = await db.affiliateOffer.findUnique({
       where: { id },
-      include: { listing: { select: { id: true, userId: true, title: true, status: true, type: true, isSeed: true, expiresAt: true, user: { select: { suspendedAt: true, profile: { select: { moderationStatus: true, isSeed: true } } } } } } },
+      include: { listing: { select: { id: true, userId: true, title: true, status: true, type: true, isSeed: true, availabilityStatus: true, expiresAt: true, user: { select: { suspendedAt: true, profile: { select: { moderationStatus: true, isSeed: true } } } } } } },
     })
     const now = new Date()
-    if (!offer || !offerIsAvailable(offer, now) || offer.listing.type !== 'OFFER' || offer.listing.status !== 'ACTIVE' || offer.listing.isSeed || offer.listing.expiresAt <= now || offer.listing.user.suspendedAt || offer.listing.user.profile?.moderationStatus !== 'ACTIVE' || offer.listing.user.profile?.isSeed) {
+    if (!offer || !offerIsAvailable(offer, now) || offer.listing.type !== 'OFFER' || offer.listing.status !== 'ACTIVE' || offer.listing.isSeed || offer.listing.availabilityStatus === 'OUT_OF_STOCK' || offer.listing.expiresAt <= now || offer.listing.user.suspendedAt || offer.listing.user.profile?.moderationStatus !== 'ACTIVE' || offer.listing.user.profile?.isSeed) {
       throw new ApiError(404, 'This opportunity is no longer available.')
     }
     if (offer.merchantId === user.id) throw new ApiError(409, 'You cannot become an MVP for your own shop.')
