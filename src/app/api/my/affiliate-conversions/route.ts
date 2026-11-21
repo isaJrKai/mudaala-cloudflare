@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     if (partnership.mvpId === merchant.id) throw new ApiError(409, 'Your own account cannot earn a commission from your shop.')
     if (offer.listing.currency !== offer.currency) throw new ApiError(409, 'The product currency has changed. Review this offer before recording a sale.')
 
-    let enquiry = null
+    let enquiry: { id: string; shopperId: string | null } | null = null
     if (data.enquiryId) {
       enquiry = await db.enquiry.findFirst({
         where: { id: data.enquiryId, listingId: offer.listingId, merchantId: merchant.id, affiliateReferralId: referral.id },
