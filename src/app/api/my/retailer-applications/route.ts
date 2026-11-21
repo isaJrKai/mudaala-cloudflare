@@ -10,7 +10,8 @@ export async function GET() {
         programme: {
           include: {
             wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, phone: true, whatsapp: true, county: true, area: true } } } },
-            products: { where: { isActive: true }, include: { listing: { select: { id: true, title: true, category: true, photos: true } } } },
+            products: { include: { listing: { select: { id: true, title: true, category: true, photos: true } } } },
+            criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
           },
         },
         partnership: true,
@@ -23,20 +24,50 @@ export async function GET() {
       const allowed = Array.isArray(application.partnership?.allowedListingIds)
         ? application.partnership.allowedListingIds.filter((item): item is string => typeof item === 'string')
         : []
+      const savedTerms = application.partnership?.termsSnapshot
+      const savedProductTerms = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms) && 'products' in savedTerms && Array.isArray(savedTerms.products)
+        ? savedTerms.products
+        : []
       const privateProducts = application.partnership && ['ACTIVE', 'CONDITIONAL'].includes(application.partnership.status)
-        ? application.programme.products.filter((item) => allowed.includes(item.listingId)).map((item) => ({
-            listingId: item.listing.id, title: item.listing.title, category: item.listing.category,
-            photos: (() => { try { return JSON.parse(item.listing.photos) } catch { return [] } })(),
+        ? savedProductTerms
+          .filter((item): item is { listingId: string; title: string; category: string; photos: string; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
+            typeof item === 'object' && item !== null &&
+            'listingId' in item && typeof item.listingId === 'string' && allowed.includes(item.listingId) &&
+            'title' in item && typeof item.title === 'string' &&
+            'category' in item && typeof item.category === 'string' &&
+            'photos' in item && typeof item.photos === 'string' &&
+            'wholesalePrice' in item && typeof item.wholesalePrice === 'string' &&
+            'minimumQuantity' in item && typeof item.minimumQuantity === 'string' &&
+            'packIncrement' in item && typeof item.packIncrement === 'string')
+          .map((item) => ({
+            listingId: item.listingId, title: item.title, category: item.category,
+            photos: (() => { try { const value: unknown = JSON.parse(item.photos); return Array.isArray(value) ? value.filter((photo): photo is string => typeof photo === 'string') : [] } catch { return [] } })(),
             wholesalePrice: Number(item.wholesalePrice),
             minimumQuantity: Number(item.minimumQuantity),
             packIncrement: Number(item.packIncrement),
           }))
         : []
+      const answerRows = Array.isArray(application.answers)
+        ? application.answers.filter((item): item is { criterionId: string; response: string } =>
+            typeof item === 'object' && item !== null &&
+            'criterionId' in item && typeof item.criterionId === 'string' &&
+            'response' in item && typeof item.response === 'string')
+        : []
+      const answersById = new Map(answerRows.map((item) => [item.criterionId, item.response]))
+      const preOrderRequirements = application.partnership
+        ? application.programme.criteria.filter((item) => item.timing === 'BEFORE_FIRST_ORDER').map((item) => ({
+            id: item.id, title: item.title, description: item.description,
+            importance: item.importance, response: answersById.get(item.id) ?? '',
+          }))
+        : []
+      const missingPreOrderRequirements = preOrderRequirements
+        .filter((item) => item.importance === 'REQUIRED' && !item.response.trim())
+        .map((item) => item.id)
       return {
         id: application.id, status: application.status,
         businessName: application.businessNameSnapshot,
         submittedAt: application.submittedAt, decidedAt: application.decidedAt,
-        answers: application.answers,
+        answers: answerRows,
         informationRequest: application.informationRequest,
         decisionReason: application.decisionReason,
         reapplyAt: application.reapplyAt,
@@ -59,6 +90,8 @@ export async function GET() {
             ? null : Number(application.partnership.openingOrderMinimum),
           reorderOrderMinimum: application.partnership?.reorderOrderMinimum === null || !application.partnership
             ? null : Number(application.partnership.reorderOrderMinimum),
+          preOrderRequirements,
+          preOrderReady: missingPreOrderRequirements.length === 0,
         },
         partnership: application.partnership ? {
           status: application.partnership.status,

@@ -13,34 +13,54 @@ export async function PATCH(request: Request, context: Context) {
     if (!limit.ok) throw new ApiError(429, 'You have sent several application updates. Try again later.')
     const data = await parseBody(request, retailerApplicationResponseSchema)
     const application = await db.retailerApplication.findFirst({
-      where: { id, retailerId: retailer.id, status: 'NEEDS_INFORMATION' },
-      include: { programme: { include: { criteria: { where: { isActive: true } } } } },
+      where: { id, retailerId: retailer.id, status: { in: ['NEEDS_INFORMATION', 'APPROVED', 'CONDITIONAL'] } },
+      include: { programme: { include: { criteria: { where: { isActive: true } } } }, partnership: true },
     })
-    if (!application) throw new ApiError(404, 'This application is not waiting for an information update.')
-    const allowedCriteria = application.programme.criteria.filter((item) => item.timing === 'APPLICATION')
+    if (!application) throw new ApiError(404, 'This application is not eligible for an update.')
+    const isInformationRequest = application.status === 'NEEDS_INFORMATION'
+    if (!isInformationRequest && (!application.partnership || !['ACTIVE', 'CONDITIONAL'].includes(application.partnership.status))) {
+      throw new ApiError(409, 'Wholesale access is not active for this partnership.')
+    }
+    const timing = isInformationRequest ? 'APPLICATION' : 'BEFORE_FIRST_ORDER'
+    const allowedCriteria = application.programme.criteria.filter((item) => item.timing === timing)
     const allowedIds = new Set(allowedCriteria.map((item) => item.id))
     if (data.answers.some((item) => !allowedIds.has(item.criterionId))) {
-      throw new ApiError(400, 'Your response includes a requirement that is no longer active.')
+      throw new ApiError(400, 'Your response includes a requirement that is not open for this step.')
     }
-    if (missingRequiredAnswers(allowedCriteria, data.answers).length) {
+    if (missingRequiredAnswers(allowedCriteria, data.answers, timing).length) {
       throw new ApiError(400, 'Please answer all required retailer requirements.')
     }
+    const existingAnswers = Array.isArray(application.answers)
+      ? application.answers.filter((item): item is { criterionId: string; response: string } =>
+          typeof item === 'object' && item !== null &&
+          'criterionId' in item && typeof item.criterionId === 'string' &&
+          'response' in item && typeof item.response === 'string')
+      : []
+    const mergedAnswers = new Map(existingAnswers.map((item) => [item.criterionId, item]))
+    for (const answer of data.answers) mergedAnswers.set(answer.criterionId, answer)
     const updated = await db.$transaction(async (tx) => {
       const result = await tx.retailerApplication.update({
-        where: { id }, data: { answers: data.answers, status: 'SUBMITTED', informationRequest: null },
+        where: { id },
+        data: isInformationRequest
+          ? { answers: [...mergedAnswers.values()], status: 'SUBMITTED', informationRequest: null }
+          : { answers: [...mergedAnswers.values()] },
         select: { id: true, status: true, updatedAt: true },
       })
+      const eventType = isInformationRequest ? 'INFORMATION_SUBMITTED' : 'PRE_ORDER_REQUIREMENTS_COMPLETED'
       await tx.retailerApplicationEvent.create({
-        data: { applicationId: id, actorId: retailer.id, eventType: 'INFORMATION_SUBMITTED', message: 'Updated application information submitted.' },
+        data: {
+          applicationId: id, actorId: retailer.id, eventType,
+          message: isInformationRequest ? 'Updated application information submitted.' : 'Pre-order retailer requirements submitted.',
+        },
       })
       await tx.notification.create({
         data: {
           userId: application.programme.wholesalerId,
-          type: 'RETAILER_APPLICATION_INFORMATION',
+          type: isInformationRequest ? 'RETAILER_APPLICATION_INFORMATION' : 'RETAILER_PRE_ORDER_REQUIREMENTS',
           category: 'SOCIAL', priority: 'HIGH',
-          title: 'Retailer sent the requested information',
-          body: application.businessNameSnapshot + ' updated their application.',
-          actionUrl: '/#/partnerships', actionLabel: 'Review application',
+          title: isInformationRequest ? 'Retailer sent the requested information' : 'Retailer completed pre-order requirements',
+          body: application.businessNameSnapshot + (isInformationRequest ? ' updated their application.' : ' submitted pre-order requirements.'),
+          actionUrl: '/#/partnerships', actionLabel: 'Review partnership',
           dedupeKey: 'retailer-application-information:' + id + ':' + result.updatedAt.getTime(),
         },
       })

@@ -15,7 +15,14 @@ export async function PATCH(request: Request, context: Context) {
 
     const application = await db.retailerApplication.findFirst({
       where: { id, programme: { wholesalerId: wholesaler.id } },
-      include: { programme: { include: { products: { where: { isActive: true }, select: { listingId: true } } } } },
+      include: {
+        programme: {
+          include: {
+            products: { where: { isActive: true }, include: { listing: { select: { id: true, title: true, category: true, photos: true } } } },
+            criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
+          },
+        },
+      },
     })
     if (!application) throw new ApiError(404, 'This retailer application was not found.')
     if (['APPROVED', 'CONDITIONAL', 'DECLINED', 'WITHDRAWN'].includes(application.status)) {
@@ -67,6 +74,21 @@ export async function PATCH(request: Request, context: Context) {
               reorderOrderMinimum: programme.reorderOrderMinimum?.toString() ?? null,
               allowedListingIds: allowedIds,
               paymentMethod: 'PREPAID',
+              products: application.programme.products
+                .filter((item) => allowedIds.includes(item.listingId))
+                .map((item) => ({
+                  listingId: item.listingId,
+                  title: item.listing.title,
+                  category: item.listing.category,
+                  photos: item.listing.photos,
+                  wholesalePrice: item.wholesalePrice.toString(),
+                  minimumQuantity: item.minimumQuantity.toString(),
+                  packIncrement: item.packIncrement.toString(),
+                })),
+              requirements: application.programme.criteria.map((item) => ({
+                id: item.id, title: item.title, description: item.description,
+                importance: item.importance, timing: item.timing,
+              })),
             },
           },
         })

@@ -3,17 +3,28 @@ import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { wholesaleProgrammeSaveSchema } from '@/lib/wholesale-partnerships'
 
-function serializeProgramme(programme: any) {
+type DecimalLike = { toNumber(): number }
+type ProgrammeRecord = {
+  openingOrderMinimum: DecimalLike | null
+  reorderOrderMinimum: DecimalLike | null
+  products: Array<{
+    wholesalePrice: DecimalLike
+    minimumQuantity: DecimalLike
+    packIncrement: DecimalLike
+  }>
+}
+
+function serializeProgramme<T extends ProgrammeRecord>(programme: T | null) {
   if (!programme) return null
   return {
     ...programme,
-    openingOrderMinimum: programme.openingOrderMinimum === null ? null : Number(programme.openingOrderMinimum),
-    reorderOrderMinimum: programme.reorderOrderMinimum === null ? null : Number(programme.reorderOrderMinimum),
-    products: programme.products.map((item: any) => ({
+    openingOrderMinimum: programme.openingOrderMinimum?.toNumber() ?? null,
+    reorderOrderMinimum: programme.reorderOrderMinimum?.toNumber() ?? null,
+    products: programme.products.map((item) => ({
       ...item,
-      wholesalePrice: Number(item.wholesalePrice),
-      minimumQuantity: Number(item.minimumQuantity),
-      packIncrement: Number(item.packIncrement),
+      wholesalePrice: item.wholesalePrice.toNumber(),
+      minimumQuantity: item.minimumQuantity.toNumber(),
+      packIncrement: item.packIncrement.toNumber(),
     })),
   }
 }
