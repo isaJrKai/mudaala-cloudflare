@@ -14,6 +14,7 @@ export async function PATCH(request: Request, context: Context) {
       select: { id: true, status: true, commissionType: true, listingId: true },
     })
     if (!offer) throw new ApiError(404, 'MVP offer not found')
+    if (offer.status === 'ENDED' && data.status === 'ACTIVE') throw new ApiError(409, 'This offer has ended. Create a new offer to invite partners again.')
     const existingAccepted = await db.affiliatePartnership.count({
       where: { offerId: id, status: { in: ['APPROVED', 'PAUSED'] } },
     })
