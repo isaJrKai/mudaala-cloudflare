@@ -20,6 +20,7 @@ export async function GET() {
     return jsonOk({
       applications: applications.map((application) => ({
         ...application,
+        requirements: application.requirementsSnapshot,
         programme: {
           ...application.programme,
           wholesalerName: application.programme.wholesaler.profile?.businessName?.trim() || application.programme.wholesaler.name,
