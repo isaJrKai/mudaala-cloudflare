@@ -84,7 +84,7 @@ async function run() {
   }, merchant.token)
   assertStatus(duplicateOffer.status, 409, 'same product cannot have two active offers')
 
-  const ownApplication = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST', body: JSON.stringify({ acceptProgrammeTerms: true, programmeTermsVersion: 'v1.0-2026-11-21' }) }, merchant.token)
+  const ownApplication = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST', body: JSON.stringify({ acceptProgrammeTerms: true, acceptOfferTerms: true, programmeTermsVersion: 'v1.0-2026-11-21' }) }, merchant.token)
   assertStatus(ownApplication.status, 409, 'merchant cannot become their own MVP')
 
   const opportunities = await requestJson('/api/mvp/offers', {}, mvp.token)
@@ -98,9 +98,10 @@ async function run() {
   assertStatus(application.status, 201, 'MVP applies for a partner offer')
   assert.equal(application.body.partnership.status, 'PENDING', 'approval-required offer waits for shop decision')
   const partnershipId = application.body.partnership.id
-  const acceptanceRecord = await db.affiliatePartnership.findUnique({ where: { id: partnershipId }, select: { acceptedProgrammeTermsVersion: true, acceptedProgrammeTermsAt: true } })
+  const acceptanceRecord = await db.affiliatePartnership.findUnique({ where: { id: partnershipId }, select: { acceptedProgrammeTermsVersion: true, acceptedProgrammeTermsAt: true, acceptedOfferTermsAt: true } })
   assert.equal(acceptanceRecord?.acceptedProgrammeTermsVersion, 'v1.0-2026-11-21', 'accepted programme terms version is recorded against the partnership')
   assert.ok(acceptanceRecord?.acceptedProgrammeTermsAt instanceof Date, 'programme terms acceptance timestamp is recorded')
+  assert.ok(acceptanceRecord?.acceptedOfferTermsAt instanceof Date, 'shop offer terms acceptance timestamp is recorded')
 
   const merchantOffers = await requestJson('/api/my/affiliate-offers', {}, merchant.token)
   assertStatus(merchantOffers.status, 200, 'merchant can view their offers')
