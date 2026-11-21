@@ -301,6 +301,10 @@ export function BusinessDashboard() {
               <div><p className="text-sm font-semibold">Work with Most Valuable Partners</p><p className="mt-0.5 text-xs text-muted-foreground">Let trusted people recommend your products and earn a reward on completed sales.</p></div>
               <Button size="sm" variant="outline" onClick={() => navigate({ name: "mvps" })}>Manage MVPs</Button>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3">
+              <div><p className="text-sm font-semibold">Build your retailer network</p><p className="mt-0.5 text-xs text-muted-foreground">Set retailer standards and review businesses that want to work with you.</p></div>
+              <Button size="sm" variant="outline" onClick={() => navigate({ name: "partnerships" })}>Manage retailers</Button>
+            </div>
             <ProductCollectionsManager />
             <BusinessInsightsPanel />
             <BusinessRecordsPanel />
