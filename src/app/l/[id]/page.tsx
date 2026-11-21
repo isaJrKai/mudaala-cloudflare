@@ -16,6 +16,7 @@
 import type { Metadata } from 'next'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { cache } from 'react'
+import { cookies } from 'next/headers'
 import { MapPin, MessageCircle, Navigation, Package, Store } from 'lucide-react'
 import { PublicPhotoGallery } from '@/components/commerce/public-photo-gallery'
 import { StatusBadge, TypeBadge } from '@/components/commerce/badges'
@@ -50,7 +51,7 @@ import { categoryLabel, countryDef, unitLabel, type ListingStatus, type ListingT
 
 export const dynamic = 'force-dynamic'
 
-type Params = { params: Promise<{ id: string }>; searchParams: Promise<{ via?: string }> }
+type Params = { params: Promise<{ id: string }> }
 
 // Request-scoped wrapper: turns the row loader into the page contract.
 // Missing or no-longer-active ads are a 404 (the segment not-found boundary
@@ -153,12 +154,24 @@ function Sparkline({ values, className }: { values: number[]; className?: string
   )
 }
 
-export default async function AdPage({ params, searchParams }: Params) {
+export default async function AdPage({ params }: Params) {
   return withRequestDb(async () => {
   const { id } = await params
-  const query = await searchParams
-  const cameFromMvp = query.via === 'mvp'
   const listing = await loadAd(id)
+  const cookieStore = await cookies()
+  const referralCode = cookieStore.get('mudaala_mvp_referral')?.value
+  const cameFromMvp = referralCode
+    ? Boolean(await db.affiliateReferral.findFirst({
+        where: {
+          code: referralCode,
+          partnership: {
+            status: 'APPROVED',
+            offer: { listingId: listing.id },
+          },
+        },
+        select: { id: true },
+      }))
+    : false
   const canonicalUrl = `${siteUrl}/l/${listing.id}`
 
   const { passwordHash: _unused, ...owner } = listing.user
