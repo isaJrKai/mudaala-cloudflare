@@ -3,11 +3,11 @@
 **Policy owner:** Mudaala product and operations  
 **Policy version:** 1.0  
 **Effective date:** 21 November 2026  
-**Classification:** Internal operating document  
+**Classification:** Internal operating procedure; source copy is visible in Mudaala's public code repository for transparency (not access-controlled)  
 **Public companion:** `content/mvp-partner-terms.md`  
 **Programme terms version:** `v1.0-2026-11-21`
 
-This document governs how Mudaala staff and authorised operators administer the Most Valuable Partner (MVP) programme. It is not a public promise of verification, a legal opinion, a licence, or authority to hold or transfer funds. Do not publish this internal document as a substitute for the customer-facing Programme Terms.
+This document governs how Mudaala staff and authorised operators administer the Most Valuable Partner (MVP) programme. A copy is stored in Mudaala's public source repository for transparency, but it is an operating procedure rather than a customer agreement. Do not treat it as a public promise of verification, a legal opinion, a licence, or authority to hold or transfer funds, and do not use it as a substitute for the customer-facing Programme Terms. Case records, personal data, credentials and live fraud-review evidence must never be placed in this source document.
 
 ## 1. Purpose and operating principles
 
