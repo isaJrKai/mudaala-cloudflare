@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { MVP_PROGRAMME_TERMS_VERSION } from '@/lib/mvp-policy'
 
 type Opportunity = {
   id: string
@@ -58,6 +59,7 @@ export function MvpsView() {
   const { setAuthOpen, navigate } = useAppStore()
   const queryClient = useQueryClient()
   const [listingId, setListingId] = useState('')
+  const [acceptedProgrammeTerms, setAcceptedProgrammeTerms] = useState(false)
   const [commissionType, setCommissionType] = useState<'PERCENT' | 'FIXED_PER_UNIT'>('PERCENT')
   const [commissionValue, setCommissionValue] = useState('8')
   const [applicationMode, setApplicationMode] = useState<'OPEN' | 'APPROVAL'>('APPROVAL')
@@ -105,7 +107,9 @@ export function MvpsView() {
     ])
   }
   const apply = useMutation({
-    mutationFn: (id: string) => apiPost<{ message?: string }>('/api/mvp/offers/' + encodeURIComponent(id) + '/apply'),
+    mutationFn: (id: string) => apiPost<{ message?: string }>('/api/mvp/offers/' + encodeURIComponent(id) + '/apply', {
+      acceptProgrammeTerms: true, programmeTermsVersion: MVP_PROGRAMME_TERMS_VERSION,
+    }),
     onMutate: (id) => setWorking(id),
     onSuccess: async (result) => { setFeedback(result.message || 'Your request has been sent.'); await refresh() },
     onError: (error: Error) => setFeedback(error.message),
@@ -222,6 +226,12 @@ export function MvpsView() {
 
       <section className="space-y-3" aria-labelledby="mvp-opportunities-title">
         <div><h2 id="mvp-opportunities-title" className="text-lg font-semibold">Products you can recommend</h2><p className="text-sm text-muted-foreground">Choose products you know and can explain. Each shop sets its own reward and terms.</p></div>
+        <div className="rounded-lg border bg-card p-3">
+          <label className="flex items-start gap-2 text-sm leading-relaxed">
+            <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={acceptedProgrammeTerms} onChange={(event) => setAcceptedProgrammeTerms(event.target.checked)} />
+            <span>I have read and agree to the <a href="/mvp-terms" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Mudaala Most Valuable Partner Programme Terms</a>. I will also review and accept each shop's offer conditions before joining. My acceptance and the terms version will be recorded.</span>
+          </label>
+        </div>
         {opportunitiesQuery.isLoading ? <Skeleton className="h-32"/> : null}
         {opportunitiesQuery.isError ? <p className="rounded-lg border p-3 text-sm text-muted-foreground">We could not load opportunities. Refresh the page to try again.</p> : null}
         {!opportunitiesQuery.isLoading && !opportunitiesQuery.isError && (opportunitiesQuery.data?.offers.length ?? 0) === 0 ? <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">There are no open opportunities right now. Check again later.</p> : null}
@@ -231,7 +241,7 @@ export function MvpsView() {
               <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs text-muted-foreground">{offer.merchantName} · {offer.listing.area || offer.listing.county}</p><h3 className="mt-1 font-semibold">{offer.listing.title}</h3><p className="mt-1 text-sm font-semibold text-primary">{commissionLabel(offer.commissionType, offer.commissionValue, offer.currency)}</p></div><Package className="size-5 shrink-0 text-muted-foreground" aria-hidden/></div>
               {offer.termsText ? <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{offer.termsText}</p> : null}
               <p className="mt-2 text-xs text-muted-foreground">{offer.applicationMode === 'OPEN' ? 'Join now' : 'The shop reviews requests'} · {offer.attributionWindowDays}-day referral window</p>
-              {offer.existingPartnership ? <p className="mt-3 rounded-md bg-secondary px-3 py-2 text-sm">{statusLabel[offer.existingPartnership.status] || offer.existingPartnership.status}</p> : <Button className="mt-3 w-full" size="sm" disabled={apply.isPending} onClick={() => apply.mutate(offer.id)}>{working === offer.id ? 'Sending…' : offer.applicationMode === 'OPEN' ? 'Become an MVP' : 'Ask to become an MVP'}</Button>}
+              {offer.existingPartnership ? <p className="mt-3 rounded-md bg-secondary px-3 py-2 text-sm">{statusLabel[offer.existingPartnership.status] || offer.existingPartnership.status}</p> : <Button className="mt-3 w-full" size="sm" disabled={apply.isPending || !acceptedProgrammeTerms} onClick={() => apply.mutate(offer.id)}>{working === offer.id ? 'Sending…' : offer.applicationMode === 'OPEN' ? 'Become an MVP' : 'Ask to become an MVP'}</Button>}
             </article>
           ))}
         </div>
@@ -249,8 +259,8 @@ export function MvpsView() {
               <div className="space-y-1"><Label htmlFor="mvp-reward-value">{commissionType === 'PERCENT' ? 'Reward percentage' : 'Reward for each item (UGX)'}</Label><Input id="mvp-reward-value" type="number" min="0.01" max={commissionType === 'PERCENT' ? 50 : 100000000} step="0.01" value={commissionValue} onChange={(event) => setCommissionValue(event.target.value)} /></div>
               <div className="space-y-1"><Label htmlFor="mvp-approval">Who can join?</Label><select id="mvp-approval" value={applicationMode} onChange={(event) => setApplicationMode(event.target.value as 'OPEN' | 'APPROVAL')} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="APPROVAL">I approve each request</option><option value="OPEN">People can join straight away</option></select></div>
             </div>
-            <div className="space-y-1"><Label htmlFor="mvp-terms">Extra conditions (optional)</Label><Input id="mvp-terms" maxLength={1200} value={termsText} onChange={(event) => setTermsText(event.target.value)} placeholder="For example: reward is cleared after the customer keeps the item." /></div>
-            <Button disabled={!listingId || !commissionValue || Number(commissionValue) <= 0 || createOffer.isPending} onClick={() => createOffer.mutate()}>{createOffer.isPending ? 'Publishing…' : 'Publish MVP offer'}</Button>
+            <div className="space-y-1"><Label htmlFor="mvp-terms">Shop-specific reward conditions (required)</Label><Input id="mvp-terms" maxLength={1200} value={termsText} onChange={(event) => setTermsText(event.target.value)} placeholder="State when a sale qualifies, how returns are handled and when you pay the reward." /><p className="text-xs text-muted-foreground">Be specific about fulfilment, cancellations or returns, when the reward is cleared and payment timing. MVPs must see these conditions before joining.</p></div>
+            <Button disabled={!listingId || !commissionValue || Number(commissionValue) <= 0 || termsText.trim().length < 40 || createOffer.isPending} onClick={() => createOffer.mutate()}>{createOffer.isPending ? 'Publishing…' : 'Publish MVP offer'}</Button>
           </div>
         ) : null}
         {merchantOffers.map((offer) => (
