@@ -120,7 +120,7 @@ export function MvpsView() {
     onError: (error: Error) => setFeedback(error.message),
   })
   const decidePartner = useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: 'APPROVE' | 'REJECT' }) =>
+    mutationFn: ({ id, decision }: { id: string; decision: 'APPROVE' | 'REJECT' | 'REVOKE' }) =>
       apiPatch('/api/my/affiliate-partnerships/' + encodeURIComponent(id), { decision }),
     onSuccess: async () => { setFeedback('Partner request updated.'); await refresh() },
     onError: (error: Error) => setFeedback(error.message),
@@ -210,7 +210,7 @@ export function MvpsView() {
               {partnership.conversions.length ? <div className="mt-3 divide-y">{partnership.conversions.map((conversion) => (
                 <div key={conversion.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <div><p className="font-medium">{money(conversion.commissionAmount, conversion.currency)}</p><p className="text-xs text-muted-foreground">{new Date(conversion.confirmedAt).toLocaleDateString()} · {statusLabel[conversion.status] || conversion.status}</p></div>
-                  {['PENDING','CLEARED'].includes(conversion.status) ? <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt('Tell the shop what you need help with.'); if (reason && reason.trim().length >= 10) dispute.mutate({ id: conversion.id, reason: reason.trim() }) }}>Ask about reward</Button> : null}
+                  {['PENDING','CLEARED','PAID'].includes(conversion.status) ? <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt(conversion.status === 'PAID' ? 'Tell the shop what is wrong with the recorded payment.' : 'Tell the shop what you need help with.'); if (reason && reason.trim().length >= 10) dispute.mutate({ id: conversion.id, reason: reason.trim() }) }}>{conversion.status === 'PAID' ? 'Question payment' : 'Ask about reward'}</Button> : null}
                   {conversion.paymentReference ? <p className="w-full text-xs text-muted-foreground">Payment reference: {conversion.paymentReference} · recorded by the shop</p> : null}
                   {conversion.statusReason ? <p className="w-full text-xs text-muted-foreground">{conversion.statusReason}</p> : null}
                 </div>
@@ -263,6 +263,7 @@ export function MvpsView() {
               <div key={partner.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">
                 <div><p className="font-medium">{partner.mvp.name}</p><p className="text-xs text-muted-foreground">{statusLabel[partner.status] || partner.status}{partner.referral ? ' · ' + partner.referral.clickCount + ' visits' : ''}</p>{partner.referral ? <p className="break-all text-xs text-muted-foreground">mudaala.store/r/{partner.referral.code}</p> : null}</div>
                 {partner.status === 'PENDING' ? <div className="flex gap-2"><Button size="sm" onClick={() => decidePartner.mutate({ id: partner.id, decision: 'APPROVE' })}>Approve</Button><Button size="sm" variant="outline" onClick={() => decidePartner.mutate({ id: partner.id, decision: 'REJECT' })}>Decline</Button></div> : null}
+                {['APPROVED','PAUSED'].includes(partner.status) ? <Button size="sm" variant="outline" onClick={() => { if (window.confirm('End this MVP partnership? New product referrals from this partner will stop. Existing reward records stay available.')) decidePartner.mutate({ id: partner.id, decision: 'REVOKE' }) }}>End partnership</Button> : null}
               </div>
             ))}
           </article>
