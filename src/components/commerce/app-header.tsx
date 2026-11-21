@@ -173,6 +173,7 @@ export function AppHeader() {
                 <DropdownMenuLabel className="text-xs text-muted-foreground">{user.phone}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate({ name: "business" })}><Store className="size-4" aria-hidden /> My Business</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate({ name: "mvps" })}><Handshake className="size-4" aria-hidden /> Become an MVP</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "my-listings" })}><Package className="size-4" aria-hidden /> My products</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "messages" })}><MessageSquare className="size-4" aria-hidden /> Messages</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "notifications" })}><Bell className="size-4" aria-hidden /> Alerts</DropdownMenuItem>
