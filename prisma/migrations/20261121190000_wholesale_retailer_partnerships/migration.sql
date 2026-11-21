@@ -38,3 +38,27 @@ CREATE TABLE "WholesaleApplication" (
 CREATE UNIQUE INDEX "WholesaleApplication_programmeId_retailerId_key" ON "WholesaleApplication"("programmeId", "retailerId");
 CREATE INDEX "WholesaleApplication_retailerId_status_updatedAt_idx" ON "WholesaleApplication"("retailerId", "status", "updatedAt");
 CREATE INDEX "WholesaleApplication_programmeId_status_createdAt_idx" ON "WholesaleApplication"("programmeId", "status", "createdAt");
+
+-- Both tables are application-owned. Deny direct Supabase Data API access and
+-- grant the non-privileged Worker role explicit RLS access.
+DO $$
+DECLARE
+  table_name TEXT;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY['WholesaleProgramme', 'WholesaleApplication'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
+    EXECUTE format(
+      'CREATE POLICY deny_direct_api_clients ON public.%I FOR ALL TO anon, authenticated USING (false) WITH CHECK (false)',
+      table_name
+    );
+    EXECUTE format(
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO mudaala_runtime',
+      table_name
+    );
+    EXECUTE format(
+      'CREATE POLICY mudaala_runtime_access ON public.%I FOR ALL TO mudaala_runtime USING (true) WITH CHECK (true)',
+      table_name
+    );
+  END LOOP;
+END
+$$;
