@@ -33,7 +33,7 @@ export const wholesaleProgrammeSaveSchema = z.object({
   if (value.status === 'ACTIVE' && value.products.length === 0) {
     ctx.addIssue({ code: 'custom', path: ['products'], message: 'Add at least one product before publishing.' })
   }
-  if (value.status === 'ACTIVE' && !value.criteria.some((item) => item.isActive !== false && item.importance === 'REQUIRED')) {
+  if (value.status === 'ACTIVE' && !value.criteria.some((item) => item.importance === 'REQUIRED')) {
     ctx.addIssue({ code: 'custom', path: ['criteria'], message: 'Add at least one required retailer standard before publishing.' })
   }
 })
@@ -73,7 +73,10 @@ export const retailerApplicationResponseSchema = z.object({
   })).max(20),
 })
 
-export function missingRequiredAnswers(criteria, answers) {
+type CriterionRequirement = { id: string; isActive: boolean; importance: string; timing: string }
+type CriterionAnswer = { criterionId: string; response: string }
+
+export function missingRequiredAnswers(criteria: CriterionRequirement[], answers: CriterionAnswer[]): string[] {
   const supplied = new Map(answers.map((item) => [item.criterionId, item.response.trim()]))
   return criteria
     .filter((criterion) => criterion.isActive && criterion.importance === 'REQUIRED' && criterion.timing === 'APPLICATION')

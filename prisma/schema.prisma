@@ -242,6 +242,7 @@ model Listing {
   variants ListingVariant[]
   affiliateOffers AffiliateOffer[]
   affiliateConversions AffiliateConversion[]
+  wholesaleProgrammeProducts WholesaleProgrammeProduct[]
 }
 
 // Shop-owned curated groups for seasonal edits, new arrivals and themed collections.
