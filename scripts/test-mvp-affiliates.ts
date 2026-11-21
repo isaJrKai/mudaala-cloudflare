@@ -95,6 +95,9 @@ async function run() {
   const missingAcceptance = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST', body: JSON.stringify({}) }, mvp.token)
   assertStatus(missingAcceptance.status, 400, 'MVP cannot apply without explicitly accepting the programme terms')
 
+  const staleProgrammeVersion = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST', body: JSON.stringify({ acceptProgrammeTerms: true, acceptOfferTerms: true, offerTermsText, programmeTermsVersion: 'v0.9-old' }) }, mvp.token)
+  assertStatus(staleProgrammeVersion.status, 400, 'MVP cannot apply using an outdated programme terms version')
+
   const staleOfferTerms = await requestJson('/api/mvp/offers/' + encodeURIComponent(offerId) + '/apply', { method: 'POST', body: JSON.stringify({ acceptProgrammeTerms: true, acceptOfferTerms: true, offerTermsText: 'Old offer terms that are no longer current.', programmeTermsVersion: 'v1.0-2026-11-21' }) }, mvp.token)
   assertStatus(staleOfferTerms.status, 409, 'MVP cannot accept stale shop-specific offer terms')
 
