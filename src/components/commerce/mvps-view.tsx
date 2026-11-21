@@ -231,7 +231,7 @@ export function MvpsView() {
               <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs text-muted-foreground">{offer.merchantName} · {offer.listing.area || offer.listing.county}</p><h3 className="mt-1 font-semibold">{offer.listing.title}</h3><p className="mt-1 text-sm font-semibold text-primary">{commissionLabel(offer.commissionType, offer.commissionValue, offer.currency)}</p></div><Package className="size-5 shrink-0 text-muted-foreground" aria-hidden/></div>
               {offer.termsText ? <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{offer.termsText}</p> : null}
               <p className="mt-2 text-xs text-muted-foreground">{offer.applicationMode === 'OPEN' ? 'Join now' : 'The shop reviews requests'} · {offer.attributionWindowDays}-day referral window</p>
-              {offer.existingPartnership ? <p className="mt-3 rounded-md bg-secondary px-3 py-2 text-sm">{statusLabel[offer.existingPartnership.status] || offer.existingPartnership.status}</p> : <Button className="mt-3 w-full" size="sm" disabled={apply.isPending} onClick={() => apply.mutate(offer.id)}>{working === offer.id ? 'Sending…' : 'Ask to become an MVP'}</Button>}
+              {offer.existingPartnership ? <p className="mt-3 rounded-md bg-secondary px-3 py-2 text-sm">{statusLabel[offer.existingPartnership.status] || offer.existingPartnership.status}</p> : <Button className="mt-3 w-full" size="sm" disabled={apply.isPending} onClick={() => apply.mutate(offer.id)}>{working === offer.id ? 'Sending…' : offer.applicationMode === 'OPEN' ? 'Become an MVP' : 'Ask to become an MVP'}</Button>}
             </article>
           ))}
         </div>
