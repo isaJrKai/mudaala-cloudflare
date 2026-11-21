@@ -1,0 +1,80 @@
+import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
+import { db } from '@/lib/db'
+import { hit } from '@/lib/rate-limit'
+import { missingRequiredAnswers, retailerApplicationSubmitSchema } from '@/lib/wholesale-partnerships'
+
+type Context = { params: Promise<{ id: string }> }
+
+export async function POST(request: Request, context: Context) {
+  return route(async () => {
+    const retailer = await requireUser('Sign in to apply to become a retailer')
+    const { id: programmeId } = await context.params
+    const limit = await hit('retailer-application:create:' + retailer.id, 10, 60 * 60 * 1000)
+    if (!limit.ok) throw new ApiError(429, 'You have submitted several applications. Try again later.')
+    const data = await parseBody(request, retailerApplicationSubmitSchema)
+
+    const profile = await db.businessProfile.findUnique({
+      where: { userId: retailer.id },
+      select: { businessName: true, phone: true, county: true, area: true, moderationStatus: true, isSeed: true },
+    })
+    if (!profile || profile.moderationStatus !== 'ACTIVE' || profile.isSeed) {
+      throw new ApiError(403, 'Complete your active Mudaala business profile before applying.')
+    }
+
+    const programme = await db.wholesaleProgramme.findFirst({
+      where: { id: programmeId, status: 'ACTIVE', wholesaler: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } } },
+      include: { criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } }, products: { where: { isActive: true }, select: { listingId: true } } },
+    })
+    if (!programme) throw new ApiError(404, 'This retailer programme is not available.')
+    if (programme.wholesalerId === retailer.id) throw new ApiError(400, 'You cannot apply to your own retailer programme.')
+
+    const allowedCriteria = programme.criteria.filter((item) => item.timing === 'APPLICATION')
+    const allowedIds = new Set(allowedCriteria.map((item) => item.id))
+    if (data.answers.some((item) => !allowedIds.has(item.criterionId))) {
+      throw new ApiError(400, 'Your application contains an answer for a requirement that is no longer active.')
+    }
+    const missing = missingRequiredAnswers(allowedCriteria, data.answers)
+    if (missing.length) throw new ApiError(400, 'Please answer all required retailer requirements.')
+
+    const [existingApplication, existingPartnership] = await Promise.all([
+      db.retailerApplication.findFirst({
+        where: { programmeId, retailerId: retailer.id, status: { in: ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION'] } },
+        select: { id: true },
+      }),
+      db.wholesalePartnership.findFirst({
+        where: { programmeId, retailerId: retailer.id, status: { in: ['ACTIVE', 'CONDITIONAL', 'PAUSED', 'SUSPENDED'] } },
+        select: { id: true },
+      }),
+    ])
+    if (existingPartnership) throw new ApiError(409, 'You already have a retailer partnership with this wholesaler.')
+    if (existingApplication) throw new ApiError(409, 'You already have an application waiting for this wholesaler.')
+
+    const application = await db.$transaction(async (tx) => {
+      const created = await tx.retailerApplication.create({
+        data: {
+          programmeId, retailerId: retailer.id,
+          businessNameSnapshot: profile.businessName,
+          businessPhoneSnapshot: profile.phone,
+          businessAreaSnapshot: [profile.area, profile.county].filter(Boolean).join(', ') || null,
+          answers: data.answers,
+          status: 'SUBMITTED',
+        },
+      })
+      await tx.retailerApplicationEvent.create({
+        data: { applicationId: created.id, actorId: retailer.id, eventType: 'SUBMITTED', message: 'Application submitted for review.' },
+      })
+      await tx.notification.create({
+        data: {
+          userId: programme.wholesalerId, type: 'RETAILER_APPLICATION_RECEIVED',
+          category: 'SOCIAL', priority: 'HIGH',
+          title: 'New retailer application',
+          body: profile.businessName + ' applied to join your retailer network.',
+          actionUrl: '/#/partnerships', actionLabel: 'Review application',
+          dedupeKey: 'retailer-application:' + created.id,
+        },
+      })
+      return created
+    })
+    return jsonOk({ application: { id: application.id, status: application.status, submittedAt: application.submittedAt } }, 201)
+  })
+}
