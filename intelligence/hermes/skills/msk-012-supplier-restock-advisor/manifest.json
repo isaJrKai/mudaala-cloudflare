@@ -26,7 +26,7 @@
     "RUN_SUPPLIER_RESTOCK_ANALYSIS"
   ],
   "inputs": "request and encrypted retailer-scoped capability",
-  "outputs": "read-only restock analysis grounded in accepted terms and own inventory",
+  "outputs": "read-only restock advice grounded in accepted terms and inventory",
   "test_command": "python -m pytest intelligence/hermes/tests/",
   "evidence_links": []
 }
