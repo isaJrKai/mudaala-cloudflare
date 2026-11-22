@@ -173,7 +173,7 @@ def test_real_agent_api_request_and_response_parsing():
             "usage": {"total_tokens": 73},
         })
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = httpx.Client(transport=httpx.MockTransport(with_toolset(handler)))
     backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
     result = backend.execute(TASK_TYPE, {"request": "Check platform health"}, make_budget())
     assert seen["url"] == "http://hermes:8642/v1/chat/completions"
@@ -237,7 +237,7 @@ def test_provider_idempotency_key_is_stable_for_task_retries_and_not_sent_to_mod
             "usage": {"total_tokens": 12},
         })
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = httpx.Client(transport=httpx.MockTransport(with_toolset(handler)))
     backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
 
     for task_id in ("task-1111111111111111", "task-1111111111111111", "task-2222222222222222"):
@@ -280,7 +280,7 @@ def test_nous_request_timeout_is_capped_by_remaining_task_budget():
             "usage": {"total_tokens": 12},
         })
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = httpx.Client(transport=httpx.MockTransport(with_toolset(handler)))
     backend = NousHermesBackend(
         enabled=True,
         base_url="http://hermes:8642/v1",
