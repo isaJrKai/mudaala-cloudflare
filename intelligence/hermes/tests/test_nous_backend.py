@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from hermes.budget import BudgetState
-from hermes.contracts import BudgetExceeded
+from hermes.contracts import BudgetExceeded, TaskCancelledCooperative
 from hermes.nous_backend import NousHermesBackend, TASK_TYPE, TransientBackendError
 
 
@@ -70,3 +70,48 @@ def test_invalid_request_text_is_rejected():
     backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private")
     with pytest.raises(ValueError, match="PLATFORM_OPERATION_REQUEST_INVALID"):
         backend.execute(TASK_TYPE, {"request": "x" * 4001}, make_budget())
+
+
+def test_provider_idempotency_key_is_stable_for_task_retries_and_not_sent_to_model():
+    keys = []
+    bodies = []
+
+    def handler(request):
+        keys.append(request.headers["idempotency-key"])
+        bodies.append(request.read().decode())
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "Mudaala is operational."}, "finish_reason": "stop"}],
+            "usage": {"total_tokens": 12},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
+
+    for task_id in ("task-1111111111111111", "task-1111111111111111", "task-2222222222222222"):
+        backend.execute(
+            TASK_TYPE,
+            {"request": "Check platform health", "__hermes_task_id": task_id},
+            make_budget(),
+        )
+
+    assert keys[0] == keys[1]
+    assert keys[0] != keys[2]
+    assert all("__hermes_task_id" not in body for body in bodies)
+
+
+def test_agent_error_finish_reason_is_not_reported_as_success():
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={
+        "choices": [{"message": {"content": "failed"}, "finish_reason": "error"}],
+    })))
+    backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
+    with pytest.raises(RuntimeError, match="NOUS_RUNTIME_AGENT_ERROR"):
+        backend.execute(TASK_TYPE, {"request": "Check platform health"}, make_budget())
+
+
+def test_agent_cancelled_finish_reason_is_a_task_cancellation():
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={
+        "choices": [{"message": {"content": ""}, "finish_reason": "cancelled"}],
+    })))
+    backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
+    with pytest.raises(TaskCancelledCooperative, match="NOUS_RUNTIME_CANCELLED"):
+        backend.execute(TASK_TYPE, {"request": "Check platform health"}, make_budget())
