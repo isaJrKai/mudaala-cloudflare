@@ -115,7 +115,14 @@ function buildAuthorizedSupplier(application: any): { supplier: JsonRecord | nul
   const terms = record(partnership.termsSnapshot)
   const products = Array.isArray(terms?.products) ? terms.products : null
   const requirements = Array.isArray(terms?.requirements) ? terms.requirements : null
-  if (!terms || !products || !requirements) {
+  if (
+    !terms ||
+    !products ||
+    !requirements ||
+    typeof terms.termsVersion !== 'string' || !terms.termsVersion ||
+    !['ACTIVE', 'CONDITIONAL'].includes(String(terms.approvedStatus)) ||
+    String(terms.approvedStatus) !== partnership.status
+  ) {
     return {
       supplier: null,
       blocked: {
@@ -125,7 +132,9 @@ function buildAuthorizedSupplier(application: any): { supplier: JsonRecord | nul
     }
   }
 
-  const allowedIds = stringSet(terms.allowedProductIds ?? terms.allowedListingIds ?? partnership.allowedProductIds)
+  // Accepted product scope must come from the immutable accepted snapshot.
+  // Never fall back to a live/independently mutable partnership allowlist.
+  const allowedIds = stringSet(terms.allowedProductIds ?? terms.allowedListingIds)
   if (allowedIds.size === 0) {
     return {
       supplier: null,
