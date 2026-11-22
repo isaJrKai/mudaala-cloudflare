@@ -25,8 +25,8 @@ export async function POST(request: Request, context: Context) {
       where: { id: programmeId, status: 'ACTIVE', wholesaler: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } } },
       include: { criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } }, products: { where: { isActive: true, OR: [{ listing: { is: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } } }, { supplierCatalogueItem: { is: { isActive: true } } }] }, select: { listingId: true, supplierCatalogueItemId: true } } },
     })
-    if (!programme) throw new ApiError(404, 'This retailer programme is not available.')
-    if (programme.wholesalerId === retailer.id) throw new ApiError(400, 'You cannot apply to your own retailer programme.')
+    if (!programme) throw new ApiError(404, 'This supplier is not accepting retailer requests right now.')
+    if (programme.wholesalerId === retailer.id) throw new ApiError(400, 'You cannot request a connection with your own business.')
 
     const allowedCriteria = programme.criteria.filter((item) => item.timing === 'APPLICATION')
     const allowedIds = new Set(allowedCriteria.map((item) => item.id))
@@ -50,8 +50,8 @@ export async function POST(request: Request, context: Context) {
         select: { id: true, status: true },
       }),
     ])
-    if (existingPartnership) throw new ApiError(409, 'A retailer partnership already exists or has existed with this wholesaler. Contact them to discuss changes to your existing agreement.')
-    if (existingApplication) throw new ApiError(409, 'You already have an application waiting for this wholesaler.')
+    if (existingPartnership) throw new ApiError(409, 'You already have a supplier connection with this business. Contact the supplier to discuss changes.')
+    if (existingApplication) throw new ApiError(409, 'You already have a request waiting for this supplier.')
 
     const application = await db.$transaction(async (tx) => {
       const created = await tx.retailerApplication.create({
@@ -72,7 +72,7 @@ export async function POST(request: Request, context: Context) {
           userId: programme.wholesalerId, type: 'RETAILER_APPLICATION_RECEIVED',
           category: 'SOCIAL', priority: 'HIGH',
           title: 'New retailer application',
-          body: profile.businessName + ' applied to join your retailer network.',
+          body: profile.businessName + ' requested to connect with your business.',
           actionUrl: '/#/partnerships', actionLabel: 'Review application',
           dedupeKey: 'retailer-application:' + created.id,
         },
