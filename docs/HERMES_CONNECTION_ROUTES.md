@@ -90,7 +90,7 @@ The MCP server is a transport adapter over application services, not a new busin
 | Shop context | `get_my_shop_snapshot`, `get_my_products` | Existing profile, listing and owner-scoped product services |
 | Stock and sales | `get_my_stock_position`, `get_my_sales_summary`, `record_received_stock` | BusinessProduct, StockMovement, Sale and existing stock/sales services |
 | Public discovery | `search_public_products`, `get_public_seller_summary` | `src/lib/listings.ts`, existing public visibility and ranking filters |
-| Superconnector | `find_commercial_matches`, `prepare_introduction`, `send_authorised_introduction`, `record_connection_outcome` | Existing/approved partnership, enquiry, referral and contact-consent services; do not invent a second relationship graph |
+| Superconnector (future public-demand discovery) | `understand_qualified_demand`, `search_public_products`, `prepare_private_shortlist`, `prepare_authorised_introduction` | Permitted, qualified demand signals; real public Mudaala listings and shops; existing consent-aware contact/enquiry services. Not supplier–retailer matching. |
 | Supplier network | `find_my_eligible_suppliers`, `get_supplier_terms` | WholesalePartnership, accepted terms snapshot, SupplierCatalogueItem and eligibility rules |
 | Restock workflow | `prepare_restock_request`, `submit_restock_request`, `get_restock_request`, `prepare_supplier_quote`, `submit_supplier_quote`, `accept_supplier_quote` | New structured B2B request/quote domain service; explicitly separate from consumer `CommerceOrder` |
 | Growth and insights | `get_growth_recommendation`, `get_business_insights`, `complete_growth_action` | Existing Growth Coach, analytics and growth-event services |
@@ -98,7 +98,7 @@ The MCP server is a transport adapter over application services, not a new busin
 | Notifications | `create_task_notification`, `get_task_notifications`, `update_notification_lifecycle` | Existing Notification, push delivery and lifecycle APIs |
 | Network signals | `get_aggregated_demand_signals`, `get_supplier_coverage_gaps` | Privacy-reviewed aggregate analytics only; no individual buyer searches, competitor ledgers or confidential negotiations |
 
-Superconnector entries above describe the intended orchestration seam. Before implementation, map each operation to the current production code and data model. If no authoritative service exists, create and review one rather than allowing the agent to write directly to tables.
+Superconnector entries are future logical contracts only. This PR does not implement public-source ingestion, scraping or external publishing. Any source connector must be separately reviewed for the platform's permitted API access and use. Hermes should receive only qualified, minimised demand events—not an unrestricted stream of public posts.
 
 ### Required tool response envelope
 
@@ -134,7 +134,7 @@ Events are signals to re-read current authoritative state, not permission to act
 
 ## 6. End-to-end connection routes
 
-### A. Retailer restock (first write-enabled workflow)
+### A. Supplier restock (separate business workflow; not the first Hermes workflow)
 
 ```text
 Web / Telegram
@@ -156,22 +156,22 @@ Web / Telegram
   → existing stock service records RESTOCK movement
 ```
 
-### B. Superconnector introduction
+### B. Superconnector public-demand discovery (future capability)
 
 ```text
-Buyer / retailer / supplier intent
-  → resolve actor, business, role and contact preferences
-  → find_commercial_matches (eligible, evidence-backed candidates)
-  → prepare_introduction (private draft; no notification yet)
-  → requester reviews selected counterparty and message
-  → explicit send_authorised_introduction
-  → existing consent-aware enquiry / introduction service
-  → participant-scoped conversation
-  → record_connection_outcome
-  → outcome metrics update without exposing private search history
+Permitted public conversation source (not implemented here)
+  → source policy + intent qualification
+  → pass one minimised, qualified buying request to Mudaala
+  → understand the request and its product, budget and location constraints
+  → search actual public Mudaala products and relevant shops
+  → return a private shortlist to the requester
+  → requester selects a shop and authorises contact
+  → prepare a contextual introduction or reply for approval
+  → use an approved contact route where permitted
+  → record the outcome without exposing the buyer's private shortlist
 ```
 
-A candidate match must not notify a seller. A shortlist must not be disclosed to competing sellers. Only the selected and authorised introduction is delivered.
+This is the Boardy-like Superconnector concept. It connects public demand to real Mudaala shops and products; it is not supplier–retailer matching. Observe and prepare are the initial conceptual modes. Any external reply remains subject to the source platform's rules and separate approval. No seller sees a buyer's searches or shortlist, and no merchant is notified before the buyer authorises contact.
 
 ### C. Merchant growth and daily operations
 
@@ -217,29 +217,21 @@ Network intelligence may use only approved aggregates with minimum cohort sizes 
 
 ## 7. Superconnector design boundary
 
-Superconnector is not merely “search for a business and send a message”. It is a governed commercial connection lifecycle:
+Superconnector means **public demand → real Mudaala products and shops → buyer-authorised connection**.
 
-1. **Intent:** what the requester is trying to accomplish.
-2. **Eligibility:** which counterparties may legitimately participate.
-3. **Match:** evidence-backed candidate ranking.
-4. **Preparation:** private proposed introduction and purpose.
-5. **Consent:** requester chooses the counterparty and approves contact.
-6. **Handoff:** existing enquiry/partnership/contact service delivers it.
-7. **Follow-through:** task tracks response, quote, meeting or other agreed next step.
-8. **Outcome:** connection quality and commercial outcome measured with permissioned evidence.
+Its essential boundaries are simple: use only permitted, qualified public signals; match against actual published Mudaala inventory; keep the buyer's shortlist private; and contact a merchant only after the buyer selects and authorises the introduction. It is not a generic chatbot, a scraping-everything system or the supplier–retailer restock workflow.
 
-The relationship graph must distinguish discovered, suggested, introduced, contacted, applied, accepted, active and completed. A recommendation is not an introduction; an introduction is not an accepted partnership; a quote is not an order; an order is not fulfilment.
+Platform connectors, source-specific permissions, costs and any automatic replies are outside this PR and require separate review.
 
 ## 8. Delivery order and freeze
 
-1. **Documentation and route inventory only:** reconcile every proposed logical tool against current code and permissions. No new endpoints yet.
-2. **Foundation reconciliation:** resolve the existing intelligence/Hermes PR stack and durable execution branch against current main; prove tenant isolation, RLS, idempotency, leases, receipts and recovery on the exact combined head.
-3. **Read-only gateway:** shop snapshot, stock, sales, public discovery, eligible suppliers and insights. Stage only after release gates are formally cleared.
-4. **Channel adapter:** web first, then Telegram reusing the existing verified webhook/link/consent path. Both must submit to one task-intake service.
-5. **Superconnector read/prepare:** match and draft only; no counterparty notification until explicit selection and approval.
-6. **First write workflow:** restock request/quote/acceptance state machine, separate from consumer orders.
-7. **Event/outbox continuation:** durable async tasks, event replay protection, notification delivery and recovery.
-8. **Mandates and unattended actions:** only after concurrency-safe budgets, revocation, payment evidence, fulfilment and exception recovery are proven.
+1. **Finish the documentation and route inventory:** keep logical tools small and map them to existing Mudaala services.
+2. **Reconcile the Hermes foundation:** resolve the existing control-plane PR stack and durable-execution work against current main; prove tenant isolation, RLS, idempotency, leases, receipts and recovery on the exact combined head.
+3. **Connect the isolated Nous runtime in staging:** use the existing backend interface and a narrow, task-scoped Mudaala tool gateway only after release gates are formally cleared.
+4. **Prove read-only value:** start with a small set of existing Mudaala capabilities and no new required chatbot or admin dashboard.
+5. **Select one write workflow separately:** only after read-only proof and a clear product decision; do not assume supplier restocking is first.
+6. **Consider Superconnector source adapters later:** only after platform-specific permission, cost and usage rules are verified. External replies remain a separate, approval-gated capability.
+7. **Consider standing mandates last:** only after budgets, revocation, audit and recovery are proven.
 
 The execution freeze in `docs/MASTER_CHECKLIST.md` remains authoritative. No implementation, migration, secret provisioning, feature activation or production deployment is authorised by this route blueprint. Keep all Hermes flags OFF and all existing Mudaala deterministic paths working.
 
@@ -248,7 +240,7 @@ The execution freeze in `docs/MASTER_CHECKLIST.md` remains authoritative. No imp
 - Web and Telegram requests for the same signed-in business resolve to the same Mudaala actor and task ownership.
 - A forged Telegram user ID or business ID in message text cannot change identity or scope.
 - A task cannot read another business's stock, sales, enquiries, supplier prices or mandate.
-- A Superconnector candidate match produces no seller notification until the requester selects and authorises the introduction.
+- A qualified public-demand match uses actual Mudaala products and shops; no seller is notified until the requester selects and authorises contact.
 - Buyer searches and shortlists remain invisible to merchants.
 - Pending supplier terms can be reviewed but cannot be used for restock submission until the exact terms and prerequisites are accepted.
 - A suspended partnership blocks new requests even if an earlier event or agent memory says it was active.
