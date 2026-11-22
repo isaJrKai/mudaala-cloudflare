@@ -306,7 +306,12 @@ class TaskRouter:
         executor = self._pool or ThreadPoolExecutor(max_workers=1)
         own_pool = self._pool is None
         try:
-            future = executor.submit(self._backend.execute, record.task_type, record.payload, budget)
+            # Carry the trusted durable task id to the backend for provider-level
+            # idempotency. The Nous adapter consumes this metadata without
+            # forwarding it into the model prompt; deterministic handlers ignore it.
+            execution_payload = dict(record.payload)
+            execution_payload["__hermes_task_id"] = record.task_id
+            future = executor.submit(self._backend.execute, record.task_type, execution_payload, budget)
             try:
                 return future.result(timeout=record.budget.max_seconds)
             except FutureTimeoutError as error:
