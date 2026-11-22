@@ -68,7 +68,7 @@ function generateTraceId(): string {
   return `cw-${crypto.randomUUID()}`
 }
 
-/** Client-side HMAC signing — must stay byte-identical to the gateway. */
+/** Client-side HMAC signing. Must stay byte-identical to the gateway. */
 async function sha256Hex(data: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data) as BufferSource)
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -198,7 +198,7 @@ export function createGatewayClient(config: GatewayClientConfig | null, options:
         let response = await attempt<T>(path, body, traceId, generateNonce())
 
         // Exactly one retry, only for a clock-skew rejection, with a fresh
-        // timestamp and nonce (bounded cost — never general retries).
+        // timestamp and nonce (bounded cost, never general retries).
         if (response.status >= 400 && response.errorCode !== null && CLOCK_SKEW_RETRY_CODES.has(response.errorCode)) {
           response = await attempt<T>(path, body, traceId, generateNonce())
         }
