@@ -1157,10 +1157,28 @@ async function verifyWholesalePartnerships(browser) {
       throw new Error('Supplier browser approval failed: HTTP ' + approveResponse.status() + ' ' + (await approveResponse.text()).slice(0, 300));
     }
 
+    // Confirm the retailer's private application API contains this supplier before
+    // checking how the connection card renders in the browser.
+    const retailerApplicationsResponse = await retailerContext.request.get(base + '/api/my/retailer-applications', { timeout });
+    if (!retailerApplicationsResponse.ok()) {
+      throw new Error('Retailer supplier-connections API failed: HTTP ' + retailerApplicationsResponse.status());
+    }
+    const retailerApplications = (await retailerApplicationsResponse.json()).applications ?? [];
+    const retailerApplication = retailerApplications.find((item) => item.id === applicationId);
+    if (!retailerApplication) throw new Error('Retailer supplier-connections API did not return the submitted application.');
+    if (retailerApplication.supplier?.name !== supplierName) {
+      throw new Error('Retailer supplier-connections API returned the wrong supplier name. Expected "' + supplierName + '", received "' + (retailerApplication.supplier?.name ?? 'null') + '".');
+    }
+
     // The retailer explicitly accepts the supplier's saved terms before private pricing is unlocked.
     await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await retailerPage.getByRole('button', { name: 'My supplier connections', exact: true }).click();
-    await retailerPage.getByRole('heading', { name: supplierName, exact: true }).waitFor({ state: 'visible', timeout });
+    const retailerConnectionCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
+    await retailerConnectionCard.waitFor({ state: 'visible', timeout });
+    const retailerConnectionCardText = await retailerConnectionCard.innerText();
+    if (!retailerConnectionCardText.includes(supplierName)) {
+      throw new Error('Retailer connection card did not render the supplier name. Card text: ' + retailerConnectionCardText.slice(0, 600));
+    }
     await retailerPage.getByText('48,000', { exact: false }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('checkbox').check();
     const acceptResponsePromise = retailerPage.waitForResponse((response) =>
