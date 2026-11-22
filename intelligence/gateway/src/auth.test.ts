@@ -27,16 +27,17 @@ function registry(): Map<string, CallerConfig> {
 }
 
 describe('signing helpers', () => {
-  test('canonical string is exactly the six newline-joined fields', () => {
+  test('canonical string signs the replay nonce as the seventh field', () => {
     const canonical = buildCanonicalString({
       callerId: 'c',
       secretId: 's',
       method: 'POST',
       path: '/v1/search/understand',
       timestamp: '123',
+      nonce: 'nonce-1',
       bodyHash: 'abc',
     })
-    expect(canonical).toBe('c\ns\nPOST\n/v1/search/understand\n123\nabc')
+    expect(canonical).toBe('c\ns\nPOST\n/v1/search/understand\n123\nnonce-1\nabc')
   })
 
   test('sha256Hex is stable', async () => {
@@ -93,6 +94,25 @@ describe('verifyServiceAuth', () => {
       body: '{"query":"TAMPERED"}',
     })
     const result = await verifyServiceAuth({ request, bodyBytes: new TextEncoder().encode('{"query":"TAMPERED"}'), callers: registry(), nowSeconds: 1768938000 })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.code).toBe('AUTH_BAD_SIGNATURE')
+  })
+
+  test('changing a signed nonce fails with AUTH_BAD_SIGNATURE', async () => {
+    const body = '{}'
+    const { headers } = await signRequest({
+      secret: TEST_CALLER.secret,
+      callerId: TEST_CALLER.callerId,
+      secretId: TEST_CALLER.secretId,
+      method: 'POST',
+      path: '/v1/search/rank',
+      timestamp: '1768938000',
+      body,
+      nonce: 'nonce-original-01',
+    })
+    headers['x-mudaala-nonce'] = 'nonce-replacement-1'
+    const request = new Request('https://gateway.internal/v1/search/rank', { method: 'POST', headers, body })
+    const result = await verifyServiceAuth({ request, bodyBytes: new TextEncoder().encode(body), callers: registry(), nowSeconds: 1768938000 })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.code).toBe('AUTH_BAD_SIGNATURE')
   })
