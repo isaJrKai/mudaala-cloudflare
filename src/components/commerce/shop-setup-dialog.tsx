@@ -67,12 +67,13 @@ export function ShopSetupDialog() {
 
   const { data } = useQuery({
     queryKey: ['profile'],
-    queryFn: () => apiGet<{ profile: unknown; checklist: ShopChecklistT; complete: boolean }>('/api/profile'),
+    queryFn: () => apiGet<{ profile: { retailStorefrontEnabled?: boolean } | null; checklist: ShopChecklistT; complete: boolean }>('/api/profile'),
     enabled: Boolean(user),
     staleTime: 60_000,
   })
 
-  const open = Boolean(user) && data?.complete === false && !dismissed && !closed
+  const supplierOnly = data?.profile?.retailStorefrontEnabled === false
+  const open = Boolean(user) && !supplierOnly && data?.complete === false && !dismissed && !closed
 
   const missing = data
     ? (Object.keys(TODO_COPY) as (keyof ShopChecklistT)[]).filter((k) => !data.checklist[k]).slice(0, 3)
