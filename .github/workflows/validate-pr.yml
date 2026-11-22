@@ -108,21 +108,21 @@ jobs:
 
       - name: Verify cookie-bearing requests in the built Cloudflare Worker
         env:
-          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: |
           set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mudaala_cookie_test'
+          # wrangler.jsonc's local Hyperdrive binding points to this database.
+          # Prepare that exact database so the Worker exercises the real route.
           cat > .dev.vars <<'VARS'
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_cookie_test
-          DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_cookie_test
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres
           CRON_SECRET=ci-only-cron-secret
           SETTINGS_ENCRYPTION_KEY=ci-only-settings-encryption-key-32chars
           ADMIN_USER_IDS=cm00000000000000000000000
           ADMIN_PHONES=+256700000000
           VARS
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_cookie_test \
-          DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_cookie_test \
-            npx prisma db push --skip-generate
+          npx prisma db push --skip-generate
           setsid npx wrangler dev --local --ip 127.0.0.1 --port 8791 > /tmp/mudaala-cookie-worker.log 2>&1 &
           worker_pid=$!
           trap 'kill -- -"$worker_pid" 2>/dev/null || true' EXIT
