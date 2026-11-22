@@ -19,12 +19,14 @@ type Criterion = {
   timing: 'APPLICATION' | 'BEFORE_FIRST_ORDER' | 'ONGOING'
   evidenceType: 'TEXT' | 'ACKNOWLEDGEMENT'; sortOrder: number
 }
-type ProgrammeProduct = { listingId: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number }
+type ProgrammeProduct = { listingId: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number; unit?: string | null }
+type SupplierCatalogueItem = { id: string; title: string; description: string; category: string; photos: string; unit: string | null; availabilityStatus: string; isPublicPreview: boolean }
+type SupplyProductOption = { id: string; title: string; category: string; price: number | null; unit: string | null; source: 'RETAIL' | 'SUPPLIER' }
 type Programme = {
   id: string; title: string; description: string; serviceArea: string | null; updatedAt?: string; status: 'DRAFT' | 'ACTIVE' | 'PAUSED'
   openingOrderMinimum: number | null; reorderOrderMinimum: number | null
   criteria: Array<Criterion & { id: string; isActive: boolean }>
-  products: Array<ProgrammeProduct & { id: string; listing: { id: string; title: string; category: string; price: number | null; unit: string | null; photos: string } }>
+  products: Array<ProgrammeProduct & { id: string; listing: { id: string; title: string; category: string; price: number | null; unit: string | null; photos: string; isPrivate?: boolean; isPublicPreview?: boolean } }>
 }
 type ProgrammeDraft = {
   title: string
@@ -94,6 +96,12 @@ export function PartnershipsView() {
   const [conditionalText, setConditionalText] = useState('')
   const [feedback, setFeedback] = useState('')
   const [copied, setCopied] = useState(false)
+  const [showAddSupplierProduct, setShowAddSupplierProduct] = useState(false)
+  const [newProductTitle, setNewProductTitle] = useState('')
+  const [newProductCategory, setNewProductCategory] = useState('')
+  const [newProductDescription, setNewProductDescription] = useState('')
+  const [newProductUnit, setNewProductUnit] = useState('')
+  const [newProductPreview, setNewProductPreview] = useState(true)
 
   const discoverQuery = useQuery({
     queryKey: ['public-wholesale-programmes'],
@@ -116,10 +124,18 @@ export function PartnershipsView() {
     queryKey: ['my-listings'], enabled: Boolean(user),
     queryFn: () => apiGet<{ listings: Listing[] }>('/api/my/listings'), retry: false,
   })
+  const supplierCatalogueQuery = useQuery({
+    queryKey: ['my-supplier-catalogue', user?.id], enabled: Boolean(user),
+    queryFn: () => apiGet<{ items: SupplierCatalogueItem[] }>('/api/my/supplier-catalogue'), retry: false,
+  })
 
   const programme = programmeQuery.data?.programme ?? null
   const listings = listingsQuery.data?.listings ?? []
   const availableListings = useMemo(() => listings.filter((item) => item.type === 'OFFER' && item.status === 'ACTIVE'), [listings])
+  const availableProducts = useMemo<SupplyProductOption[]>(() => [
+    ...availableListings.map((item) => ({ id: item.id, title: item.title, category: item.category, price: item.price, unit: item.unit ?? null, source: 'RETAIL' as const })),
+    ...(supplierCatalogueQuery.data?.items ?? []).map((item) => ({ id: item.id, title: item.title, category: item.category, price: null, unit: item.unit, source: 'SUPPLIER' as const })),
+  ], [availableListings, supplierCatalogueQuery.data?.items])
   const incoming = applicationsQuery.data?.applications ?? []
   const outgoing = retailerQuery.data?.applications ?? []
   const pendingCount = incoming.filter((item) => ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION'].includes(item.status)).length
@@ -145,6 +161,7 @@ export function PartnershipsView() {
           wholesalePrice: item.wholesalePrice,
           minimumQuantity: item.minimumQuantity,
           packIncrement: item.packIncrement,
+          unit: item.unit ?? item.listing.unit ?? null,
         }]))
       : {},
   }), [programme])
@@ -185,6 +202,34 @@ export function PartnershipsView() {
     },
     onError: (error) => setFeedback(error instanceof Error ? error.message : 'Could not save your programme.'),
   })
+  const createSupplierProduct = useMutation({
+    mutationFn: () => apiPost<{ item: SupplierCatalogueItem }>('/api/my/supplier-catalogue', {
+      title: newProductTitle,
+      category: newProductCategory,
+      description: newProductDescription,
+      unit: newProductUnit.trim() || null,
+      isPublicPreview: newProductPreview,
+    }),
+    onSuccess: async ({ item }) => {
+      const base = programmeDraft ?? baseProgrammeDraft
+      setProgrammeDraft({
+        ...base,
+        products: {
+          ...base.products,
+          [item.id]: { listingId: item.id, wholesalePrice: 0, minimumQuantity: 1, packIncrement: 1, unit: item.unit },
+        },
+      })
+      setNewProductTitle('')
+      setNewProductCategory('')
+      setNewProductDescription('')
+      setNewProductUnit('')
+      setNewProductPreview(true)
+      setShowAddSupplierProduct(false)
+      setFeedback('Product added. Set its supply price and minimum quantity below.')
+      await qc.invalidateQueries({ queryKey: ['my-supplier-catalogue', user?.id] })
+    },
+    onError: (error) => setFeedback(error instanceof Error ? error.message : 'Could not add this supplier product.'),
+  })
   const decision = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => apiPatch<{ application: { id: string; status: string } }>('/api/my/wholesale-applications/' + id, body),
     onSuccess: async (data) => {
@@ -199,11 +244,11 @@ export function PartnershipsView() {
     onError: (error) => setFeedback(error instanceof Error ? error.message : 'Could not update the application.'),
   })
 
-  if (programmeQuery.isLoading || listingsQuery.isLoading || applicationsQuery.isLoading || retailerQuery.isLoading) {
+  if (programmeQuery.isLoading || listingsQuery.isLoading || supplierCatalogueQuery.isLoading || applicationsQuery.isLoading || retailerQuery.isLoading) {
     return <div className="space-y-4" aria-busy="true"><Skeleton className="h-10 w-64" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>
   }
 
-  const updateProduct = (listing: Listing, field: keyof ProgrammeProduct, value: number) => {
+  const updateProduct = (listing: SupplyProductOption, field: 'wholesalePrice' | 'minimumQuantity' | 'packIncrement' | 'unit', value: number | string) => {
     const current = products[listing.id]
     updateProgrammeDraft({
       products: {
@@ -214,6 +259,7 @@ export function PartnershipsView() {
             wholesalePrice: 0,
             minimumQuantity: 1,
             packIncrement: 1,
+            unit: listing.unit,
           }),
           [field]: value,
         },
