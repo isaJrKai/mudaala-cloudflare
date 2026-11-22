@@ -3598,6 +3598,38 @@ async function main() {
       cancelCheckout.status === 201 && cancelled.status === 200 && cancelReservation?.status === 'RELEASED' && Number(cancelStock?.stockOnHand) === 1)
 
     await register(secondBuyer, uniquePhone(), 'Second Order Buyer', 'quiet-harbor-33')
+    const expiryListing = await call('POST', '/api/listings', {
+      ...validListing, title: 'Expired order fixture ' + RUN_TAG, price: 1200, quantity: 1, unit: 'piece',
+    }, orderSeller)
+    const expiryProduct = await call('POST', '/api/my/business-products', {
+      name: 'Expired order stock ' + RUN_TAG, sku: 'EXP-' + RUN_TAG, unit: 'piece', currency: 'UGX',
+      sellingPrice: 1200, costPrice: null, openingStock: 1, reorderLevel: 0, trackInventory: true,
+    }, orderSeller)
+    const expiryListingId = expiryListing.json?.listing?.id ?? ''
+    const expiryProductId = expiryProduct.json?.product?.id ?? ''
+    if (expiryListingId && expiryProductId) {
+      await db.businessProduct.update({ where: { id: expiryProductId }, data: { listingId: expiryListingId } })
+    }
+    const expiryCheckout = expiryListingId ? await call('POST', '/api/orders', {
+      items: [{ listingId: expiryListingId, quantity: 1 }],
+      idempotencyKey: randomUUID(),
+    }, orderBuyer) : { status: 0, json: null }
+    const expiryOrderNumber = expiryCheckout.json?.orders?.[0]?.orderNumber ?? ''
+    const expiryOrder = expiryOrderNumber
+      ? await db.commerceOrder.findUnique({ where: { orderNumber: expiryOrderNumber }, include: { reservations: true } })
+      : null
+    if (expiryOrder) {
+      const past = new Date(Date.now() - 60_000)
+      await db.commerceOrder.update({ where: { id: expiryOrder.id }, data: { expiresAt: past } })
+      await db.stockReservation.updateMany({ where: { orderId: expiryOrder.id, status: 'HELD' }, data: { expiresAt: past } })
+    }
+    const expiredAccept = expiryOrder ? await call('PATCH', '/api/orders/' + expiryOrder.id, { action: 'ACCEPT' }, orderSeller) : { status: 0, json: null }
+    const expiredOrder = expiryOrder ? await db.commerceOrder.findUnique({ where: { id: expiryOrder.id }, include: { reservations: true } }) : null
+    const expiryStock = expiryProductId ? await db.businessProduct.findUnique({ where: { id: expiryProductId } }) : null
+    ok('21a.9 expired order reservation cannot be accepted and releases its stock hold',
+      expiryCheckout.status === 201 && expiredAccept.status === 409 && expiredOrder?.status === 'EXPIRED' &&
+      expiredOrder.reservations[0]?.status === 'EXPIRED' && Number(expiryStock?.stockOnHand) === 1)
+
     const scarceListing = await call('POST', '/api/listings', {
       ...validListing, title: 'Concurrent stock fixture ' + RUN_TAG, price: 1000, quantity: 1, unit: 'piece',
     }, orderSeller)
@@ -3616,7 +3648,7 @@ async function main() {
     ]) : [{ status: 0 }, { status: 0 }]
     if (simultaneous.some((response) => response.status !== 201 && response.status !== 409)) console.log('21a concurrency responses:', simultaneous.map((response) => ({ status: response.status, json: response.json })))
     const scarceReservations = scarceProductId ? await db.stockReservation.count({ where: { businessProductId: scarceProductId, status: 'HELD', expiresAt: { gt: new Date() } } }) : 0
-    ok('21a.9 simultaneous checkouts cannot reserve the same final unit twice',
+    ok('21a.10 simultaneous checkouts cannot reserve the same final unit twice',
       simultaneous.filter((response) => response.status === 201).length === 1 &&
       simultaneous.filter((response) => response.status === 409).length === 1 && scarceReservations === 1)
   }
