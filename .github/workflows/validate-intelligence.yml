@@ -66,6 +66,9 @@ jobs:
       - name: Lint the changed Mudaala Hermes and retailer UI files
         run: npx eslint src/lib/hermes-merchant-capability.ts src/lib/hermes-client.ts src/app/api/internal/hermes/supplier-restock/route.ts src/app/api/hermes/supplier-restock/route.ts src/components/commerce/partnerships-view.tsx
 
+      - name: Typecheck the Mudaala Next.js application
+        run: npx tsc --noEmit --pretty false
+
       - name: SQL gate — fresh and repeatable migrations against disposable PostgreSQL
         run: bun test intelligence/jobs/
 
