@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, Copy, Handshake, Plus, Store, Users } from 'lucide-react'
 import { apiFetch, apiGet, apiPatch, apiPost } from '@/lib/client'
@@ -118,6 +118,7 @@ export function PartnershipsView() {
   const [newProductPreview, setNewProductPreview] = useState(true)
   const [supplierSearch, setSupplierSearch] = useState('')
   const [restockTask, setRestockTask] = useState<{ taskId: string; accessToken: string; startedAt: number } | null>(null)
+  const [restockTimedOut, setRestockTimedOut] = useState(false)
 
   const discoverQuery = useQuery({
     queryKey: ['public-wholesale-programmes'],
@@ -168,6 +169,7 @@ export function PartnershipsView() {
   const startSupplierRestock = useMutation({
     mutationFn: () => apiPost<SupplierRestockStart>('/api/hermes/supplier-restock', {}),
     onSuccess: (response) => {
+      setRestockTimedOut(false)
       setRestockTask({
         taskId: response.task_id,
         accessToken: response.task_access_token,
@@ -192,8 +194,18 @@ export function PartnershipsView() {
   ).length
   const restockTaskStatus = supplierRestockQuery.data?.task.status
   const restockTaskTerminal = Boolean(restockTaskStatus && ['SUCCEEDED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(restockTaskStatus))
-  const restockTimedOut = Boolean(restockTask && Date.now() - restockTask.startedAt >= 4 * 60_000)
   const restockNeedsStatusCheck = Boolean(restockTask && (supplierRestockQuery.isError || restockTimedOut))
+
+  useEffect(() => {
+    if (!restockTask || restockTaskTerminal) {
+      setRestockTimedOut(false)
+      return
+    }
+    const remainingMs = Math.max(0, 4 * 60_000 - (Date.now() - restockTask.startedAt))
+    const timeoutId = window.setTimeout(() => setRestockTimedOut(true), remainingMs)
+    return () => window.clearTimeout(timeoutId)
+  }, [restockTask, restockTaskTerminal])
+
   const matchingSuppliers = useMemo(() => {
     const query = supplierSearch.trim().toLocaleLowerCase()
     const suppliers = discoverQuery.data?.programmes ?? []
