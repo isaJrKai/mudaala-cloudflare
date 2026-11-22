@@ -151,7 +151,7 @@ export function analyzeMerchantPerformance(snapshot: MerchantAnalyticsSnapshot):
       id: `DEAD_LISTING_${listing.listing_id}`,
       severity: 'ACTION',
       metric: 'LISTING_COVERAGE',
-      statement: `Listing ${listing.listing_id} has been live ${listing.days_live} days with no views.`,
+      statement: `Listing ${listing.listing_id} has been live ${listing.days_live} days and recorded no views during the selected ${period.days}-day reporting period.`,
       evidence: [
         { ref: `listings.${listing.listing_id}.days_live`, label: 'days live', value: listing.days_live },
         { ref: `listings.${listing.listing_id}.views`, label: 'views', value: 0 },
@@ -170,7 +170,7 @@ export function analyzeMerchantPerformance(snapshot: MerchantAnalyticsSnapshot):
         id: 'VIEWS_CONCENTRATED',
         severity: 'WATCH',
         metric: 'LISTING_COVERAGE',
-        statement: `Listing ${top.listing_id} draws ${pct(share)} of your views; the other ${listings.length - 1} listings draw little traffic.`,
+        statement: `Listing ${top.listing_id} draws ${pct(share)} of your views; the other ${listings.length - 1} analysed listings account for the remaining views in this reporting period.`,
         evidence: [
           { ref: `listings.${top.listing_id}.views`, label: 'top listing views', value: top.views },
           { ref: 'shop_totals.views', label: 'shop views', value: shop_totals.views },
