@@ -250,7 +250,7 @@ export function ShopView({ id }: { id: string }) {
 
       {/* Compact shop signboard: identity and contact, then straight into products. */}
       <section className="overflow-hidden rounded-lg border bg-card" aria-label={`Shop: ${shop.name}`}>
-        {(shop.coverPhotoUrl || shop.photoUrl) ? <div className="relative h-24 overflow-hidden sm:h-32"><img src={shop.coverPhotoUrl || shop.photoUrl || ''} alt={`${shop.name} shop`} className="size-full object-cover" /></div> : null}
+        {shop.coverPhotoUrl ? <div className="relative h-24 overflow-hidden sm:h-32"><img src={shop.coverPhotoUrl} alt={`${shop.name} shop cover`} className="size-full object-cover" /></div> : null}
         <div className="flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
           {shop.photoUrl ? (
             <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label={`Enlarge ${shop.name} profile photo`} className="size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary sm:size-16"><img src={shop.photoUrl} alt={`${shop.name} profile`} className="size-full object-cover" /></button>
