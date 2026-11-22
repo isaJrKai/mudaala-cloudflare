@@ -35,6 +35,12 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Install reviewed OpenNext cookie fix
+        run: |
+          set -euo pipefail
+          npm install --no-save https://pkg.pr.new/@opennextjs/cloudflare@64b3f6b5608c3835d31360f0bd602bbcbe90ae8d
+          grep -R -n -F 'resolvedPath === result.path' node_modules/@opennextjs/cloudflare
+
       - name: Validate schema and generate Prisma client (no database access)
         run: |
           npx prisma validate
@@ -121,6 +127,29 @@ jobs:
               if (health.ok !== true || health.app !== "up" || health.database !== "up") {
                 process.exit(1);
               }
+            });
+          '
+
+      - name: Smoke test cookie-bearing authentication request (read-only)
+        if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        env:
+          APP_URL: https://mudaala.store
+        run: |
+          set -euo pipefail
+          body="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-connrefused \
+            --header 'Cookie: mudaala_session=not-a-real-session' \
+            "$APP_URL/api/auth/me")"
+          printf '%s' "$body" | node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              let payload;
+              try { payload = JSON.parse(raw); } catch { console.error("Cookie-bearing auth check returned invalid JSON"); process.exit(1); }
+              if (payload.user !== null) {
+                console.error("Cookie-bearing unauthenticated request did not return user:null");
+                process.exit(1);
+              }
+              console.log(JSON.stringify({ cookieBearingAuth: "ok", user: null }));
             });
           '
 
