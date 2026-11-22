@@ -115,3 +115,28 @@ def test_agent_cancelled_finish_reason_is_a_task_cancellation():
     backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
     with pytest.raises(TaskCancelledCooperative, match="NOUS_RUNTIME_CANCELLED"):
         backend.execute(TASK_TYPE, {"request": "Check platform health"}, make_budget())
+
+
+def test_nous_request_timeout_is_capped_by_remaining_task_budget():
+    observed = {}
+
+    def handler(request):
+        observed.update(request.extensions.get("timeout", {}))
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "Mudaala is operational."}, "finish_reason": "stop"}],
+            "usage": {"total_tokens": 12},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    backend = NousHermesBackend(
+        enabled=True,
+        base_url="http://hermes:8642/v1",
+        api_key="private",
+        timeout_seconds=120,
+        client=client,
+    )
+    budget = make_budget(max_seconds=7)
+    backend.execute(TASK_TYPE, {"request": "Check platform health"}, budget)
+
+    assert observed
+    assert 0 < observed["read"] <= 7
