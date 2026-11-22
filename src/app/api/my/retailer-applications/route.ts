@@ -9,7 +9,7 @@ export async function GET() {
       include: {
         programme: {
           include: {
-            wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, phone: true, whatsapp: true, county: true, area: true } } } },
+            supplier: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, phone: true, whatsapp: true, county: true, area: true } } } },
             criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
           },
         },
@@ -103,7 +103,7 @@ export async function GET() {
         decisionReason: application.decisionReason,
         reapplyAt: application.reapplyAt,
         events: application.events.map((event) => ({ id: event.id, eventType: event.eventType, message: event.message, createdAt: event.createdAt })),
-        wholesaler: {
+        supplier: {
           id: application.programme.wholesaler.id,
           name: application.programme.wholesaler.profile?.businessName?.trim() || application.programme.wholesaler.name,
           photoUrl: application.programme.wholesaler.profile?.photoUrl ?? null,
