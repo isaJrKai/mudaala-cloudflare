@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BadgeCheck, Check, Clock, Copy, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Check, Clock, Copy, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2, Truck } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
@@ -140,6 +140,11 @@ export function ShopView({ id }: { id: string }) {
     queryKey: ['shop', id],
     queryFn: () => apiGet<ShopPageT>(`/api/shops/${id}`),
   })
+  const { data: deliveryData } = useQuery({
+    queryKey: ['shop-delivery-options', id],
+    queryFn: () => apiGet<{ options: { method: 'PICKUP' | 'SELLER_DELIVERY' | 'COURIER'; district: string | null; area: string | null; minDays: number; maxDays: number; isFastDelivery: boolean }[] }>(`/api/shops/${id}/delivery-options`),
+    staleTime: 60_000,
+  })
 
   useEffect(() => {
     const currentShop = data?.shop
@@ -201,6 +206,17 @@ export function ShopView({ id }: { id: string }) {
   }
 
   const { shop, listings, showroomItems, standaloneShowrooms } = data
+  const activeDeliveryOptions = deliveryData?.options ?? []
+  const deliveryAvailable = activeDeliveryOptions.some((option) => option.method !== 'PICKUP')
+  const fastDeliveryOption = activeDeliveryOptions.find((option) =>
+    option.method !== 'PICKUP' && option.isFastDelivery &&
+    Boolean(option.area?.trim() || option.district?.trim()) &&
+    Number.isInteger(option.minDays) && Number.isInteger(option.maxDays) && option.maxDays >= option.minDays,
+  )
+  const fastDeliveryArea = fastDeliveryOption ? [fastDeliveryOption.area, fastDeliveryOption.district].filter(Boolean).join(', ') : ''
+  const fastDeliveryWindow = fastDeliveryOption ? fastDeliveryOption.minDays === fastDeliveryOption.maxDays
+    ? `${fastDeliveryOption.minDays} days`
+    : `${fastDeliveryOption.minDays}-${fastDeliveryOption.maxDays} days` : ''
   const trackShopEngagement = (event: 'CALL_CLICK' | 'WHATSAPP_CLICK' | 'SHARE_CLICK') => {
     void apiFetch(`/api/shops/${encodeURIComponent(shop.id)}/engagement`, {
       method: 'POST',
@@ -373,6 +389,18 @@ export function ShopView({ id }: { id: string }) {
               <span className="text-[13px] font-semibold tracking-widest text-foreground/70 tabular-nums">{shop.shopCode}</span>
             ) : null}
           </p>
+          {deliveryAvailable ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-medium text-foreground/80">
+                <Truck className="size-3.5" aria-hidden /> Delivery available
+              </span>
+              {fastDeliveryOption ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground" title={`Estimated delivery: ${fastDeliveryWindow}`}>
+                  Fast delivery · {fastDeliveryArea} · {fastDeliveryWindow}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* Trust, not decoration: the one chip we can actually back - the
               number on screen IS the seller's login line, the API guarantees
