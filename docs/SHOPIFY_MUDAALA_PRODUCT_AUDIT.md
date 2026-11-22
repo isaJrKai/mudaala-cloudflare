@@ -175,6 +175,19 @@ The source inventory confirms 20 registered template IDs in `src/lib/showroom/te
 
 This is a **verified implementation finding**, not yet a final quality verdict: the shared renderer may be a reasonable technical foundation, but the 20 customer experiences must be checked against the agreed requirement that each showroom stand alone as a distinctive, complete, premium shop. The audit must test each template with real shop content and products at desktop and mobile widths, including navigation, product detail/contact handoff, empty/low inventory, share metadata and published URL. Do not count 20 configuration records as proof of 20 finished showroom experiences.
 
+The existing showroom test, `src/lib/showroom/templates.test.mjs`, verifies the count of 20, unique IDs, presence of descriptive configuration fields and at least 16 distinct configuration signatures. It does **not** render each template, assert that declared navigation/image treatments are applied, exercise the seller preview, or test published customer journeys at mobile and desktop sizes.
+
+Further code-level observations:
+
+- The renderer consumes the template's ID, hero, product layout, surface, accent and name, but the declared `navigation`, `imageTreatment` and `artDirection` values are not applied as independent runtime systems in the customer-facing renderer. The navigation is currently a shared Products / About / Contact structure.
+- The seller's template cards describe each art direction but render abstract geometric blocks, not a populated example using the actual customer-facing template.
+- The preview and published page do reuse the same `StandaloneShowroom` renderer, which is a useful consistency foundation. The public page also has canonical metadata and social preview metadata, and the API limits published products to active, unexpired, non-seed offers owned by that shop.
+- Each product card links to the existing Mudaala listing detail route. This preserves the current enquiry/contact model rather than introducing a separate showroom checkout.
+
+**Preliminary classification:** 20 template records are implemented; 20 independently art-directed and independently validated showroom experiences are **not yet verified**. The current shared renderer is a partial implementation of the requirement. A redesign or expansion should be considered only after browser evaluation establishes which templates materially fail the agreed standard.
+
+Shopify's own documentation treats themes as distinct styles/layouts/experiences and describes page templates as section/block compositions that can be rearranged and reused. It also recommends customer-facing preview before launch and clear menus for products, collections and business information. Relevant official references: [Shopify themes](https://help.shopify.com/en/manual/online-store/themes), [theme structure](https://help.shopify.com/en/manual/online-store/themes/theme-structure), [previewing and setting up an online store](https://help.shopify.com/en/manual/online-store/setting-up), [store navigation](https://help.shopify.com/en/manual/online-store/menus-and-links/understanding-navigation).
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
