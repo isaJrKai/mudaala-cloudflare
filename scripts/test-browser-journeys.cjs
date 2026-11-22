@@ -1080,8 +1080,10 @@ async function verifyWholesalePartnerships(browser) {
 
     // The supplier sees and manages the programme in the existing Partnerships workspace.
     await supplierPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await supplierPage.waitForTimeout(100);
     const supplierSetupDialog = supplierPage.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    // ShopSetupDialog opens after the authenticated /api/profile query resolves.
+    // Wait for it instead of checking immediately after DOMContentLoaded.
+    await supplierSetupDialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
     if (await supplierSetupDialog.isVisible().catch(() => false)) {
       await supplierSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await supplierSetupDialog.waitFor({ state: 'hidden', timeout });
@@ -1093,8 +1095,8 @@ async function verifyWholesalePartnerships(browser) {
 
     // A retailer discovers the supplier's published offer and applies through the public UI.
     await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await retailerPage.waitForTimeout(100);
     const retailerSetupDialog = retailerPage.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await retailerSetupDialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
     if (await retailerSetupDialog.isVisible().catch(() => false)) {
       await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await retailerSetupDialog.waitFor({ state: 'hidden', timeout });
