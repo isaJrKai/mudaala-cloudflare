@@ -1,8 +1,8 @@
-# Mudaala product coherence review — Shopify reference and wholesale journey
+# Mudaala product coherence review — Shopify reference and supplier journey
 
 **Review date:** 2026-11-22  
 **Repository baseline:** `main` at `7340226b7e74f52fe33fd4d0166be0831c9273b3`  
-**Scope:** Evaluate existing Mudaala capabilities against Shopify's documented B2B patterns; inspect admin/settings and AI, NFC and Telegram integration; verify the existing wholesaler-to-retailer journey. This is an evaluation of what exists, not authorization to expand scope.
+**Scope:** Evaluate existing Mudaala capabilities against Shopify's documented B2B patterns; inspect admin/settings and AI, NFC and Telegram integration; verify the existing supplier-to-retailer journey. This is an evaluation of what exists, not authorization to expand scope.
 
 ## Executive assessment
 
@@ -121,7 +121,7 @@ Use this decision test for every existing or proposed feature:
 4. Does this belong in an existing journey rather than becoming another standalone feature or dashboard?
 5. Can the same outcome be delivered with fewer steps, terms and decisions?
 
-If a control only exposes internal complexity, redesign or remove it. Do not copy Shopify's interface or feature count. Research what Shopify solves, understand the underlying user outcome, and deliver that outcome in the simplest Mudaala-native way. This principle applies equally to customers, retailers, wholesalers, service providers and platform operators.
+If a control only exposes internal complexity, redesign or remove it. Do not copy Shopify's interface or feature count. Research what Shopify solves, understand the underlying user outcome, and deliver that outcome in the simplest Mudaala-native way. This principle applies equally to customers, retailers, suppliers, service providers and platform operators.
 
 ## Complete Shopify-informed review — remaining scope
 
@@ -313,22 +313,19 @@ The wholesaler should be able to create a private wholesale catalogue item witho
 
 This must be separate from a consumer-facing listing. A wholesale-only item must never leak into Browse, public shop pages, ordinary product search, consumer recommendations or public product feeds. It must still participate in account-scoped permissions, applications/approval, conditional product access, accepted terms snapshots and the before-first-order requirements. The current public-listed-price comparison rule must be replaced or made optional for items that have no retail price; no artificial retail price should be invented.
 
-### Scenario B — wholesale-distribution business, not a consumer retailer
+### Scenario B — supplier-first business, not a consumer retailer
 
-Some wholesalers primarily distribute to shops and resellers. They may sell by carton, sack, bale, case or minimum order only. They do not want individual consumers enquiring to buy one piece, and do not want their wholesale operation presented as an ordinary retail shop.
+Some suppliers primarily supply shops and resellers. They may sell by carton, sack, bale, case or minimum order only. They do not want individual consumers enquiring to buy one piece, and do not want their supply business presented as an ordinary retail shop.
 
-The business should be able to identify its Mudaala role as one of:
-- retail seller;
-- wholesaler/supplier;
-- both retail seller and wholesaler.
+Do not force a business to choose a permanent account type such as retailer, wholesaler or both. A business has one identity. Its supplier capabilities become available when it starts supplying other businesses; its consumer-facing shop remains optional.
 
-A wholesale-only supplier should be discoverable in a **Wholesalers / Suppliers** area, likely under the existing Partnerships destination, without needing to publish consumer listings or appear as an ordinary retail shop. The supplier profile can expose business identity, categories supplied, coverage/delivery or collection area, opening minimum, supply capability and a wholesale catalogue preview. Retailers can discover, shortlist and apply/request a connection; supplier approval then controls access to private catalogue items and negotiated terms. This should not require shoppers to understand the wholesale system or clutter the main Browse experience.
+A supplier should be discoverable through **Find Suppliers** within the existing Partnerships experience, without needing to publish consumer listings or appear as an ordinary retail shop. The supplier profile can expose business identity, categories supplied, coverage/delivery or collection area, opening minimum, supply capability and a wholesale catalogue preview. Retailers can discover, shortlist and apply/request a connection; supplier approval then controls access to private catalogue items and negotiated terms. This should not require shoppers to understand the wholesale system or clutter the main Browse experience.
 
-A wholesale-only business may still need an authenticated Mudaala account, a business identity/profile and moderation/trust checks. “Not a consumer-facing shop” must not mean anonymous or unaccountable. The product should distinguish a private supplier profile from a public retail storefront.
+A supplier-only business still needs an authenticated Mudaala account, a business identity/profile and appropriate moderation/trust checks. “Not a consumer-facing shop” must not mean anonymous or unaccountable. The product should distinguish a private supplier profile from a public retail storefront.
 
-### Scenario C — blended wholesaler/retailer
+### Scenario C — one business supplying retailers and consumers
 
-A business may sell individual units to consumers and sell the same or different products in bulk to retailers. It needs one business identity with separate retail and wholesale availability:
+A business may sell individual units to consumers and supply the same or different products to retailers. It keeps one business identity; Mudaala handles the different audiences, selling units, prices and availability behind the scenes:
 - retail listings remain visible to ordinary shoppers under the seller's chosen publishing rules;
 - wholesale-only catalogue items remain restricted to supplier/retailer contexts;
 - a listed retail product can have a separate wholesale unit/pack, minimum quantity, pack increment, and price;
@@ -376,14 +373,11 @@ Shopify source material used for this comparison:
 
 ### Mudaala working hypothesis — for evaluation, not approval
 
-The promising direction is a **wholesale discovery area within Partnerships**, with two related but distinct experiences:
-
-- **Find wholesalers:** retailers browse supplier profiles and categories/products, see useful public supplier information, then request access/apply. They do not have to find a public retail listing first.
-- **Manage wholesale supply:** wholesalers manage a supplier profile, a wholesale catalogue (which can include items not on retail Browse), retailer standards/applications, private price lists/offers, approvals and accepted terms.
+The direction to evaluate is **Find Suppliers** within the existing Partnerships experience. Retailers discover suppliers, view appropriate business/product information and request a connection. Suppliers manage their products and retailer requests through the same coherent business workspace. Private products, prices, approvals and accepted terms remain protected behind the scenes.
 
 Keep the existing one-to-one retail storefront and the wholesale-only supplier identity separate at the presentation/permissions level, while allowing one business account to operate both. Product availability and prices should be disclosed at the correct stage. Do not expose competitors' private retailer relationships, wholesale prices or applications. Do not imply inventory reservation, payment, fulfilment or a confirmed transaction unless Mudaala actually implements that step.
 
-**Decision gate:** use Shopify Collective and B2B as research references first. Then decide the smallest Mudaala-native product model that supports supplier-only, blended and wholesale-only product scenarios. Do not implement a wholesaler directory or new catalogue schema until this comparison and the current wholesale browser acceptance have been completed.
+**Decision gate:** use Shopify Collective and B2B as research references first. Then decide the smallest Mudaala-native product model that supports supplier-only, blended and wholesale-only product scenarios. Do not implement a supplier directory or new catalogue schema until this comparison and the current wholesale browser acceptance have been completed.
 
 ## Remaining verification
 
