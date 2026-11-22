@@ -19,6 +19,9 @@ on:
       - "intelligence/**"
       - "src/lib/intelligence/**"
       - "src/app/api/cron/hermes/**"
+      - "src/app/api/internal/hermes/**"
+      - "src/app/api/hermes/**"
+      - "src/lib/hermes-*.ts"
       - ".github/workflows/validate-intelligence.yml"
   workflow_dispatch:
 
@@ -58,7 +61,7 @@ jobs:
         run: bun test src/lib/hermes-cron-route.test.ts
 
       - name: Test the aggregate Mudaala operations snapshot privacy
-        run: bun test src/lib/hermes-overview-route.test.ts src/lib/hermes-service-auth.test.ts
+        run: bun test src/lib/hermes-overview-route.test.ts src/lib/hermes-service-auth.test.ts src/lib/hermes-merchant-capability.test.ts src/app/api/internal/hermes/merchant-performance/route.test.ts src/app/api/hermes/merchant-performance/route.test.ts
 
       - name: SQL gate — fresh and repeatable migrations against disposable PostgreSQL
         run: bun test intelligence/jobs/
