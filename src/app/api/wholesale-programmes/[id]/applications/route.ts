@@ -23,7 +23,7 @@ export async function POST(request: Request, context: Context) {
 
     const programme = await db.wholesaleProgramme.findFirst({
       where: { id: programmeId, status: 'ACTIVE', wholesaler: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } } },
-      include: { criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } }, products: { where: { isActive: true }, select: { listingId: true } } },
+      include: { criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } }, products: { where: { isActive: true, OR: [{ listing: { is: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } } }, { supplierCatalogueItem: { is: { isActive: true } } }] }, select: { listingId: true, supplierCatalogueItemId: true } } },
     })
     if (!programme) throw new ApiError(404, 'This retailer programme is not available.')
     if (programme.wholesalerId === retailer.id) throw new ApiError(400, 'You cannot apply to your own retailer programme.')
