@@ -14,7 +14,7 @@ export async function GET() {
           },
         },
         referral: { select: { code: true, clickCount: true, lastClickedAt: true } },
-        conversions: { orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, quantity: true, productSubtotal: true, commissionAmount: true, currency: true, status: true, confirmedAt: true, clearedAt: true, paidAt: true, paymentChannel: true, paymentReference: true, statusReason: true } },
+        conversions: { orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, quantity: true, productSubtotal: true, commissionAmount: true, currency: true, status: true, confirmedAt: true, clearedAt: true, paidAt: true, paymentChannel: true, paymentReference: true, statusReason: true, sale: { select: { id: true, status: true, buyerConfirmedAt: true, buyerConfirmationChannel: true } } } },
       },
       orderBy: { updatedAt: 'desc' },
       take: 100,

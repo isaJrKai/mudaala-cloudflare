@@ -17,7 +17,7 @@ export async function PATCH(request: Request, context: Context) {
     let eventType: 'CLEARED' | 'PAID' | 'REVERSED' = data.action === 'CLEAR' ? 'CLEARED' : data.action === 'RECORD_PAYMENT' ? 'PAID' : 'REVERSED'
     const update: Prisma.AffiliateConversionUpdateManyMutationInput = {}
     if (data.action === 'CLEAR') {
-      if (conversion.saleId && (!conversion.sale || conversion.sale.status !== 'COMPLETED' || !conversion.sale.buyerConfirmedAt)) {
+      if (!conversion.saleId || !conversion.sale || conversion.sale.status !== 'COMPLETED' || !conversion.sale.buyerConfirmedAt) {
         throw new ApiError(409, 'The buyer must confirm this linked sale before its partner reward can be cleared.')
       }
       if (!['PENDING', 'DISPUTED'].includes(conversion.status)) throw new ApiError(409, 'Only a waiting or resolved disputed reward can be cleared.')

@@ -12,6 +12,7 @@ export async function GET() {
       include: {
         mvp: { select: { id: true, name: true } },
         listing: { select: { id: true, title: true } },
+        sale: { select: { id: true, status: true, buyerConfirmedAt: true, buyerConfirmationChannel: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
