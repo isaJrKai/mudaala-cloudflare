@@ -79,6 +79,7 @@ async function run() {
       description: 'Private supplier item. It is not a consumer listing.',
       category: 'food',
       unit: 'carton of 12',
+      photos: ['https://example.com/supplier-carton.jpg'],
       isPublicPreview: false,
     }),
   }, wholesaler.token)
@@ -86,6 +87,7 @@ async function run() {
   const privateItem = privateCatalogueResponse.body.item
   assert.ok(privateItem?.id, 'private supplier catalogue item id returned')
   assert.equal(privateItem.isPublicPreview, false, 'supplier can keep a product out of public supplier previews')
+  assert.deepEqual(JSON.parse(privateItem.photos), ['https://example.com/supplier-carton.jpg'], 'supplier catalogue photos are stored for approved retailer previews')
 
   const ownCatalogue = await requestJson('/api/my/supplier-catalogue', {}, wholesaler.token)
   assertStatus(ownCatalogue.status, 200, 'supplier can view their own product catalogue')
