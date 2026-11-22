@@ -3387,6 +3387,18 @@ async function main() {
     const secondBuyer: Jar = { cookie: '' }
     await register(orderSeller, uniquePhone(), 'Order Seller', 'quiet-harbor-31')
     await register(orderBuyer, uniquePhone(), 'Order Buyer', 'quiet-harbor-32')
+    const sellerProfile = await call('PUT', '/api/profile', {
+      businessName: 'Order Seller Shop ' + RUN_TAG,
+      photoUrl: null,
+      category: 'other',
+      description: 'Seller profile for order lifecycle tests.',
+      county: 'Kampala',
+      area: 'Central',
+      phone: orderSeller.user!.phone,
+      whatsapp: null,
+      hours: null,
+    }, orderSeller)
+    ok('order seller has an active business profile', sellerProfile.status === 200 && sellerProfile.json?.profile?.businessName === 'Order Seller Shop ' + RUN_TAG)
 
     const orderListingRes = await call('POST', '/api/listings', {
       ...validListing,
@@ -3480,6 +3492,21 @@ async function main() {
     const complete = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'COMPLETE' }, orderSeller) : { status: 0, json: null }
     ok('21a.7 seller can move a paid order through preparation, ready and completion',
       processing.status === 200 && ready.status === 200 && complete.status === 200 && complete.json?.order?.status === 'COMPLETED')
+
+    const returned = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'RETURN' }, orderSeller) : { status: 0, json: null }
+    const returnedStock = orderProductId ? await db.businessProduct.findUnique({ where: { id: orderProductId } }) : null
+    const returnedSale = order ? await db.sale.findUnique({ where: { commerceOrderId: order.id } }) : null
+    const returnMovement = order?.items[0]
+      ? await db.stockMovement.findUnique({ where: { idempotencyKey: 'order-return:' + order.items[0].id } })
+      : null
+    ok('21a.7a full return restores tracked stock and reverses the paid sale once',
+      returned.status === 200 && returned.json?.order?.status === 'RETURNED' && returned.json?.order?.paymentStatus === 'REFUNDED' &&
+      Number(returnedStock?.stockOnHand) === 4 && returnedSale?.status === 'VOIDED' &&
+      returnMovement?.type === 'RETURN' && Number(returnMovement?.quantityDelta) === 2)
+    const duplicateReturn = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'RETURN' }, orderSeller) : { status: 0, json: null }
+    const returnMovementCount = order ? await db.stockMovement.count({ where: { orderId: order.id, type: 'RETURN' } }) : 0
+    ok('21a.7b repeated return is rejected without restoring stock twice',
+      duplicateReturn.status === 409 && Number(returnedStock?.stockOnHand) === 4 && returnMovementCount === 1)
 
     const cancelListing = await call('POST', '/api/listings', {
       ...validListing, title: 'Order cancellation fixture ' + RUN_TAG, price: 5000, quantity: 1, unit: 'piece',
