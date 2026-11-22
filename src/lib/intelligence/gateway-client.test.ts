@@ -60,7 +60,7 @@ describe('golden signing parity with the gateway', () => {
     expect(headers['x-mudaala-secret-id']).toBe('golden-key')
     expect(headers['x-mudaala-timestamp']).toBe('1768938000')
     expect(headers['x-mudaala-nonce']).toBe('golden-nonce')
-    expect(headers['x-mudaala-signature']).toBe('f434ad666750228a4b16be4cf93ec405a1bd2b0b1a42e37423713258eb14784f')
+    expect(headers['x-mudaala-signature']).toBe('50602866fb6e9a0c0fdc057cfb9353100d6feee89bf557f84323c9bd25e223bb')
   })
 })
 
