@@ -469,7 +469,7 @@ export function ListingsBrowse() {
         ) : null}
       </div>
 
-      {appliedFilterChips.length > 0 ? (
+      {!lovedOnly && codeQuery === '' && appliedFilterChips.length > 0 ? (
         <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Applied filters">
           <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Filters applied</span>
           {appliedFilterChips.map((chip) => (
