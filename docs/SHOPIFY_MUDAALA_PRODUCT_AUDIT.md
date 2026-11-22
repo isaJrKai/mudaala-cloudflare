@@ -264,6 +264,32 @@ The showroom editor and published page reveal more specific experience gaps to v
 
 These are **specific implementation limitations or unverified behaviours**, not a conclusion that all 20 designs are poor. The browser audit should decide which promises matter to the intended merchant/customer journey and which should remain intentionally simple.
 
+### Additional Shopify comparison areas — retention, promotion, channels and operations
+
+The first scope list was not broad enough to cover the full Shopify merchant operating model. Include these areas in the same audit, while retaining Mudaala's product boundaries:
+
+| Area | Shopify capability to study | Mudaala questions |
+|---|---|---|
+| Customer accounts and retention | Customer profiles, account pages, order history, reordering, self-service returns and customer segments | Keep browsing account-free. Evaluate whether saved products, saved searches, shop follows, messages and enquiries already cover the useful relationship needs. Do not create forced customer accounts just to imitate Shopify. |
+| Reviews and trust | Review/reputation extensions, customer service and fraud/trust signals | Inventory existing moderation, reporting, appeals, merchant identity and relationship history. There is no public star-rating/review workflow in the reviewed product; decide whether structured feedback is essential and how abuse/fake reviews would be handled before adding ratings. |
+| Promotions and pricing | Sale prices, discount codes, automatic discounts, product/collection eligibility and market/customer restrictions | Mudaala already has seller-set prices, compare-at prices and private wholesale pricing. There is no general coupon/discount-code redemption flow. Evaluate simple transparent promotions only if they help the current enquiry/handoff model; gift cards and checkout discounts are not a default requirement without order/payment processing. |
+| Marketing and automation | Customer segmentation, email/SMS campaigns, abandoned-checkout recovery and workflow automation | Mudaala has saved-search alerts, shop/customer notifications, merchant nudges, Telegram and shareable shop/product links. Determine which local merchant growth tasks are underserved; do not add campaign builders or email marketing merely to match Shopify. |
+| Analytics and reporting | Store traffic, sales, order, customer and marketing reports | Mudaala has listing/shop views and call, WhatsApp, share and contact engagement, plus a separate manually recorded sales/profit ledger. Identify what is measurable today and avoid claiming orders, conversion or unique reach where those events are not recorded. |
+| Sales channels and physical retail | Unified online channels, Shopify POS, customer profiles and in-person checkout | Compare Mudaala's web discovery, public shop/showroom URLs, QR/NFC identity, Telegram and WhatsApp handoffs. POS checkout and payment processing are not part of the current Mudaala promise; determine whether any lightweight physical-to-digital workflow is missing. |
+| Staff roles and permissions | Staff accounts, role templates and granular permissions across products, inventory, customers, orders, analytics and finance | Mudaala's merchant workspace is owner-centred. Assess whether multi-staff access is a real need for current Ugandan shops; defer enterprise staff-role systems until evidence supports them. |
+| Search visibility and content | Search engine optimization, structured product content, storefront metadata and channel sharing | Verify that public shop, listing and showroom pages are indexable, shareable and accurate. Showroom pages already have canonical and social metadata; test actual rendered metadata and preview/published parity. |
+
+Relevant Shopify official references: [customer accounts](https://help.shopify.com/en/manual/customers/customer-accounts/), [customer profiles and segments](https://help.shopify.com/en/manual/customers), [discounts](https://help.shopify.com/en/manual/discounts), [marketing automation](https://help.shopify.com/en/manual/promoting-marketing/create-marketing/automation-tools), [store roles and permissions](https://help.shopify.com/en/manual/your-account/users/roles/permissions/store-permissions), [Shopify POS and all-plan features](https://help.shopify.com/en/manual/intro-to-shopify/pricing-plans/plans-features/features-on-all-plans), and [analytics](https://help.shopify.com/en/manual/reports-and-analytics).
+
+### Initial findings — retention, trust and growth
+
+- Customer relationships already have useful primitives: guest discovery, saved products, saved searches, shop follows, in-app enquiries/messages and notifications. These support repeat discovery and direct relationships without forcing an account before browsing.
+- No public product-review or star-rating workflow was found in the code search. Mudaala instead has shop/listing reporting, moderation, appeals and private customer conversations. A public review system should not be added without a trust/abuse design and evidence that it improves buyer decisions.
+- Public listings support seller-set prices and optional compare-at prices; wholesale offers have private price rules. A general discount-code engine, gift-card system and checkout discount redemption were not found. They are not current essentials while Mudaala uses direct merchant handoffs.
+- Merchant analytics already distinguish listing views and engagement actions from manually recorded sales. The dashboard explicitly avoids claiming these are confirmed orders or profit. There is no reliable order-based conversion or customer lifetime value dataset because Mudaala does not yet have a buyer order ledger.
+- Existing channels are intentionally hybrid: web, public shop/showroom URLs, QR/NFC, Telegram and WhatsApp/contact handoffs. Treat this as Mudaala's channel model, not an incomplete Shopify POS clone.
+- The current owner-centred merchant account and separate admin roles do not establish a need for full staff/role management. Defer unless shops with employees demonstrate the need.
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
