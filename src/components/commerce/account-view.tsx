@@ -2,17 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, Check, CheckCircle2, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, Download, Trash2, LayoutDashboard } from 'lucide-react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { BadgeCheck, Check, CheckCircle2, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, LayoutDashboard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -20,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { useToast } from '@/hooks/use-toast'
-import { apiGet, apiPut, apiDeleteJson, clearSessionToken } from '@/lib/client'
+import { apiGet, apiPut } from '@/lib/client'
 import type { BusinessProfileT, SessionUser } from '@/lib/client'
 import { businessProfileSchema, fieldErrors, MOMO_NETWORKS } from '@/lib/validation'
 import { CATEGORIES, countryDef } from '@/lib/constants'
@@ -232,151 +222,7 @@ export function AccountView() {
         </a>
       </div>
 
-      {/* Your data - one door out with everything, one door out for good. */}
-      <Separator />
-      <AccountDataSection user={user} />
     </div>
-  )
-}
-
-// Export everything Mudaala holds about the caller as one JSON download, and
-// the one-way door: delete the account. The dialog says the whole truth
-// BEFORE the password box, and the password is what makes the button real.
-function AccountDataSection({ user }: { user: SessionUser }) {
-  const { toast } = useToast()
-  const queryClient = useQueryClient()
-  const { navigate } = useAppStore()
-  const [deleteOpen, setDeleteOpen] = useState(false)
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function exportData() {
-    try {
-      // Keep the session cookie explicit for mobile browsers and avoid serving
-      // a cached export. The endpoint contains private account data.
-      const res = await fetch('/api/account/export', {
-        method: 'GET',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-      })
-      if (!res.ok) {
-        let message = `Export failed (${res.status})`
-        try {
-          const body = await res.json() as { error?: string }
-          if (body.error) message = body.error
-        } catch {
-          // Proxies can return a non-JSON error page; keep the useful status.
-        }
-        throw new Error(message)
-      }
-
-      const blob = await res.blob()
-      if (blob.size === 0) throw new Error('The export was empty. Please try again.')
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      const disposition = res.headers.get('content-disposition') ?? ''
-      const serverFilename = /filename="([^"]+)"/i.exec(disposition)?.[1]
-      a.href = url
-      a.download = serverFilename || `mudaala-data-${new Date().toISOString().slice(0, 10)}.json`
-      a.style.display = 'none'
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      // Safari can begin reading a blob URL after the click handler returns.
-      // Revoking synchronously can cancel the download on some mobile versions.
-      window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
-    } catch (err) {
-      const message = err instanceof Error && err.message
-        ? err.message
-        : copy.accountData.exportFailed
-      toast({ description: message, variant: 'destructive' })
-    }
-  }
-
-  async function deleteAccount() {
-    if (busy || password === '') return
-    setBusy(true)
-    try {
-      await apiDeleteJson<{ deleted: boolean }>('/api/account', { password })
-      setDeleteOpen(false)
-      setPassword('')
-      // The server already destroyed the session; mirror that truth locally.
-      clearSessionToken()
-      queryClient.clear()
-      toast({ title: copy.accountData.deleteSuccessTitle, description: copy.accountData.deleteSuccessBody })
-      navigate({ name: 'browse' })
-    } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : copy.accountData.deleteFailed
-      toast({ description: message, variant: 'destructive' })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section aria-label={copy.accountData.title} className="space-y-3">
-      <h2 className="text-sm font-semibold">{copy.accountData.title}</h2>
-      <div className="rounded-lg border bg-card p-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-md text-sm text-muted-foreground">{copy.accountData.exportHint}</p>
-          <Button variant="outline" className="shrink-0 gap-1.5" onClick={exportData}>
-            <Download className="size-4" aria-hidden /> {copy.accountData.exportLabel}
-          </Button>
-        </div>
-      </div>
-      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-md text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">Leaving Mudaala?</span> Your ads, shop and photos go with you - for good.
-          </p>
-          <Button variant="outline" className="shrink-0 gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => setDeleteOpen(true)}>
-            <Trash2 className="size-4" aria-hidden /> {copy.accountData.deleteLabel}
-          </Button>
-        </div>
-      </div>
-
-      <AlertDialog
-        open={deleteOpen}
-        onOpenChange={(open) => {
-          if (!busy) setDeleteOpen(open)
-          if (!open) setPassword('')
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{copy.accountData.deleteWarningTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{copy.accountData.deleteWarningBody}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="delete-account-password">{copy.accountData.deletePasswordLabel}</Label>
-            <Input
-              id="delete-account-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              disabled={busy}
-            />
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>{copy.accountData.deleteCancel}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                // The dialog must not close on click - only a successful
-                // deletion closes it. Wrong password keeps it open.
-                e.preventDefault()
-                deleteAccount()
-              }}
-              disabled={busy || password === ''}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {busy ? 'Deleting…' : copy.accountData.deleteCta}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
   )
 }
 
@@ -407,6 +253,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [scheduleDays, setScheduleDays] = useState<string[]>([])
+  const [scheduleOpen, setScheduleOpen] = useState(false)
   const [openingTime, setOpeningTime] = useState('09:00')
   const [closingTime, setClosingTime] = useState('17:00')
   const [hoursScheduleError, setHoursScheduleError] = useState('')
@@ -522,6 +369,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
     const dayLabel = formatScheduleDays(scheduleDays)
     set('hours', `${dayLabel}, ${formatScheduleTime(openingTime)} - ${formatScheduleTime(closingTime)}`)
     setHoursScheduleError('')
+    setScheduleOpen(false)
   }
 
   // Radix Select fires onValueChange('') during hydration whenever the
@@ -585,279 +433,206 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
-      <div>
-        <h2 className="flex items-center gap-1.5 text-base font-semibold">
-          <Store className="size-4" aria-hidden /> My Shop
-        </h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          This is your space on Mudaala. Give it the name of your shop. Buyers see it on every listing you post.
-        </p>
+    <form onSubmit={submit} noValidate className="space-y-7">
+      <header className="space-y-1">
+        <h2 className="flex items-center gap-1.5 text-base font-semibold"><Store className="size-4" aria-hidden /> My Shop</h2>
+        <p className="text-sm text-muted-foreground">This is your space on Mudaala. Give it the name of your shop. Buyers see it on every listing you post.</p>
         {shopCode && shopUrl ? (
-          <div className="mt-1.5 rounded-md border bg-secondary/30 p-2.5">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold tracking-widest text-foreground tabular-nums">{shopCode}</span>
-              <a
-                href={shopUrl}
-                className="min-w-0 flex-1 truncate text-xs font-medium text-foreground underline-offset-2 hover:underline"
-                title={shopUrl}
-              >
-                {shopUrl}
-              </a>
-              <button
-                type="button"
-                onClick={copyShopLink}
-                className="press flex h-8 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent/50"
-                aria-label="Copy your shop web link"
-              >
-                {codeCopied ? (
-                  <>
-                    <Check className="size-3.5 text-emerald-700" aria-hidden /> Copied
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="size-3.5" aria-hidden /> Copy link
-                  </>
-                )}
+          <div className="mt-2 rounded-md border bg-secondary/30 p-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-xs font-semibold tracking-widest text-foreground tabular-nums">{shopCode}</span>
+              <a href={shopUrl} className="min-w-0 flex-1 truncate text-xs font-medium text-foreground underline-offset-2 hover:underline" title={shopUrl}>{shopUrl}</a>
+              <button type="button" onClick={copyShopLink} className="press flex h-8 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent/50" aria-label="Copy your shop web link">
+                {codeCopied ? <><Check className="size-3.5 text-emerald-700" aria-hidden /> Copied</> : <><Link2 className="size-3.5" aria-hidden /> Copy link</>}
               </button>
             </div>
           </div>
         ) : null}
-      </div>
+      </header>
 
-      {/* Verify your shop - honest completeness. Each tick is something the
-          seller actually filled in; no platform vetting is claimed. */}
       <ShopChecklist form={form} />
 
-      {/* Optional shop spot - captured at the shop with one tap, so buyers
-          nearby see the shop first. Stored blurred to ~100 m; removable. */}
-      <ShopLocationBlock profile={data?.profile ?? null} />
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border bg-secondary/30 p-3.5">
-          <p className="mb-2 text-sm font-medium">Shop profile photo</p>
-          <PhotoPicker value={form.photoUrl ? [form.photoUrl] : []} onChange={(photos) => set('photoUrl', photos[0] ?? '')} max={1} single />
-          <p className="mt-2 text-xs text-muted-foreground">Your logo or shop sign. Shown beside your shop name and on listings.</p>
+      <section className="space-y-3" aria-labelledby="shop-identity-heading">
+        <div>
+          <h3 id="shop-identity-heading" className="text-sm font-semibold">Shop identity</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">The name, trade and description customers use to recognise your business.</p>
         </div>
-        <div className="rounded-lg border bg-secondary/30 p-3.5">
-          <p className="mb-2 text-sm font-medium">Shop cover photo</p>
-          <PhotoPicker value={form.coverPhotoUrl ? [form.coverPhotoUrl] : []} onChange={(photos) => set('coverPhotoUrl', photos[0] ?? '')} max={1} single cover />
-          <p className="mt-2 text-xs text-muted-foreground">A wide photo of your shop, stall or products. Optional; your existing photo stays visible until you add one.</p>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-name">Shop name</Label>
+            <Input id="bp-name" value={form.businessName} onChange={(e) => set('businessName', e.target.value)} maxLength={80} required />
+            {errors.businessName ? <p role="alert" className="text-sm text-destructive">{errors.businessName}</p> : null}
+            {nameClash ? (
+              <p role="status" className="flex items-start gap-1.5 rounded-md bg-amber-50 px-2.5 py-2 text-sm text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>Another shop already uses this name{clashPlace ? ` in ${clashPlace}` : ''}. You can still use it. Buyers tell shops apart by area and shop code. Add your <strong>Area / town</strong> below to make yours easy to recognise.</span>
+              </p>
+            ) : null}
+          </div>
+          <div className="max-w-xl space-y-1.5">
+            <Label htmlFor="bp-category">Trade</Label>
+            <Select value={form.category} onValueChange={onSelect('category')}>
+              <SelectTrigger id="bp-category" aria-invalid={Boolean(errors.category)}>
+                <SelectValue>{form.category === 'none' || !form.category ? 'Not specified' : (CATEGORIES.find((c) => c.key === form.category)?.label ?? form.category)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent className="max-h-64">
+                <SelectItem value="none">Not specified</SelectItem>
+                {CATEGORIES.map((c) => <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {errors.category ? <p role="alert" className="text-sm text-destructive">{errors.category}</p> : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-desc">About the business</Label>
+            <Textarea id="bp-desc" value={form.description} onChange={(e) => set('description', e.target.value)} rows={3} maxLength={500} />
+            {errors.description ? <p role="alert" className="text-sm text-destructive">{errors.description}</p> : null}
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="bp-name">Shop name</Label>
-        <Input id="bp-name" value={form.businessName} onChange={(e) => set('businessName', e.target.value)} maxLength={80} required />
-        {errors.businessName ? <p role="alert" className="text-sm text-destructive">{errors.businessName}</p> : null}
-        {nameClash ? (
-          <p
-            role="status"
-            className="flex items-start gap-1.5 rounded-md bg-amber-50 px-2.5 py-2 text-sm text-amber-800 ring-1 ring-inset ring-amber-600/20"
-          >
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              Another shop already uses this name{clashPlace ? ` in ${clashPlace}` : ''}. You can still use it. Buyers tell
-              shops apart by area and shop code. Add your <strong>Area / town</strong> below to make yours easy to recognise.
-            </span>
-          </p>
+      <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-appearance-heading">
+        <div>
+          <h3 id="shop-appearance-heading" className="text-sm font-semibold">Appearance</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">Use a recognisable shop image and a wider cover photo.</p>
+        </div>
+        <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          <div className="min-w-0 rounded-lg border bg-secondary/30 p-3">
+            <p className="mb-2 text-sm font-medium">Shop profile photo</p>
+            <PhotoPicker value={form.photoUrl ? [form.photoUrl] : []} onChange={(photos) => set('photoUrl', photos[0] ?? '')} max={1} single />
+            <p className="mt-2 text-xs text-muted-foreground">Your logo or shop sign. Shown beside your shop name and on listings.</p>
+          </div>
+          <div className="min-w-0 rounded-lg border bg-secondary/30 p-3">
+            <p className="mb-2 text-sm font-medium">Shop cover photo</p>
+            <PhotoPicker value={form.coverPhotoUrl ? [form.coverPhotoUrl] : []} onChange={(photos) => set('coverPhotoUrl', photos[0] ?? '')} max={1} single cover />
+            <p className="mt-2 text-xs text-muted-foreground">A wide photo of your shop, stall or products. Optional; your existing photo stays visible until you add one.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-location-heading">
+        <div>
+          <h3 id="shop-location-heading" className="text-sm font-semibold">Location & opening hours</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">Help nearby customers recognise where and when to find your shop.</p>
+        </div>
+        <ShopLocationBlock profile={data?.profile ?? null} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-county">District / Region</Label>
+            <Select value={form.county} onValueChange={onSelect('county')}>
+              <SelectTrigger id="bp-county"><SelectValue>{form.county === 'none' || !form.county ? 'Not specified' : form.county}</SelectValue></SelectTrigger>
+              <SelectContent className="max-h-64">
+                <SelectItem value="none">Not specified</SelectItem>
+                {countryDef(user.country ?? 'UG').locations.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-area">Area / town</Label>
+            <Input id="bp-area" value={form.area} onChange={(e) => set('area', e.target.value)} maxLength={80} />
+            {errors.area ? <p role="alert" className="text-sm text-destructive">{errors.area}</p> : null}
+          </div>
+        </div>
+        <div className="space-y-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-hours">Opening hours</Label>
+            <Input id="bp-hours" value={form.hours} onChange={(event) => { set('hours', event.target.value); setHoursScheduleError('') }} maxLength={120} placeholder="e.g. Mon-Sat, 7am-6pm" />
+            {errors.hours ? <p role="alert" className="text-sm text-destructive">{errors.hours}</p> : null}
+            <p className="text-xs text-muted-foreground">Type your own hours, or configure a weekly schedule. Buyers see this on your shop page.</p>
+          </div>
+          <Button type="button" size="sm" variant="outline" className="h-8" aria-expanded={scheduleOpen} aria-controls="bp-weekly-schedule" onClick={() => setScheduleOpen((open) => !open)}>
+            {scheduleOpen ? 'Hide weekly schedule' : scheduleDays.length > 0 ? 'Edit weekly schedule' : 'Build a weekly schedule'}
+          </Button>
+          {scheduleOpen ? (
+            <fieldset id="bp-weekly-schedule" className="rounded-md border bg-secondary/20 p-3" aria-label="Weekly opening schedule">
+              <legend className="px-1 text-sm font-semibold">Weekly opening schedule</legend>
+              <p className="text-xs text-muted-foreground">Choose a quick option or select the exact days your shop is open.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => chooseScheduleDays(WEEK_DAYS.map((day) => day.value))}>Daily</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => chooseScheduleDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri'])}>Weekdays</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => chooseScheduleDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])}>Mon-Sat</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => chooseScheduleDays([])}>Clear days</Button>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {WEEK_DAYS.map((day) => (
+                  <label key={day.value} className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
+                    <input type="checkbox" aria-label={day.label} checked={scheduleDays.includes(day.value)} onChange={() => toggleScheduleDay(day.value)} className="size-4 shrink-0 accent-primary" />
+                    <span>{day.label}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div><Label htmlFor="bp-open-time">Opening time</Label><Input id="bp-open-time" type="time" value={openingTime} onChange={(event) => { setOpeningTime(event.target.value); setHoursScheduleError('') }} /></div>
+                <div><Label htmlFor="bp-close-time">Closing time</Label><Input id="bp-close-time" type="time" value={closingTime} onChange={(event) => { setClosingTime(event.target.value); setHoursScheduleError('') }} /></div>
+              </div>
+              {hoursScheduleError ? <p className="mt-2 text-sm text-destructive" role="alert">{hoursScheduleError}</p> : null}
+              <Button type="button" variant="secondary" className="mt-3 w-full sm:w-auto" onClick={applyOpeningHoursSchedule}>Use this schedule</Button>
+            </fieldset>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-contact-heading">
+        <div>
+          <h3 id="shop-contact-heading" className="text-sm font-semibold">Customer contact</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">The public ways customers can reach your business.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-phone">Contact phone</Label>
+            <Input id="bp-phone" type="tel" inputMode="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} required />
+            {errors.phone ? <p role="alert" className="text-sm text-destructive">{errors.phone}</p> : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-wa">WhatsApp</Label>
+            <Input id="bp-wa" type="tel" inputMode="tel" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} />
+            {errors.whatsapp ? <p role="alert" className="text-sm text-destructive">{errors.whatsapp}</p> : null}
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="bp-website">Website URL <span className="font-normal text-muted-foreground">(optional)</span></Label>
+            <Input id="bp-website" type="url" inputMode="url" autoComplete="url" value={form.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} maxLength={2048} placeholder="https://yourshop.com" aria-invalid={Boolean(errors.websiteUrl)} />
+            <p className="text-xs text-muted-foreground">Customers can visit your own website from your public Mudaala shop. Use a secure https:// link.</p>
+            {errors.websiteUrl ? <p role="alert" className="text-sm text-destructive">{errors.websiteUrl}</p> : null}
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-payment-heading">
+        <div>
+          <h3 id="shop-payment-heading" className="text-sm font-semibold">Payment details</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">Optional mobile-money details shown to customers. They remain self-reported.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-momo-network">{copy.pay.sellerNetworkLabel}</Label>
+            <Select value={form.momoNetwork} onValueChange={onSelect('momoNetwork')}>
+              <SelectTrigger id="bp-momo-network"><SelectValue>{form.momoNetwork === 'MTN' ? copy.pay.networkMTN : form.momoNetwork === 'AIRTEL' ? copy.pay.networkAirtel : copy.pay.sellerNone}</SelectValue></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">{copy.pay.sellerNone}</SelectItem>
+                {MOMO_NETWORKS.map((network) => <SelectItem key={network} value={network}>{network === 'MTN' ? copy.pay.networkMTN : copy.pay.networkAirtel}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {errors.momoNetwork ? <p role="alert" className="text-sm text-destructive">{errors.momoNetwork}</p> : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-momo-code">{copy.pay.sellerCodeLabel}</Label>
+            <Input id="bp-momo-code" inputMode="numeric" value={form.momoCode} onChange={(e) => set('momoCode', e.target.value)} maxLength={15} placeholder="e.g. 600200" />
+            {errors.momoMerchantCode ? <p role="alert" className="text-sm text-destructive">{errors.momoMerchantCode}</p> : null}
+          </div>
+        </div>
+        {form.momoCode.trim() !== '' ? (
+          <div className="max-w-xl space-y-1.5">
+            <Label htmlFor="bp-momo-name">{copy.pay.sellerNameLabel}</Label>
+            <Input id="bp-momo-name" value={form.momoName} onChange={(e) => set('momoName', e.target.value)} maxLength={60} placeholder="e.g. Ntinda Home & Kitchen" />
+            <p className="text-xs leading-relaxed text-muted-foreground">{copy.pay.sellerNameHelper}</p>
+            {errors.momoMerchantName ? <p role="alert" className="text-sm text-destructive">{errors.momoMerchantName}</p> : null}
+          </div>
         ) : null}
+        <p className="text-xs leading-relaxed text-muted-foreground">{copy.pay.sellerNote}</p>
+      </section>
+
+      <div className="border-t border-border/70 pt-5">
+        <Button type="submit" disabled={busy} className="press">{busy ? 'Saving…' : 'Save shop'}</Button>
       </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="bp-category">Trade</Label>
-          <Select value={form.category} onValueChange={onSelect('category')}>
-            <SelectTrigger id="bp-category" aria-invalid={Boolean(errors.category)}>
-              <SelectValue>
-                {form.category === 'none' || !form.category
-                  ? 'Not specified'
-                  : (CATEGORIES.find((c) => c.key === form.category)?.label ?? form.category)}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent className="max-h-64">
-              <SelectItem value="none">Not specified</SelectItem>
-              {CATEGORIES.map((c) => (
-                <SelectItem key={c.key} value={c.key}>
-                  {c.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {errors.category ? <p role="alert" className="text-sm text-destructive">{errors.category}</p> : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="bp-county">District / Region</Label>
-          <Select value={form.county} onValueChange={onSelect('county')}>
-            <SelectTrigger id="bp-county">
-              <SelectValue>
-                {form.county === 'none' || !form.county ? 'Not specified' : form.county}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent className="max-h-64">
-              <SelectItem value="none">Not specified</SelectItem>
-              {countryDef(user.country ?? 'UG').locations.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="bp-area">Area / town</Label>
-          <Input id="bp-area" value={form.area} onChange={(e) => set('area', e.target.value)} maxLength={80} />
-          {errors.area ? <p role="alert" className="text-sm text-destructive">{errors.area}</p> : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="bp-hours">Opening hours</Label>
-          <Input
-            id="bp-hours"
-            value={form.hours}
-            onChange={(event) => {
-              set('hours', event.target.value)
-              setHoursScheduleError('')
-            }}
-            maxLength={120}
-            placeholder="e.g. Mon-Sat, 7am-6pm"
-          />
-          {errors.hours ? <p role="alert" className="text-sm text-destructive">{errors.hours}</p> : null}
-          <p className="text-xs text-muted-foreground">Type your own hours or build a weekly schedule below. Buyers see this on your shop page.</p>
-
-          <fieldset className="mt-3 rounded-md border bg-secondary/20 p-3" aria-label="Weekly opening schedule">
-            <legend className="px-1 text-sm font-semibold">Build a weekly schedule</legend>
-            <p className="text-xs text-muted-foreground">Choose a quick option or select the exact days your shop is open.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => chooseScheduleDays(WEEK_DAYS.map((day) => day.value))}>Daily</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => chooseScheduleDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri'])}>Weekdays</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => chooseScheduleDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])}>Mon-Sat</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => chooseScheduleDays([])}>Clear days</Button>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {WEEK_DAYS.map((day) => (
-                <label key={day.value} className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
-                  <input
-                    type="checkbox"
-                    aria-label={day.label}
-                    checked={scheduleDays.includes(day.value)}
-                    onChange={() => toggleScheduleDay(day.value)}
-                    className="size-4 shrink-0 accent-primary"
-                  />
-                  <span>{day.label}</span>
-                </label>
-              ))}
-            </div>
-
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="bp-open-time">Opening time</Label>
-                <Input id="bp-open-time" type="time" value={openingTime} onChange={(event) => { setOpeningTime(event.target.value); setHoursScheduleError('') }} />
-              </div>
-              <div>
-                <Label htmlFor="bp-close-time">Closing time</Label>
-                <Input id="bp-close-time" type="time" value={closingTime} onChange={(event) => { setClosingTime(event.target.value); setHoursScheduleError('') }} />
-              </div>
-            </div>
-
-            {hoursScheduleError ? <p className="mt-2 text-sm text-destructive" role="alert">{hoursScheduleError}</p> : null}
-            <Button type="button" variant="secondary" className="mt-3 w-full sm:w-auto" onClick={applyOpeningHoursSchedule}>Use this schedule</Button>
-          </fieldset>
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="bp-phone">Contact phone</Label>
-        <Input id="bp-phone" type="tel" inputMode="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} required />
-        {errors.phone ? <p role="alert" className="text-sm text-destructive">{errors.phone}</p> : null}
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="bp-wa">WhatsApp</Label>
-        <Input id="bp-wa" type="tel" inputMode="tel" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} />
-        {errors.whatsapp ? <p role="alert" className="text-sm text-destructive">{errors.whatsapp}</p> : null}
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="bp-website">Website URL <span className="font-normal text-muted-foreground">(optional)</span></Label>
-        <Input id="bp-website" type="url" inputMode="url" autoComplete="url" value={form.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} maxLength={2048} placeholder="https://yourshop.com" aria-invalid={Boolean(errors.websiteUrl)} />
-        <p className="text-xs text-muted-foreground">Customers can visit your own website from your public Mudaala shop. Use a secure https:// link.</p>
-        {errors.websiteUrl ? <p role="alert" className="text-sm text-destructive">{errors.websiteUrl}</p> : null}
-      </div>
-
-      {/* Mobile-money merchant identity. Self-reported and buyer-visible -
-          the helper text says exactly that, so the seller knows the code is
-          a promise buyers will read, not a private note. */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="bp-momo-network">{copy.pay.sellerNetworkLabel}</Label>
-          <Select value={form.momoNetwork} onValueChange={onSelect('momoNetwork')}>
-            <SelectTrigger id="bp-momo-network">
-              <SelectValue>
-                {form.momoNetwork === 'MTN'
-                  ? copy.pay.networkMTN
-                  : form.momoNetwork === 'AIRTEL'
-                    ? copy.pay.networkAirtel
-                    : copy.pay.sellerNone}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">{copy.pay.sellerNone}</SelectItem>
-              {MOMO_NETWORKS.map((n) => (
-                <SelectItem key={n} value={n}>
-                  {n === 'MTN' ? copy.pay.networkMTN : copy.pay.networkAirtel}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {errors.momoNetwork ? <p role="alert" className="text-sm text-destructive">{errors.momoNetwork}</p> : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="bp-momo-code">{copy.pay.sellerCodeLabel}</Label>
-          <Input
-            id="bp-momo-code"
-            inputMode="numeric"
-            value={form.momoCode}
-            onChange={(e) => set('momoCode', e.target.value)}
-            maxLength={15}
-            placeholder="e.g. 600200"
-          />
-          {errors.momoMerchantCode ? <p role="alert" className="text-sm text-destructive">{errors.momoMerchantCode}</p> : null}
-        </div>
-      </div>
-      {/* The name the code brings: only asked once a code exists, because
-          the seller registers the name with the network, not with us. It
-          can honestly differ from the shop name - the helper says type it
-          exactly as the network shows it, and the pay sheet holds the buyer
-          to THAT name instead of the shop name. */}
-      {form.momoCode.trim() !== '' ? (
-        <div className="space-y-1.5">
-          <Label htmlFor="bp-momo-name">{copy.pay.sellerNameLabel}</Label>
-          <Input
-            id="bp-momo-name"
-            value={form.momoName}
-            onChange={(e) => set('momoName', e.target.value)}
-            maxLength={60}
-            placeholder="e.g. Ntinda Home & Kitchen"
-          />
-          <p className="text-xs leading-relaxed text-muted-foreground">{copy.pay.sellerNameHelper}</p>
-          {errors.momoMerchantName ? <p role="alert" className="text-sm text-destructive">{errors.momoMerchantName}</p> : null}
-        </div>
-      ) : null}
-      <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">{copy.pay.sellerNote}</p>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="bp-desc">About the business</Label>
-        <Textarea id="bp-desc" value={form.description} onChange={(e) => set('description', e.target.value)} rows={3} maxLength={500} />
-        {errors.description ? <p role="alert" className="text-sm text-destructive">{errors.description}</p> : null}
-      </div>
-
-      <Button type="submit" disabled={busy} className="press">
-        {busy ? 'Saving…' : 'Save shop'}
-      </Button>
     </form>
   )
 }

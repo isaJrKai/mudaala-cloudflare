@@ -503,8 +503,8 @@ async function verifyListingLifecycle(browser) {
 
     await page.goto(base + '/#/my-listings', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.getByRole('heading', { name: /my listings/i }).waitFor({ state: 'visible', timeout });
-    const listingCard = () => page.locator('div.overflow-hidden.rounded-lg.border.bg-card').filter({ hasText: editedTitle });
-    const originalCard = page.locator('div.overflow-hidden.rounded-lg.border.bg-card').filter({ hasText: title });
+    const listingCard = () => page.getByTestId('listing-workspace-row').filter({ hasText: editedTitle });
+    const originalCard = page.getByTestId('listing-workspace-row').filter({ hasText: title });
     await originalCard.waitFor({ state: 'visible', timeout });
     await originalCard.getByRole('button', { name: /edit/i }).click();
     await page.waitForFunction(() => window.location.hash.startsWith('#/edit/'), null, { timeout });
@@ -551,6 +551,7 @@ async function verifyListingLifecycle(browser) {
     await page.getByRole('heading', { name: /my listings/i }).waitFor({ state: 'visible', timeout });
     const card = listingCard();
     await card.waitFor({ state: 'visible', timeout });
+    await card.locator('summary').click();
     await card.getByRole('button', { name: /delete/i }).click();
     const confirmation = page.getByRole('alertdialog');
     await confirmation.waitFor({ state: 'visible', timeout });
@@ -615,6 +616,7 @@ async function verifyOpeningHoursSchedule(browser) {
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
 
+    await page.getByRole('button', { name: 'Build a weekly schedule', exact: true }).click();
     const builder = page.getByRole('group', { name: 'Weekly opening schedule' });
     await builder.waitFor({ state: 'visible', timeout });
     await builder.getByRole('button', { name: 'Daily', exact: true }).click();

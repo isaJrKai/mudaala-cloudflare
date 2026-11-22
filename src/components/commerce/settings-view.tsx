@@ -2,13 +2,25 @@
 
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bell, ExternalLink, FileText, Globe2, Link2, LockKeyhole, Search, ShieldCheck, Store } from 'lucide-react'
+import { ArrowLeft, Bell, Download, ExternalLink, FileText, Globe2, Link2, LockKeyhole, Search, ShieldCheck, Store, Trash2 } from 'lucide-react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useToast } from '@/hooks/use-toast'
-import { apiFetch, apiPost, clearSessionToken } from '@/lib/client'
+import { apiDeleteJson, apiFetch, apiPost, clearSessionToken } from '@/lib/client'
+import type { SessionUser } from '@/lib/client'
+import { copy } from '@/lib/copy'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { EmptyState } from './empty-state'
@@ -168,10 +180,12 @@ export function SettingsView() {
         <div className="max-w-sm space-y-1.5"><Label htmlFor="settings-language">App language</Label><Input id="settings-language" value="English" readOnly aria-readonly="true" /><p className="text-xs text-muted-foreground">More languages can be added when translations are ready.</p></div>
       </Section>}
 
-      {matches('privacy data export delete account policy security') && <Section icon={<ShieldCheck className="size-4" aria-hidden />} title="Privacy & your data" description="Read the privacy policy or manage the data connected to your account.">
-        <div className="divide-y rounded-lg border bg-card">
-          <SettingsLink icon={<FileText className="size-4" aria-hidden />} title="Privacy policy" description="How Mudaala handles account and shop information." onClick={() => window.open('/privacy', '_blank', 'noopener,noreferrer')} external />
-          <SettingsLink icon={<ShieldCheck className="size-4" aria-hidden />} title="Export data or delete account" description="These account-wide actions are managed from your Account page." onClick={() => navigate({ name: 'account' })} />
+      {matches('privacy data export delete account policy security') && <Section icon={<ShieldCheck className="size-4" aria-hidden />} title="Privacy & your data" description="Read the privacy policy, export a copy of your data or permanently delete your account.">
+        <div className="space-y-3">
+          <div className="divide-y rounded-lg border bg-card">
+            <SettingsLink icon={<FileText className="size-4" aria-hidden />} title="Privacy policy" description="How Mudaala handles account and shop information." onClick={() => window.open('/privacy', '_blank', 'noopener,noreferrer')} external />
+          </div>
+          <AccountDataSection user={signedInUser} />
         </div>
       </Section>}
       {normalizedSearch && !['account security password sign in sms phone change reset','google identity seller account connect unlink sign in','shop profile business name photos location public contacts','telegram bot merchant assistant connect enquiries messages','notifications alerts saved search device push phone desktop sound reminders likes','language english translation app language','privacy data export delete account policy security'].some(matches) ? <p className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">No settings found for “{settingsSearch}”. Try another word.</p> : null}
@@ -179,6 +193,147 @@ export function SettingsView() {
   )
 }
 
+
+// Export everything Mudaala holds about the caller as one JSON download, and
+// the one-way door: delete the account. The dialog says the whole truth
+// BEFORE the password box, and the password is what makes the button real.
+function AccountDataSection({ user }: { user: SessionUser }) {
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
+  const { navigate } = useAppStore()
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function exportData() {
+    try {
+      // Keep the session cookie explicit for mobile browsers and avoid serving
+      // a cached export. The endpoint contains private account data.
+      const res = await fetch('/api/account/export', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      })
+      if (!res.ok) {
+        let message = `Export failed (${res.status})`
+        try {
+          const body = await res.json() as { error?: string }
+          if (body.error) message = body.error
+        } catch {
+          // Proxies can return a non-JSON error page; keep the useful status.
+        }
+        throw new Error(message)
+      }
+
+      const blob = await res.blob()
+      if (blob.size === 0) throw new Error('The export was empty. Please try again.')
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      const disposition = res.headers.get('content-disposition') ?? ''
+      const serverFilename = /filename="([^"]+)"/i.exec(disposition)?.[1]
+      a.href = url
+      a.download = serverFilename || `mudaala-data-${new Date().toISOString().slice(0, 10)}.json`
+      a.style.display = 'none'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      // Safari can begin reading a blob URL after the click handler returns.
+      // Revoking synchronously can cancel the download on some mobile versions.
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
+    } catch (err) {
+      const message = err instanceof Error && err.message
+        ? err.message
+        : copy.accountData.exportFailed
+      toast({ description: message, variant: 'destructive' })
+    }
+  }
+
+  async function deleteAccount() {
+    if (busy || password === '') return
+    setBusy(true)
+    try {
+      await apiDeleteJson<{ deleted: boolean }>('/api/account', { password })
+      setDeleteOpen(false)
+      setPassword('')
+      // The server already destroyed the session; mirror that truth locally.
+      clearSessionToken()
+      queryClient.clear()
+      toast({ title: copy.accountData.deleteSuccessTitle, description: copy.accountData.deleteSuccessBody })
+      navigate({ name: 'browse' })
+    } catch (err) {
+      const message = err instanceof Error && err.message ? err.message : copy.accountData.deleteFailed
+      toast({ description: message, variant: 'destructive' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-label={copy.accountData.title} className="space-y-3">
+      <h2 className="text-sm font-semibold">{copy.accountData.title}</h2>
+      <div className="rounded-lg border bg-card p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="max-w-md text-sm text-muted-foreground">{copy.accountData.exportHint}</p>
+          <Button variant="outline" className="shrink-0 gap-1.5" onClick={exportData}>
+            <Download className="size-4" aria-hidden /> {copy.accountData.exportLabel}
+          </Button>
+        </div>
+      </div>
+      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="max-w-md text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">Leaving Mudaala?</span> Your ads, shop and photos go with you - for good.
+          </p>
+          <Button variant="outline" className="shrink-0 gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="size-4" aria-hidden /> {copy.accountData.deleteLabel}
+          </Button>
+        </div>
+      </div>
+
+      <AlertDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!busy) setDeleteOpen(open)
+          if (!open) setPassword('')
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy.accountData.deleteWarningTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{copy.accountData.deleteWarningBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="delete-account-password">{copy.accountData.deletePasswordLabel}</Label>
+            <Input
+              id="delete-account-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              disabled={busy}
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{copy.accountData.deleteCancel}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                // The dialog must not close on click - only a successful
+                // deletion closes it. Wrong password keeps it open.
+                e.preventDefault()
+                deleteAccount()
+              }}
+              disabled={busy || password === ''}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {busy ? 'Deleting…' : copy.accountData.deleteCta}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  )
+}
 
 function TelegramEnquirySettings() {
   const [status, setStatus] = useState<{ connected: boolean; enabled: boolean; hasShopProfile: boolean; botUrl: string } | null>(null)
