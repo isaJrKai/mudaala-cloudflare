@@ -18,6 +18,8 @@ The existing `BusinessProduct` + `StockMovement` records remain the inventory so
 8. **Seller boundaries:** a multi-seller basket creates one order per seller. A seller can only read or transition their own orders; buyers can only read their own.
 9. **Payment honesty:** direct-to-merchant payments are not verified by Mudaala. A seller records payment only after checking their own MTN MoMo/Airtel Money/cash receipt.
 10. **Delivery honesty:** merchant delivery options carry an estimate, not a guaranteed arrival promise. The seller confirms fulfilment.
+11. **Fast-delivery honesty:** a fast-delivery claim is stored on an existing active DeliveryOption, requires a configured district/area and explicit ETA window, and is exposed only on the public shop and checkout while that option is active.
+12. **Full-return safety:** a full return is seller-confirmed only after a paid order is completed; tracked stock is restored once, the sale is reversed, and the order is marked RETURNED/REFUNDED. Partial returns are not supported.
 
 ## Initial backend surface
 
@@ -34,6 +36,7 @@ The existing `BusinessProduct` + `StockMovement` records remain the inventory so
 - `CommerceOrder`, `CommerceOrderItem`: seller-scoped orders and immutable purchase snapshots.
 - `StockReservation`: temporary inventory holds with explicit lifecycle and expiry.
 - `DeliveryOption`: seller-defined pickup/delivery methods, area, fee, ETA range and optional `isFastDelivery` claim.
+- Shop Details derives `Delivery available` from active delivery options; its dependent `Fast delivery` control marks a configured option, requires an area and ETA, and exposes the claim on the public shop and checkout only while active.
 - `BusinessProduct.listingVariantId`: explicit bridge from a public variant to the existing stock ledger.
 - `StockMovement.orderId` + `idempotencyKey`: order-linked, idempotent stock audit trail.
 - `Sale.commerceOrderId` and nullable/listing-aware `SaleItem` links: seller-confirmed paid orders appear in existing sales reports without requiring every public listing to have a stock record.
