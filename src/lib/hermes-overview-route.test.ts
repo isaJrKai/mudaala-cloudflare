@@ -44,11 +44,30 @@ function request() {
 }
 
 function clearCalls() {
-  for (const model of Object.values(dbMock)) {
-    for (const method of Object.values(model)) {
-      if (typeof method === 'function' && 'mockClear' in method) method.mockClear()
-    }
-  }
+  const methods = [
+    dbMock.user.count,
+    dbMock.businessProfile.count,
+    dbMock.listing.count,
+    dbMock.listing.aggregate,
+    dbMock.report.count,
+    dbMock.businessProduct.count,
+    dbMock.sale.count,
+    dbMock.enquiry.count,
+    dbMock.wholesaleProgramme.count,
+    dbMock.retailerApplication.count,
+    dbMock.wholesalePartnership.count,
+    dbMock.merchantGrowthEvent.count,
+    dbMock.notification.count,
+    dbMock.shopFollow.count,
+    dbMock.affiliateOffer.count,
+    dbMock.affiliatePartnership.count,
+    dbMock.affiliateConversion.count,
+    dbMock.appealCase.count,
+    dbMock.policyViolation.count,
+    dbMock.feedback.count,
+    dbMock.shopDailyAnalytics.aggregate,
+  ]
+  for (const method of methods) method.mockClear()
 }
 
 test('Hermes operational overview exposes only aggregate operational metrics', async () => {
@@ -56,7 +75,7 @@ test('Hermes operational overview exposes only aggregate operational metrics', a
   clearCalls()
   dbMock.user.count.mockResolvedValue(41)
   dbMock.businessProfile.count.mockResolvedValue(23)
-  dbMock.listing.count.mockResolvedValue(76)
+  dbMock.listing.count.mockResolvedValueOnce(76).mockResolvedValueOnce(60).mockResolvedValueOnce(16)
   dbMock.listing.aggregate.mockResolvedValue({ _sum: { viewCount: 912 } })
   dbMock.businessProduct.count.mockResolvedValueOnce(18).mockResolvedValueOnce(3)
   dbMock.sale.count.mockResolvedValue(12)
@@ -87,6 +106,8 @@ test('Hermes operational overview exposes only aggregate operational metrics', a
     registeredAccounts: 41,
     shops: 23,
     activeListings: 76,
+    activeOffers: 60,
+    activeRequests: 16,
     listingViews: 912,
     merchantOperations: {
       trackedProducts: 18,
