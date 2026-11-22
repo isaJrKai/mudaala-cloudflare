@@ -73,7 +73,7 @@ test('MCI-27 reads only the merchant owner bound by the encrypted capability', a
   capability = { sub: 'merchant-owner-private-id', periodDays: 7 }
   clearCalls()
 
-  const response = await POST(request({ capability: 'v1.encrypted-capability-test' }))
+  const response = await POST(request({ capability: 'v1.' + 'e'.repeat(64) }))
   const body = await response.json()
 
   expect(response.status).toBe(200)
@@ -96,7 +96,7 @@ test('unauthorised service callers are rejected before database access', async (
   authorised = false
   clearCalls()
 
-  const response = await POST(request({ capability: 'v1.encrypted-capability-test' }))
+  const response = await POST(request({ capability: 'v1.' + 'e'.repeat(64) }))
   expect(response.status).toBe(401)
   expect(shopRows).not.toHaveBeenCalled()
   expect(listingRows).not.toHaveBeenCalled()
@@ -108,7 +108,7 @@ test('invalid or expired merchant capabilities fail closed before database acces
   capability = null
   clearCalls()
 
-  const response = await POST(request({ capability: 'v1.expired-capability-test' }))
+  const response = await POST(request({ capability: 'v1.' + 'x'.repeat(64) }))
   expect(response.status).toBe(401)
   expect(shopRows).not.toHaveBeenCalled()
   expect(listingRows).not.toHaveBeenCalled()
@@ -120,7 +120,7 @@ test('caller cannot override merchant scope with a body-supplied owner id', asyn
   clearCalls()
 
   const response = await POST(request({
-    capability: 'v1.encrypted-capability-test',
+    capability: 'v1.' + 'e'.repeat(64),
     owner_id: 'attacker-selected-owner',
   }))
   expect(response.status).toBe(400)
