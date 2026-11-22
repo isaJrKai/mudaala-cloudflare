@@ -9,7 +9,7 @@ export async function GET() {
       include: {
         programme: {
           include: {
-            supplier: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, phone: true, whatsapp: true, county: true, area: true } } } },
+            wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, phone: true, whatsapp: true, county: true, area: true } } } },
             criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
           },
         },
