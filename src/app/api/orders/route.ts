@@ -234,6 +234,7 @@ export async function POST(request: Request) {
               area: deliveryOption.area,
               minDays: deliveryOption.minDays,
               maxDays: deliveryOption.maxDays,
+              isFastDelivery: deliveryOption.isFastDelivery,
               estimateOnly: true,
             } : undefined,
             buyerNote: body.buyerNote?.trim() || null,
