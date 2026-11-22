@@ -4,7 +4,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import uuid
 from typing import Any
 
 import httpx
@@ -106,10 +105,20 @@ class NousHermesBackend:
             "temperature": 0.1,
             "stream": False,
         }
+        # The control plane supplies its durable task id. Retries of the same
+        # task must reuse the provider idempotency key; a fresh random key here
+        # could execute and bill the same agent turn twice after a worker crash.
+        task_id = payload.get("__hermes_task_id")
+        if isinstance(task_id, str) and task_id.strip():
+            idempotency_material = task_id.strip()
+        else:
+            # Deterministic fallback for direct adapter tests and one-off callers.
+            idempotency_material = json.dumps(user_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        idempotency_key = hashlib.sha256(idempotency_material.encode("utf-8")).hexdigest()
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "Idempotency-Key": hashlib.sha256(uuid.uuid4().bytes).hexdigest(),
+            "Idempotency-Key": idempotency_key,
         }
         try:
             if self._client is not None:
@@ -142,9 +151,12 @@ class NousHermesBackend:
             raise RuntimeError("NOUS_RUNTIME_EMPTY_RESPONSE")
 
         finish_reason = choices[0].get("finish_reason") if choices else None
+        if finish_reason == "cancelled":
+            from .contracts import TaskCancelledCooperative
+            raise TaskCancelledCooperative("NOUS_RUNTIME_CANCELLED")
+        if finish_reason == "error":
+            raise RuntimeError("NOUS_RUNTIME_AGENT_ERROR")
         warnings = ["OUTPUT_TOKEN_LIMIT_REACHED"] if finish_reason == "length" else []
-        if finish_reason in {"error", "cancelled"}:
-            warnings.append(f"AGENT_FINISHED_WITH_{str(finish_reason).upper()}")
         usage = data.get("usage", {}) if isinstance(data, dict) else {}
         total_tokens = usage.get("total_tokens", 0) if isinstance(usage, dict) else 0
         if not isinstance(total_tokens, int) or total_tokens < 0:
