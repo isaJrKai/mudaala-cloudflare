@@ -38,7 +38,6 @@ def test_mcp_service_signature_matches_mudaala_hmac_contract(monkeypatch):
     assert headers["x-mudaala-hermes-signature"] == expected
 
 
-
 def test_mcp_post_signature_binds_the_exact_merchant_capability_body(monkeypatch):
     monkeypatch.setenv("MUDAALA_HERMES_TOOL_CALLER_ID", "nous-hermes")
     monkeypatch.setenv("MUDAALA_HERMES_TOOL_SECRET_ID", "secret-v1")
@@ -94,6 +93,35 @@ def test_merchant_performance_tool_posts_only_the_encrypted_capability(monkeypat
     assert seen["headers"]["x-mudaala-hermes-nonce"]
     assert "merchant_id" not in seen["content"].decode()
 
+
+def test_supplier_restock_tool_posts_only_the_encrypted_retailer_capability(monkeypatch):
+    monkeypatch.setenv("MUDAALA_HERMES_TOOL_API_URL", "https://mudaala.store")
+    monkeypatch.setenv("MUDAALA_HERMES_TOOL_CALLER_ID", "nous-hermes")
+    monkeypatch.setenv("MUDAALA_HERMES_TOOL_SECRET_ID", "secret-v1")
+    monkeypatch.setenv("MUDAALA_HERMES_TOOL_SECRET", "test-shared-secret")
+    seen = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"ok": True, "suppliers": [], "inventory": {"tracked_products": []}}
+
+    def fake_post(url, **kwargs):
+        seen["url"] = url
+        seen.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr("hermes.mcp_server.httpx.post", fake_post)
+    result = _post_mudaala(
+        "/api/internal/hermes/supplier-restock",
+        {"capability": "v1.encrypted-retailer-restock-grant"},
+    )
+    assert result["ok"] is True
+    assert seen["url"] == "https://mudaala.store/api/internal/hermes/supplier-restock"
+    assert seen["content"] == b'{"capability":"v1.encrypted-retailer-restock-grant"}'
+    assert "retailer_id" not in seen["content"].decode()
+    assert "supplier_id" not in seen["content"].decode()
 
 
 def test_mcp_http_endpoint_fails_closed_without_bearer_token(monkeypatch):
