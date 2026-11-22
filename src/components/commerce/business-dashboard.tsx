@@ -23,6 +23,7 @@ import { ErrorState } from './listings-browse'
 import { BusinessRecordsPanel } from './business-records-panel'
 import { BusinessInsightsPanel } from './business-insights-panel'
 import { ProductCollectionsManager } from './product-collections-manager'
+import { DeliveryOptionsPanel } from './delivery-options-panel'
 
 function MetricCard({
   label,
@@ -164,6 +165,9 @@ export function BusinessDashboard() {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
+          <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'orders' })}>
+            Orders
+          </Button>
           <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'enquiries' })}>
             Enquiries
           </Button>
@@ -306,6 +310,7 @@ export function BusinessDashboard() {
               <Button size="sm" variant="outline" onClick={() => navigate({ name: "mvps" })}>Manage MVPs</Button>
             </div>
             <ProductCollectionsManager />
+            <DeliveryOptionsPanel />
             <BusinessInsightsPanel />
             <BusinessRecordsPanel />
           </div>
