@@ -142,7 +142,7 @@ export function PartnershipsView() {
   const selectedIncoming = incoming.find((item) => item.id === selectedApplication) ?? null
 
   const baseProgrammeDraft = useMemo<ProgrammeDraft>(() => ({
-    title: programme?.title ?? 'Retailer partnership',
+    title: programme?.title ?? 'Supply offer',
     description: programme?.description ?? '',
     serviceArea: programme?.serviceArea ?? '',
     status: programme?.status ?? 'DRAFT',
