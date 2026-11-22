@@ -2,13 +2,31 @@ import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { saleCreateSchema } from '@/lib/business-records'
 
-function serializeSale(sale: {
-  id: string; status: string; channel: string; currency: string; soldAt: Date
-  notes: string | null; createdAt: Date
-  items: { id: string; productId: string; productName: string; unit: string
-    quantity: { toString(): string }; unitPrice: { toString(): string }
-    unitCost: { toString(): string } | null; lineTotal: { toString(): string } }[]
-}) {
+type SaleForResponse = {
+  id: string
+  status: string
+  channel: string
+  currency: string
+  soldAt: Date
+  notes: string | null
+  createdAt: Date
+  enquiryId: string | null
+  attribution: string
+  buyerConfirmedAt: Date | null
+  buyerConfirmationChannel: string | null
+  items: {
+    id: string
+    productId: string
+    productName: string
+    unit: string
+    quantity: { toString(): string }
+    unitPrice: { toString(): string }
+    unitCost: { toString(): string } | null
+    lineTotal: { toString(): string }
+  }[]
+}
+
+function serializeSale(sale: SaleForResponse) {
   const items = sale.items.map((item) => ({
     ...item,
     quantity: Number(item.quantity),
@@ -19,10 +37,20 @@ function serializeSale(sale: {
   const grossProfit = items.every((item) => item.unitCost !== null)
     ? Number(items.reduce((sum, item) => sum + item.lineTotal - (item.unitCost! * item.quantity), 0).toFixed(2))
     : null
+
+  // buyerKey is deliberately excluded from every public/seller API response.
   return {
-    ...sale,
+    id: sale.id,
+    status: sale.status,
+    channel: sale.channel,
+    currency: sale.currency,
     soldAt: sale.soldAt.toISOString(),
+    notes: sale.notes,
     createdAt: sale.createdAt.toISOString(),
+    enquiryId: sale.enquiryId,
+    attribution: sale.attribution,
+    buyerConfirmedAt: sale.buyerConfirmedAt?.toISOString() ?? null,
+    buyerConfirmationChannel: sale.buyerConfirmationChannel,
     items,
     revenue: Number(items.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2)),
     grossProfit,
@@ -35,13 +63,17 @@ export async function GET(request: Request) {
     const url = new URL(request.url)
     const takeRaw = Number(url.searchParams.get('limit') || 50)
     const take = Number.isInteger(takeRaw) ? Math.min(100, Math.max(1, takeRaw)) : 50
+    const unattributedOnly = url.searchParams.get('unattributed') === 'true'
     const sales = await db.sale.findMany({
-      where: { userId: user.id },
+      where: {
+        userId: user.id,
+        ...(unattributedOnly ? { status: 'COMPLETED', attribution: 'UNATTRIBUTED' } : {}),
+      },
       include: { items: true },
       orderBy: [{ soldAt: 'desc' }, { createdAt: 'desc' }],
       take,
     })
-    return jsonOk({ sales: sales.map(serializeSale) })
+    return jsonOk({ sales: sales.map((sale) => serializeSale(sale)) })
   })
 }
 
@@ -54,14 +86,58 @@ export async function POST(request: Request) {
     try {
       result = await db.$transaction(async (tx) => {
         if (data.idempotencyKey) {
-          const previous = await tx.sale.findFirst({ where: { userId: user.id, idempotencyKey: data.idempotencyKey }, include: { items: true } })
-          if (previous) return { sale: previous, replayed: true }
+          const previous = await tx.sale.findFirst({
+            where: { userId: user.id, idempotencyKey: data.idempotencyKey },
+            include: { items: true },
+          })
+          if (previous) {
+            if ((previous.enquiryId ?? null) !== (data.enquiryId ?? null)) {
+              throw new ApiError(409, 'This request key has already been used for a sale with different enquiry attribution.')
+            }
+            return { sale: previous, replayed: true }
+          }
         }
-        const products = await tx.businessProduct.findMany({ where: { userId: user.id, id: { in: productIds }, archived: false } })
-        if (products.length !== productIds.length) throw new ApiError(400, 'One or more products are unavailable in your business catalogue')
+
+        const enquiry = data.enquiryId
+          ? await tx.enquiry.findUnique({
+              where: { id: data.enquiryId },
+              select: {
+                id: true,
+                merchantId: true,
+                listingId: true,
+                listing: { select: { title: true } },
+              },
+            })
+          : null
+        if (data.enquiryId && (!enquiry || enquiry.merchantId !== user.id)) {
+          throw new ApiError(403, 'You cannot attribute a sale to that enquiry.')
+        }
+
+        const products = await tx.businessProduct.findMany({
+          where: { userId: user.id, id: { in: productIds }, archived: false },
+          include: { listing: { select: { id: true, title: true } } },
+        })
+        if (products.length !== productIds.length) {
+          throw new ApiError(400, 'One or more products are unavailable in your business catalogue')
+        }
         const byId = new Map(products.map((product) => [product.id, product]))
         const currencies = new Set(products.map((product) => product.currency))
         if (currencies.size !== 1) throw new ApiError(400, 'Record separate sales for products in different currencies')
+
+        if (enquiry) {
+          for (const item of data.items) {
+            const product = byId.get(item.productId)!
+            if (product.listingId && product.listingId !== enquiry.listingId) {
+              const productListing = product.listing?.title || product.listingId
+              throw new ApiError(
+                422,
+                'Product "' + product.name + '" is linked to listing "' + productListing
+                  + '", but this enquiry is for listing "' + enquiry.listing.title + '".',
+              )
+            }
+          }
+        }
+
         const created = await tx.sale.create({
           data: {
             userId: user.id,
@@ -70,6 +146,8 @@ export async function POST(request: Request) {
             currency: products[0]!.currency,
             soldAt: data.soldAt ? new Date(data.soldAt) : new Date(),
             notes: data.notes?.trim() || null,
+            enquiryId: enquiry?.id ?? null,
+            attribution: enquiry ? 'MUDAALA_ENQUIRY' : 'UNATTRIBUTED',
           },
         })
         for (const item of data.items) {
@@ -104,8 +182,16 @@ export async function POST(request: Request) {
       // If two retries arrive together, the unique key allows only one to
       // decrement stock. The losing request returns the winning record.
       if (data.idempotencyKey && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
-        const previous = await db.sale.findFirst({ where: { userId: user.id, idempotencyKey: data.idempotencyKey }, include: { items: true } })
-        if (previous) return jsonOk({ sale: serializeSale(previous), replayed: true })
+        const previous = await db.sale.findFirst({
+          where: { userId: user.id, idempotencyKey: data.idempotencyKey },
+          include: { items: true },
+        })
+        if (previous) {
+          if ((previous.enquiryId ?? null) !== (data.enquiryId ?? null)) {
+            throw new ApiError(409, 'This request key has already been used for a sale with different enquiry attribution.')
+          }
+          return jsonOk({ sale: serializeSale(previous), replayed: true })
+        }
       }
       throw error
     }
