@@ -290,6 +290,90 @@ Relevant Shopify official references: [customer accounts](https://help.shopify.c
 - Existing channels are intentionally hybrid: web, public shop/showroom URLs, QR/NFC, Telegram and WhatsApp/contact handoffs. Treat this as Mudaala's channel model, not an incomplete Shopify POS clone.
 - The current owner-centred merchant account and separate admin roles do not establish a need for full staff/role management. Defer unless shops with employees demonstrate the need.
 
+
+## New wholesale product-model questions — not yet a feature decision
+
+The current Mudaala implementation confirms both scenarios raised in product discussion and makes the gap specific:
+
+- A retailer programme product is stored as `WholesaleProgrammeProduct` with a **required** `listingId` relation to a public `Listing`. The wholesaler editor selects only the wholesaler's active OFFER listings.
+- The save API verifies that every selected item is the wholesaler's own active, published offer. A wholesale price must be lower than the current public listed price when a listed price exists.
+- Public programme discovery and programme detail only return active programme products whose linked public listing is active, non-seed and unexpired. Therefore an unlisted wholesale-only product cannot currently be offered through this workflow.
+- A wholesaler must have an active Mudaala shop profile to create a programme. The product currently assumes a shop/merchant identity, even where the wholesaler may not want to appear in consumer-facing Browse or sell individual pieces.
+- The current Partnerships area already has a “Find programmes” discovery tab, but it discovers retailer programmes rather than a broad supplier directory. It is not yet the wholesaler-discovery destination described below.
+
+### Scenario A — wholesale-only stock, not listed in the consumer marketplace
+
+A wholesaler physically holds a product and wants independent retailers to sell it, but has no reason to publish it as a single-unit consumer offer on Mudaala. Examples: a carton, bale, wholesale pack, bulk food item, special retailer-only product, house-brand product or a product reserved for selected retail partners.
+
+The wholesaler should be able to create a private wholesale catalogue item without publishing a retail listing. The item still needs enough information for a retailer to assess it: product name, category, description/specification, photos if available, wholesale unit/pack, minimum quantity, pack increment, availability/lead time, and wholesale price or “request price” where appropriate. The wholesaler can decide whether that item is:
+- available to all eligible retailers after connection/approval;
+- shown as a product teaser in wholesale discovery with price and full terms private;
+- visible only to selected approved retailers; or
+- private and added to a retailer's proposed offer by direct invitation.
+
+This must be separate from a consumer-facing listing. A wholesale-only item must never leak into Browse, public shop pages, ordinary product search, consumer recommendations or public product feeds. It must still participate in account-scoped permissions, applications/approval, conditional product access, accepted terms snapshots and the before-first-order requirements. The current public-listed-price comparison rule must be replaced or made optional for items that have no retail price; no artificial retail price should be invented.
+
+### Scenario B — wholesale-distribution business, not a consumer retailer
+
+Some wholesalers primarily distribute to shops and resellers. They may sell by carton, sack, bale, case or minimum order only. They do not want individual consumers enquiring to buy one piece, and do not want their wholesale operation presented as an ordinary retail shop.
+
+The business should be able to identify its Mudaala role as one of:
+- retail seller;
+- wholesaler/supplier;
+- both retail seller and wholesaler.
+
+A wholesale-only supplier should be discoverable in a **Wholesalers / Suppliers** area, likely under the existing Partnerships destination, without needing to publish consumer listings or appear as an ordinary retail shop. The supplier profile can expose business identity, categories supplied, coverage/delivery or collection area, opening minimum, supply capability and a wholesale catalogue preview. Retailers can discover, shortlist and apply/request a connection; supplier approval then controls access to private catalogue items and negotiated terms. This should not require shoppers to understand the wholesale system or clutter the main Browse experience.
+
+A wholesale-only business may still need an authenticated Mudaala account, a business identity/profile and moderation/trust checks. “Not a consumer-facing shop” must not mean anonymous or unaccountable. The product should distinguish a private supplier profile from a public retail storefront.
+
+### Scenario C — blended wholesaler/retailer
+
+A business may sell individual units to consumers and sell the same or different products in bulk to retailers. It needs one business identity with separate retail and wholesale availability:
+- retail listings remain visible to ordinary shoppers under the seller's chosen publishing rules;
+- wholesale-only catalogue items remain restricted to supplier/retailer contexts;
+- a listed retail product can have a separate wholesale unit/pack, minimum quantity, pack increment, and price;
+- a wholesale offer can reference an existing retail listing when useful, but should not be forced to do so.
+
+This should avoid duplicate product records where one underlying item has both channels, while preserving separate retail and wholesale commercial terms and stock/availability rules. The audit should establish whether that can be done safely with the existing Listing model or requires a distinct supplier-catalogue entity and optional listing relation.
+
+### Shopify direction and the most relevant analogue
+
+The closest Shopify analogue is **Shopify Collective**, not only Shopify B2B catalogs:
+
+- Collective provides a retailer-facing discovery area where retailers browse/search suppliers and products by category, inspect supplier profiles and product details, request access/pricing, or instantly import products from a supplier's public price list.
+- Suppliers can discover retailers too, invite them, share private price lists, or make a public price list available for eligible retailers.
+- Shopify states that a supplier does **not** need a customer-facing online store to use Collective: the supplier can operate through Shopify admin, share products, fulfil retailer orders and receive payment without an online store.
+- Collective supplier discovery also states that products published to the supplier's online store can be visible to retailers even when they are not in a price list, allowing retailers to enquire. This is different from a truly unlisted/private catalogue item.
+- Shopify B2B catalogs provide a separate related pattern: a merchant can make products available only to B2B buyers and exclude them from D2C catalogs, while keeping access and pricing tied to authenticated company customers. That solves channel-specific visibility for products that exist in the merchant's Shopify product catalogue; it is not the same as a public supplier directory.
+
+For Mudaala, Collective is therefore the stronger reference for **supplier discovery, wholesale-only suppliers, retailer-supplier connections and price-list access**, while Shopify B2B catalogs are the reference for **private product availability and account-specific terms**. We should compare the user outcomes and constraints, not copy the operational checkout, fulfillment or payment machinery.
+
+### Questions to put to Shopify
+
+1. Can Shopify Collective suppliers participate and be discovered when they do not operate a customer-facing retail storefront? What public supplier profile and minimum business information are required?
+2. What exactly must exist before a product can be shared with retailers? Can a supplier create a wholesale-only catalogue item that is not published to the supplier's consumer Online Store or any D2C channel?
+3. Can a retailer browse a supplier's wholesale-only products before connecting, while prices, availability, and full terms stay hidden until the supplier grants access?
+4. How do Collective public price lists, private price lists, “request pricing” and product discovery differ in visibility, approval and access control?
+5. Can a single supplier product be offered to consumers in retail units and to retailers in separate wholesale units/packs, with distinct price, minimum quantity, pack increment and availability?
+6. How should product availability and inventory behave when a supplier item is shared with several retailers? Does Collective reserve/allocate stock, or does the supplier retain responsibility for confirming availability?
+7. Can a business operate as supplier-only, retailer-only or both, without maintaining a consumer storefront for supplier-only operation?
+8. What profile, compliance, trust or eligibility requirements govern supplier discovery and retailer access? Can a supplier restrict discovery by geography, category or approval?
+9. What happens to a retailer's imported product, margin/price and customer order when the supplier changes or withdraws the shared product/price list?
+10. Which Collective capabilities are available in Uganda and East Africa, including country/currency eligibility, supplier discovery, retailer discovery, payment, shipping and order support? What is unavailable or restricted by market?
+11. Is there a supported Shopify API/data model for a custom supplier directory, wholesale-only catalogue, private product visibility and retailer-supplier connection workflow? Which entities and permissions should be modelled separately?
+12. If the desired experience is a local multi-supplier wholesale marketplace rather than a Shopify store's own B2B channel, would Shopify recommend Collective, B2B catalogs, a custom app, or another architecture—and why?
+
+### Mudaala working hypothesis — for evaluation, not approval
+
+The promising direction is a **wholesale discovery area within Partnerships**, with two related but distinct experiences:
+
+- **Find wholesalers:** retailers browse supplier profiles and categories/products, see useful public supplier information, then request access/apply. They do not have to find a public retail listing first.
+- **Manage wholesale supply:** wholesalers manage a supplier profile, a wholesale catalogue (which can include items not on retail Browse), retailer standards/applications, private price lists/offers, approvals and accepted terms.
+
+Keep the existing one-to-one retail storefront and the wholesale-only supplier identity separate at the presentation/permissions level, while allowing one business account to operate both. Product availability and prices should be disclosed at the correct stage. Do not expose competitors' private retailer relationships, wholesale prices or applications. Do not imply inventory reservation, payment, fulfilment or a confirmed transaction unless Mudaala actually implements that step.
+
+**Decision gate:** use Shopify Collective and B2B as research references first. Then decide the smallest Mudaala-native product model that supports supplier-only, blended and wholesale-only product scenarios. Do not implement a wholesaler directory or new catalogue schema until this comparison and the current wholesale browser acceptance have been completed.
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
