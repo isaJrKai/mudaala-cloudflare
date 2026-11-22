@@ -4,7 +4,7 @@ import pytest
 
 from hermes.budget import BudgetState
 from hermes.contracts import BudgetExceeded, TaskCancelledCooperative
-from hermes.nous_backend import MERCHANT_ANALYTICS_TASK_TYPE, NousHermesBackend, TASK_TYPE, TransientBackendError
+from hermes.nous_backend import MERCHANT_ANALYTICS_TASK_TYPE, SUPPLIER_RESTOCK_TASK_TYPE, NousHermesBackend, TASK_TYPE, TransientBackendError
 
 
 def make_budget(tokens=128):
@@ -22,6 +22,7 @@ def approved_toolset():
                 "mcp__mudaala__get_platform_health",
                 "mcp__mudaala__get_platform_overview",
                 "mcp__mudaala__get_my_merchant_performance",
+                "mcp__mudaala__get_my_supplier_restock_context",
             ],
         }],
     }
@@ -68,6 +69,7 @@ def test_live_tool_surface_probe_accepts_only_the_three_approved_mudaala_tools()
 
     assert backend.verify_runtime_tool_surface() == (
         "mcp__mudaala__get_my_merchant_performance",
+        "mcp__mudaala__get_my_supplier_restock_context",
         "mcp__mudaala__get_platform_health",
         "mcp__mudaala__get_platform_overview",
     )
@@ -156,6 +158,7 @@ def test_runtime_is_disabled_by_default(monkeypatch):
     backend = NousHermesBackend.from_environment()
     assert not backend.handles(TASK_TYPE)
     assert not backend.handles(MERCHANT_ANALYTICS_TASK_TYPE)
+    assert not backend.handles(SUPPLIER_RESTOCK_TASK_TYPE)
 
 
 def test_enabled_runtime_requires_api_credentials():
@@ -347,3 +350,48 @@ def test_nous_request_timeout_is_capped_by_remaining_task_budget():
 
     assert observed
     assert 0 < observed["read"] <= 7
+
+
+def test_supplier_restock_task_uses_only_retailer_scoped_tool_and_redacts_capability():
+    seen = {}
+    capability = "v1." + "r" * 72
+
+    def handler(request):
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json={
+            "choices": [{
+                "message": {"content": "Two of your tracked products need review. " + capability},
+                "finish_reason": "stop",
+            }],
+            "usage": {"total_tokens": 64},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(with_toolset(handler)))
+    backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
+    result = backend.execute(
+        SUPPLIER_RESTOCK_TASK_TYPE,
+        {
+            "request": "Review my suppliers and stock",
+            "context": {"supplier_restock_capability": capability},
+        },
+        make_budget(),
+    )
+
+    body = json.loads(seen["body"])
+    user_payload = json.loads(body["messages"][1]["content"])
+    assert user_payload["policy"]["allowed_tools"] == ["get_my_supplier_restock_context"]
+    assert user_payload["context"]["supplier_restock_capability"] == capability
+    assert result.summary == "Two of your tracked products need review. [redacted]"
+    assert capability not in result.summary
+
+
+def test_supplier_restock_task_rejects_missing_or_invalid_capability():
+    backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private")
+    with pytest.raises(ValueError, match="SUPPLIER_RESTOCK_CAPABILITY_REQUIRED"):
+        backend.execute(SUPPLIER_RESTOCK_TASK_TYPE, {"request": "Review restocking"}, make_budget())
+    with pytest.raises(ValueError, match="SUPPLIER_RESTOCK_CAPABILITY_REQUIRED"):
+        backend.execute(
+            SUPPLIER_RESTOCK_TASK_TYPE,
+            {"request": "Review restocking", "context": {"supplier_restock_capability": "short"}},
+            make_budget(),
+        )
