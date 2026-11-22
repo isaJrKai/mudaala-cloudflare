@@ -61,7 +61,7 @@ export async function DELETE(_request: Request, context: Context) {
     const { id } = await context.params
     const changed = await db.deliveryOption.updateMany({
       where: { id, sellerId: seller.id },
-      data: { isActive: false },
+      data: { isActive: false, isFastDelivery: false },
     })
     if (!changed.count) throw new ApiError(404, 'Delivery option not found')
     return jsonOk({ ok: true })
