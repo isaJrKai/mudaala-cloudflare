@@ -21,12 +21,13 @@ What v0 provides:
 - **Worker** (`hermes/worker.py`): claim/execute loop with recovery sweeps and graceful shutdown; the API can run tasks synchronously (default) or queue them for workers (`HERMES_WORKER_MODE=1`).
 - **Registered skills** (`hermes/handlers.py`): the Increment-1 skills retain their deterministic handlers. `MSK-010` routes approved internal platform-operation tasks to Nous and declares its allowed and forbidden capabilities.
 
-## First two skills (of the 15 planned in the catalogue)
+## Current skills
 
 | Skill | Task types | Tools allowed | Purpose |
 |---|---|---|---|
 | MSK-001 Product & Policy Orientation | `ORIENT_PRODUCT_FACTS` | `read_mudaala_docs` | Grounded answers from approved docs; unknowns stay unknown |
 | MSK-006 Search Relevance Evaluator | `RUN_SEARCH_RELEVANCE_EVAL` | `bun_run_eval` (one fixed command) | Run the offline benchmark, report metrics verbatim, no editorialising |
+| MSK-010 Mudaala Platform Operations | `RUN_PLATFORM_OPERATION` | `get_platform_health`, `get_platform_overview` | Read-only internal platform health and aggregate activity through Nous Agent |
 
 ## Running
 
@@ -49,7 +50,7 @@ enabled}`); secrets are provisioned by the operator, never committed.
 - Continuous availability (supervision, restart recovery under real hosting, alerting) is still unproven and is exactly what WS-3/WS-5 must demonstrate before any "always-on Hermes" claim. What IS proven by tests: task state survives store restarts (durable Postgres suite), stale-RUNNING recovery requeues after a simulated worker crash, and graceful shutdown finishes in-flight tasks.
 - Timeout handling runs handlers in worker threads; Python cannot force-kill a thread, so a handler that ignores its budget keeps its thread busy until it finishes or the process recycles it — the TASK fails on time regardless (receipt records TIMEOUT).
 - Query strings are intentionally outside the HMAC canonical string (path-only, mirroring the gateway ADR-0002); do not make authorisation decisions on query parameters alone.
-- No LLM calls, no token spend, and no tool execution beyond the two allowlisted handlers; the model-provider seam refuses everything until a provider is reviewed.
+- The Nous Agent adapter remains disabled until explicitly configured. The API server is isolated and its API-facing toolset is restricted to the Mudaala MCP connection; its only registered Mudaala tools are read-only.
 - RLS on `intelligence.hermes_tasks` is enforced defense in depth, and the PG suite PROVES it with restricted roles: rows are invisible without (and with a wrong) `intelligence.owner` context, writes without context are rejected, the app role cannot drive worker/admin paths, and the audit table is append-only for app roles. Connecting as superuser/table-owner bypasses RLS BY DESIGN (FORCE RLS still binds the owner, never superusers) — deployments use the app role; see `../jobs/README.md` for the role model.
 - Memory mode (`HERMES_DATABASE_URL` unset) keeps Hermes AVAILABLE but ephemeral: tasks, nonces and audit records are lost on restart. The mode is announced in logs and on `/version`; durable deployments set the variable.
 

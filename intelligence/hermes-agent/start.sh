@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 : "${API_SERVER_KEY:?API_SERVER_KEY must be set}"
+[ "${#API_SERVER_KEY}" -ge 8 ] || { echo "API_SERVER_KEY must be at least 8 characters" >&2; exit 1; }
 : "${MUDAALA_MCP_URL:?MUDAALA_MCP_URL must be set}"
 : "${MUDAALA_MCP_TOKEN:?MUDAALA_MCP_TOKEN must be set}"
 HERMES_HOME="${HERMES_HOME:-/root/.hermes}"
