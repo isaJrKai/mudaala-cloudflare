@@ -1,3 +1,4 @@
+import json
 import httpx
 import pytest
 
@@ -35,7 +36,7 @@ def with_toolset(handler):
 
 
 
-def test_live_tool_surface_probe_accepts_only_the_two_approved_mudaala_tools():
+def test_live_tool_surface_probe_accepts_only_the_three_approved_mudaala_tools():
     payload = {
         "object": "list",
         "platform": "api_server",
@@ -66,9 +67,9 @@ def test_live_tool_surface_probe_accepts_only_the_two_approved_mudaala_tools():
     )
 
     assert backend.verify_runtime_tool_surface() == (
+        "mcp__mudaala__get_my_merchant_performance",
         "mcp__mudaala__get_platform_health",
         "mcp__mudaala__get_platform_overview",
-        "mcp__mudaala__get_my_merchant_performance",
     )
 
 
@@ -84,6 +85,7 @@ def test_live_tool_surface_probe_rejects_any_additional_enabled_tool():
                 "tools": [
                     "mcp__mudaala__get_platform_health",
                     "mcp__mudaala__get_platform_overview",
+                    "mcp__mudaala__get_my_merchant_performance",
                     "terminal",
                 ],
             },
@@ -129,6 +131,7 @@ def test_live_tool_surface_probe_is_read_only_and_authenticates_to_upstream():
                 "tools": [
                     "mcp__mudaala__get_platform_health",
                     "mcp__mudaala__get_platform_overview",
+                    "mcp__mudaala__get_my_merchant_performance",
                 ],
             }],
         })
@@ -214,9 +217,11 @@ def test_merchant_performance_task_uses_only_the_scoped_tool_and_redacts_capabil
         make_budget(),
     )
 
-    body = seen["body"]
-    assert '"allowed_tools":["get_my_merchant_performance"]' in body
-    assert capability in body
+    body = json.loads(seen["body"])
+    messages = body["messages"]
+    user_payload = json.loads(messages[1]["content"])
+    assert user_payload["policy"]["allowed_tools"] == ["get_my_merchant_performance"]
+    assert user_payload["context"]["merchant_capability"] == capability
     assert result.summary == "Your engagement improved. [redacted]"
     assert capability not in result.summary
 
