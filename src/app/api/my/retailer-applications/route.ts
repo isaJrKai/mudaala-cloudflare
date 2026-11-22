@@ -54,7 +54,7 @@ export async function GET() {
           }))
       const offeredProducts = application.partnership && ['PENDING_ACCEPTANCE', 'ACTIVE', 'CONDITIONAL'].includes(application.partnership.status)
         ? savedProductTerms
-          .filter((item): item is { listingId: string; title: string; category: string; photos: string; listedPrice: string | null; unit: string | null; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
+          .filter((item): item is { listingId: string; title: string; category: string; photos: string; description?: string; listedPrice: string | null; unit: string | null; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
             typeof item === 'object' && item !== null &&
             'listingId' in item && typeof item.listingId === 'string' && allowed.includes(item.listingId) &&
             'title' in item && typeof item.title === 'string' &&
@@ -67,6 +67,7 @@ export async function GET() {
             'packIncrement' in item && typeof item.packIncrement === 'string')
           .map((item) => ({
             listingId: item.listingId, title: item.title, category: item.category,
+            description: typeof item.description === 'string' ? item.description : '',
             photos: (() => { try { const value: unknown = JSON.parse(item.photos); return Array.isArray(value) ? value.filter((photo): photo is string => typeof photo === 'string') : [] } catch { return [] } })(),
             listedPrice: item.listedPrice === null ? null : Number(item.listedPrice),
             unit: item.unit,
