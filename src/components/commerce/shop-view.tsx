@@ -203,7 +203,6 @@ export function ShopView({ id }: { id: string }) {
       keepalive: true,
     }).catch(() => undefined)
   }
-  const doneCount = Object.values(shop.checklist).filter(Boolean).length
   // Share link: opens WhatsApp with the text pre-written (wa.me with no
   // recipient → the sender picks the chat or status). The code rides along so
   // the shop stays findable even after forwarding. Owner says "our"; a buyer
