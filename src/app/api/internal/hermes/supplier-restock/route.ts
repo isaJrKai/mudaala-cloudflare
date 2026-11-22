@@ -288,6 +288,7 @@ export async function POST(request: NextRequest) {
             stockOnHand: true,
             reorderLevel: true,
             trackInventory: true,
+            listing: { select: { title: true, category: true } },
           },
           orderBy: { updatedAt: 'desc' },
           take: 200,
@@ -313,6 +314,8 @@ export async function POST(request: NextRequest) {
         if (stockOnHand === null || reorderLevel === null) return []
         return [{
           product: product.name,
+          linked_listing_title: stringValue(product.listing?.title),
+          category: stringValue(product.listing?.category),
           unit: product.unit,
           currency: product.currency,
           stock_on_hand: stockOnHand,
