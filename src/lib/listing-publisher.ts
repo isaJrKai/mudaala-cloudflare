@@ -132,6 +132,13 @@ export async function publishListingForSeller(input: {
     listing = await db.listing.create({ data: listingData })
   }
 
+  // Publishing a consumer-facing listing makes the business storefront visible again.
+  // Supplier-only businesses stay out of consumer shop discovery until they publish one.
+  await db.businessProfile.updateMany({
+    where: { userId: seller.id, retailStorefrontEnabled: false },
+    data: { retailStorefrontEnabled: true },
+  })
+
   // A retry of the same Telegram draft returns its original listing and must
   // not repeat merchant-growth or saved-search side effects.
   if (!newlyCreated) return listing
