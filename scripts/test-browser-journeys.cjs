@@ -660,6 +660,10 @@ async function verifyOpeningHoursSchedule(browser) {
     const reloadProfile = await reloadProfilePromise;
     if (!reloadProfile.ok()) throw new Error('Reloading opening-hours profile failed: HTTP ' + reloadProfile.status());
     await page.waitForFunction((value) => document.querySelector('#bp-hours')?.value === value, expectedHours, { timeout });
+    // The weekly builder stays collapsed after a fresh load; reopen it before
+    // asserting the persisted individual-day selections.
+    await page.getByRole('button', { name: 'Edit weekly schedule', exact: true }).click();
+    await builder.waitFor({ state: 'visible', timeout });
     await page.waitForFunction(() => {
       const monday = document.querySelector('input[aria-label="Monday"]')
       const wednesday = document.querySelector('input[aria-label="Wednesday"]')
