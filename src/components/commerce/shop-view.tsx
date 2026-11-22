@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BadgeCheck, Check, Clock, Copy, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Clock, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,6 @@ import { formatPhonePretty } from '@/lib/format'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { useAddToBasket } from './basket-view'
-import { MudaalaCurve } from './mudaala-curve'
 import { ListingBlock } from './listing-card'
 import { PublicShopCollections } from './public-shop-collections'
 import { ShopShowroom } from './shop-showroom'
@@ -28,7 +27,6 @@ import { ShopTagsPanel } from './shop-tags-panel'
 import { ListingGridSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
 import { EmptyState } from './empty-state'
-import { PlaceholderTile } from './placeholder-tile'
 import { copy } from '@/lib/copy'
 import { categoryLabel } from '@/lib/constants'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -119,9 +117,6 @@ export function ShopView({ id }: { id: string }) {
   const [posterFile, setPosterFile] = useState<File | null>(null)
   const [posterFileReady, setPosterFileReady] = useState(false)
   const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false)
-  // Copy-the-code feedback: the button itself becomes the receipt - it swaps
-  // to a check + "Copied" for a beat, the same swap pattern as Add to basket.
-  const [copied, setCopied] = useState(false)
   // The QR encodes an absolute URL, which only exists in the browser.
   // useSyncExternalStore gives '' during SSR/hydration and the real origin
   // after mount - hydration-safe without setState-in-effect (the origin of a
@@ -209,19 +204,6 @@ export function ShopView({ id }: { id: string }) {
     }).catch(() => undefined)
   }
   const doneCount = Object.values(shop.checklist).filter(Boolean).length
-  // Copy the till-style code. If the clipboard refuses (permissions), nothing
-  // breaks - the code sits right there in big monospace; typing it was always
-  // the honest fallback.
-  const copyShopCode = async () => {
-    if (!shop.shopCode) return
-    try {
-      await navigator.clipboard.writeText(shop.shopCode)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
-    } catch {
-      // No clipboard permission - nothing to fix, the code is on screen.
-    }
-  }
   // Share link: opens WhatsApp with the text pre-written (wa.me with no
   // recipient → the sender picks the chat or status). The code rides along so
   // the shop stays findable even after forwarding. Owner says "our"; a buyer
@@ -305,42 +287,6 @@ export function ShopView({ id }: { id: string }) {
         </Dialog>
       </section>
 
-      {/* Owner tool: the printable QR poster. Buyers never see this - they are
-          already on the page. The seller prints it for the stall, a wheelbarrow
-          notice or the shop window; one scan lands on this exact shop. */}
-      {isOwner && shop.shopCode ? (
-        <section aria-label="Your shop QR poster" className="rounded-lg border bg-card p-4 sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex size-20 shrink-0 items-center justify-center rounded-md border bg-white p-2">
-              {shopUrl ? <QRCode value={shopUrl} size={64} role="img" aria-label={`QR code for ${shop.name}'s shop`} /> : null}
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-base font-semibold">{copy.shop.posterTitle}</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">{copy.shop.posterSub}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{copy.shop.posterCodeNote(shop.shopCode)}</p>
-            </div>
-            <div className="flex shrink-0 flex-col gap-2">
-              <Button variant="outline" className="gap-1.5" onClick={() => setPosterOpen(true)}>
-                <QrCode className="size-4" aria-hidden /> {copy.shop.posterShow}
-              </Button>
-              {shareHref ? (
-                <Button asChild variant="outline" className="gap-1.5 border-emerald-600 text-emerald-800 hover:bg-emerald-50">
-                  <a
-                    href={shareHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Share ${shop.name} on WhatsApp`}
-                  >
-                    <Share2 className="size-4" aria-hidden /> Share on WhatsApp
-                  </a>
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          <ShopTagsPanel shopName={shop.name} />
-        </section>
-      ) : null}
-
       {/* Products lead the shopfront; secondary shop content follows below. */}
       <section aria-label="Shop catalogue" className="space-y-3">
         <div>
@@ -382,6 +328,42 @@ export function ShopView({ id }: { id: string }) {
           </div>
         )}
       </section>
+
+      {/* Owner tool: the printable QR poster. Buyers never see this - they are
+          already on the page. The seller prints it for the stall, a wheelbarrow
+          notice or the shop window; one scan lands on this exact shop. */}
+      {isOwner && shop.shopCode ? (
+        <section aria-label="Your shop QR poster" className="rounded-lg border bg-card p-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="flex size-20 shrink-0 items-center justify-center rounded-md border bg-white p-2">
+              {shopUrl ? <QRCode value={shopUrl} size={64} role="img" aria-label={`QR code for ${shop.name}'s shop`} /> : null}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-semibold">{copy.shop.posterTitle}</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">{copy.shop.posterSub}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{copy.shop.posterCodeNote(shop.shopCode)}</p>
+            </div>
+            <div className="flex shrink-0 flex-col gap-2">
+              <Button variant="outline" className="gap-1.5" onClick={() => setPosterOpen(true)}>
+                <QrCode className="size-4" aria-hidden /> {copy.shop.posterShow}
+              </Button>
+              {shareHref ? (
+                <Button asChild variant="outline" className="gap-1.5 border-emerald-600 text-emerald-800 hover:bg-emerald-50">
+                  <a
+                    href={shareHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Share ${shop.name} on WhatsApp`}
+                  >
+                    <Share2 className="size-4" aria-hidden /> Share on WhatsApp
+                  </a>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <ShopTagsPanel shopName={shop.name} />
+        </section>
+      ) : null}
 
       <PublicShopCollections shopId={shop.id} onOpenListing={(listingId) => navigate({ name: 'listing', id: listingId })} />
       <ShopShowroom shopId={shop.id} items={showroomItems ?? []} isOwner={isOwner} />
