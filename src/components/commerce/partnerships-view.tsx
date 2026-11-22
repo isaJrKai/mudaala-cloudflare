@@ -157,6 +157,7 @@ export function PartnershipsView() {
     retry: false,
     refetchInterval: (query) => {
       const task = query.state.data?.task
+      if (query.state.error) return false
       if (task && ['SUCCEEDED', 'FAILED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(task.status)) return false
       if (restockTask && Date.now() - restockTask.startedAt >= 4 * 60_000) return false
       return 2_000
@@ -189,6 +190,10 @@ export function PartnershipsView() {
     Boolean(item.partnership?.acceptedTermsAt) &&
     ['ACTIVE', 'CONDITIONAL'].includes(item.partnership?.status ?? ''),
   ).length
+  const restockTaskStatus = supplierRestockQuery.data?.task.status
+  const restockTaskTerminal = Boolean(restockTaskStatus && ['SUCCEEDED', 'FAILED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(restockTaskStatus))
+  const restockTimedOut = Boolean(restockTask && Date.now() - restockTask.startedAt >= 4 * 60_000)
+  const restockNeedsStatusCheck = Boolean(restockTask && (supplierRestockQuery.isError || restockTimedOut))
   const matchingSuppliers = useMemo(() => {
     const query = supplierSearch.trim().toLocaleLowerCase()
     const suppliers = discoverQuery.data?.programmes ?? []
@@ -577,16 +582,24 @@ export function PartnershipsView() {
                 <Button
                   type="button"
                   size="sm"
-                  disabled={startSupplierRestock.isPending || Boolean(restockTask && !['SUCCEEDED', 'FAILED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(supplierRestockQuery.data?.task.status ?? 'QUEUED'))}
-                  onClick={() => startSupplierRestock.mutate()}
+                  disabled={startSupplierRestock.isPending || Boolean(restockTask && !restockTaskTerminal && !restockNeedsStatusCheck) || Boolean(restockNeedsStatusCheck && supplierRestockQuery.isFetching)}
+                  onClick={() => {
+                    if (restockNeedsStatusCheck) {
+                      void supplierRestockQuery.refetch()
+                      return
+                    }
+                    startSupplierRestock.mutate()
+                  }}
                 >
-                  {startSupplierRestock.isPending ? 'Starting review…' : restockTask && supplierRestockQuery.data?.task.status === 'SUCCEEDED' ? 'Review again' : 'Review restocking'}
+                  {startSupplierRestock.isPending ? 'Starting review…' : restockNeedsStatusCheck ? 'Check review status' : restockTaskStatus === 'SUCCEEDED' ? 'Review again' : 'Review restocking'}
                 </Button>
               </div>
               <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Read-only review. It does not contact suppliers or place orders. Live stock availability and exact purchase quantities are not confirmed.</p>
               {restockTask ? (
                 <div className="mt-4 rounded-xl bg-secondary/35 p-3" aria-live="polite">
-                  {supplierRestockQuery.isLoading || ['QUEUED', 'RUNNING', 'SUBMITTED', 'VALIDATED'].includes(supplierRestockQuery.data?.task.status ?? 'QUEUED') ? (
+                  {restockTimedOut ? (
+                    <p className="text-sm text-muted-foreground">This review is taking longer than expected. Check its status when ready; no commerce records are changed by this task.</p>
+                  ) : supplierRestockQuery.isLoading || ['QUEUED', 'RUNNING', 'SUBMITTED', 'VALIDATED'].includes(supplierRestockQuery.data?.task.status ?? 'QUEUED') ? (
                     <p className="text-sm text-muted-foreground">Hermes is reviewing your accepted supplier terms and recorded stock…</p>
                   ) : supplierRestockQuery.isError ? (
                     <p className="text-sm text-muted-foreground">The review status could not be retrieved. Your supplier and stock records have not been changed.</p>
@@ -602,8 +615,6 @@ export function PartnershipsView() {
                     <p className="text-sm text-muted-foreground">The review did not complete. You can try again later. Your supplier and stock records have not been changed.</p>
                   ) : supplierRestockQuery.data?.task.status === 'CANCELLED' ? (
                     <p className="text-sm text-muted-foreground">The review was cancelled. No supplier or stock records were changed.</p>
-                  ) : restockTask && Date.now() - restockTask.startedAt >= 4 * 60_000 ? (
-                    <p className="text-sm text-muted-foreground">This review is taking longer than expected. Check again later; no commerce records are changed by this task.</p>
                   ) : (
                     <p className="text-sm text-muted-foreground">Waiting for Hermes to report the review status…</p>
                   )}
