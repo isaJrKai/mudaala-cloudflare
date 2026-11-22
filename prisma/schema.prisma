@@ -900,7 +900,7 @@ model StockMovement {
   orderId     String?
   order       CommerceOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
   idempotencyKey String? @unique
-  type        String // OPENING | RESTOCK | SALE | RETURN | ADJUSTMENT | DAMAGE | CORRECTION
+  type        String // OPENING | RESTOCK | SALE | ORDER | RETURN | ADJUSTMENT | DAMAGE | CORRECTION
   quantityDelta Decimal       @db.Decimal(14, 3) // positive adds stock; negative removes stock
   note        String?
   createdAt   DateTime        @default(now())
