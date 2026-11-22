@@ -40,6 +40,7 @@ export async function POST(request: Request) {
         title: data.title,
         description: data.description,
         category: data.category,
+        photos: JSON.stringify(data.photos),
         unit: data.unit?.trim() || null,
         isPublicPreview: data.isPublicPreview,
       },
