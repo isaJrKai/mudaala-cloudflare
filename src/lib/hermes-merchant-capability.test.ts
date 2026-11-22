@@ -108,3 +108,19 @@ test('supplier restock capability creation fails closed when secret is missing o
     else process.env.HERMES_MERCHANT_CAPABILITY_SECRET = previous
   }
 })
+
+
+test('supplier restock capability expires after its short lifetime', () => {
+  withSecret(() => {
+    const realNow = Date.now
+    const issuedAt = realNow()
+    try {
+      Date.now = () => issuedAt
+      const token = createSupplierRestockCapability('retailer-expiry-test')
+      Date.now = () => issuedAt + 16 * 60 * 1000
+      expect(verifySupplierRestockCapability(token)).toBeNull()
+    } finally {
+      Date.now = realNow
+    }
+  })
+})
