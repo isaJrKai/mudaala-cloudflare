@@ -3427,11 +3427,11 @@ async function main() {
       select: { id: true },
     })
     const ownedEnquiry = await db.enquiry.create({
-      data: { listingId: attributionListing.id, merchantId: seller.user!.id, shopperId: otherSeller.user!.id, contactChannel: 'WEB' },
+      data: { listingId: attributionListing.id, merchantId: seller.user!.id, buyerTelegramHash: createHash('sha256').update('provable-trade-fixture:' + RUN_TAG + ':owned').digest('hex'), contactChannel: 'WEB' },
       select: { id: true },
     })
     const foreignEnquiry = await db.enquiry.create({
-      data: { listingId: foreignListing.id, merchantId: otherSeller.user!.id, shopperId: seller.user!.id, contactChannel: 'WEB' },
+      data: { listingId: foreignListing.id, merchantId: otherSeller.user!.id, buyerTelegramHash: createHash('sha256').update('provable-trade-fixture:' + RUN_TAG + ':foreign').digest('hex'), contactChannel: 'WEB' },
       select: { id: true },
     })
     const matchedProduct = await db.businessProduct.create({
