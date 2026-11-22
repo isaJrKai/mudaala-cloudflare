@@ -52,6 +52,18 @@ type PublicProgramme = {
   supplier: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null }
   products: Array<{ listingId: string; title: string; category: string; photo: string | null }>
 }
+type SupplierRestockStart = { task_id: string; status: string; task_access_token: string }
+type SupplierRestockTask = {
+  task_id: string
+  status: string
+  result: { summary: string; warnings: string[]; reason_codes: string[]; confidence: number | null } | null
+  refusal_reason: string | null
+  attempts: number
+  created_at: number
+  finished_at: number | null
+}
+type SupplierRestockPolling = { task: SupplierRestockTask }
+
 type RetailerApplication = {
   id: string; status: string; submittedAt: string; answers: Array<{ criterionId: string; response: string }>
   informationRequest: string | null; decisionReason: string | null; reapplyAt: string | null
@@ -105,6 +117,7 @@ export function PartnershipsView() {
   const [newProductPhotos, setNewProductPhotos] = useState<string[]>([])
   const [newProductPreview, setNewProductPreview] = useState(true)
   const [supplierSearch, setSupplierSearch] = useState('')
+  const [restockTask, setRestockTask] = useState<{ taskId: string; accessToken: string; startedAt: number } | null>(null)
 
   const discoverQuery = useQuery({
     queryKey: ['public-wholesale-programmes'],
@@ -131,6 +144,37 @@ export function PartnershipsView() {
     queryKey: ['my-supplier-catalogue', user?.id], enabled: Boolean(user),
     queryFn: () => apiGet<{ items: SupplierCatalogueItem[] }>('/api/my/supplier-catalogue'), retry: false,
   })
+  const supplierRestockQuery = useQuery<SupplierRestockPolling>({
+    queryKey: ['hermes-supplier-restock', user?.id, restockTask?.taskId],
+    enabled: Boolean(user && restockTask),
+    queryFn: () => {
+      if (!restockTask) throw new Error('No supplier restock task is active')
+      return apiGet<SupplierRestockPolling>(
+        '/api/hermes/supplier-restock?taskId=' + encodeURIComponent(restockTask.taskId),
+        { headers: { 'x-mudaala-hermes-task-access': restockTask.accessToken } },
+      )
+    },
+    retry: false,
+    refetchInterval: (query) => {
+      const task = query.state.data?.task
+      if (task && ['SUCCEEDED', 'FAILED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(task.status)) return false
+      if (restockTask && Date.now() - restockTask.startedAt >= 4 * 60_000) return false
+      return 2_000
+    },
+    refetchIntervalInBackground: false,
+  })
+
+  const startSupplierRestock = useMutation({
+    mutationFn: () => apiPost<SupplierRestockStart>('/api/hermes/supplier-restock', {}),
+    onSuccess: (response) => {
+      setRestockTask({
+        taskId: response.task_id,
+        accessToken: response.task_access_token,
+        startedAt: Date.now(),
+      })
+    },
+    onError: (error) => setFeedback(error instanceof Error ? error.message : 'Supplier restock review could not be started.'),
+  })
 
   const programme = programmeQuery.data?.programme ?? null
   const listings = listingsQuery.data?.listings ?? []
@@ -141,6 +185,10 @@ export function PartnershipsView() {
   ], [availableListings, supplierCatalogueQuery.data?.items])
   const incoming = applicationsQuery.data?.applications ?? []
   const outgoing = retailerQuery.data?.applications ?? []
+  const acceptedSupplierCount = outgoing.filter((item) =>
+    Boolean(item.partnership?.acceptedTermsAt) &&
+    ['ACTIVE', 'CONDITIONAL'].includes(item.partnership?.status ?? ''),
+  ).length
   const matchingSuppliers = useMemo(() => {
     const query = supplierSearch.trim().toLocaleLowerCase()
     const suppliers = discoverQuery.data?.programmes ?? []
@@ -518,6 +566,51 @@ export function PartnershipsView() {
       {activeTab === 'retailer' ? (
         <section className="space-y-3">
           <div><h2 className="text-lg font-semibold">My supplier connections</h2><p className="text-sm text-muted-foreground">Your applications and approved access from suppliers.</p></div>
+          {acceptedSupplierCount > 0 ? (
+            <section className="rounded-2xl border bg-card p-4 sm:p-5" aria-labelledby="supplier-restock-title">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wide text-primary">NousResearch Hermes</p>
+                  <h3 id="supplier-restock-title" className="mt-1 font-semibold">Restock from my suppliers</h3>
+                  <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Compare your tracked stock with products and terms from {acceptedSupplierCount} accepted supplier connection{acceptedSupplierCount === 1 ? '' : 's'}.</p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={startSupplierRestock.isPending || Boolean(restockTask && !['SUCCEEDED', 'FAILED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(supplierRestockQuery.data?.task.status ?? 'QUEUED'))}
+                  onClick={() => startSupplierRestock.mutate()}
+                >
+                  {startSupplierRestock.isPending ? 'Starting review…' : restockTask && supplierRestockQuery.data?.task.status === 'SUCCEEDED' ? 'Review again' : 'Review restocking'}
+                </Button>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Read-only review. It does not contact suppliers or place orders. Live stock availability and exact purchase quantities are not confirmed.</p>
+              {restockTask ? (
+                <div className="mt-4 rounded-xl bg-secondary/35 p-3" aria-live="polite">
+                  {supplierRestockQuery.isLoading || ['QUEUED', 'RUNNING', 'SUBMITTED', 'VALIDATED'].includes(supplierRestockQuery.data?.task.status ?? 'QUEUED') ? (
+                    <p className="text-sm text-muted-foreground">Hermes is reviewing your accepted supplier terms and recorded stock…</p>
+                  ) : supplierRestockQuery.isError ? (
+                    <p className="text-sm text-muted-foreground">The review status could not be retrieved. Your supplier and stock records have not been changed.</p>
+                  ) : supplierRestockQuery.data?.task.status === 'SUCCEEDED' && supplierRestockQuery.data.task.result ? (
+                    <>
+                      <p className="text-sm font-medium">Review complete</p>
+                      <p className="mt-1 text-sm leading-relaxed">{supplierRestockQuery.data.task.result.summary}</p>
+                      {supplierRestockQuery.data.task.result.warnings.length > 0 ? <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{supplierRestockQuery.data.task.result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul> : null}
+                    </>
+                  ) : supplierRestockQuery.data?.task.status === 'REFUSED' ? (
+                    <p className="text-sm text-muted-foreground">Hermes could not complete this review under the current permissions.</p>
+                  ) : supplierRestockQuery.data?.task.status === 'FAILED' || supplierRestockQuery.data?.task.status === 'DEAD' ? (
+                    <p className="text-sm text-muted-foreground">The review did not complete. You can try again later. Your supplier and stock records have not been changed.</p>
+                  ) : supplierRestockQuery.data?.task.status === 'CANCELLED' ? (
+                    <p className="text-sm text-muted-foreground">The review was cancelled. No supplier or stock records were changed.</p>
+                  ) : restockTask && Date.now() - restockTask.startedAt >= 4 * 60_000 ? (
+                    <p className="text-sm text-muted-foreground">This review is taking longer than expected. Check again later; no commerce records are changed by this task.</p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Waiting for Hermes to report the review status…</p>
+                  )}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
           {outgoing.map((item) => <RetailerRelationshipCard key={item.id} application={item} onUpdated={() => qc.invalidateQueries({ queryKey: ['retailer-applications', user?.id] })} />)}
           {outgoing.length === 0 ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><h3 className="mt-3 font-semibold">No supplier connections yet</h3><p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">When you connect with a supplier, your application and any approved product access will appear here.</p><Button className="mt-4" variant="outline" onClick={() => setTab('discover')}>Find Suppliers <ArrowRight className="ml-2 size-4" aria-hidden /></Button></div> : null}
         </section>
