@@ -213,6 +213,8 @@ The boundary is important:
 
 Shopify's official references for this comparison: [Products and product management](https://help.shopify.com/en/manual/products), [inventory tracking](https://help.shopify.com/en/manual/inventory-and-locations/setup), [order management](https://help.shopify.com/en/manual/fulfillment/managing-orders), [fulfilment](https://help.shopify.com/en/manual/fulfillment), [returns and exchanges](https://help.shopify.com/en/manual/fulfillment/managing-orders/returns), and [Markets/international selling](https://help.shopify.com/en/manual/markets).
 
+A positive architecture decision to preserve: customer discovery and merchant management use different navigation surfaces. The merchant sidebar is shown only while the merchant is managing their shop, the mobile bottom navigation changes to workspace actions in merchant views, and the business dashboard is lazy-loaded until opened. This is a concrete example of keeping operational complexity out of the initial customer experience. Do not collapse the two roles into one large universal navigation menu.
+
 ### Initial implementation inventory — merchant workspace and inventory consistency
 
 The merchant workspace already follows several parts of the agreed product philosophy: the My Business page prioritises active listings, enquiries, shop view and adding a product; deeper insights, business records, wholesale partnerships and MVP tools are grouped under a collapsible “More business tools” area. Settings are grouped and searchable rather than presented as one unstructured list. The product publish/edit flow supports product/service category-specific fields, photos and seller-managed variants. Service listings explicitly support quote enquiries when a price is not set.
