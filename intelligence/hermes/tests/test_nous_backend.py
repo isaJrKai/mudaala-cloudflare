@@ -135,7 +135,7 @@ def test_nous_request_timeout_is_capped_by_remaining_task_budget():
         timeout_seconds=120,
         client=client,
     )
-    budget = make_budget(max_seconds=7)
+    budget = BudgetState(max_steps=4, max_seconds=7, max_tool_calls=3, max_model_tokens=128)
     backend.execute(TASK_TYPE, {"request": "Check platform health"}, budget)
 
     assert observed
