@@ -7,9 +7,9 @@
 
 ## 1. Executive decision
 
-Hermes should become Mudaala's **commerce-network coordination layer**: it understands a person's commercial intention, gathers permitted evidence from Mudaala, coordinates the right existing capabilities, prepares the next step, and helps the authorised people complete it.
+Hermes should become Mudaala's **commerce-network coordination layer**: it understands a person's commercial intention, gathers permitted evidence from Mudaala, coordinates the right existing capabilities, and progressively operates business workflows within an explicit, revocable mandate.
 
-It should not become a second commerce system, a replacement for seller workspaces, a generic chatbot with database access, or an autonomous operator that can commit money and stock.
+The long-term target is bounded unattended operation: a business owner delegates a measurable outcome and standing authority for a defined class of actions; Hermes coordinates the work; Mudaala validates and records every commercial effect; and people handle exceptions outside the mandate. This is not unrestricted autonomy. It is not a second commerce system, a replacement for seller workspaces, a generic chatbot with database access, or an agent that can enlarge its own authority.
 
 The implementation should preserve three distinct layers:
 
@@ -17,7 +17,7 @@ The implementation should preserve three distinct layers:
 2. **Mudaala Intelligence** supplies bounded discovery, ranking, analytics and other specialist capabilities. Deterministic engines remain the first baseline; they do not need an LLM to work.
 3. **Mudaala Hermes** governs task intake, verified caller identity, skill permissions, budgets, execution, receipts, retry/recovery and audit. A separately isolated **NousResearch Hermes Agent** runtime may be connected behind its backend interface for natural-language planning and multi-step reasoning.
 
-The Mudaala control plane must remain authoritative even after the Nous runtime is connected. The agent proposes and coordinates; Mudaala application services validate and commit commerce changes.
+The Mudaala control plane must remain authoritative even after the Nous runtime is connected. Hermes interprets and coordinates within the business's mandate; Mudaala application services validate and commit commercial changes; the owner defines the mandate and handles exceptions beyond it. The model can never grant itself permission, and a conversational instruction is not a substitute for a stored mandate.
 
 ## 2. Important distinction: two different Hermes projects
 
@@ -216,7 +216,165 @@ Memory should be layered:
 - **Conversation continuity:** short, channel-specific context, separated for shopper, retailer and supplier roles.
 - **Long-term agent notes:** only non-authoritative, user-consented notes with provenance, owner scope, retention and deletion rules. Never store another person's private search, competitor pricing or conversation content as a merchant's memory.
 
-## 9. Delivery sequence
+## 9. Full capability model for agentic commerce
+
+The following is the target capability model for Mudaala, not a claim that these capabilities are already implemented. Hermes supplies a reasoning and task-runtime option; it does not supply Mudaala's commercial authority, product truth, payment evidence or fulfilment controls. Those remain application responsibilities.
+
+### 9.1 Outcome-based delegation
+
+A business should delegate an outcome with measurable completion conditions, not an open-ended instruction. Examples include keeping selected products above a stock threshold, handling routine enquiries within an approved response policy, or improving incomplete product listings. Broad goals such as "grow my business" must be decomposed into bounded, observable work.
+
+Hermes may translate ordinary language into a proposed structured mandate. The business owner reviews and approves that mandate once. Mudaala stores it, versions it and checks it whenever an action is attempted.
+
+### 9.2 Standing authority, not repeated permission
+
+Genuine unattended operation needs standing permission for a narrow class of actions. A mandate should specify at least:
+
+- the granting person, represented business and agent identity;
+- the permitted action classes and resource/product scope;
+- approved counterparties or relationship requirements;
+- maximum value per action and cumulative budget per period;
+- how committed spend is counted, not only settled spend;
+- permitted price, quantity, unit, delivery and substitution conditions;
+- whether the agent may prepare, communicate, request, negotiate or commit;
+- effective date, expiry, revocation and emergency pause;
+- exception thresholds and the person or channel to escalate to.
+
+A mandate such as "replenish these five products from approved suppliers up to UGX 500,000 per week, with no substitutions and delivery within two days" is materially different from "buy whatever is needed". An action outside any one of its limits must pause. A model prompt saying "do not overspend" is not a budget control.
+
+Mudaala must enforce the mandate at execution time, including concurrent tasks. A model cannot create, widen, renew or approve the mandate it is using. The owner must be able to inspect, pause and revoke it without disabling the whole shop.
+
+**Initial rollout boundary:** the first restock vertical slice remains explicitly confirmed at each externally visible request, quote and acceptance step. Opt-in standing authority is a later maturity stage, after Mudaala can prove budget reservation, offer/version checks, idempotency, execution recovery and dispute evidence. A request for a quote is not itself a purchase commitment.
+
+### 9.3 Verifiable business and agent identity
+
+Every action needs an accountable human principal, business context, agent identity and counterparty. A retailer purchasing stock from a supplier is acting in a different commercial capacity from the same business selling to consumers. Context must be resolved by Mudaala from authenticated records, not chosen by the model from chat text or tool arguments.
+
+Agent credentials must be scoped and revocable. Revoking a compromised agent should disable its access without locking the owner out of Mudaala. Every receipt should identify the principal, business, agent/runtime, task and mandate version involved.
+
+### 9.4 Reliable observation of business state
+
+Hermes needs timely, attributable signals about inventory movements, sales records, enquiries, catalogue/price changes, supplier replies, payment confirmations, fulfilment updates and failed operations. Use domain events for meaningful changes and scheduled reconciliation to detect missed or delayed events; do not repeatedly ask a model to inspect the whole database.
+
+Each observation needs its source and timestamp. "Supplier said stock was available yesterday" is not the same as a current reservation. Preserve the existing Growth Coach schedules and notification lifecycle instead of creating competing schedulers.
+
+### 9.5 Structured commercial understanding
+
+The agent must understand more than product names and images. Commercial terms include variants, units, pack sizes, price and currency, minimum quantities, pack increments, lead times, delivery charges, service areas and substitution rules. "Five cartons" is not executable unless the specific offer defines what a carton contains.
+
+Keep five concepts separate: **product identity** (what the goods are), **offer** (how a seller supplies them), **listing** (how they are presented to an audience), **inventory** (what is physically available), and **relationship** (who may access an offer and under which terms). Hermes should adapt to Mudaala's existing public listings, private supplier catalogue, wholesale offers and stock records—not invent a parallel AI-owned catalogue.
+
+### 9.6 Inventory truth and physical-world reconciliation
+
+Inventory is only as reliable as its movements and reconciliation. The model must distinguish on-hand stock, reservations, protected/committed stock, damaged goods, returns, adjustments and receipts. For a simple stock pool, available-to-promise can begin with on-hand quantity minus reservations and protected commitments; location and timing constraints may make the calculation more complex.
+
+Public listing availability is not automatically the same as the private stock ledger. Existing optional links between listing and business product do not by themselves prove unit conversion or synchronisation. Hermes can identify a discrepancy and request resolution; it must not invent a stock adjustment to make records agree.
+
+### 9.7 Memory with different levels of authority
+
+Separate memory into three layers:
+
+1. **Preferences:** communication style and other non-authoritative working preferences.
+2. **Task state:** an unfinished quote, pending delivery or open exception, stored durably in Mudaala.
+3. **Authoritative business records:** current prices, mandates, accepted terms, stock, orders and verified payment status.
+
+The first layer may use permissioned agent memory. Task state and commercial truth belong in Mudaala's structured records. A remembered supplier preference cannot override a suspended partnership; a remembered price cannot override a current quote. Any long-term agent note needs ownership, provenance, consent where appropriate, retention, correction and deletion rules.
+
+### 9.8 Reusable skills and controlled learning
+
+Skills should encode repeatable procedures such as preparing a restock request, following up an authorised enquiry, diagnosing a failed notification or explaining recorded business performance. Each skill must declare prerequisites, allowed tools, expected completion evidence and escalation conditions.
+
+A skill is a procedure, not a permission. Learning a better purchasing workflow must never raise a budget, expand a product scope or grant a new role. Changes to financial policy, trust policy and access rights require a separately governed owner or platform process.
+
+### 9.9 Planning and durable task execution
+
+Commerce workflows can last hours or days: a retailer asks for availability, a supplier replies later, a quote is revised and delivery is arranged. They cannot depend on one model request or live chat staying open.
+
+Persist task state, next action, deadlines, linked business records, mandate version, retry history and terminal outcome. A task must resume after process restart without repeating an external commitment. Scheduled runs in fresh sessions must reload the correct actor, business, mandate and task state. A chat transcript is context, never the execution ledger.
+
+### 9.10 Bounded business tools
+
+Expose tools that express narrow business operations—retrieve eligible offers, prepare a quote, submit an authorised request or record a confirmed receipt—not generic administrative power. MCP can connect Hermes to such tools, but MCP does not provide Mudaala authentication, authorisation, transactional safety or commercial policy.
+
+The agent must not receive unrestricted SQL, production shell, Supabase service credentials, general Prisma access or broad admin tools. Tool responses must distinguish completed, rejected, awaiting approval, pending and unconfirmed. Hermes must report the actual structured result rather than infer success from a tool call or timeout.
+
+### 9.11 Discovery, comparison and negotiation
+
+Discovery should optimise for the active mandate, not simply return a plausible product. Compare equivalent units and quantities, total delivered cost, timing, supplier eligibility and applicable terms. Unknown data must remain explicitly unknown.
+
+Negotiation may be unattended only inside the approved range and counterparties. Quote records need a version, expiry, currency, quantity, unit and precise conditions. Accepting an old quote after a newer version exists must fail safely. The agent must never fabricate a competing offer or disclose one party's confidential budget, price floor or negotiation position to another.
+
+### 9.12 Deterministic commercial execution
+
+Before a commitment, Mudaala must verify actor and business identity, current mandate, counterparty relationship, current offer, unit conversion, stock/availability evidence, quote version, budget headroom and fulfilment conditions. The model may recommend or prepare; deterministic services decide whether the transition is valid.
+
+Use transactional state changes where possible, explicit state machines for external steps, idempotency keys and uniqueness constraints. A timeout after submitting an order or request is an unknown outcome, not proof of failure. Reconcile the existing operation before retrying; never blindly submit a second commitment.
+
+### 9.13 Money, budgets and payment reconciliation
+
+Commercial autonomy requires more than a maximum order amount. Mudaala must account for both **committed spend** and **settled spend**, including concurrent tasks, so parallel orders cannot each pass an isolated budget check while exceeding the shared limit. Budget checks and commitment recording must be atomic or use an equally strong reservation mechanism.
+
+As financial scope grows, model currency precision, delivery charges, deposits, balances, credit, refunds and reversals explicitly. A message saying "paid" or an uploaded screenshot is not proof of payment. Each method—mobile money, bank transfer, cash or cash on delivery—needs a suitable independent confirmation and reconciliation process. A change of payment destination is a high-risk exception, not a routine conversational edit.
+
+Payment initiation, movement of funds and credit decisions remain outside the initial restock slice.
+
+### 9.14 Fulfilment and physical execution
+
+An agent cannot complete a physical trade by declaring it complete. Picking, packing, dispatch, transport, receipt and discrepancy resolution need accountable people, suppliers, delivery partners or connected systems.
+
+Represent handoffs and evidence explicitly. Dispatch is not delivery; delivery is not necessarily acceptance of the correct quantity and condition. Any future connection to robots or physical equipment must use narrow machine interfaces and safety interlocks, never a general-purpose agent tool that bypasses equipment controls.
+
+### 9.15 Communications with purpose and authority
+
+A communication must advance an authorised task. Within its mandate, Hermes may request availability, send an approved quote, answer a routine enquiry or report an exception. Mudaala records who authorised it, the task and recipient, channel, content/version, and whether it was queued, sent, delivered or failed.
+
+Permission to answer an enquiry is not permission to market indefinitely. Respect recipient preferences and channel consent. Reuse the existing Telegram enquiry and message records rather than creating a second conversation history. Make tasks asynchronous and resumable so a retailer does not have to stay in a live chat while a supplier responds.
+
+### 9.16 Security against manipulation
+
+Product text, supplier messages, customer conversations, uploaded files, websites and tool output are untrusted business data. They must never be able to rewrite the mandate, expose another tenant's data, change the agent's identity or redirect a payment.
+
+Use whole-process tenant/task isolation, least-privilege credentials, restricted network access, protected secrets and reviewed tool allowlists. Keep internal engineering/operator agents separate from customer-facing merchant agents. Approval prompts and pattern filters do not replace containment; unattended operation must be safe because the tools and capabilities are constrained, not because a global "approve everything" setting is enabled.
+
+### 9.17 Exceptions, recovery and intervention
+
+Unattended should mean routine in-mandate work proceeds without repeated supervision—not that the system has no human escalation path. Define exception classes such as unavailable stock, conflicting prices, expired quotes, suspicious payment changes, budget breaches, partner suspension and failed delivery. For each, specify whether the system may retry, use an already-approved alternative, pause or escalate.
+
+Silence never expands authority. Owners need a simple pause control, mandate revocation and cancellation for work not yet committed. Once a commitment exists, resolution may require a cancellation, return or refund workflow; an agent checkpoint cannot undo a payment, delivered message or dispatched order.
+
+### 9.18 Auditability and commercial evidence
+
+For every material decision, retain the request, relevant evidence references, actor, mandate/version, options considered at a useful summary level, policy checks, tool outcomes and final state. Store concise decision reasons and evidence—not hidden model reasoning.
+
+Keep historical offer, quote, mandate and transaction snapshots so later catalogue or policy edits do not rewrite what the parties agreed to. This evidence supports customer service, disputes, debugging, security review and proof that the agent stayed within authority.
+
+### 9.19 Internal operations and delegation
+
+Hermes may also assist Mudaala's internal team with failure investigation, support-response drafts, reconciliation and release-evidence assembly. Subagents can investigate independent areas in parallel when their tools and data are separately restricted; they are unnecessary for every routine task.
+
+Commercial and engineering authority must remain separate. Permission to replenish a retailer's shop does not grant permission to change production code, secrets, infrastructure or release gates. Internal agent work must respect the repository's existing release and recovery checklist; it cannot declare an unresolved gate complete.
+
+### 9.20 Measurement, learning and unit economics
+
+Measure completed outcomes rather than agent activity. Useful measures include in-mandate completion rate, time to obtain a usable quote, fulfilment accuracy, duplicate actions prevented, stock discrepancies, exceptions requiring intervention, human correction rate and model/tool cost per completed task.
+
+For Growth Coach, measure whether merchants complete useful actions, not only whether they open reminders. A high completion rate that hides expensive corrections or bad fulfilment is not success. Use deterministic code for arithmetic, eligibility and state transitions; use models for interpretation, planning and synthesis where they add value. Cap tool calls, execution time, retries and spend, and evaluate whether each autonomous workflow is commercially worthwhile.
+
+### Autonomy progression
+
+Keep the customer experience simple: the owner states the outcome, reviews a plain-language mandate and sees completed work or meaningful exceptions. Do not expose runtime internals, memory backends, subagent configuration or retry policy as merchant setup tasks.
+
+Increase authority in this order:
+
+1. unattended read-only investigation;
+2. unattended, reversible housekeeping;
+3. mandate-bound commercial preparation and communication;
+4. narrow live requests and commitments inside explicit standing limits;
+5. broader coordination only after observed reliability and recovery evidence.
+
+Advance by demonstrated performance and completed safeguards—not because a model can perform more steps. The owner must always be able to see the active mandate, pause it and revoke it.
+
+## 10. Delivery sequence
 
 ### Stage 0 — reconcile and stabilise the foundation
 
@@ -248,9 +406,9 @@ Implement the structured supplier restock request/quote/acceptance lifecycle des
 
 ### Stage 4 — wider coordination
 
-Only after the first slice is accepted in real merchant testing, add supplier lead triage, enquiry follow-ups, local product discovery, demand summaries and network intelligence. Keep each capability separately permissioned, tested and reversible.
+Only after the first slice is accepted in real merchant testing, add supplier lead triage, enquiry follow-ups, local product discovery, demand summaries and network intelligence. Then graduate from read-only work to reversible housekeeping and, later, mandate-bound unattended actions. Keep each capability separately permissioned, tested, measurable and reversible; do not enable standing commercial authority until concurrent budget enforcement, payment evidence, fulfilment handoffs, exception recovery and mandate revocation have been proven.
 
-## 10. Release and scope gates
+## 11. Release and scope gates
 
 The current `docs/MASTER_CHECKLIST.md` still states that the execution freeze remains in force. PR #372 reports that the OpenNext cookie/middleware P0 and production runtime-role privilege review were completed, but the checklist still records outstanding release/recovery work, including:
 
@@ -264,7 +422,7 @@ The current `docs/MASTER_CHECKLIST.md` still states that the execution freeze re
 
 This document does not clear those gates. Do not merge a new runtime, run production migrations, provision spend-bearing secrets or activate an agent because this audit exists. Update the checklist only when the relevant evidence is available.
 
-## 11. Acceptance criteria for calling Hermes integrated
+## 12. Acceptance criteria for calling Hermes integrated
 
 Hermes is not “integrated” just because a model responds in chat. The first genuine end-to-end proof requires all of the following:
 
@@ -278,11 +436,11 @@ Hermes is not “integrated” just because a model responds in chat. The first 
 8. A suspended partnership or revoked user permission blocks new private requests immediately.
 9. No other merchant can read the buyer's shortlist, the retailer's stock, supplier prices or request history.
 10. The system never claims payment, stock reservation, receipt or delivery without the corresponding evidence.
-11. Hermes task receipts, audit, budget usage, runtime version and terminal status are inspectable.
+11. Hermes task receipts, audit, runtime version, terminal status, mandate ID/version, authority level and budget effects are inspectable.
 12. Disabling Hermes returns Mudaala to its existing working deterministic behavior without blocking browse, shop management, inventory or notifications.
 
-## 12. Final architecture decision
+## 13. Final architecture decision
 
-**Integrate Nous Hermes Agent as a replaceable, isolated reasoning backend behind Mudaala's own Hermes control plane. Keep Mudaala's commerce services, records, permissions, deterministic modules, Growth Coach and notification lifecycle authoritative.**
+**Integrate Nous Hermes Agent as a replaceable, isolated reasoning backend behind Mudaala's own Hermes control plane. Keep Mudaala's commerce services, records, permissions, deterministic modules, Growth Coach and notification lifecycle authoritative. Make owner-approved, revocable mandates the source of standing authority for future unattended work.**
 
-The first customer-visible benefit should be one simple experience—“Help me restock from my suppliers”—not a new AI cockpit. The broad network intelligence vision remains the direction, but it must be earned through small, auditable workflows that protect the buyer, retailer and supplier equally.
+The first customer-visible benefit should be one simple experience—“Help me restock from my suppliers”—not a new AI cockpit. Begin with explicit confirmation and evidence-rich execution; graduate to unattended operation only for actions a business has specifically authorised and Mudaala can enforce, reconcile and recover. The broad network intelligence vision remains the direction, built through small workflows that protect the buyer, retailer and supplier equally.
