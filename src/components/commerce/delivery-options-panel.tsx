@@ -117,6 +117,7 @@ export function DeliveryOptionsPanel() {
         await Promise.all(active.filter((option) => option.isFastDelivery).map((option) =>
           apiPatch(`/api/my/delivery-options/${option.id}`, { isFastDelivery: false }),
         ))
+        setForm((current) => ({ ...current, isFastDelivery: false }))
         await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
       await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
       } catch (error) {
@@ -174,10 +175,7 @@ export function DeliveryOptionsPanel() {
         <Input type="number" min="0" step="1" value={form.fee} placeholder="Delivery fee (UGX)" onChange={(e) => setForm((v) => ({ ...v, fee: e.target.value }))} />
         <div className="grid grid-cols-2 gap-2"><Input aria-label="Minimum days" type="number" min="0" max="60" value={form.minDays} onChange={(e) => setForm((v) => ({ ...v, minDays: e.target.value }))} /><Input aria-label="Maximum days" type="number" min="0" max="60" value={form.maxDays} onChange={(e) => setForm((v) => ({ ...v, maxDays: e.target.value }))} /></div>
       </div>
-      <label className="mt-3 flex items-start gap-2 text-sm">
-        <input type="checkbox" checked={form.isFastDelivery} disabled={form.method === 'PICKUP' || !deliveryAvailable} onChange={(event) => setForm((current) => ({ ...current, isFastDelivery: event.target.checked }))} />
-        <span><span className="font-medium">Fast delivery</span><span className="block text-xs text-muted-foreground">Requires a district or area and a clear delivery estimate. Buyers see this claim only while this option is active.</span></span>
-      </label>
+      {form.isFastDelivery ? <p className="mt-3 text-xs text-muted-foreground">This new option will be marked Fast delivery after you add its area and delivery window.</p> : null}
       <Button className="mt-3" size="sm" disabled={saving || !form.name.trim() || !form.minDays || !form.maxDays || Number(form.maxDays) < Number(form.minDays) || (form.isFastDelivery && !form.area.trim() && !form.district.trim())} onClick={() => void createOption()}><Plus className="mr-1 size-3.5" /> Add delivery option</Button>
       <div className="mt-4 space-y-2">
         {query.isLoading ? <p className="text-xs text-muted-foreground">Loading delivery options…</p> : null}
