@@ -50,7 +50,7 @@ def test_mcp_post_signature_binds_the_exact_merchant_capability_body(monkeypatch
     body = b'{"capability":"v1.encrypted-merchant-grant"}'
     headers = _signed_headers(path, "POST", body)
     body_hash = hashlib.sha256(body).hexdigest()
-    canonical = "\\n".join([
+    canonical = "\n".join([
         "nous-hermes",
         "secret-v1",
         "POST",
