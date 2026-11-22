@@ -17,12 +17,12 @@ import { useToast } from '@/hooks/use-toast'
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/client'
 import type { Listing } from '@/lib/client'
 import { REFRESH_COOLDOWN_HOURS, LISTING_ACTIVE_DAYS } from '@/lib/constants'
-import { expiryLabel, timeAgo } from '@/lib/format'
+import { expiryLabel, formatPrice, timeAgo } from '@/lib/format'
+import { unitLabel } from '@/lib/constants'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
-import { ListingCard } from './listing-card'
 import { ListingListSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
 import { ErrorState } from './listings-browse'
@@ -125,7 +125,7 @@ export function MyListings() {
         </p>
       </div>
 
-      <div className="space-y-3">
+      <div className="divide-y divide-border/70" aria-label="Your product listings">
         {listings.map((listing) => {
           const cooldownEnds = new Date(new Date(listing.refreshedAt).getTime() + REFRESH_COOLDOWN_HOURS * 3_600_000)
           const canRefresh = listing.status === 'ACTIVE' && cooldownEnds.getTime() <= Date.now()
@@ -133,142 +133,182 @@ export function MyListings() {
           const hours = Math.ceil(nextRefreshIn / 3_600_000)
           const rowBusy = activeAction?.id === listing.id
           const refreshing = rowBusy && activeAction?.key === 'refresh'
+          const priceLabel = listing.type === 'REQUEST'
+            ? listing.price === null
+              ? copy.common.askPrice
+              : `${copy.common.budget}: ${formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}`
+            : formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)
+          const locationLabel = [listing.area, listing.county].filter(Boolean).join(', ')
 
           return (
-            <ListingCard
-              key={listing.id}
-              listing={listing}
-              onOpen={(id) => navigate({ name: 'listing', id })}
-              showStatus
-              actions={
-                <div className="space-y-2">
-                  {/* The seller's own photo-less ad: the honest nudge, with
-                      the upload one tap away. Photos get more calls. */}
-                  {listing.photos.length === 0 ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-primary/30 bg-accent/40 px-2.5 py-2">
-                      <p className="flex items-center gap-1.5 text-xs font-medium text-foreground/85">
-                        <Camera className="size-3.5 shrink-0 text-primary" aria-hidden />
-                        {copy.listing.addPhotoTitle}
-                      </p>
+            <article key={listing.id} data-testid="listing-workspace-row" className="py-3.5 first:pt-1 last:pb-1">
+              <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div className="flex min-w-0 items-start gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate({ name: 'listing', id: listing.id })}
+                    className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/80 bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    aria-label={`Open ${listing.title}`}
+                  >
+                    {listing.photos[0] ? (
+                      <img src={listing.photos[0]} alt="" loading="lazy" className="size-full object-cover" />
+                    ) : (
+                      <Camera className="size-5 text-muted-foreground" aria-hidden />
+                    )}
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-sm bg-secondary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-foreground/80">
+                        {listing.type === 'OFFER' ? 'Offer' : 'Request'}
+                      </span>
+                      <span className="text-[10px] font-medium capitalize text-muted-foreground">
+                        {listing.status.toLowerCase().replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate({ name: 'edit', id: listing.id })}
+                      className="mt-1 block max-w-full truncate text-left text-sm font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:underline"
+                      aria-label={`Edit ${listing.title}`}
+                    >
+                      {listing.title}
+                    </button>
+                    <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-foreground">{priceLabel}</p>
+                    <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                      {listing.status === 'ACTIVE' ? (
+                        <label className="flex items-center gap-1.5">
+                          Availability
+                          <select
+                            aria-label={`Availability for ${listing.title}`}
+                            value={listing.availabilityStatus || 'UNKNOWN'}
+                            disabled={rowBusy}
+                            onChange={async (event) => {
+                              const availabilityStatus = event.target.value
+                              setActiveAction({ id: listing.id, key: 'availability' })
+                              try {
+                                await apiPatch(`/api/listings/${listing.id}`, { availabilityStatus })
+                                await invalidate()
+                                toast({ title: 'Availability updated' })
+                              } catch (err) {
+                                toast({ title: 'Could not update availability', description: err instanceof Error ? err.message : 'Try again.', variant: 'destructive' })
+                              } finally { setActiveAction(null) }
+                            }}
+                            className="h-7 rounded-md border border-input bg-background px-2 text-[11px] text-foreground"
+                          >
+                            <option value="UNKNOWN">Not confirmed</option>
+                            <option value="IN_STOCK">In stock</option>
+                            <option value="AVAILABLE_ON_ORDER">Available on order</option>
+                            <option value="OUT_OF_STOCK">Out of stock</option>
+                          </select>
+                        </label>
+                      ) : null}
+                      <span
+                        key={expiryFlash?.id === listing.id ? `flash-${expiryFlash.tick}` : 'static'}
+                        className={cn('text-[11px] text-muted-foreground', expiryFlash?.id === listing.id && 'flash-good')}
+                      >
+                        {listing.status === 'ACTIVE' ? expiryLabel(listing.expiresAt) : copy.mySales.notActive}
+                      </span>
+                      {locationLabel ? <span className="truncate">{locationLabel}</span> : null}
+                      <span>{timeAgo(listing.refreshedAt)}</span>
+                    </div>
+                    {listing.photos.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => navigate({ name: 'edit', id: listing.id })}
+                        className="mt-1.5 text-[11px] font-medium text-primary underline-offset-2 hover:underline"
+                      >
+                        {copy.listing.addPhotoTitle} · {copy.listing.addPhotoCta}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                  {listing.status === 'ACTIVE' ? (
+                    <>
                       <Button
                         size="sm"
                         variant="outline"
-                        className="press h-7 gap-1 px-2.5 text-xs"
+                        className="h-9 gap-1.5 px-3 font-semibold press"
+                        disabled={rowBusy}
                         onClick={() => navigate({ name: 'edit', id: listing.id })}
                       >
-                        {copy.listing.addPhotoCta}
+                        <Pencil className="size-3.5" aria-hidden /> {copy.mySales.edit}
                       </Button>
-                    </div>
-                  ) : null}
-                  {listing.status === 'ACTIVE' ? (
-                    <label className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      Availability
-                      <select
-                        aria-label={`Availability for ${listing.title}`}
-                        value={listing.availabilityStatus || 'UNKNOWN'}
-                        disabled={rowBusy}
-                        onChange={async (event) => {
-                          const availabilityStatus = event.target.value
-                          setActiveAction({ id: listing.id, key: 'availability' })
-                          try {
-                            await apiPatch(`/api/listings/${listing.id}`, { availabilityStatus })
-                            await invalidate()
-                            toast({ title: 'Availability updated' })
-                          } catch (err) {
-                            toast({ title: 'Could not update availability', description: err instanceof Error ? err.message : 'Try again.', variant: 'destructive' })
-                          } finally { setActiveAction(null) }
-                        }}
-                        className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-9 gap-1.5 px-2.5 text-muted-foreground press"
+                        disabled={rowBusy || !canRefresh}
+                        onClick={() => refreshMutation.mutate(listing.id)}
+                        title={canRefresh ? copy.mySales.refresh : copy.mySales.refreshCooldown(hours)}
                       >
-                        <option value="UNKNOWN">Not confirmed</option>
-                        <option value="IN_STOCK">In stock</option>
-                        <option value="AVAILABLE_ON_ORDER">Available on order</option>
-                        <option value="OUT_OF_STOCK">Out of stock</option>
-                      </select>
-                    </label>
-                  ) : null}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    key={expiryFlash?.id === listing.id ? `flash-${expiryFlash.tick}` : 'static'}
-                    className={cn('mr-auto text-xs text-muted-foreground', expiryFlash?.id === listing.id && 'flash-good')}
-                  >
-                    {listing.status === 'ACTIVE' ? expiryLabel(listing.expiresAt) : copy.mySales.notActive}
-                  </span>
-
-                  {listing.status === 'ACTIVE' ? (
+                        <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />
+                        {canRefresh ? copy.mySales.refresh : copy.mySales.refreshIn(hours)}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-9 gap-1.5 px-2.5 text-muted-foreground press"
+                        onClick={() => statusMutation.mutate({ id: listing.id, status: 'FULFILLED' })}
+                        disabled={rowBusy}
+                      >
+                        <CheckCircle2 className="size-3.5" aria-hidden /> {copy.mySales.markFulfilled}
+                      </Button>
+                    </>
+                  ) : (
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-8 gap-1.5 press"
-                      disabled={rowBusy || !canRefresh}
-                      onClick={() => refreshMutation.mutate(listing.id)}
-                      title={canRefresh ? copy.mySales.refresh : copy.mySales.refreshCooldown(hours)}
-                    >
-                      <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />
-                      {canRefresh ? copy.mySales.refresh : copy.mySales.refreshIn(hours)}
-                    </Button>
-                  ) : null}
-
-                  {listing.status === 'ACTIVE' ? (
-                    <Button size="sm" variant="outline" className="h-8 gap-1.5 press" disabled={rowBusy} onClick={() => navigate({ name: 'edit', id: listing.id })}>
-                      <Pencil className="size-3.5" aria-hidden /> {copy.mySales.edit}
-                    </Button>
-                  ) : null}
-
-                  {listing.status === 'ACTIVE' ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 gap-1.5 press"
-                      onClick={() => statusMutation.mutate({ id: listing.id, status: 'FULFILLED' })}
-                      disabled={rowBusy}
-                    >
-                      <CheckCircle2 className="size-3.5" aria-hidden /> {copy.mySales.markFulfilled}
-                    </Button>
-                  ) : null}
-
-                  {(listing.status === 'FULFILLED' || listing.status === 'EXPIRED' || listing.status === 'ARCHIVED') ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 gap-1.5 press"
+                      className="h-9 gap-1.5 press"
                       onClick={() => statusMutation.mutate({ id: listing.id, status: 'ACTIVE' })}
                       disabled={rowBusy}
                       title={copy.mySales.repostHint}
                     >
                       <RotateCcw className="size-3.5" aria-hidden /> {copy.mySales.repost}
                     </Button>
-                  ) : null}
+                  )}
 
-                  {(listing.status === 'ACTIVE' || listing.status === 'FULFILLED') ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 gap-1.5 text-muted-foreground press"
-                      onClick={() => statusMutation.mutate({ id: listing.id, status: 'ARCHIVED' })}
-                      disabled={rowBusy}
+                  <details className="relative">
+                    <summary
+                      className="flex h-9 cursor-pointer list-none items-center rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label={`More actions for ${listing.title}`}
                     >
-                      <Archive className="size-3.5" aria-hidden /> {copy.mySales.archive}
-                    </Button>
-                  ) : null}
-
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 gap-1.5 text-destructive hover:text-destructive press"
-                    onClick={() => setDeleteTarget(listing)}
-                    disabled={rowBusy}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden /> {copy.mySales.delete}
-                  </Button>
-                  </div>
+                      More
+                    </summary>
+                    <div className="absolute right-0 top-full z-30 mt-1 min-w-36 rounded-md border border-border bg-card p-1 shadow-md">
+                      {(listing.status === 'ACTIVE' || listing.status === 'FULFILLED') ? (
+                        <button
+                          type="button"
+                          disabled={rowBusy}
+                          onClick={(event) => {
+                            event.currentTarget.closest('details')?.removeAttribute('open')
+                            statusMutation.mutate({ id: listing.id, status: 'ARCHIVED' })
+                          }}
+                          className="flex w-full items-center rounded px-2.5 py-2 text-left text-sm text-foreground hover:bg-secondary disabled:opacity-50"
+                        >
+                          <Archive className="mr-2 size-3.5" aria-hidden /> {copy.mySales.archive}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={rowBusy}
+                        onClick={(event) => {
+                          event.currentTarget.closest('details')?.removeAttribute('open')
+                          setDeleteTarget(listing)
+                        }}
+                        className="flex w-full items-center rounded px-2.5 py-2 text-left text-sm text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                      >
+                        <Trash2 className="mr-2 size-3.5" aria-hidden /> {copy.mySales.delete}
+                      </button>
+                    </div>
+                  </details>
                 </div>
-              }
-            />
+              </div>
+            </article>
           )
         })}
       </div>
-
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

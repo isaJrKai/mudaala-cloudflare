@@ -332,17 +332,33 @@ export function ListingsBrowse() {
 
   const renderCategoryShelf = (group: typeof marketplaceCategoryGroups[number], index: number) => (
     <section key={group.key} className="min-w-0 space-y-3" aria-labelledby={`category-${group.key}-heading`}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={`category-${group.key}-heading`} className="text-base font-semibold tracking-tight">{group.label}</h2>
-          <p className="text-[11px] text-muted-foreground">
-            {group.items.length} {group.items.length === 1 ? 'product' : 'products'} · {group.shops.length} {group.shops.length === 1 ? 'shop' : 'shops'}
-          </p>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h2 id={`category-${group.key}-heading`} className="text-base font-semibold tracking-tight">{group.label}</h2>
+            <span className="text-[11px] text-muted-foreground">
+              {group.items.length} {group.items.length === 1 ? 'product' : 'products'} · {group.shops.length} {group.shops.length === 1 ? 'shop' : 'shops'}
+            </span>
+          </div>
         </div>
-        <span className="shrink-0 text-[11px] text-muted-foreground">Explore category</span>
+        {group.items.length > 0 ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 shrink-0 px-2 text-xs"
+            onClick={() => setFilters({ category: group.key, q: '', page: 1 })}
+          >
+            View products
+          </Button>
+        ) : group.shops.length > 0 ? (
+          <span className="shrink-0 text-[11px] text-muted-foreground">Shop discovery</span>
+        ) : null}
       </div>
       {group.items.length > 0 ? renderListingGrid(group.items, index === 0) : (
-        <p className="text-xs text-muted-foreground">No products listed in this category yet.</p>
+        <p className="rounded-md bg-secondary/25 px-2.5 py-2 text-xs text-muted-foreground">
+          No products listed in this category yet.
+        </p>
       )}
       <SpecialOffersSection
         title={`${group.label} offers`}
@@ -358,13 +374,19 @@ export function ListingsBrowse() {
         onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
         onAdd={addToBasket}
       />
-      <ExploreShopsSection shops={group.shops} loading={discoveryQuery.isLoading}
-        onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })} />
-      <ExploreShowroomsSection
-        shops={group.shops}
-        onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
-      />
-      {group.shops.length === 0 && !discoveryQuery.isLoading ? (
+      {group.shops.length > 0 ? (
+        <div className="space-y-3 border-t border-border/60 pt-3">
+          <ExploreShopsSection
+            shops={group.shops}
+            loading={discoveryQuery.isLoading}
+            onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
+          />
+          <ExploreShowroomsSection
+            shops={group.shops}
+            onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
+          />
+        </div>
+      ) : !discoveryQuery.isLoading ? (
         <p className="text-xs text-muted-foreground">No shops in this category yet.</p>
       ) : null}
     </section>
@@ -566,7 +588,7 @@ export function ListingsBrowse() {
         </>
       ) : data ? (
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start lg:gap-4">
-          <div className={isFetching ? 'space-y-3 opacity-60 transition-opacity' : 'space-y-3'}>
+          <div className={isFetching ? (showDiscoverySections ? 'space-y-7 opacity-60 transition-opacity' : 'space-y-3 opacity-60 transition-opacity') : showDiscoverySections ? 'space-y-7' : 'space-y-3'}>
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div className="min-w-0">
                 <h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">
@@ -696,26 +718,36 @@ function ExploreShopsSection({
   }, [])
   if (groups.length === 0 && !loading) return null
   return (
-    <div className="space-y-4" aria-label="Shop discovery by business category">
+    <div className="space-y-2.5" aria-label="Shop discovery by business category">
       {groups.map((group) => (
-        <section key={group.key} className="min-w-0 space-y-2" aria-labelledby={`shop-category-${group.key}-heading`}>
+        <section key={group.key} className="min-w-0 space-y-1.5" aria-label={`${group.label} shops`}>
           <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 id={`shop-category-${group.key}-heading`} className="text-base font-semibold tracking-tight">{group.label} shops</h2>
-              <p className="text-[11px] text-muted-foreground">{group.shops.length} local {group.shops.length === 1 ? 'shop' : 'shops'}</p>
-            </div>
-            <span className="text-xs text-muted-foreground">Meet local sellers</span>
+            <h3 className="text-xs font-semibold text-foreground">Shops in this category</h3>
+            <span className="text-[11px] text-muted-foreground">{group.shops.length} local {group.shops.length === 1 ? 'shop' : 'shops'}</span>
           </div>
-          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2 scrollbar-slim" role="list" aria-label={`${group.label} shops on Mudaala`}>
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 scrollbar-slim" role="list" aria-label={`${group.label} shops on Mudaala`}>
             {group.shops.map((shop) => (
-              <button key={shop.id} type="button" role="listitem" onClick={() => onOpenShop(shop.id)}
-                className="press flex w-[104px] shrink-0 flex-col items-center gap-1.5 rounded-lg border bg-card px-2 py-2 text-center hover:border-primary/40 hover:bg-secondary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                aria-label={`Explore ${shop.name}, ${group.label} shop`}>
-                {shop.photoUrl ? <img src={shop.photoUrl} alt="" loading="lazy" className="size-16 rounded-lg border border-border object-cover" /> : (
-                  <span className="flex size-16 items-center justify-center rounded-lg border border-border bg-secondary text-primary"><Store className="size-6" aria-hidden /></span>
+              <button
+                key={shop.id}
+                type="button"
+                role="listitem"
+                onClick={() => onOpenShop(shop.id)}
+                className="press flex w-48 shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-secondary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label={`Explore ${shop.name}, ${group.label} shop`}
+              >
+                {shop.photoUrl ? (
+                  <img src={shop.photoUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />
+                ) : (
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-secondary text-primary">
+                    <Store className="size-4" aria-hidden />
+                  </span>
                 )}
-                <span className="line-clamp-2 w-full break-words text-xs font-semibold leading-tight">{shop.name}</span>
-                <span className="line-clamp-1 w-full text-[10px] leading-tight text-muted-foreground">{[shop.area, shop.county].filter(Boolean).join(', ') || group.label}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block line-clamp-1 break-words text-xs font-semibold leading-tight">{shop.name}</span>
+                  <span className="mt-0.5 block line-clamp-1 text-[10px] leading-tight text-muted-foreground">
+                    {[shop.area, shop.county].filter(Boolean).join(', ') || group.label}
+                  </span>
+                </span>
               </button>
             ))}
           </div>
@@ -723,8 +755,10 @@ function ExploreShopsSection({
       ))}
       {groups.length === 0 && loading ? (
         <div className="space-y-2" aria-label="Loading shop categories" aria-busy="true">
-          <div className="h-4 w-36 animate-pulse rounded bg-muted" />
-          <div className="flex gap-3 overflow-hidden" aria-hidden>{[0, 1, 2, 3, 4].map((key) => <span key={key} className="h-24 w-24 shrink-0 animate-pulse rounded-lg bg-muted" />)}</div>
+          <div className="h-3 w-28 animate-pulse rounded bg-muted" />
+          <div className="flex gap-2 overflow-hidden" aria-hidden>
+            {[0, 1, 2, 3, 4].map((key) => <span key={key} className="h-12 w-40 shrink-0 animate-pulse rounded-md bg-muted" />)}
+          </div>
         </div>
       ) : null}
     </div>

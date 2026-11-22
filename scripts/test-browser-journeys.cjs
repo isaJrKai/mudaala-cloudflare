@@ -503,10 +503,10 @@ async function verifyListingLifecycle(browser) {
 
     await page.goto(base + '/#/my-listings', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.getByRole('heading', { name: /my listings/i }).waitFor({ state: 'visible', timeout });
-    const listingCard = () => page.locator('div.overflow-hidden.rounded-lg.border.bg-card').filter({ hasText: editedTitle });
-    const originalCard = page.locator('div.overflow-hidden.rounded-lg.border.bg-card').filter({ hasText: title });
+    const listingCard = () => page.getByTestId('listing-workspace-row').filter({ hasText: editedTitle });
+    const originalCard = page.getByTestId('listing-workspace-row').filter({ hasText: title });
     await originalCard.waitFor({ state: 'visible', timeout });
-    await originalCard.getByRole('button', { name: /edit/i }).click();
+    await originalCard.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.waitForFunction(() => window.location.hash.startsWith('#/edit/'), null, { timeout });
     await page.locator('#e-title').waitFor({ state: 'visible', timeout });
     await page.locator('#e-title').fill(editedTitle);
@@ -551,6 +551,7 @@ async function verifyListingLifecycle(browser) {
     await page.getByRole('heading', { name: /my listings/i }).waitFor({ state: 'visible', timeout });
     const card = listingCard();
     await card.waitFor({ state: 'visible', timeout });
+    await card.locator('summary').click();
     await card.getByRole('button', { name: /delete/i }).click();
     const confirmation = page.getByRole('alertdialog');
     await confirmation.waitFor({ state: 'visible', timeout });
@@ -615,6 +616,7 @@ async function verifyOpeningHoursSchedule(browser) {
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
 
+    await page.getByRole('button', { name: 'Build a weekly schedule', exact: true }).click();
     const builder = page.getByRole('group', { name: 'Weekly opening schedule' });
     await builder.waitFor({ state: 'visible', timeout });
     await builder.getByRole('button', { name: 'Daily', exact: true }).click();
@@ -622,6 +624,10 @@ async function verifyOpeningHoursSchedule(browser) {
     await page.locator('#bp-close-time').fill('18:00');
     await builder.getByRole('button', { name: 'Use this schedule' }).click();
     await page.waitForFunction(() => document.querySelector('#bp-hours')?.value === 'Daily, 8:30 am - 6:00 pm', null, { timeout });
+
+    // Applying a schedule collapses the builder; reopen it to test a custom day selection.
+    await page.getByRole('button', { name: 'Edit weekly schedule', exact: true }).click();
+    await builder.waitFor({ state: 'visible', timeout });
 
     // Verify individual days remain selectable on a narrow phone viewport.
     await builder.getByRole('button', { name: 'Clear days', exact: true }).click();
@@ -654,6 +660,10 @@ async function verifyOpeningHoursSchedule(browser) {
     const reloadProfile = await reloadProfilePromise;
     if (!reloadProfile.ok()) throw new Error('Reloading opening-hours profile failed: HTTP ' + reloadProfile.status());
     await page.waitForFunction((value) => document.querySelector('#bp-hours')?.value === value, expectedHours, { timeout });
+    // The weekly builder stays collapsed after a fresh load; reopen it before
+    // asserting the persisted individual-day selections.
+    await page.getByRole('button', { name: 'Edit weekly schedule', exact: true }).click();
+    await builder.waitFor({ state: 'visible', timeout });
     await page.waitForFunction(() => {
       const monday = document.querySelector('input[aria-label="Monday"]')
       const wednesday = document.querySelector('input[aria-label="Wednesday"]')
