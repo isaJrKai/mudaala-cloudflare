@@ -5,26 +5,28 @@
   "owner": "merchant-intelligence",
   "status": "active",
   "purpose": "Analyse only the requesting signed-in merchant's own Mudaala shop using owner-scoped aggregate analytics and deterministic MCI-27 evidence.",
-  "allowed_tools": ["get_my_merchant_performance"],
+  "allowed_tools": [
+    "get_my_merchant_performance"
+  ],
   "forbidden_actions": [
     "read_another_merchants_data",
     "request_or_select_a_merchant_id",
-    "read_customer_contact_details",
-    "read_private_messages",
+    "read_customer_contacts_or_messages",
     "access_admin_account",
     "access_admin_dashboard",
     "direct_database_access",
     "mutate_commerce_records",
-    "send_external_messages",
-    "send_notifications",
+    "send_external_messages_or_notifications",
     "change_roles_or_permissions",
     "payments_or_transfers",
     "deploy_code",
     "access_secrets"
   ],
-  "task_types": ["RUN_MERCHANT_PERFORMANCE_ANALYSIS"],
+  "task_types": [
+    "RUN_MERCHANT_PERFORMANCE_ANALYSIS"
+  ],
   "inputs": "request and encrypted owner-scoped capability",
-  "outputs": "TaskResult grounded in the requesting merchant's aggregate MCI-27 analysis",
+  "outputs": "TaskResult grounded in owner-scoped MCI-27 aggregates",
   "test_command": "python -m pytest intelligence/hermes/tests/",
   "evidence_links": []
 }
