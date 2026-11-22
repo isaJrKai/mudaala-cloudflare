@@ -11,6 +11,7 @@ def test_mcp_service_signature_matches_mudaala_hmac_contract(monkeypatch):
     monkeypatch.setenv("MUDAALA_HERMES_TOOL_SECRET_ID", "secret-v1")
     monkeypatch.setenv("MUDAALA_HERMES_TOOL_SECRET", "test-shared-secret")
     monkeypatch.setattr("hermes.mcp_server.time.time", lambda: 1_800_000_000)
+    monkeypatch.setattr("hermes.mcp_server.secrets.token_hex", lambda _n: "a" * 32)
 
     path = "/api/internal/hermes/overview"
     headers = _signed_headers(path)
@@ -21,6 +22,7 @@ def test_mcp_service_signature_matches_mudaala_hmac_contract(monkeypatch):
         "GET",
         path,
         "1800000000",
+        "a" * 32,
         body_hash,
     ])
     expected = hmac.new(
@@ -32,6 +34,7 @@ def test_mcp_service_signature_matches_mudaala_hmac_contract(monkeypatch):
     assert headers["x-mudaala-hermes-caller"] == "nous-hermes"
     assert headers["x-mudaala-hermes-secret-id"] == "secret-v1"
     assert headers["x-mudaala-hermes-timestamp"] == "1800000000"
+    assert headers["x-mudaala-hermes-nonce"] == "a" * 32
     assert headers["x-mudaala-hermes-signature"] == expected
 
 
