@@ -62,7 +62,7 @@ def test_api_server_startup_is_restricted_to_the_private_mudaala_mcp(tmp_path):
         "connect_timeout": 10,
         "trust": "untrusted",
         "tools": {
-            "include": ["get_platform_health", "get_platform_overview"],
+            "include": ["get_platform_health", "get_platform_overview", "get_my_merchant_performance"],
             "resources": False,
             "prompts": False,
         },
