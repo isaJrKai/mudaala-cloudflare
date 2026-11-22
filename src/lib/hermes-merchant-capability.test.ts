@@ -1,0 +1,66 @@
+import { expect, test } from 'bun:test'
+import {
+  createMerchantAnalyticsCapability,
+  createMerchantTaskAccessCapability,
+  verifyMerchantAnalyticsCapability,
+  verifyMerchantTaskAccessCapability,
+} from './hermes-merchant-capability'
+
+const SECRET = 'test-capability-key-with-at-least-32-bytes'
+
+function withSecret(run: () => void) {
+  const previous = process.env.HERMES_MERCHANT_CAPABILITY_SECRET
+  process.env.HERMES_MERCHANT_CAPABILITY_SECRET = SECRET
+  try {
+    run()
+  } finally {
+    if (previous === undefined) delete process.env.HERMES_MERCHANT_CAPABILITY_SECRET
+    else process.env.HERMES_MERCHANT_CAPABILITY_SECRET = previous
+  }
+}
+
+test('merchant analytics capability is encrypted, scoped and period bounded', () => {
+  withSecret(() => {
+    const ownerId = 'private-user-id-123'
+    const token = createMerchantAnalyticsCapability(ownerId, 28)
+    expect(token).not.toContain(ownerId)
+    expect(token.startsWith('v1.')).toBe(true)
+    expect(verifyMerchantAnalyticsCapability(token)).toMatchObject({
+      scope: 'merchant_analytics:read',
+      sub: ownerId,
+      periodDays: 28,
+    })
+  })
+})
+
+test('merchant analytics capability cannot be used for another owner or modified token', () => {
+  withSecret(() => {
+    const token = createMerchantAnalyticsCapability('owner-a', 7)
+    expect(verifyMerchantAnalyticsCapability(token)?.sub).toBe('owner-a')
+    const changed = token.slice(0, -1) + (token.endsWith('a') ? 'b' : 'a')
+    expect(verifyMerchantAnalyticsCapability(changed)).toBeNull()
+  })
+})
+
+test('task access capability is bound to the signed-in owner and exact task id', () => {
+  withSecret(() => {
+    const taskId = 'task-0123456789abcdef'
+    const token = createMerchantTaskAccessCapability('owner-a', taskId)
+    expect(verifyMerchantTaskAccessCapability(token, 'owner-a', taskId)).toBe(true)
+    expect(verifyMerchantTaskAccessCapability(token, 'owner-b', taskId)).toBe(false)
+    expect(verifyMerchantTaskAccessCapability(token, 'owner-a', 'task-fedcba9876543210')).toBe(false)
+  })
+})
+
+test('capability creation fails closed when secret is missing or weak', () => {
+  const previous = process.env.HERMES_MERCHANT_CAPABILITY_SECRET
+  try {
+    delete process.env.HERMES_MERCHANT_CAPABILITY_SECRET
+    expect(() => createMerchantAnalyticsCapability('owner-a', 7)).toThrow(/at least 32 bytes/)
+    process.env.HERMES_MERCHANT_CAPABILITY_SECRET = 'too-short'
+    expect(() => createMerchantAnalyticsCapability('owner-a', 7)).toThrow(/at least 32 bytes/)
+  } finally {
+    if (previous === undefined) delete process.env.HERMES_MERCHANT_CAPABILITY_SECRET
+    else process.env.HERMES_MERCHANT_CAPABILITY_SECRET = previous
+  }
+})
