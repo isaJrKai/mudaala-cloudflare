@@ -50,6 +50,7 @@ const statusLabel: Record<string, string> = {
   READY: 'Ready',
   OUT_FOR_DELIVERY: 'On the way',
   COMPLETED: 'Completed',
+  RETURNED: 'Returned',
   CANCELLED: 'Cancelled',
   EXPIRED: 'Reservation expired',
 }
@@ -73,7 +74,7 @@ export function OrdersView() {
     retry: false,
   })
 
-  async function act(action: 'ACCEPT' | 'REJECT' | 'CANCEL' | 'MARK_PAID' | 'PROCESSING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETE') {
+  async function act(action: 'ACCEPT' | 'REJECT' | 'CANCEL' | 'MARK_PAID' | 'PROCESSING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETE' | 'RETURN') {
     if (!selectedId) return
     setBusy(true)
     try {
@@ -155,6 +156,7 @@ export function OrdersView() {
             {order.status === 'PROCESSING' ? <Button className="w-full" disabled={busy} onClick={() => void act('READY')}>Mark ready</Button> : null}
             {order.status === 'READY' ? <Button className="w-full" disabled={busy} onClick={() => void act('OUT_FOR_DELIVERY')}>Dispatch order</Button> : null}
             {(order.status === 'READY' || order.status === 'OUT_FOR_DELIVERY') && order.paymentStatus === 'PAID' ? <Button className="w-full" disabled={busy} onClick={() => void act('COMPLETE')}>Mark completed</Button> : null}
+            {order.status === 'COMPLETED' && order.paymentStatus === 'PAID' ? <Button className="w-full" variant="outline" disabled={busy} onClick={() => { if (window.confirm('Confirm the full order was returned and the buyer was refunded? Tracked stock will be restored and the sale reversed.')) void act('RETURN') }}>Record full return & restock</Button> : null}
             {(order.status === 'READY' || order.status === 'OUT_FOR_DELIVERY') && order.paymentStatus !== 'PAID' ? <p className="text-xs text-muted-foreground">Confirm the payment received before marking this order completed.</p> : null}
             <p className="text-xs text-muted-foreground">Accepting confirms the order and deducts tracked stock once. Record payment only after checking your own payment receipt.</p>
           </section>
