@@ -1,0 +1,126 @@
+name: Verify OpenNext cookie proxy fix
+
+on:
+  push:
+    branches:
+      - test/opennext-cookie-proxy-1507
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out isolated verification branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the repository's exact locked dependencies
+        run: npm ci
+
+      - name: Create disposable local database schema
+        run: npx prisma db push --skip-generate && npx prisma generate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+
+      - name: Build baseline Worker with locked OpenNext 1.20.18
+        run: npx @opennextjs/cloudflare build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          CRON_SECRET: build-only-placeholder
+          SETTINGS_ENCRYPTION_KEY: build-only-placeholder-key-32chars
+          ADMIN_PHONES: "+256700000000"
+
+      - name: Prove baseline cookie regression in local Worker
+        run: |
+          set -euo pipefail
+          npx wrangler dev --local --ip 127.0.0.1 --port 8790 > /tmp/mudaala-baseline-worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 60); do
+            status="$(curl --silent --output /tmp/mudaala-baseline-no-cookie.json --write-out '%{http_code}' http://127.0.0.1:8790/api/auth/me || true)"
+            if [ "$status" = "200" ]; then ready=1; break; fi
+            sleep 2
+          done
+          if [ "$ready" != "1" ]; then cat /tmp/mudaala-baseline-worker.log; cat /tmp/mudaala-baseline-no-cookie.json || true; exit 1; fi
+          grep -q '"user":null' /tmp/mudaala-baseline-no-cookie.json
+          cookie_status="$(curl --silent --output /tmp/mudaala-baseline-cookie.json --write-out '%{http_code}' -H 'Cookie: mudaala_session=not-a-real-session' http://127.0.0.1:8790/api/auth/me)"
+          if [ "$cookie_status" != "500" ]; then
+            echo "Expected the unpatched Node proxy to return 500 for a cookie-bearing request; received $cookie_status"
+            cat /tmp/mudaala-baseline-cookie.json
+            cat /tmp/mudaala-baseline-worker.log
+            exit 1
+          fi
+          grep -E "Cannot read properties of undefined.*parse|cookieParser" /tmp/mudaala-baseline-worker.log
+          echo "Baseline confirmed: cookie-free /api/auth/me returns 200; dummy-cookie request hits the OpenNext parse failure."
+          kill "$worker_pid" 2>/dev/null || true
+          wait "$worker_pid" 2>/dev/null || true
+          trap - EXIT
+
+      - name: Install upstream OpenNext PR #1507 prerelease without changing repository manifests
+        run: npm install --no-save https://pkg.pr.new/@opennextjs/cloudflare@1507
+
+      - name: Confirm candidate dependency versions
+        run: npm ls @opennextjs/cloudflare @opennextjs/aws cookie
+
+      - name: Rebuild Worker using upstream PR #1507
+        run: npx @opennextjs/cloudflare build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          CRON_SECRET: build-only-placeholder
+          SETTINGS_ENCRYPTION_KEY: build-only-placeholder-key-32chars
+          ADMIN_PHONES: "+256700000000"
+
+      - name: Verify cookie-free and dummy-cookie requests reach the route with the patch
+        run: |
+          set -euo pipefail
+          npx wrangler dev --local --ip 127.0.0.1 --port 8790 > /tmp/mudaala-patched-worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 60); do
+            status="$(curl --silent --output /tmp/mudaala-patched-no-cookie.json --write-out '%{http_code}' http://127.0.0.1:8790/api/auth/me || true)"
+            if [ "$status" = "200" ]; then ready=1; break; fi
+            sleep 2
+          done
+          if [ "$ready" != "1" ]; then cat /tmp/mudaala-patched-worker.log; cat /tmp/mudaala-patched-no-cookie.json || true; exit 1; fi
+          grep -q '"user":null' /tmp/mudaala-patched-no-cookie.json
+          cookie_status="$(curl --silent --output /tmp/mudaala-patched-cookie.json --write-out '%{http_code}' -H 'Cookie: mudaala_session=not-a-real-session' http://127.0.0.1:8790/api/auth/me)"
+          if [ "$cookie_status" != "200" ]; then
+            echo "Patched Worker failed dummy-cookie request: HTTP $cookie_status"
+            cat /tmp/mudaala-patched-cookie.json
+            cat /tmp/mudaala-patched-worker.log
+            exit 1
+          fi
+          grep -q '"user":null' /tmp/mudaala-patched-cookie.json
+          if grep -Eq "Cannot read properties of undefined.*parse|cookieParser" /tmp/mudaala-patched-worker.log; then
+            echo "Patched Worker still logged the cookie parser error"
+            cat /tmp/mudaala-patched-worker.log
+            exit 1
+          fi
+          echo "Patched Worker passed: cookie-free and dummy-cookie /api/auth/me both returned 200 with user=null."
