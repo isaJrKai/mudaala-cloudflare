@@ -5,9 +5,10 @@ repository ships `ScriptedBackend` (deterministic handlers registered per
 task type) which is enough for governed, repeatable procedures and for tests.
 
 `NousHermesBackend` delegates reasoning to the isolated NousResearch Hermes
-Agent API. `RuntimeBackend` keeps deterministic handlers local and routes
-only the explicitly registered platform-operation task to Nous. The control
-plane remains responsible for task identity, budgets, permissions and audit.
+Agent API. `RuntimeBackend` keeps deterministic handlers local and routes only
+the explicitly governed platform-operations and merchant-performance tasks
+to Nous. The control plane remains responsible for task identity, budgets,
+permissions and audit.
 """
 
 from __future__ import annotations
@@ -92,8 +93,9 @@ class RuntimeBackend(ScriptedBackend):
 
     def registered_types(self) -> list[str]:
         registered = super().registered_types()
-        if self.nous_backend.handles("RUN_PLATFORM_OPERATION"):
-            registered.append("RUN_PLATFORM_OPERATION")
+        for task_type in ("RUN_PLATFORM_OPERATION", "RUN_MERCHANT_PERFORMANCE_ANALYSIS"):
+            if self.nous_backend.handles(task_type):
+                registered.append(task_type)
         return sorted(registered)
 
     def execute(self, task_type: str, payload: dict, budget: BudgetState) -> TaskResult:
