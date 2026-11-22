@@ -42,12 +42,17 @@ export const wholesaleProgrammeSaveSchema = z.object({
   }
 })
 
+const supplierPhotoUrlSchema = z.string().trim().min(1).max(500).refine(
+  (value) => value.startsWith('/uploads/') || /^https?:\/\/\S+$/i.test(value),
+  'Invalid photo link',
+)
+
 export const supplierCatalogueItemCreateSchema = z.object({
   title: z.string().trim().min(2).max(120),
   description: z.string().trim().max(500).default(''),
   category: z.string().trim().min(1).max(80),
   unit: z.string().trim().min(1).max(40),
-  photos: z.array(z.string().trim().min(1).max(500)).max(4).default([]),
+  photos: z.array(supplierPhotoUrlSchema).max(4).default([]),
   isPublicPreview: z.boolean().default(true),
 })
 
