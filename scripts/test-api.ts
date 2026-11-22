@@ -3403,6 +3403,257 @@ async function main() {
     ok('21a.17 exports use CSV content type and preserve void history', exportProducts.headers.get('content-type')?.includes('text/csv') === true && exportSales.headers.get('content-type')?.includes('text/csv') === true && exportStock.headers.get('content-type')?.includes('text/csv') === true && productsCsv.includes('Business ledger test product') && salesCsv.includes('VOIDED') && stockCsv.includes('RESTOCK'))
   }
 
+  console.log('\n== 21a.1 Orders, variant reservations, stock deduction and delivery ==')
+  {
+    const orderSeller: Jar = { cookie: '' }
+    const orderBuyer: Jar = { cookie: '' }
+    const secondBuyer: Jar = { cookie: '' }
+    await register(orderSeller, uniquePhone(), 'Order Seller', 'quiet-harbor-31')
+    await register(orderBuyer, uniquePhone(), 'Order Buyer', 'quiet-harbor-32')
+    const sellerProfile = await call('PUT', '/api/profile', {
+      businessName: 'Order Seller Shop ' + RUN_TAG,
+      photoUrl: null,
+      category: 'other',
+      description: 'Seller profile for order lifecycle tests.',
+      county: 'Kampala',
+      area: 'Central',
+      phone: orderSeller.user!.phone,
+      whatsapp: null,
+      hours: null,
+    }, orderSeller)
+    ok('order seller has an active business profile', sellerProfile.status === 200 && sellerProfile.json?.profile?.businessName === 'Order Seller Shop ' + RUN_TAG)
+
+    const orderListingRes = await call('POST', '/api/listings', {
+      ...validListing,
+      title: 'Variant order lifecycle fixture ' + RUN_TAG,
+      price: 15000,
+      quantity: 4,
+      unit: 'piece',
+    }, orderSeller)
+    const orderListingId = orderListingRes.json?.listing?.id ?? ''
+    const orderProductRes = await call('POST', '/api/my/business-products', {
+      name: 'Variant order inventory ' + RUN_TAG,
+      sku: 'ORD-' + RUN_TAG,
+      unit: 'piece',
+      currency: 'UGX',
+      sellingPrice: 15000,
+      costPrice: 8000,
+      openingStock: 4,
+      reorderLevel: 0,
+      trackInventory: true,
+    }, orderSeller)
+    const orderProductId = orderProductRes.json?.product?.id ?? ''
+    const variantRes = orderListingId && orderProductId
+      ? await call('PUT', `/api/listings/${orderListingId}/variants`, {
+          variants: [{
+            label: 'Blue / M',
+            options: { Color: 'Blue', Size: 'M' },
+            sku: 'ORDV-' + RUN_TAG,
+            price: 15000,
+            stockQuantity: 4,
+            trackInventory: true,
+            availabilityStatus: 'IN_STOCK',
+            photos: [],
+            businessProductId: orderProductId,
+          }],
+        }, orderSeller)
+      : { status: 0, json: null }
+    const variantId = variantRes.json?.variants?.[0]?.id ?? ''
+    ok('21a.1 variant listing, ledger product and explicit stock link are created', orderListingRes.status === 201 && orderProductRes.status === 201 && variantRes.status === 200 && Boolean(variantId))
+
+    const invalidFastDelivery = await call('POST', '/api/my/delivery-options', {
+      name: 'Fast delivery without an area',
+      method: 'SELLER_DELIVERY',
+      district: null,
+      area: null,
+      fee: 2000,
+      minDays: 0,
+      maxDays: 1,
+      isFastDelivery: true,
+    }, orderSeller)
+    ok('fast delivery cannot be advertised without a service area', invalidFastDelivery.status === 400)
+
+    const deliveryRes = await call('POST', '/api/my/delivery-options', {
+      name: 'Kampala test delivery',
+      method: 'SELLER_DELIVERY',
+      district: 'Kampala',
+      area: 'Central',
+      fee: 2000,
+      minDays: 1,
+      maxDays: 2,
+      isFastDelivery: true,
+    }, orderSeller)
+    const deliveryOptionId = deliveryRes.json?.option?.id ?? ''
+    const invalidFastUpdate = deliveryOptionId
+      ? await call('PATCH', `/api/my/delivery-options/${deliveryOptionId}`, { area: null, district: null }, orderSeller)
+      : { status: 0, json: null }
+    ok('fast delivery cannot lose its configured service area', invalidFastUpdate.status === 400)
+    const publicDelivery = await call('GET', `/api/shops/${orderSeller.user!.id}/delivery-options`)
+    ok('21a.2 seller can configure an area, estimate and fast-delivery claim', deliveryRes.status === 201 && Boolean(deliveryOptionId) && deliveryRes.json?.option?.isFastDelivery === true)
+    ok('21a.2a public shop exposes fast delivery only for the configured option', publicDelivery.status === 200 && publicDelivery.json?.options?.some((option: any) => option.id === deliveryOptionId && option.isFastDelivery === true && option.area === 'Central'))
+
+    const checkoutKey = randomUUID()
+    const checkout = await call('POST', '/api/orders', {
+      items: [{ listingId: orderListingId, variantId, quantity: 2 }],
+      deliveryOptions: { [orderSeller.user!.id]: deliveryOptionId },
+      deliveryAddress: { district: 'Kampala', area: 'Central', addressLine: 'Test landmark, Kampala', contactPhone: '+256700000111' },
+      idempotencyKey: checkoutKey,
+    }, orderBuyer)
+    if (checkout.status !== 201) console.log('21a checkout response:', checkout.status, JSON.stringify(checkout.json))
+    const orderNumber = checkout.json?.orders?.[0]?.orderNumber ?? ''
+    const order = orderNumber
+      ? await db.commerceOrder.findUnique({ where: { orderNumber }, include: { items: true, reservations: true } })
+      : null
+    const stockBeforeAccept = orderProductId ? await db.businessProduct.findUnique({ where: { id: orderProductId } }) : null
+    ok('21a.3 checkout snapshots the chosen variant, delivery and total while holding stock (not deducting yet)',
+      checkout.status === 201 && order?.items[0]?.variantId === variantId && order?.reservations[0]?.status === 'HELD' &&
+      Number(stockBeforeAccept?.stockOnHand) === 4 && Number(order?.total) === 32000 &&
+      (order?.deliveryEstimate as any)?.minDays === 1 && (order?.deliveryEstimate as any)?.isFastDelivery === true)
+
+    const buyerOrder = order ? await call('GET', '/api/orders/' + order.id, undefined, orderBuyer) : { status: 0, json: null }
+    const sellerOrders = await call('GET', '/api/orders', undefined, orderSeller)
+    ok('21a.4 buyer and seller can see only their participant order view', buyerOrder.status === 200 && buyerOrder.json?.order?.items?.[0]?.variantId === variantId && sellerOrders.status === 200 && sellerOrders.json?.orders?.some((entry: any) => entry.id === order?.id))
+
+    const checkoutReplay = order ? await call('POST', '/api/orders', {
+      items: [{ listingId: orderListingId, variantId, quantity: 2 }],
+      deliveryOptions: { [orderSeller.user!.id]: deliveryOptionId },
+      deliveryAddress: { district: 'Kampala', area: 'Central', addressLine: 'Test landmark, Kampala', contactPhone: '+256700000111' },
+      idempotencyKey: checkoutKey,
+    }, orderBuyer) : { status: 0, json: null }
+    ok('21a.4a checkout retry returns the original order without creating another order',
+      checkoutReplay.status === 200 && checkoutReplay.json?.replayed === true && checkoutReplay.json?.orders?.[0]?.id === order?.id)
+
+    const outsiderSeller: Jar = { cookie: '' }
+    await register(outsiderSeller, uniquePhone(), 'Unrelated Order Seller', 'quiet-harbor-34')
+    const outsiderRead = order ? await call('GET', '/api/orders/' + order.id, undefined, outsiderSeller) : { status: 0, json: null }
+    const outsiderAction = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'ACCEPT' }, outsiderSeller) : { status: 0, json: null }
+    ok('21a.4b unrelated seller cannot read or change another seller order',
+      outsiderRead.status === 404 && outsiderAction.status === 404)
+
+    const accepted = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'ACCEPT' }, orderSeller) : { status: 0, json: null }
+    const stockAfterAccept = orderProductId ? await db.businessProduct.findUnique({ where: { id: orderProductId } }) : null
+    const movement = order?.items[0]
+      ? await db.stockMovement.findUnique({ where: { idempotencyKey: 'order-deduction:' + order.items[0].id } })
+      : null
+    ok('21a.5 seller acceptance deducts tracked stock once and appends an ORDER ledger movement',
+      accepted.status === 200 && accepted.json?.order?.status === 'ACCEPTED' && Number(stockAfterAccept?.stockOnHand) === 2 && Number(movement?.quantityDelta) === -2)
+    const duplicateAccept = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'ACCEPT' }, orderSeller) : { status: 0, json: null }
+    const stockAfterDuplicateAccept = orderProductId ? await db.businessProduct.findUnique({ where: { id: orderProductId } }) : null
+    ok('21a.5a repeated seller acceptance cannot deduct stock twice',
+      duplicateAccept.status === 409 && Number(stockAfterDuplicateAccept?.stockOnHand) === 2)
+
+    const paid = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'MARK_PAID', paymentMethod: 'MTN_MOMO' }, orderSeller) : { status: 0, json: null }
+    const paidSale = order ? await db.sale.findUnique({ where: { commerceOrderId: order.id }, include: { items: true } }) : null
+    const linkedMovement = movement ? await db.stockMovement.findUnique({ where: { id: movement.id } }) : null
+    ok('21a.6 seller-confirmed payment creates one Sale snapshot and links the stock movement',
+      paid.status === 200 && paid.json?.order?.paymentStatus === 'PAID' && Boolean(paidSale) &&
+      paidSale?.items.length === 1 && paidSale.items[0]?.variantId === variantId && linkedMovement?.saleId === paidSale?.id)
+
+    const processing = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'PROCESSING' }, orderSeller) : { status: 0, json: null }
+    const ready = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'READY' }, orderSeller) : { status: 0, json: null }
+    const complete = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'COMPLETE' }, orderSeller) : { status: 0, json: null }
+    ok('21a.7 seller can move a paid order through preparation, ready and completion',
+      processing.status === 200 && ready.status === 200 && complete.status === 200 && complete.json?.order?.status === 'COMPLETED')
+
+    const returned = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'RETURN' }, orderSeller) : { status: 0, json: null }
+    const returnedStock = orderProductId ? await db.businessProduct.findUnique({ where: { id: orderProductId } }) : null
+    const returnedSale = order ? await db.sale.findUnique({ where: { commerceOrderId: order.id } }) : null
+    const returnMovement = order?.items[0]
+      ? await db.stockMovement.findUnique({ where: { idempotencyKey: 'order-return:' + order.items[0].id } })
+      : null
+    ok('21a.7a full return restores tracked stock and reverses the paid sale once',
+      returned.status === 200 && returned.json?.order?.status === 'RETURNED' && returned.json?.order?.paymentStatus === 'REFUNDED' &&
+      Number(returnedStock?.stockOnHand) === 4 && returnedSale?.status === 'VOIDED' &&
+      returnMovement?.type === 'RETURN' && Number(returnMovement?.quantityDelta) === 2)
+    const duplicateReturn = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'RETURN' }, orderSeller) : { status: 0, json: null }
+    const returnMovementCount = order ? await db.stockMovement.count({ where: { orderId: order.id, type: 'RETURN' } }) : 0
+    ok('21a.7b repeated return is rejected without restoring stock twice',
+      duplicateReturn.status === 409 && Number(returnedStock?.stockOnHand) === 4 && returnMovementCount === 1)
+
+    const cancelListing = await call('POST', '/api/listings', {
+      ...validListing, title: 'Order cancellation fixture ' + RUN_TAG, price: 5000, quantity: 1, unit: 'piece',
+    }, orderSeller)
+    const cancelProduct = await call('POST', '/api/my/business-products', {
+      name: 'Cancellation stock ' + RUN_TAG, sku: 'CXL-' + RUN_TAG, unit: 'piece', currency: 'UGX',
+      sellingPrice: 5000, costPrice: null, openingStock: 1, reorderLevel: 0, trackInventory: true,
+    }, orderSeller)
+    const cancelListingId = cancelListing.json?.listing?.id ?? ''
+    const cancelProductId = cancelProduct.json?.product?.id ?? ''
+    if (cancelListingId && cancelProductId) {
+      await db.businessProduct.update({ where: { id: cancelProductId }, data: { listingId: cancelListingId } })
+    }
+    const cancelCheckout = cancelListingId ? await call('POST', '/api/orders', {
+      items: [{ listingId: cancelListingId, quantity: 1 }],
+      idempotencyKey: randomUUID(),
+    }, orderBuyer) : { status: 0, json: null }
+    if (cancelCheckout.status !== 201) console.log('21a cancellation checkout response:', cancelCheckout.status, JSON.stringify(cancelCheckout.json))
+    const cancelOrderNumber = cancelCheckout.json?.orders?.[0]?.orderNumber ?? ''
+    const cancelOrder = cancelOrderNumber ? await db.commerceOrder.findUnique({ where: { orderNumber: cancelOrderNumber }, include: { reservations: true } }) : null
+    const cancelled = cancelOrder ? await call('PATCH', '/api/orders/' + cancelOrder.id, { action: 'CANCEL' }, orderBuyer) : { status: 0, json: null }
+    const cancelStock = cancelProductId ? await db.businessProduct.findUnique({ where: { id: cancelProductId } }) : null
+    const cancelReservation = cancelOrder?.reservations[0]
+      ? await db.stockReservation.findUnique({ where: { id: cancelOrder.reservations[0].id } })
+      : null
+    ok('21a.8 buyer cancellation before acceptance releases the reservation without deducting stock',
+      cancelCheckout.status === 201 && cancelled.status === 200 && cancelReservation?.status === 'RELEASED' && Number(cancelStock?.stockOnHand) === 1)
+
+    await register(secondBuyer, uniquePhone(), 'Second Order Buyer', 'quiet-harbor-33')
+    const expiryListing = await call('POST', '/api/listings', {
+      ...validListing, title: 'Expired order fixture ' + RUN_TAG, price: 1200, quantity: 1, unit: 'piece',
+    }, orderSeller)
+    const expiryProduct = await call('POST', '/api/my/business-products', {
+      name: 'Expired order stock ' + RUN_TAG, sku: 'EXP-' + RUN_TAG, unit: 'piece', currency: 'UGX',
+      sellingPrice: 1200, costPrice: null, openingStock: 1, reorderLevel: 0, trackInventory: true,
+    }, orderSeller)
+    const expiryListingId = expiryListing.json?.listing?.id ?? ''
+    const expiryProductId = expiryProduct.json?.product?.id ?? ''
+    if (expiryListingId && expiryProductId) {
+      await db.businessProduct.update({ where: { id: expiryProductId }, data: { listingId: expiryListingId } })
+    }
+    const expiryCheckout = expiryListingId ? await call('POST', '/api/orders', {
+      items: [{ listingId: expiryListingId, quantity: 1 }],
+      idempotencyKey: randomUUID(),
+    }, orderBuyer) : { status: 0, json: null }
+    const expiryOrderNumber = expiryCheckout.json?.orders?.[0]?.orderNumber ?? ''
+    const expiryOrder = expiryOrderNumber
+      ? await db.commerceOrder.findUnique({ where: { orderNumber: expiryOrderNumber }, include: { reservations: true } })
+      : null
+    if (expiryOrder) {
+      const past = new Date(Date.now() - 60_000)
+      await db.commerceOrder.update({ where: { id: expiryOrder.id }, data: { expiresAt: past } })
+      await db.stockReservation.updateMany({ where: { orderId: expiryOrder.id, status: 'HELD' }, data: { expiresAt: past } })
+    }
+    const expiredAccept = expiryOrder ? await call('PATCH', '/api/orders/' + expiryOrder.id, { action: 'ACCEPT' }, orderSeller) : { status: 0, json: null }
+    const expiredOrder = expiryOrder ? await db.commerceOrder.findUnique({ where: { id: expiryOrder.id }, include: { reservations: true } }) : null
+    const expiryStock = expiryProductId ? await db.businessProduct.findUnique({ where: { id: expiryProductId } }) : null
+    ok('21a.9 expired order reservation cannot be accepted and releases its stock hold',
+      expiryCheckout.status === 201 && expiredAccept.status === 409 && expiredOrder?.status === 'EXPIRED' &&
+      expiredOrder.reservations[0]?.status === 'EXPIRED' && Number(expiryStock?.stockOnHand) === 1)
+
+    const scarceListing = await call('POST', '/api/listings', {
+      ...validListing, title: 'Concurrent stock fixture ' + RUN_TAG, price: 1000, quantity: 1, unit: 'piece',
+    }, orderSeller)
+    const scarceProduct = await call('POST', '/api/my/business-products', {
+      name: 'Single unit inventory ' + RUN_TAG, sku: 'ONE-' + RUN_TAG, unit: 'piece', currency: 'UGX',
+      sellingPrice: 1000, costPrice: null, openingStock: 1, reorderLevel: 0, trackInventory: true,
+    }, orderSeller)
+    const scarceListingId = scarceListing.json?.listing?.id ?? ''
+    const scarceProductId = scarceProduct.json?.product?.id ?? ''
+    if (scarceListingId && scarceProductId) {
+      await db.businessProduct.update({ where: { id: scarceProductId }, data: { listingId: scarceListingId } })
+    }
+    const simultaneous = scarceListingId ? await Promise.all([
+      call('POST', '/api/orders', { items: [{ listingId: scarceListingId, quantity: 1 }], idempotencyKey: randomUUID() }, orderBuyer),
+      call('POST', '/api/orders', { items: [{ listingId: scarceListingId, quantity: 1 }], idempotencyKey: randomUUID() }, secondBuyer),
+    ]) : [{ status: 0 }, { status: 0 }]
+    if (simultaneous.some((response) => response.status !== 201 && response.status !== 409)) console.log('21a concurrency responses:', simultaneous.map((response) => ({ status: response.status, json: response.json })))
+    const scarceReservations = scarceProductId ? await db.stockReservation.count({ where: { businessProductId: scarceProductId, status: 'HELD', expiresAt: { gt: new Date() } } }) : 0
+    ok('21a.10 simultaneous checkouts cannot reserve the same final unit twice',
+      simultaneous.filter((response) => response.status === 201).length === 1 &&
+      simultaneous.filter((response) => response.status === 409).length === 1 && scarceReservations === 1)
+  }
+
+
   console.log('\n== 21b. Privacy-safe listing and shop engagement analytics ==')
   {
     const engagementSeller: Jar = { cookie: '' }

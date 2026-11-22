@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, Check, CheckCircle2, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, Download, Trash2, LayoutDashboard } from 'lucide-react'
+import { BadgeCheck, Check, CheckCircle2, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, Download, Trash2, LayoutDashboard, Package } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +31,7 @@ import { formatPhonePretty } from '@/lib/format'
 import { PhotoPicker } from './photo-picker'
 import { ListingListSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
+import { DeliveryOptionsPanel } from './delivery-options-panel'
 
 const WEEK_DAYS = [
   { value: 'Mon', label: 'Monday' },
@@ -192,6 +193,9 @@ export function AccountView() {
         <Button variant="outline" className="gap-1.5" onClick={() => navigate({ name: 'my-listings' })}>
           <User className="size-4" aria-hidden /> My listings
         </Button>
+        <Button variant="outline" className="gap-1.5" onClick={() => navigate({ name: 'orders' })}>
+          <Package className="size-4" aria-hidden /> Orders
+        </Button>
         <Button variant="outline" className="gap-1.5" onClick={() => navigate({ name: 'settings' })}>
           <Settings className="size-4" aria-hidden /> Settings
         </Button>
@@ -216,6 +220,7 @@ export function AccountView() {
       <Separator />
 
       <BusinessProfileSection user={user} />
+      <DeliveryOptionsPanel />
 
       {/* Legal - the same three doors the footer carries, reachable inside
           the app where the footer sits below the fold. */}
