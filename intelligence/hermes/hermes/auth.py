@@ -1,6 +1,6 @@
 """Hermes service-to-service authentication (HMAC, mirrors the gateway).
 
-Subscription HMAC scheme for the Hermes control plane:
+Service-to-service HMAC scheme for the Hermes control plane:
 
     canonical  = callerId \\n secretId \\n METHOD \\n /path \\n timestampSeconds \\n nonce \\n sha256Hex(body)
     signature  = hex(HMAC-SHA256(secret, canonical))
