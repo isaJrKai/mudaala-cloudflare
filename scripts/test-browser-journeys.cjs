@@ -1023,6 +1023,14 @@ async function verifyWholesalePartnerships(browser) {
 
     await createProfile(supplierContext, supplierName, supplierPhone);
     await createProfile(retailerContext, retailerName, retailerPhone);
+    const supplierProfileResponse = await supplierContext.request.get(base + '/api/profile', { timeout });
+    if (!supplierProfileResponse.ok()) {
+      throw new Error('Could not read supplier browser-test profile: HTTP ' + supplierProfileResponse.status());
+    }
+    const supplierProfile = (await supplierProfileResponse.json()).profile;
+    if (supplierProfile?.businessName !== supplierName) {
+      throw new Error('Supplier profile name did not persist. Expected "' + supplierName + '", received "' + (supplierProfile?.businessName ?? 'null') + '".');
+    }
 
     // This supplier has no consumer listing or storefront. The product exists
     // only in the supplier catalogue and is shared with retailers through Partnerships.
@@ -1073,6 +1081,15 @@ async function verifyWholesalePartnerships(browser) {
     }
     const programme = (await programmeResponse.json()).programme;
     if (!programme?.id) throw new Error('Supplier programme was not returned');
+    const directoryResponse = await retailerContext.request.get(base + '/api/wholesale-programmes', { timeout });
+    if (!directoryResponse.ok()) {
+      throw new Error('Supplier directory API failed: HTTP ' + directoryResponse.status());
+    }
+    const directorySupplier = (await directoryResponse.json()).programmes.find((item) => item.id === programme.id);
+    if (!directorySupplier) throw new Error('Published supplier offer did not appear in the public supplier directory.');
+    if (directorySupplier.supplier?.name !== supplierName) {
+      throw new Error('Supplier directory returned the wrong business name. Expected "' + supplierName + '", received "' + (directorySupplier.supplier?.name ?? 'null') + '".');
+    }
 
     // The supplier sees and manages the programme in the existing Partnerships workspace.
     await supplierPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -1099,7 +1116,10 @@ async function verifyWholesalePartnerships(browser) {
     await retailerPage.getByRole('textbox', { name: 'Search suppliers by business, product or area' }).fill(listingTitle);
     const supplierCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
     await supplierCard.waitFor({ state: 'visible', timeout });
-    await supplierCard.getByText(supplierName, { exact: true }).waitFor({ state: 'visible', timeout });
+    const visibleSupplierCardText = await supplierCard.innerText();
+    if (!visibleSupplierCardText.includes(supplierName)) {
+      throw new Error('Supplier card did not render the verified supplier name. Card text: ' + visibleSupplierCardText.slice(0, 500));
+    }
     if ((await supplierCard.innerText()).includes(String(wholesalePrice))) {
       throw new Error('Public supplier discovery exposed the private wholesale price');
     }
