@@ -153,7 +153,7 @@ def test_mcp_http_endpoint_fails_closed_when_service_token_is_unconfigured(monke
 
 
 def test_supplier_restock_mcp_tool_uses_only_its_capability_endpoint(monkeypatch):
-    capability = "v1.encrypted-retailer-restock-grant"
+    capability = "v1." + "r" * 72
     seen = {}
 
     def fake_post(path, payload):
