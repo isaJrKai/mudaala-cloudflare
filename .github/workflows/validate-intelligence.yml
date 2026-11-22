@@ -55,7 +55,7 @@ jobs:
         run: bun test src/lib/hermes-client.test.ts
 
       - name: Test the protected Mudaala -> Nous Hermes trigger
-        run: bun test src/app/api/cron/hermes/route.test.ts
+        run: bun test src/lib/hermes-cron-route.test.ts
 
       - name: SQL gate — fresh and repeatable migrations against disposable PostgreSQL
         run: bun test intelligence/jobs/
