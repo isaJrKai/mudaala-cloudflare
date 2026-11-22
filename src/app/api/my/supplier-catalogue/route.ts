@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     const data = await parseBody(request, supplierCatalogueItemCreateSchema)
     const profile = await db.businessProfile.findUnique({
       where: { userId: supplier.id },
-      select: { moderationStatus: true, isSeed: true },
+      select: { id: true, moderationStatus: true, isSeed: true },
     })
     if (!profile || profile.moderationStatus !== 'ACTIVE' || profile.isSeed) {
       throw new ApiError(403, 'Complete an active business profile before adding products you supply.')
@@ -50,6 +50,23 @@ export async function POST(request: Request) {
         createdAt: true, updatedAt: true,
       },
     })
+    // A supplier-only business should not briefly appear as an empty retail shop
+    // while preparing its catalogue. Publishing a consumer offer reopens it.
+    const activeRetailListings = await db.listing.count({
+      where: {
+        userId: supplier.id,
+        type: 'OFFER',
+        status: 'ACTIVE',
+        isSeed: false,
+        expiresAt: { gt: new Date() },
+      },
+    })
+    if (activeRetailListings === 0) {
+      await db.businessProfile.updateMany({
+        where: { id: profile.id, retailStorefrontEnabled: true },
+        data: { retailStorefrontEnabled: false },
+      })
+    }
     return jsonOk({ item }, 201)
   })
 }
