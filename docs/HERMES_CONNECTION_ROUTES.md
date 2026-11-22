@@ -46,6 +46,25 @@ All channels enter through Mudaala identity and policy. Hermes receives a task w
 
 The model may select among tools already allowed for the task. It may not select a tenant, user, business, role, authority level, or mandate. Those values are bound by the trusted application before the model runs.
 
+### Runtime attachment — concrete boundary
+
+Nous Hermes Agent is a separately hosted upstream runtime, not a dependency imported by the Next.js app or Cloudflare Worker. The Mudaala control plane calls it through a Mudaala-owned `NousHermesBackend` adapter using the private OpenAI-compatible API. The runtime calls back to Mudaala only through the reviewed remote HTTP MCP/capability gateway.
+
+```text
+Mudaala task intake
+  → authenticate + resolve actor/business
+  → Mudaala Hermes policy, skill and budget checks
+  → NousHermesBackend
+  → private Nous API (/v1/chat/completions)
+  → task-scoped Mudaala MCP tools
+  → existing Mudaala services
+  → typed TaskResult + receipt + audit
+```
+
+The Nous API key is service-to-service only. It is never shipped to the browser. The API server's default toolset includes powerful built-in tools; inspect its configured toolsets and disable unnecessary capabilities, but do not treat an in-process tool allowlist as a security boundary. Run the runtime in an OS-isolated container with no Mudaala source, host socket, production database credentials or unrestricted network egress. The upstream security policy treats an agent process as single-tenant: profiles inside one process are not separate tenant boundaries.
+
+The exact API, MCP and hosting setup, upstream pinning, provider-cost controls and current implementation status are specified in §7 of the parent integration plan.
+
 ## 2. Ingress routes — proposed application seams
 
 These names are a target contract, not a claim that routes currently exist.
