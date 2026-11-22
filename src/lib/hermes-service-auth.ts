@@ -50,7 +50,7 @@ export async function isAuthorisedHermesRequest(
 
   if (!expectedCaller || !expectedSecretId || !secret) return false
   if (caller !== expectedCaller || secretId !== expectedSecretId) return false
-  if (!/^\\d{1,13}$/.test(timestamp) || !/^[a-f0-9]{32}$/.test(nonce)) return false
+  if (!/^\d{1,13}$/.test(timestamp) || !/^[a-f0-9]{32}$/.test(nonce)) return false
   const seconds = Number(timestamp)
   if (!Number.isSafeInteger(seconds) || Math.abs(Date.now() / 1000 - seconds) > 90) return false
 
