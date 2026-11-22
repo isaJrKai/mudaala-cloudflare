@@ -3461,6 +3461,18 @@ async function main() {
     const variantId = variantRes.json?.variants?.[0]?.id ?? ''
     ok('21a.1 variant listing, ledger product and explicit stock link are created', orderListingRes.status === 201 && orderProductRes.status === 201 && variantRes.status === 200 && Boolean(variantId))
 
+    const invalidFastDelivery = await call('POST', '/api/my/delivery-options', {
+      name: 'Fast delivery without an area',
+      method: 'SELLER_DELIVERY',
+      district: null,
+      area: null,
+      fee: 2000,
+      minDays: 0,
+      maxDays: 1,
+      isFastDelivery: true,
+    }, orderSeller)
+    ok('fast delivery cannot be advertised without a service area', invalidFastDelivery.status === 400)
+
     const deliveryRes = await call('POST', '/api/my/delivery-options', {
       name: 'Kampala test delivery',
       method: 'SELLER_DELIVERY',
@@ -3469,9 +3481,12 @@ async function main() {
       fee: 2000,
       minDays: 1,
       maxDays: 2,
+      isFastDelivery: true,
     }, orderSeller)
     const deliveryOptionId = deliveryRes.json?.option?.id ?? ''
-    ok('21a.2 seller can configure a delivery area, fee and estimated window', deliveryRes.status === 201 && Boolean(deliveryOptionId))
+    const publicDelivery = await call('GET', `/api/shops/${orderSeller.user!.id}/delivery-options`)
+    ok('21a.2 seller can configure an area, estimate and fast-delivery claim', deliveryRes.status === 201 && Boolean(deliveryOptionId) && deliveryRes.json?.option?.isFastDelivery === true)
+    ok('21a.2a public shop exposes fast delivery only for the configured option', publicDelivery.status === 200 && publicDelivery.json?.options?.some((option: any) => option.id === deliveryOptionId && option.isFastDelivery === true && option.area === 'Central'))
 
     const checkoutKey = randomUUID()
     const checkout = await call('POST', '/api/orders', {
@@ -3489,7 +3504,7 @@ async function main() {
     ok('21a.3 checkout snapshots the chosen variant, delivery and total while holding stock (not deducting yet)',
       checkout.status === 201 && order?.items[0]?.variantId === variantId && order?.reservations[0]?.status === 'HELD' &&
       Number(stockBeforeAccept?.stockOnHand) === 4 && Number(order?.total) === 32000 &&
-      (order?.deliveryEstimate as any)?.minDays === 1)
+      (order?.deliveryEstimate as any)?.minDays === 1 && (order?.deliveryEstimate as any)?.isFastDelivery === true)
 
     const buyerOrder = order ? await call('GET', '/api/orders/' + order.id, undefined, orderBuyer) : { status: 0, json: null }
     const sellerOrders = await call('GET', '/api/orders', undefined, orderSeller)
