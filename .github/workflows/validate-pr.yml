@@ -39,6 +39,12 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Install reviewed OpenNext cookie fix
+        run: |
+          set -euo pipefail
+          npm install --no-save https://pkg.pr.new/@opennextjs/cloudflare@64b3f6b5608c3835d31360f0bd602bbcbe90ae8d
+          grep -R -n -F 'resolvedPath === result.path' node_modules/@opennextjs/cloudflare
+
       - name: Set up Bun for content-policy tests
         uses: oven-sh/setup-bun@v2
 
@@ -99,6 +105,60 @@ jobs:
           CRON_SECRET: build-only-placeholder
           SETTINGS_ENCRYPTION_KEY: build-only-placeholder-key-32chars
           ADMIN_PHONES: "+256700000000"
+
+      - name: Verify cookie-bearing requests in the built Cloudflare Worker
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mudaala_cookie_test'
+          cat > .dev.vars <<'VARS'
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_cookie_test
+          DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_cookie_test
+          CRON_SECRET=ci-only-cron-secret
+          SETTINGS_ENCRYPTION_KEY=ci-only-settings-encryption-key-32chars
+          ADMIN_USER_IDS=cm00000000000000000000000
+          ADMIN_PHONES=+256700000000
+          VARS
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_cookie_test \
+          DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_cookie_test \
+            npx prisma db push --skip-generate
+          setsid npx wrangler dev --local --ip 127.0.0.1 --port 8791 > /tmp/mudaala-cookie-worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill -- -"$worker_pid" 2>/dev/null || true' EXIT
+          ready=0
+          no_cookie_status="000"
+          for attempt in $(seq 1 60); do
+            no_cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 \
+              --output /tmp/mudaala-cookie-no-cookie.json --write-out '%{http_code}' \
+              http://127.0.0.1:8791/api/auth/me || true)"
+            if [ "$no_cookie_status" != "000" ]; then ready=1; break; fi
+            sleep 2
+          done
+          if [ "$ready" != "1" ] || [ "$no_cookie_status" != "200" ]; then
+            cat /tmp/mudaala-cookie-worker.log
+            cat /tmp/mudaala-cookie-no-cookie.json || true
+            exit 1
+          fi
+          grep -q '"user":null' /tmp/mudaala-cookie-no-cookie.json
+          cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 15 \
+            --output /tmp/mudaala-cookie-with-cookie.json --write-out '%{http_code}' \
+            --header 'Cookie: mudaala_session=not-a-real-session' \
+            http://127.0.0.1:8791/api/auth/me || true)"
+          if [ "$cookie_status" != "200" ]; then
+            echo "Cookie-bearing request failed: HTTP $cookie_status"
+            cat /tmp/mudaala-cookie-with-cookie.json
+            cat /tmp/mudaala-cookie-worker.log
+            exit 1
+          fi
+          grep -q '"user":null' /tmp/mudaala-cookie-with-cookie.json
+          if grep -Eq "Cannot read properties of undefined.*parse|cookieParser" /tmp/mudaala-cookie-worker.log; then
+            echo "Cookie parser regression detected in Worker log"
+            cat /tmp/mudaala-cookie-worker.log
+            exit 1
+          fi
+          echo "Cloudflare Worker cookie regression passed: both requests returned HTTP 200 with user:null."
+          kill -- -"$worker_pid" 2>/dev/null || true
+          wait "$worker_pid" 2>/dev/null || true
+          trap - EXIT
 
       - name: Scan client bundle for high-confidence secret patterns
         run: node scripts/check-client-bundle-secrets.mjs
