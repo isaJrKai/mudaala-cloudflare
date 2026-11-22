@@ -16,9 +16,9 @@ type Programme = {
   openingOrderMinimum: number | null; reorderOrderMinimum: number | null
   wholesaler: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null; description: string | null; phone: string | null; whatsapp: string | null }
   criteria: Array<{ id: string; title: string; description: string; importance: string; timing: string; evidenceType: string }>
-  products: Array<{ listingId: string; title: string; description: string; category: string; listedPrice: number | null; unit: string | null; photos: string[] }>
+  products: Array<{ listingId: string; title: string; description: string; category: string; listedPrice: number | null; unit: string | null; photos: string[] }>; hasPrivateProducts?: boolean
 }
-const money = (value: number | null) => value === null ? 'Discuss with wholesaler' : new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX', maximumFractionDigits: 0 }).format(value)
+const money = (value: number | null) => value === null ? 'Discuss with supplier' : new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX', maximumFractionDigits: 0 }).format(value)
 
 export function RetailerProgrammeView({ programmeId }: { programmeId: string }) {
   const { user } = useSession()
@@ -40,7 +40,7 @@ export function RetailerProgrammeView({ programmeId }: { programmeId: string }) 
   })
 
   if (programmeQuery.isLoading) return <div className="mx-auto max-w-3xl space-y-4"><Skeleton className="h-12 w-64" /><Skeleton className="h-64" /></div>
-  if (programmeQuery.isError || !programme) return <section className="mx-auto max-w-xl rounded-2xl border bg-card p-8 text-center"><h1 className="text-xl font-semibold">Programme unavailable</h1><p className="mt-2 text-sm text-muted-foreground">This wholesaler is not currently accepting retailer applications.</p><Button className="mt-4" variant="outline" onClick={() => navigate({ name: 'browse' })}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to Explore</Button></section>
+  if (programmeQuery.isError || !programme) return <section className="mx-auto max-w-xl rounded-2xl border bg-card p-8 text-center"><h1 className="text-xl font-semibold">Programme unavailable</h1><p className="mt-2 text-sm text-muted-foreground">This supplier is not currently accepting retailer connections.</p><Button className="mt-4" variant="outline" onClick={() => navigate({ name: 'browse' })}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to Explore</Button></section>
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -48,19 +48,19 @@ export function RetailerProgrammeView({ programmeId }: { programmeId: string }) 
       <header className="rounded-2xl border bg-card p-5 sm:p-7">
         <div className="flex items-center gap-3">
           <span className="flex size-12 items-center justify-center overflow-hidden rounded-xl bg-secondary">{programme.wholesaler.photoUrl ? <img src={programme.wholesaler.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
-          <div><p className="text-xs text-muted-foreground">Retailer opportunity from</p><p className="font-semibold">{programme.wholesaler.name}</p><p className="text-xs text-muted-foreground">{[programme.wholesaler.area, programme.wholesaler.county, programme.serviceArea].filter(Boolean).join(' · ')}</p></div>
+          <div><p className="text-xs text-muted-foreground">Supplier</p><p className="font-semibold">{programme.wholesaler.name}</p><p className="text-xs text-muted-foreground">{[programme.wholesaler.area, programme.wholesaler.county, programme.serviceArea].filter(Boolean).join(' · ')}</p></div>
         </div>
         <h1 className="mt-6 text-3xl font-semibold tracking-tight">{programme.title}</h1>
         {programme.description ? <p className="mt-3 max-w-2xl whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{programme.description}</p> : null}
         <div className="mt-5 grid gap-3 sm:grid-cols-2"><div className="rounded-xl bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Opening order minimum</p><p className="mt-1 font-semibold">{money(programme.openingOrderMinimum)}</p></div><div className="rounded-xl bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Reorder minimum</p><p className="mt-1 font-semibold">{money(programme.reorderOrderMinimum)}</p></div></div>
       </header>
       <section className="rounded-2xl border bg-card p-5 sm:p-6">
-        <div><h2 className="text-lg font-semibold">Products in this programme</h2><p className="mt-1 text-sm text-muted-foreground">Wholesale prices are shared privately after the wholesaler approves your application.</p></div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">{programme.products.map((product) => <article key={product.listingId} className="overflow-hidden rounded-xl border"><div className="flex aspect-[16/7] items-center justify-center bg-secondary/35">{product.photos[0] ? <img src={product.photos[0]} alt="" className="size-full object-cover" /> : <Store className="size-7 text-muted-foreground" aria-hidden />}</div><div className="p-3"><p className="font-medium">{product.title}</p><p className="mt-1 text-xs text-muted-foreground">{product.category}</p><p className="mt-1 text-xs text-muted-foreground">Current listed price: {money(product.listedPrice)}</p></div></article>)}</div>
+        <div><h2 className="text-lg font-semibold">Products this supplier offers</h2><p className="mt-1 text-sm text-muted-foreground">These are product previews. Prices and any private products are shared after the supplier reviews your request.</p></div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">{programme.products.map((product) => <article key={product.listingId} className="overflow-hidden rounded-xl border"><div className="flex aspect-[16/7] items-center justify-center bg-secondary/35">{product.photos[0] ? <img src={product.photos[0]} alt="" className="size-full object-cover" /> : <Store className="size-7 text-muted-foreground" aria-hidden />}</div><div className="p-3"><p className="font-medium">{product.title}</p><p className="mt-1 text-xs text-muted-foreground">{product.category}</p><p className="mt-1 text-xs text-muted-foreground">{product.unit ? 'Supply unit: ' + product.unit + ' · ' : ''}Retail reference: {money(product.listedPrice)}</p></div></article>)}</div>{programme.products.length === 0 ? <p className="mt-4 rounded-xl bg-secondary/35 p-4 text-sm text-muted-foreground">This supplier shares product details and prices after reviewing your request.</p> : null}
       </section>
       <section className="rounded-2xl border bg-card p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Apply to become a retailer</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Tell the wholesaler how your business meets their requirements. Your answers are shared only with this wholesaler.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Tell the supplier about your retail business. Your answers are shared only with this supplier.</p>
         {!user ? <div className="mt-4 rounded-xl bg-secondary/35 p-4"><p className="text-sm">Sign in and complete your Mudaala business profile before applying.</p><Button className="mt-3" onClick={() => setAuthOpen(true)}>Sign in to apply</Button></div> : (
           <div className="mt-4 space-y-4">
             {programme.criteria.filter((item) => item.timing === 'APPLICATION').map((item) => <div key={item.id} className="space-y-1.5"><div className="flex flex-wrap items-center gap-2"><Label htmlFor={'answer-' + item.id}>{item.title}</Label><span className={'rounded-full px-2 py-0.5 text-[10px] font-medium ' + (item.importance === 'REQUIRED' ? 'bg-primary/10 text-primary' : 'bg-secondary text-muted-foreground')}>{item.importance === 'REQUIRED' ? 'Required' : item.importance === 'PREFERRED' ? 'Preferred' : 'Ongoing'}</span></div>{item.description ? <p className="text-xs text-muted-foreground">{item.description}</p> : null}<Textarea id={'answer-' + item.id} rows={2} value={answers[item.id] ?? ''} onChange={(e) => setAnswers((all) => ({ ...all, [item.id]: e.target.value }))} placeholder="Your answer" /></div>)}
