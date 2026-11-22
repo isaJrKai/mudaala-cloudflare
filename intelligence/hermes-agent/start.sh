@@ -31,7 +31,7 @@ mcp_servers["mudaala"] = {
     "connect_timeout": 10,
     "trust": "untrusted",
     "tools": {
-        "include": ["get_platform_health", "get_platform_overview"],
+        "include": ["get_platform_health", "get_platform_overview", "get_my_merchant_performance"],
         "resources": False,
         "prompts": False,
     },
