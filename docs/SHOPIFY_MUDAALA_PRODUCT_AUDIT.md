@@ -346,6 +346,8 @@ The closest Shopify analogue is **Shopify Collective**, not only Shopify B2B cat
 - Collective supplier discovery also states that products published to the supplier's online store can be visible to retailers even when they are not in a price list, allowing retailers to enquire. This is different from a truly unlisted/private catalogue item.
 - Shopify B2B catalogs provide a separate related pattern: a merchant can make products available only to B2B buyers and exclude them from D2C catalogs, while keeping access and pricing tied to authenticated company customers. That solves channel-specific visibility for products that exist in the merchant's Shopify product catalogue; it is not the same as a public supplier directory.
 
+- **Uganda availability limitation:** Shopify's current Collective supported-country list does not include Uganda, and its supported-currency list does not include UGX. Supplier eligibility also requires Shopify Payments setup and active payouts. Therefore Collective is a strong reference architecture, but it is not currently a viable direct operating channel for a Uganda-based Mudaala supplier using UGX under the published eligibility requirements. Ask Shopify whether this is planned to change, but design Mudaala's own supplier workflow independently.
+
 For Mudaala, Collective is therefore the stronger reference for **supplier discovery, wholesale-only suppliers, retailer-supplier connections and price-list access**, while Shopify B2B catalogs are the reference for **private product availability and account-specific terms**. We should compare the user outcomes and constraints, not copy the operational checkout, fulfillment or payment machinery.
 
 
