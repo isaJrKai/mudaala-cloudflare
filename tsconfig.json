@@ -44,6 +44,7 @@
     "src/lib/telegram-merchant-kb.test.ts",
     "intelligence/gateway",
     "intelligence/**/*.test.ts",
-    "src/lib/intelligence/**/*.test.ts"
+    "src/lib/intelligence/**/*.test.ts",
+    "src/lib/hermes-client.test.ts"
   ]
 }
