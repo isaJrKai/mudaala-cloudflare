@@ -1064,7 +1064,7 @@ async function verifyWholesalePartnerships(browser) {
       await supplierSetupDialog.waitFor({ state: 'hidden', timeout });
     }
     await supplierPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
-    await supplierPage.getByRole('heading', { name: 'Retailer programme', exact: true }).waitFor({ state: 'visible', timeout });
+    await supplierPage.getByRole('heading', { name: 'Supply to retailers', exact: true }).waitFor({ state: 'visible', timeout });
     const supplierProgrammeTitle = await supplierPage.locator('#wholesale-title').inputValue();
     if (supplierProgrammeTitle !== programmeTitle) throw new Error('Supplier programme title did not load in the Partnerships editor');
 
@@ -1077,14 +1077,14 @@ async function verifyWholesalePartnerships(browser) {
       await retailerSetupDialog.waitFor({ state: 'hidden', timeout });
     }
     await retailerPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
-    await retailerPage.getByRole('button', { name: 'Find programmes', exact: true }).click();
+    await retailerPage.getByRole('button', { name: 'Find Suppliers', exact: true }).click();
     const supplierCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
     await supplierCard.waitFor({ state: 'visible', timeout });
     await supplierCard.getByText(supplierName, { exact: true }).waitFor({ state: 'visible', timeout });
     if ((await supplierCard.innerText()).includes(String(wholesalePrice))) {
       throw new Error('Public supplier discovery exposed the private wholesale price');
     }
-    await supplierCard.getByRole('button', { name: 'View programme', exact: true }).click();
+    await supplierCard.getByRole('button', { name: 'View supplier', exact: true }).click();
     await retailerPage.getByRole('heading', { name: programmeTitle, exact: true }).waitFor({ state: 'visible', timeout });
     await retailerPage.locator('textarea[placeholder="Your answer"]').fill('We operate a neighbourhood shop in Nakawa, Kampala.');
     const applyResponsePromise = retailerPage.waitForResponse((response) =>
@@ -1109,7 +1109,7 @@ async function verifyWholesalePartnerships(browser) {
       response.request().method() === 'PATCH'
       && new URL(response.url()).pathname.startsWith('/api/my/wholesale-applications/'),
     { timeout });
-    await supplierPage.getByRole('button', { name: 'Approve all programme products', exact: true }).click();
+    await supplierPage.getByRole('button', { name: 'Approve all products', exact: true }).click();
     const approveResponse = await approveResponsePromise;
     if (!approveResponse.ok()) {
       throw new Error('Supplier browser approval failed: HTTP ' + approveResponse.status() + ' ' + (await approveResponse.text()).slice(0, 300));
@@ -1117,14 +1117,14 @@ async function verifyWholesalePartnerships(browser) {
 
     // The retailer explicitly accepts the supplier's saved terms before private pricing is unlocked.
     await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await retailerPage.getByRole('button', { name: 'My retailer relationships', exact: true }).click();
+    await retailerPage.getByRole('button', { name: 'My supplier connections', exact: true }).click();
     await retailerPage.getByRole('heading', { name: supplierName, exact: true }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('checkbox').check();
     const acceptResponsePromise = retailerPage.waitForResponse((response) =>
       response.request().method() === 'POST'
       && new URL(response.url()).pathname === '/api/my/wholesale-partnerships/' + applicationId + '/accept',
     { timeout });
-    const acceptButton = retailerPage.getByRole('button', { name: 'Accept wholesale partnership', exact: true });
+    const acceptButton = retailerPage.getByRole('button', { name: 'Accept supplier connection', exact: true });
     await acceptButton.waitFor({ state: 'visible', timeout });
     await acceptButton.click();
     const acceptResponse = await acceptResponsePromise;
@@ -1132,7 +1132,7 @@ async function verifyWholesalePartnerships(browser) {
       throw new Error('Retailer browser acceptance failed: HTTP ' + acceptResponse.status() + ' ' + (await acceptResponse.text()).slice(0, 300));
     }
     // The UI reports successful acceptance and then renders the agreed wholesale price.
-    await retailerPage.getByText(/You accepted the wholesale terms/i).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByText(/You accepted the supplier's terms/i).waitFor({ state: 'visible', timeout });
     await retailerPage.getByText(new RegExp('7,000')).waitFor({ state: 'visible', timeout });
 
     const viewport = await retailerPage.evaluate(() => ({
