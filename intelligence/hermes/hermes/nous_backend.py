@@ -120,11 +120,19 @@ class NousHermesBackend:
             "Content-Type": "application/json",
             "Idempotency-Key": idempotency_key,
         }
+        request_timeout = min(self.timeout_seconds, budget.remaining_seconds())
+        if request_timeout <= 0:
+            raise BudgetExceeded("BUDGET_TIME_EXCEEDED")
         try:
             if self._client is not None:
-                response = self._client.post(f"{self.base_url}/chat/completions", headers=headers, json=body)
+                response = self._client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=headers,
+                    json=body,
+                    timeout=request_timeout,
+                )
             else:
-                with httpx.Client(timeout=self.timeout_seconds) as client:
+                with httpx.Client(timeout=request_timeout) as client:
                     response = client.post(f"{self.base_url}/chat/completions", headers=headers, json=body)
         except httpx.TimeoutException as error:
             raise TransientBackendError("NOUS_RUNTIME_TIMEOUT") from error
