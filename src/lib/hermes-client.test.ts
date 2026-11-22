@@ -66,6 +66,13 @@ describe('Hermes HMAC client', () => {
     })
     expect(signed['x-hermes-signature']).toMatch(/^[a-f0-9]{64}$/)
     expect(signed['x-hermes-nonce']).toBe('hm-test-nonce')
+    const bodyHash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(''))
+    const bodyHashHex = [...new Uint8Array(bodyHash)].map((value) => value.toString(16).padStart(2, '0')).join('')
+    const canonical = [CONFIG.callerId, CONFIG.secretId, 'GET', '/v1/tasks/task-0123456789abcdef', '1800000000', 'hm-test-nonce', bodyHashHex].join('\\n')
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(CONFIG.secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(canonical))
+    const expected = [...new Uint8Array(signature)].map((value) => value.toString(16).padStart(2, '0')).join('')
+    expect(signed['x-hermes-signature']).toBe(expected)
   })
   test('rejects malformed task ids before network access', async () => {
     let calls = 0
