@@ -223,6 +223,8 @@ async function run() {
   assert.equal(privateOffer.listedPrice, null, 'private supplier product has no invented retail comparison price')
   assert.equal(privateOffer.unit, 'carton of 12', 'private supplier product retains its wholesale selling unit')
   assert.equal(privateOffer.wholesalePrice, 48000, 'private supplier product retains its supply price independently of retail pricing')
+  assert.equal(privateOffer.description, 'Private supplier item. It is not a consumer listing.', 'retailer receives the private product description after supplier approval')
+  assert.deepEqual(privateOffer.photos, ['https://example.com/supplier-carton.jpg'], 'retailer receives the supplier product photo after approval')
   assert.equal(ownApplication.partnership.products.length, 0, 'wholesale access is not active before retailer acceptance')
   assert.equal(ownApplication.programme.preOrderReady, false, 'required first-order standard remains outstanding')
 
