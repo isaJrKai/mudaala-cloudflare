@@ -10,7 +10,6 @@ export async function GET() {
         programme: {
           include: {
             wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, phone: true, whatsapp: true, county: true, area: true } } } },
-            products: { include: { listing: { select: { id: true, title: true, category: true, photos: true } } } },
             criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
           },
         },
@@ -21,10 +20,18 @@ export async function GET() {
       take: 100,
     })
     return jsonOk({ applications: applications.map((application) => {
-      const allowed = Array.isArray(application.partnership?.allowedListingIds)
-        ? application.partnership.allowedListingIds.filter((item): item is string => typeof item === 'string')
-        : []
       const savedTerms = application.partnership?.termsSnapshot
+      const allowedFromTerms = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms)
+        ? ('allowedProductIds' in savedTerms && Array.isArray(savedTerms.allowedProductIds)
+            ? savedTerms.allowedProductIds
+            : 'allowedListingIds' in savedTerms && Array.isArray(savedTerms.allowedListingIds)
+              ? savedTerms.allowedListingIds
+              : null)
+        : null
+      const allowedSource = allowedFromTerms ?? application.partnership?.allowedProductIds
+      const allowed = Array.isArray(allowedSource)
+        ? allowedSource.filter((item): item is string => typeof item === 'string')
+        : []
       const savedProductTerms = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms) && 'products' in savedTerms && Array.isArray(savedTerms.products)
         ? savedTerms.products
         : []
