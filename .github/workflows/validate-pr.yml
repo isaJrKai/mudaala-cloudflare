@@ -570,17 +570,22 @@ jobs:
             END IF;
           END
           $roles$;
+          DROP TABLE IF EXISTS public."SupplierCatalogueItem" CASCADE;
+          ALTER TABLE public."BusinessProfile" DROP COLUMN IF EXISTS "retailStorefrontEnabled";
           DROP TABLE IF EXISTS public."WholesalePartnership", public."RetailerApplicationEvent",
             public."RetailerApplication", public."WholesaleProgrammeProduct",
             public."WholesaleCriterion", public."WholesaleProgramme" CASCADE;
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261121200000_wholesale_partnerships/migration.sql
-          table_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership')")
-          rls_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership') AND c.relrowsecurity")
-          policy_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")
-          grant_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261122100000_supplier_catalogue_items/migration.sql
+          table_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem')")
+          rls_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem') AND c.relrowsecurity")
+          policy_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")
+          grant_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
           pending_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='RetailerApplication' AND indexname='RetailerApplication_one_pending_per_programme_retailer_key'")
-          if [ "$table_count" != "6" ] || [ "$rls_count" != "6" ] || [ "$policy_count" != "12" ] || [ "$grant_count" != "24" ] || [ "$pending_index" != "1" ]; then
+          storefront_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='BusinessProfile' AND column_name='retailStorefrontEnabled'")
+          product_source_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='WholesaleProgrammeProduct_one_source_check'")
+          if [ "$table_count" != "7" ] || [ "$rls_count" != "7" ] || [ "$policy_count" != "14" ] || [ "$grant_count" != "28" ] || [ "$pending_index" != "1" ] || [ "$storefront_column" != "1" ] || [ "$product_source_check" != "1" ]; then
             echo "Wholesale migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count pending_index=$pending_index"
             exit 1
           fi
@@ -595,14 +600,18 @@ jobs:
           VALUES ('wholesale-migration-programme','wholesale-migration-wholesaler','Migration retailer programme','ACTIVE',CURRENT_TIMESTAMP);
           INSERT INTO public."WholesaleCriterion" ("id","programmeId","title","importance","timing","updatedAt")
           VALUES ('wholesale-migration-criterion','wholesale-migration-programme','Active retail shop','REQUIRED','APPLICATION',CURRENT_TIMESTAMP);
+          INSERT INTO public."SupplierCatalogueItem" ("id","supplierId","title","description","category","unit","isPublicPreview","updatedAt")
+          VALUES ('wholesale-migration-private','wholesale-migration-wholesaler','Private carton','Supplier-only catalogue product.','food','carton of 12',false,CURRENT_TIMESTAMP);
           INSERT INTO public."WholesaleProgrammeProduct" ("id","programmeId","listingId","wholesalePrice","minimumQuantity","packIncrement","updatedAt")
           VALUES ('wholesale-migration-product','wholesale-migration-programme','wholesale-migration-listing',7000,12,6,CURRENT_TIMESTAMP);
+          INSERT INTO public."WholesaleProgrammeProduct" ("id","programmeId","supplierCatalogueItemId","unit","wholesalePrice","minimumQuantity","packIncrement","updatedAt")
+          VALUES ('wholesale-migration-private-product','wholesale-migration-programme','wholesale-migration-private','carton of 12',48000,1,1,CURRENT_TIMESTAMP);
           INSERT INTO public."RetailerApplication" ("id","programmeId","retailerId","businessNameSnapshot","businessPhoneSnapshot","answers","status","updatedAt")
           VALUES ('wholesale-migration-application','wholesale-migration-programme','wholesale-migration-retailer','Retailer migration fixture','+256700000092','[{"criterionId":"wholesale-migration-criterion","response":"Active shop"}]'::jsonb,'SUBMITTED',CURRENT_TIMESTAMP);
           INSERT INTO public."RetailerApplicationEvent" ("id","applicationId","actorId","eventType","message")
           VALUES ('wholesale-migration-event','wholesale-migration-application','wholesale-migration-retailer','SUBMITTED','Fixture application created.');
-          INSERT INTO public."WholesalePartnership" ("id","programmeId","retailerId","applicationId","status","allowedListingIds","termsSnapshot","updatedAt")
-          VALUES ('wholesale-migration-partnership','wholesale-migration-programme','wholesale-migration-retailer','wholesale-migration-application','ACTIVE','["wholesale-migration-listing"]'::jsonb,'{"products":[]}'::jsonb,CURRENT_TIMESTAMP);
+          INSERT INTO public."WholesalePartnership" ("id","programmeId","retailerId","applicationId","status","allowedProductIds","termsSnapshot","updatedAt")
+          VALUES ('wholesale-migration-partnership','wholesale-migration-programme','wholesale-migration-retailer','wholesale-migration-application','ACTIVE','["wholesale-migration-listing","wholesale-migration-private"]'::jsonb,'{"products":[]}'::jsonb,CURRENT_TIMESTAMP);
           DO $unique_check$
           BEGIN
             BEGIN
@@ -617,7 +626,7 @@ jobs:
           RESET ROLE;
           DELETE FROM public."User" WHERE "id" IN ('wholesale-migration-wholesaler','wholesale-migration-retailer');
           SQL
-          echo "Wholesale migration passed: six application-owned tables, RLS, runtime-only grants, unique pending applications and a successful runtime-role programme/application/partnership write."
+          echo "Wholesale/supplier migration passed: seven application-owned tables including the private supplier catalogue, RLS, runtime-only grants, separate product sources, unique pending applications, supplier storefront flag and runtime-role writes."
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
