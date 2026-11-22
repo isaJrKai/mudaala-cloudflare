@@ -78,7 +78,7 @@ describe('MCI-27 trend and listing rules', () => {
     }))
     const insight = result.insights.find((i) => i.id === 'DEAD_LISTING_L-DEAD')
     expect(insight?.severity).toBe('ACTION')
-    expect(insight?.statement).toContain('during the selected 28-day reporting period')
+    expect(insight?.statement).toContain('during the selected 7-day reporting period')
   })
 
   test('fresh listings with traction are INFO', () => {
