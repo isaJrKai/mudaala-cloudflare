@@ -227,6 +227,26 @@ There are still important consistency boundaries to verify:
 **Preliminary classification:** the merchant dashboard's progressive disclosure is a positive example to preserve. Inventory consistency across public listings, variants and business records is a documented incomplete integration; multilingual readiness is not complete. Neither should be solved by adding more permanent dashboard controls. First decide which seller task needs a single source of truth and what the customer should see.
 
 
+### Consolidated evidence register — first pass
+
+This is an initial code-evidence register, not the final audit result. Browser/device checks and remaining code areas can change classifications.
+
+| Area | Initial classification | Evidence and next proof |
+|---|---|---|
+| Wholesale partnership | **Implemented; browser verification outstanding** | PR #370's API integration suite covers applications, ownership/privacy, conditional approval, acceptance, first-order gates and saved terms. Run the full wholesaler/retailer/unrelated-account journey in a controlled browser. |
+| 20 showroom templates | **Implemented, incomplete** | 20 stable IDs and descriptive art-direction records exist, but the published experience shares one renderer and some declared design dimensions are metadata-only. Render every template with populated content at desktop/mobile and test its complete customer path. |
+| Browse/search | **Implemented, incomplete** | Search handles product concepts and natural-language price intent; location-aware ranking exists behind Near me. “Near me” in the query does not currently trigger location intent. Test product, price, multi-term and local-intent queries. |
+| Product variants | **Implemented, intentionally limited** | Seller editor/API and buyer selection/enquiry snapshot exist. Variant items do not enter the basket and variant stock is not reserved/decremented or reconciled to the business stock ledger. Validate current experience; decide if the limitation is acceptable before expanding. |
+| Seller inventory and sales | **Implemented, separate records** | BusinessProduct, StockMovement and manual Sale/SaleItem ledger support stock, low-stock and recorded sales. Public listing/variant stock is not a single reconciled inventory source. Verify common merchant tasks and decide whether linkage is essential. |
+| Payment | **Implemented as a direct handoff, not processing** | Basket can show the seller's self-reported mobile-money details and safety guidance; Mudaala does not collect money or receive a payment result. Preserve clear truthfulness; do not call this completed payment processing. |
+| Orders, fulfilment, returns and refunds | **Missing as a unified lifecycle; defer pending decision** | Basket is a local shortlist/enquiry/payment handoff; manual Sale is a merchant-entered completed-sale record. No buyer order, fulfilment tracking, invoice/receipt, refund or customer return workflow was found in the route inventory. Determine the smallest necessary workflow from evidence; do not copy Shopify checkout by default. |
+| Merchant workspace | **Implemented; browser verification outstanding** | Core actions are prominent; deeper business tools are collapsed. Test first-time and experienced merchant tasks on mobile and desktop. |
+| Settings and platform administration | **Code-reviewed; browser verification outstanding** | PR #370 documents grouped settings and admin controls. Verify role boundaries and the actual workflows in browser sessions. |
+| Telegram, AI and NFC/QR | **Code-reviewed; cross-channel acceptance outstanding** | Existing integrations reuse shop/listing identity with explicit linking and permissions. Verify key handoffs and ensure no channel leaks private wholesale data or creates duplicate business records. |
+| International readiness | **Partial / not yet verified** | Listings support currency fields, but settings currently expose English as read-only and the reviewed experience does not establish full localization, international pricing or cross-border fulfilment. Define target markets before adding complexity. |
+
+The final register must add severity, affected user, dependencies, owner, and a reproducible acceptance test to each incomplete, missing-essential or not-yet-verified item.
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
