@@ -107,6 +107,8 @@ jobs:
           ADMIN_PHONES: "+256700000000"
 
       - name: Verify cookie-bearing requests in the built Cloudflare Worker
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mudaala_cookie_test'
