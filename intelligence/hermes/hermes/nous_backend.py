@@ -90,7 +90,7 @@ class NousHermesBackend:
                     timeout=probe_timeout,
                 )
             else:
-                with httpx.Client(timeout=min(self.timeout_seconds, 10.0)) as client:
+                with httpx.Client(timeout=probe_timeout) as client:
                     response = client.get(f"{self.base_url}/toolsets", headers=headers)
         except httpx.TimeoutException as error:
             raise TransientBackendError("NOUS_RUNTIME_TOOLSET_PROBE_TIMEOUT") from error
