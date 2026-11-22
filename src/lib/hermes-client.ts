@@ -196,7 +196,7 @@ export function createHermesClient(config: HermesClientConfig | null, options: H
           context: { supplier_restock_capability: opts.capability },
         },
         idempotency_key: idempotencyKey,
-        budget: { max_steps: 8, max_seconds: 120, max_tool_calls: 2, max_model_tokens: 768 },
+        budget: { max_steps: 8, max_seconds: 120, max_tool_calls: 2, max_model_tokens: 512 },
       }
       return call('POST', '/v1/tasks', JSON.stringify(body))
     },
