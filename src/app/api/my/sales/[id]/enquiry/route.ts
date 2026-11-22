@@ -33,13 +33,10 @@ export async function POST(request: Request, context: Context) {
       })
       if (!sale) throw new ApiError(404, 'Sale not found')
       if (sale.status !== 'COMPLETED') throw new ApiError(409, 'Only a completed sale can be linked to an enquiry')
-      if (sale.enquiryId) {
-        if (sale.enquiryId === enquiryId && sale.attribution === 'MUDAALA_ENQUIRY') {
-          return { id: sale.id, enquiryId: sale.enquiryId, attribution: sale.attribution, replayed: true }
-        }
-        throw new ApiError(409, 'This sale is already linked to an enquiry')
-      }
 
+      // Authorize the requested enquiry before inspecting the sale's current
+      // attribution. This keeps cross-merchant attempts consistently denied
+      // without revealing whether a sale has already been linked.
       const enquiry = await tx.enquiry.findUnique({
         where: { id: enquiryId },
         select: {
@@ -51,6 +48,13 @@ export async function POST(request: Request, context: Context) {
       })
       if (!enquiry || enquiry.merchantId !== user.id) {
         throw new ApiError(403, 'You cannot attribute a sale to that enquiry.')
+      }
+
+      if (sale.enquiryId) {
+        if (sale.enquiryId === enquiryId && sale.attribution === 'MUDAALA_ENQUIRY') {
+          return { id: sale.id, enquiryId: sale.enquiryId, attribution: sale.attribution, replayed: true }
+        }
+        throw new ApiError(409, 'This sale is already linked to an enquiry')
       }
 
       for (const item of sale.items) {
