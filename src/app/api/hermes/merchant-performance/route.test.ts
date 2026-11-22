@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 
 let currentUserId = 'merchant-owner-a'
 let taskTokenValid = true
+let rateLimitAllowed = true
+const rateLimitHit = mock(async () => ({ ok: rateLimitAllowed, retryAfterSeconds: rateLimitAllowed ? 0 : 900 }))
 const profileFind = mock(async () => ({ id: 'shop-a', moderationStatus: 'ACTIVE' }))
 const submitMerchant = mock(async (_request: string, _options: unknown) => ({
   ok: true as const,
@@ -45,6 +47,9 @@ mock.module('@/lib/api', () => ({
 mock.module('@/lib/db', () => ({
   db: { businessProfile: { findUnique: profileFind } },
 }))
+mock.module('@/lib/rate-limit', () => ({
+  hit: rateLimitHit,
+}))
 mock.module('@/lib/hermes-client', () => ({
   hermesClientFromEnvironment: () => ({
     isConfigured: () => true,
@@ -83,6 +88,22 @@ test('signed-in merchant can start a bounded analysis for their own shop', async
   })
   expect(body.task_id).toBe('task-0123456789abcdef')
   expect(body.task_access_token).toBe('task-access:merchant-owner-a:task-0123456789abcdef')
+})
+
+test('merchant analysis is rate limited before the Hermes task is created', async () => {
+  currentUserId = 'merchant-owner-a'
+  rateLimitAllowed = false
+  submitMerchant.mockClear()
+
+  const response = await POST(new NextRequest('https://mudaala.store/api/hermes/merchant-performance', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ periodDays: 28 }),
+  }))
+
+  expect(response.status).toBe(429)
+  expect(submitMerchant).not.toHaveBeenCalled()
+  rateLimitAllowed = true
 })
 
 test('merchant task polling checks both current session owner and task capability', async () => {
