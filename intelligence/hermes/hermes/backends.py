@@ -4,15 +4,10 @@
 repository ships `ScriptedBackend` (deterministic handlers registered per
 task type) which is enough for governed, repeatable procedures and for tests.
 
-`ModelProvider` is the future-model seam: a provider is a bounded, budgeted
-source of completions behind Hermes governance. The ONLY shipped
-implementation is `NotConfiguredProvider` — it refuses everything rather
-than pretending. DELIBERATE HONESTY: the NousResearch hermes-agent
-integration (master plan §5.1.D, WS-5) is NOT implemented and must not be
-claimed. When a Hermes release is pinned and reviewed (skill format, tool
-permissions, memory isolation), it lands as another `AgentBackend` — the
-governance layer (skill registry, budget, audit) is deliberately runtime-
-agnostic so that swap does not change contracts.
+`NousHermesBackend` delegates reasoning to the isolated NousResearch Hermes
+Agent API. `RuntimeBackend` keeps deterministic handlers local and routes
+only the explicitly registered platform-operation task to Nous. The control
+plane remains responsible for task identity, budgets, permissions and audit.
 """
 
 from __future__ import annotations

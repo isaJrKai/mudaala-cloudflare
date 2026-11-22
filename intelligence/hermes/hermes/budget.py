@@ -24,14 +24,12 @@ class BudgetState:
     it returns True (the store flagged the task for cancellation), the next
     `check_cancel()` raises TaskCancelledCooperative."""
 
-    def __init__(self, max_steps: int, max_seconds: int, max_tool_calls: int, max_model_tokens: int = 0, cancel_check=None):
+    def __init__(self, max_steps: int, max_seconds: int, max_tool_calls: int, cancel_check=None):
         self.max_steps = max_steps
         self.max_seconds = max_seconds
         self.max_tool_calls = max_tool_calls
-        self.max_model_tokens = max_model_tokens
         self.steps_used = 0
         self.tool_calls_used = 0
-        self.model_tokens_used = 0
         self._started = time.monotonic()
         self.cancel_check = cancel_check
 

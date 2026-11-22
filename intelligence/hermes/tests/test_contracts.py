@@ -41,11 +41,10 @@ def test_budget_caps_are_enforced_by_the_contract():
         TaskBudget(max_tool_calls=JOB_BUDGET_CAPS["max_tool_calls"] + 1)
 
 
-def test_model_output_tokens_require_explicit_bounded_opt_in():
-    assert TaskBudget().max_model_tokens == 0
-    assert TaskBudget(max_model_tokens=256).max_model_tokens == 256
+def test_model_token_spend_is_locked_at_zero_until_a_provider_is_reviewed():
     with pytest.raises(ValidationError):
-        TaskBudget(max_model_tokens=513)
+        TaskBudget(max_model_tokens=1)
+    assert TaskBudget().max_model_tokens == 0
 
 
 def test_skill_id_format_is_enforced():
