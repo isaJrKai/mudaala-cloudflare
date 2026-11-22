@@ -60,8 +60,11 @@ jobs:
       - name: Test the protected Mudaala -> Nous Hermes trigger
         run: bun test src/lib/hermes-cron-route.test.ts
 
-      - name: Test the aggregate Mudaala operations snapshot privacy
-        run: bun test src/lib/hermes-overview-route.test.ts src/lib/hermes-service-auth.test.ts src/lib/hermes-merchant-capability.test.ts src/app/api/internal/hermes/merchant-performance/route.test.ts src/app/api/hermes/merchant-performance/route.test.ts
+      - name: Test Mudaala Hermes merchant and supplier-restock API boundaries
+        run: bun test src/lib/hermes-overview-route.test.ts src/lib/hermes-service-auth.test.ts src/lib/hermes-merchant-capability.test.ts src/app/api/internal/hermes/merchant-performance/route.test.ts src/app/api/hermes/merchant-performance/route.test.ts src/app/api/internal/hermes/supplier-restock/route.test.ts src/app/api/hermes/supplier-restock/route.test.ts
+
+      - name: Lint the changed Mudaala Hermes and retailer UI files
+        run: npx eslint src/lib/hermes-merchant-capability.ts src/lib/hermes-client.ts src/app/api/internal/hermes/supplier-restock/route.ts src/app/api/hermes/supplier-restock/route.ts src/components/commerce/partnerships-view.tsx
 
       - name: SQL gate — fresh and repeatable migrations against disposable PostgreSQL
         run: bun test intelligence/jobs/
