@@ -45,6 +45,18 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
           DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
 
+      - name: Provide disposable local-only Worker runtime settings
+        run: |
+          umask 077
+          cat > .dev.vars <<'VARS'
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          CRON_SECRET=ci-only-cron-secret
+          SETTINGS_ENCRYPTION_KEY=ci-only-settings-encryption-key-32chars
+          ADMIN_USER_IDS=cm00000000000000000000000
+          ADMIN_PHONES=+256700000000
+          VARS
+
       - name: Build baseline Worker with locked OpenNext 1.20.18
         run: npx @opennextjs/cloudflare build
         env:
