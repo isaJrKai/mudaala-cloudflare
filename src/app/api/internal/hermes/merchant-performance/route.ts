@@ -22,6 +22,35 @@ function privateJson(body: unknown, status = 200) {
   })
 }
 
+async function readBodyCapped(request: Request): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel('merchant analytics request too large')
+        return null
+      }
+      chunks.push(value)
+    }
+  } catch {
+    return null
+  }
+  const body = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return body
+}
+
 function kampalaDay(date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Kampala',
@@ -142,9 +171,9 @@ export async function POST(request: NextRequest) {
     return privateJson({ ok: false, error: 'payload_too_large' }, 413)
   }
 
-  const rawBytes = new Uint8Array(await request.arrayBuffer())
-  if (rawBytes.byteLength > MAX_BODY_BYTES) {
-    return privateJson({ ok: false, error: 'payload_too_large' }, 413)
+  const rawBytes = await readBodyCapped(request)
+  if (rawBytes === null) {
+    return privateJson({ ok: false, error: 'payload_too_large_or_invalid' }, 413)
   }
   if (!await isAuthorisedHermesRequest(request, rawBytes)) {
     return privateJson({ ok: false, error: 'unauthorised_service_identity' }, 401)
