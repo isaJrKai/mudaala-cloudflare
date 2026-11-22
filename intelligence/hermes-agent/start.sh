@@ -18,9 +18,12 @@ path = home / "config.yaml"
 config = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
 if not isinstance(config, dict):
     raise SystemExit("Hermes config must be a YAML object")
-config.setdefault("mcp_servers", {})["mudaala"] = {
+mcp_servers = config.setdefault("mcp_servers", {})
+if not isinstance(mcp_servers, dict):
+    raise SystemExit("Hermes mcp_servers must be a YAML object")
+mcp_servers["mudaala"] = {
     "url": os.environ["MUDAALA_MCP_URL"],
-    "headers": {"Authorization": "Bearer " + os.environ["MUDAALA_MCP_TOKEN"]},
+    "headers": {"Authorization": "Bearer ${MUDAALA_MCP_TOKEN}"},
     "enabled": True,
     "timeout": 20,
     "connect_timeout": 10,
