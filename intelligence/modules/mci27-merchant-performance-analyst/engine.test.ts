@@ -76,7 +76,9 @@ describe('MCI-27 trend and listing rules', () => {
         { listing_id: 'L-A', category_id: 'electronics-phones', status: 'ACTIVE', days_live: 30, views: 120, contact_taps: 15, share_clicks: 5 },
       ],
     }))
-    expect(result.insights.some((i) => i.id === 'DEAD_LISTING_L-DEAD' && i.severity === 'ACTION')).toBe(true)
+    const insight = result.insights.find((i) => i.id === 'DEAD_LISTING_L-DEAD')
+    expect(insight?.severity).toBe('ACTION')
+    expect(insight?.statement).toContain('during the selected 28-day reporting period')
   })
 
   test('fresh listings with traction are INFO', () => {
@@ -100,6 +102,7 @@ describe('MCI-27 trend and listing rules', () => {
     const insight = result.insights.find((i) => i.id === 'VIEWS_CONCENTRATED')
     expect(insight?.severity).toBe('WATCH')
     expect(insight?.statement).toContain('90%')
+    expect(insight?.statement).toContain('analysed listings')
   })
 })
 
