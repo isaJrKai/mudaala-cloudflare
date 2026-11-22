@@ -39,7 +39,7 @@ Default monitoring should be aggregate and privacy-preserving. Individual mercha
 | Listings and catalogue quality | Counts, publication failures, category/region gaps | Public listing data; owner records only within that owner's task |
 | Buyer discovery | Aggregated demand, search quality and unmet demand | Buyer's own current search; no other users' private searches or shortlists |
 | Supplier programmes | Aggregate programme health and response times | Supplier/retailer relationship participants only |
-| Superconnector | Aggregate match, introduction and outcome metrics | Requester's own shortlist; candidate details only as needed to prepare an authorised introduction |
+| Superconnector / public demand discovery | Privacy-thresholded counts of qualified demand and product/category/area matches | The requester's own shortlist only; no other buyer searches. A merchant receives details only after the buyer selects and authorises contact. |
 | Stock, sales and enquiries | Aggregated and appropriately thresholded trends | Merchant's own records when authenticated and task-scoped |
 | Notifications | Delivery rates, failures, latency and aggregate engagement | Recipient-level delivery details only for authorised diagnostics |
 | Platform reliability | Service health, latency, error classes, queue age, bounded traces | Redacted request diagnostics; no session secrets or unnecessary payloads |
