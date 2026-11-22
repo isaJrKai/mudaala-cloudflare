@@ -143,9 +143,9 @@ class NousHermesBackend:
         request_text = payload.get("request")
         context = payload.get("context", {})
         if not isinstance(request_text, str) or not request_text.strip() or len(request_text) > 2000:
-            raise ValueError("HERMES_TASK_REQUEST_INVALID")
+            raise ValueError("PLATFORM_OPERATION_REQUEST_INVALID")
         if not isinstance(context, dict):
-            raise ValueError("HERMES_TASK_CONTEXT_INVALID")
+            raise ValueError("PLATFORM_OPERATION_CONTEXT_INVALID")
 
         merchant_operation = task_type == MERCHANT_ANALYTICS_TASK_TYPE
         merchant_capability = None
