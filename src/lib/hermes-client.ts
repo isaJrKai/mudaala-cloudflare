@@ -58,7 +58,7 @@ export async function signHermesRequest(
   parts: { method: 'GET' | 'POST'; path: string; timestamp: string; body: string; nonce: string },
 ): Promise<Record<string, string>> {
   const bodyHash = await sha256Hex(parts.body)
-  const canonical = [config.callerId, config.secretId, parts.method, parts.path, parts.timestamp, bodyHash].join('\n')
+  const canonical = [config.callerId, config.secretId, parts.method, parts.path, parts.timestamp, parts.nonce, bodyHash].join('\n')
   return {
     'content-type': 'application/json',
     'x-hermes-caller': config.callerId,
