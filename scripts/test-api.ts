@@ -3555,7 +3555,7 @@ async function main() {
     })
     const buyerDispute = await call('POST', '/api/sale-confirmations/' + disputeToken, { action: 'DISPUTE', reason: 'The goods have not been delivered to me.' })
     const disputedSaleDb = await db.sale.findUnique({ where: { id: disputedSaleId }, select: { buyerConfirmedAt: true, confirmations: { select: { outcome: true, outcomeReason: true } } } })
-    ok('21a.30 buyer can dispute a sale without falsely confirming receipt', disputedSaleResponse.status === 201 && buyerDispute.status === 200 && buyerDispute.json?.status === 'DISPUTED' && disputedSaleDb?.buyerConfirmedAt === null && disputedSaleDb.confirmations[0]?.outcome === 'DISPUTED' && disputedSaleDb.confirmations[0]?.outcomeReason?.includes('not been delivered'))
+    ok('21a.30 buyer can dispute a sale without falsely confirming receipt', disputedSaleResponse.status === 201 && buyerDispute.status === 200 && buyerDispute.json?.status === 'DISPUTED' && disputedSaleDb?.buyerConfirmedAt === null && disputedSaleDb.confirmations[0]?.outcome === 'DISPUTED' && disputedSaleDb.confirmations[0]?.outcomeReason?.includes('not been delivered') === true)
 
     const exportHeaders = { cookie: seller.cookie, ...(seller.token ? { authorization: 'Bearer ' + seller.token } : {}) }
     const [exportProducts, exportSales, exportStock] = await Promise.all([

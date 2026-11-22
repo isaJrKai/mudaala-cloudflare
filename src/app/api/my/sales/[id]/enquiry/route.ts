@@ -25,7 +25,6 @@ export async function POST(request: Request, context: Context) {
                   name: true,
                   listingId: true,
                   listing: { select: { title: true } },
-          affiliateReferralId: true,
                 },
               },
             },
