@@ -33,7 +33,7 @@ The existing `BusinessProduct` + `StockMovement` records remain the inventory so
 
 - `CommerceOrder`, `CommerceOrderItem`: seller-scoped orders and immutable purchase snapshots.
 - `StockReservation`: temporary inventory holds with explicit lifecycle and expiry.
-- `DeliveryOption`: seller-defined pickup/delivery methods, area, fee and ETA range.
+- `DeliveryOption`: seller-defined pickup/delivery methods, area, fee, ETA range and optional `isFastDelivery` claim.
 - `BusinessProduct.listingVariantId`: explicit bridge from a public variant to the existing stock ledger.
 - `StockMovement.orderId` + `idempotencyKey`: order-linked, idempotent stock audit trail.
 - `Sale.commerceOrderId` and nullable/listing-aware `SaleItem` links: seller-confirmed paid orders appear in existing sales reports without requiring every public listing to have a stock record.
@@ -42,15 +42,12 @@ The migration is additive and applies the same server-only RLS model as existing
 
 ## Remaining work before production
 
-- Wire the buyer basket to store variant IDs and submit the current basket to checkout.
-- Add checkout UI for address, per-seller delivery selection, price confirmation and order placement.
-- Add seller order inbox/detail UI for accept/reject, payment confirmation and fulfilment transitions.
-- Add seller inventory-link selection in the variant editor and ensure variant editing preserves IDs/mappings.
-- Ensure sales analytics reflect paid/completed orders without counting pending or rejected orders.
-- Add safe cancellation/return handling after stock has been committed.
-- Add tests for simultaneous checkout, idempotency, reservation expiry, seller isolation, payment status and ledger reconciliation.
-- Run Prisma format/validate/generate, full CI and production-like smoke tests before requesting migration approval.
+- Complete the real browser checkout/order journey on desktop and a physical phone, including buyer and seller views, delivery selection, order status changes and contact details.
+- Verify the Shop Details delivery-availability and fast-delivery controls on a physical phone, including area and ETA validation.
+- Complete the production backup/export and isolated restore drill only after the secure destination and restore plan are explicitly approved.
+- Continue observing Worker reliability and device notifications; do not treat disposable CI backup/restore as a production restore drill.
+- Run the final production-like smoke checks and review the migration before requesting deployment approval.
 
 ## Current implementation status
 
-This branch now includes the schema, checkout APIs, variant-aware buyer basket, buyer order history, seller order actions, delivery configuration and delivery selection. It remains an implementation-in-progress until the new disposable-PostgreSQL migration test, full CI, concurrency/expiry/security tests and real browser journeys pass. The production database has not been migrated and no deployment has been performed.
+This branch now includes the schema, checkout APIs, variant-aware buyer basket, buyer order history, seller order actions, delivery configuration, Shop Details availability/fast-delivery controls and public/checkout fast-delivery labels. The full CI and automated order lifecycle tests have passed on the core delivery changes; the latest Shop Details extension is being revalidated. Real browser/physical-phone checkout acceptance and the approved production backup/restore drill remain before production. The production database has not been migrated and no deployment has been performed.
