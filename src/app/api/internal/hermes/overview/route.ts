@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
 
   return withRequestDb(async () => {
     try {
-        const listingBase = { isSeed: false, user: { isSeed: false } }
+      const listingBase = { isSeed: false, user: { isSeed: false } }
       const active = { ...listingBase, status: 'ACTIVE' }
       const [registeredAccounts, shops, activeListings, activeOffers, activeRequests, openReports, views] = await Promise.all([
         db.user.count({ where: { isSeed: false } }),
