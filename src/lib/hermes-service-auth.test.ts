@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
-import { isAuthorisedHermesRead } from './hermes-service-auth'
+import { isAuthorisedHermesRead, isAuthorisedHermesRequest } from './hermes-service-auth'
 
 const CALLER = 'nous-hermes'
 const SECRET_ID = 'secret-v1'
@@ -99,6 +99,74 @@ test('Hermes service auth rejects a nonce already consumed by another isolate', 
       retryAfterSeconds: 180,
     }))
     expect(authorised).toBe(false)
+  } finally {
+    restore()
+  }
+})
+
+
+async function signedMerchantPost() {
+  const path = '/api/internal/hermes/merchant-performance'
+  const bodyText = JSON.stringify({ capability: 'v1.encrypted-merchant-grant' })
+  const bodyBytes = new TextEncoder().encode(bodyText)
+  const digest = await crypto.subtle.digest('SHA-256', bodyBytes)
+  const bodyHash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const nonce = 'abcdef0123456789abcdef0123456789'
+  const canonical = [CALLER, SECRET_ID, 'POST', path, timestamp, nonce, bodyHash].join('\\n')
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(SECRET),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signatureBytes = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(canonical))
+  const signature = [...new Uint8Array(signatureBytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  const request = new NextRequest('https://mudaala.store' + path, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-mudaala-hermes-caller': CALLER,
+      'x-mudaala-hermes-secret-id': SECRET_ID,
+      'x-mudaala-hermes-timestamp': timestamp,
+      'x-mudaala-hermes-nonce': nonce,
+      'x-mudaala-hermes-signature': signature,
+    },
+    body: bodyText,
+  })
+  return { request, bodyBytes }
+}
+
+test('Hermes service auth verifies a signed POST and exact capability body', async () => {
+  const restore = setCredentials()
+  try {
+    const { request, bodyBytes } = await signedMerchantPost()
+    const authorised = await isAuthorisedHermesRequest(request, bodyBytes, async () => ({
+      ok: true,
+      retryAfterSeconds: 0,
+    }))
+    expect(authorised).toBe(true)
+  } finally {
+    restore()
+  }
+})
+
+test('Hermes service auth rejects a changed POST body before consuming the nonce', async () => {
+  const restore = setCredentials()
+  let consumeCalls = 0
+  try {
+    const { request } = await signedMerchantPost()
+    const tamperedBytes = new TextEncoder().encode(JSON.stringify({
+      capability: 'v1.other-capability',
+      owner_id: 'attacker-selected-owner',
+    }))
+    const authorised = await isAuthorisedHermesRequest(request, tamperedBytes, async () => {
+      consumeCalls++
+      return { ok: true, retryAfterSeconds: 0 }
+    })
+    expect(authorised).toBe(false)
+    expect(consumeCalls).toBe(0)
   } finally {
     restore()
   }
