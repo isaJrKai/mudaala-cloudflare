@@ -699,6 +699,14 @@ jobs:
           # columns/table so the real additive migration is exercised.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."SaleConfirmation" CASCADE;'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."Sale" DROP COLUMN IF EXISTS "buyerKey", DROP COLUMN IF EXISTS "buyerConfirmationChannel", DROP COLUMN IF EXISTS "buyerConfirmedAt", DROP COLUMN IF EXISTS "attribution", DROP COLUMN IF EXISTS "enquiryId" CASCADE;'
+          # Insert a row using the pre-migration Sale shape, then apply the new
+          # migration to prove an already-recorded sale stays valid.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id","phone","name","passwordHash","updatedAt")
+          VALUES ('trade-proof-migration-owner','+256700000099','Migration fixture','fixture-hash',CURRENT_TIMESTAMP);
+          INSERT INTO public."Sale" ("id","userId","updatedAt")
+          VALUES ('trade-proof-migration-sale','trade-proof-migration-owner',CURRENT_TIMESTAMP);
+          SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261122210000_sale_trade_proof_foundation/migration.sql
 
           sale_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Sale' AND column_name IN ('enquiryId','attribution','buyerConfirmedAt','buyerConfirmationChannel','buyerKey')")
@@ -722,10 +730,6 @@ jobs:
           fi
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          INSERT INTO public."User" ("id","phone","name","passwordHash","updatedAt")
-          VALUES ('trade-proof-migration-owner','+256700000099','Migration fixture','fixture-hash',CURRENT_TIMESTAMP);
-          INSERT INTO public."Sale" ("id","userId","updatedAt")
-          VALUES ('trade-proof-migration-sale','trade-proof-migration-owner',CURRENT_TIMESTAMP);
           DO $sale_defaults$
           BEGIN
             IF NOT EXISTS (
