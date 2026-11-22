@@ -44,7 +44,10 @@ if not isinstance(platform_toolsets, dict):
 # default, unrestricted toolset name and must never be used as the config key.
 platform_toolsets.pop("hermes-api-server", None)
 platform_toolsets["api_server"] = ["mudaala"]
-config.setdefault("agent", {})["max_turns"] = 4
+agent = config.setdefault("agent", {})
+if not isinstance(agent, dict):
+    raise SystemExit("Hermes agent config must be a YAML object")
+agent["max_turns"] = 4
 path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
 PY
 
