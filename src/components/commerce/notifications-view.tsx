@@ -89,20 +89,21 @@ export function NotificationsView() {
   })
 
   const notifications = data?.notifications ?? []
-  const visible = useMemo(() => {
-    const now = Date.now()
-    return notifications.filter((notification) => matchesNotificationTab(notification, tab, now))
-  }, [notifications, tab])
-  const tabCounts = useMemo(() => {
+  const { visible, tabCounts } = useMemo(() => {
+    // Share one clock snapshot between the selected tab and every count. This
+    // keeps snooze-expiry boundaries consistent during the same render.
     const now = Date.now()
     return {
-      new: notifications.filter((notification) => matchesNotificationTab(notification, 'new', now)).length,
-      action: notifications.filter((notification) => matchesNotificationTab(notification, 'action', now)).length,
-      scheduled: notifications.filter((notification) => matchesNotificationTab(notification, 'scheduled', now)).length,
-      completed: notifications.filter((notification) => matchesNotificationTab(notification, 'completed', now)).length,
-      archived: notifications.filter((notification) => matchesNotificationTab(notification, 'archived', now)).length,
-    } satisfies Record<InboxTab, number>
-  }, [notifications])
+      visible: notifications.filter((notification) => matchesNotificationTab(notification, tab, now)),
+      tabCounts: {
+        new: notifications.filter((notification) => matchesNotificationTab(notification, 'new', now)).length,
+        action: notifications.filter((notification) => matchesNotificationTab(notification, 'action', now)).length,
+        scheduled: notifications.filter((notification) => matchesNotificationTab(notification, 'scheduled', now)).length,
+        completed: notifications.filter((notification) => matchesNotificationTab(notification, 'completed', now)).length,
+        archived: notifications.filter((notification) => matchesNotificationTab(notification, 'archived', now)).length,
+      } satisfies Record<InboxTab, number>,
+    }
+  }, [notifications, tab])
 
   if (sessionLoading) return <ListingListSkeleton count={3} />
   if (!user) {
