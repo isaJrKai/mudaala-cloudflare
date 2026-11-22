@@ -156,6 +156,8 @@ async function run() {
   assert.equal(publicText.includes('7000'), false, 'public programme never exposes agreed wholesale amounts')
   assert.equal(publicProgramme.body.programme.products.length, 1, 'public programme shows the retail product and hides the private supplier item')
   assert.equal(publicProgramme.body.programme.products[0].listedPrice, 12000, 'public programme shows the ordinary listed price as a reference')
+  assert.equal(publicProgramme.body.programme.supplier.phone, undefined, 'public supplier discovery does not expose direct phone contact')
+  assert.equal(publicProgramme.body.programme.supplier.whatsapp, undefined, 'public supplier discovery does not expose direct WhatsApp contact')
   assert.equal(publicText.includes('Retailer-only cooking oil carton'), false, 'private supplier product title stays hidden from public programme visitors')
   const discovery = await requestJson('/api/wholesale-programmes')
   assertStatus(discovery.status, 200, 'public retailer programme directory is available')
