@@ -314,7 +314,11 @@ export function PartnershipsView() {
           ...(user ? [['retailer', 'My supplier connections'] as const] : []),
           ['discover', 'Find Suppliers'],
         ]).map(([key, label]) => (
-          <button key={key} type="button" onClick={() => setTab(key as typeof tab)}
+          <button key={key} type="button" onClick={() => {
+              setTab(key as typeof tab)
+              if (key === 'retailer') void retailerQuery.refetch()
+              if (key === 'applications') void applicationsQuery.refetch()
+            }}
             aria-current={activeTab === key ? 'page' : undefined}
             className={'rounded-full border px-3.5 py-2 text-sm font-medium transition-colors ' + (activeTab === key ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground/75 hover:bg-secondary')}>
             {label}
