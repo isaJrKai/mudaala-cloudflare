@@ -123,6 +123,7 @@ export function BusinessInsightsPanel() {
       )
     },
     refetchInterval: (query) => {
+      if (query.state.status === 'error') return false
       const status = query.state.data?.task.status
       return status && ['SUCCEEDED', 'FAILED', 'CANCELLED', 'DEAD', 'REFUSED'].includes(status) ? false : 2500
     },
