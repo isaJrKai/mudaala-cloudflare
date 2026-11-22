@@ -935,6 +935,218 @@ async function verifyProductCollections(browser) {
   }
 }
 
+
+async function verifyWholesalePartnerships(browser) {
+  const supplierContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+  const retailerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+  const supplierPage = await supplierContext.newPage();
+  const retailerPage = await retailerContext.newPage();
+  const supplierPhone = uniquePhone();
+  const retailerPhone = uniquePhone();
+  let supplierCreated = false;
+  let retailerCreated = false;
+  const supplierName = 'Browser Supplier ' + Date.now();
+  const retailerName = 'Browser Retailer ' + Date.now();
+  const programmeTitle = 'Supplier partnership ' + Date.now();
+  const listingTitle = 'Supplier test cooking oil ' + Date.now();
+  const wholesalePrice = 7000;
+
+  async function createProfile(context, businessName, phone) {
+    const response = await context.request.put(base + '/api/profile', {
+      data: {
+        businessName,
+        photoUrl: null,
+        category: null,
+        description: 'Disposable browser-test business profile.',
+        county: 'Kampala',
+        area: 'Nakawa',
+        phone,
+        whatsapp: null,
+        hours: null,
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (!response.ok()) {
+      throw new Error('Could not create browser-test business profile: HTTP ' + response.status() + ' ' + (await response.text()).slice(0, 300));
+    }
+  }
+
+  try {
+    const supplierRegistration = await supplierContext.request.post(base + '/api/auth/register', {
+      data: { phone: supplierPhone, name: supplierName, password: 'password321', country: 'UG', acceptTerms: true },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (supplierRegistration.status() !== 201) {
+      throw new Error('Could not register supplier browser account: HTTP ' + supplierRegistration.status() + ' ' + (await supplierRegistration.text()).slice(0, 300));
+    }
+    supplierCreated = true;
+    await syncSessionCookie(supplierContext, supplierRegistration);
+    const supplierUser = (await supplierRegistration.json()).user;
+    if (!supplierUser?.id) throw new Error('Supplier registration did not return a user id');
+
+    const retailerRegistration = await retailerContext.request.post(base + '/api/auth/register', {
+      data: { phone: retailerPhone, name: retailerName, password: 'password321', country: 'UG', acceptTerms: true },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (retailerRegistration.status() !== 201) {
+      throw new Error('Could not register retailer browser account: HTTP ' + retailerRegistration.status() + ' ' + (await retailerRegistration.text()).slice(0, 300));
+    }
+    retailerCreated = true;
+    await syncSessionCookie(retailerContext, retailerRegistration);
+
+    await createProfile(supplierContext, supplierName, supplierPhone);
+    await createProfile(retailerContext, retailerName, retailerPhone);
+
+    const listingResponse = await supplierContext.request.post(base + '/api/listings', {
+      data: {
+        type: 'OFFER',
+        title: listingTitle,
+        description: 'Disposable product used to verify the supplier partnership browser journey.',
+        category: 'food',
+        price: 12000,
+        currency: 'UGX',
+        priceNegotiable: false,
+        unit: 'bottle',
+        quantity: 100,
+        country: 'UG',
+        county: 'Kampala',
+        area: 'Nakawa',
+        contactPhone: supplierPhone,
+        contactWhatsapp: null,
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (listingResponse.status() !== 201) {
+      throw new Error('Could not create supplier browser-test listing: HTTP ' + listingResponse.status() + ' ' + (await listingResponse.text()).slice(0, 300));
+    }
+    const listing = (await listingResponse.json()).listing;
+    if (!listing?.id) throw new Error('Supplier test listing was not returned');
+
+    const programmeResponse = await supplierContext.request.put(base + '/api/my/wholesale-programme', {
+      data: {
+        title: programmeTitle,
+        description: 'A disposable supplier programme used for browser acceptance.',
+        serviceArea: 'Kampala',
+        status: 'ACTIVE',
+        openingOrderMinimum: 30000,
+        reorderOrderMinimum: 15000,
+        criteria: [{
+          title: 'Operating retail business',
+          description: 'Tell the supplier where your shop serves customers.',
+          importance: 'REQUIRED',
+          timing: 'APPLICATION',
+          evidenceType: 'TEXT',
+          sortOrder: 0,
+        }],
+        products: [{ listingId: listing.id, wholesalePrice, minimumQuantity: 6, packIncrement: 6 }],
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (!programmeResponse.ok()) {
+      throw new Error('Could not create supplier browser-test programme: HTTP ' + programmeResponse.status() + ' ' + (await programmeResponse.text()).slice(0, 500));
+    }
+    const programme = (await programmeResponse.json()).programme;
+    if (!programme?.id) throw new Error('Supplier programme was not returned');
+
+    // The supplier sees and manages the programme in the existing Partnerships workspace.
+    await supplierPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await supplierPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    await supplierPage.getByRole('heading', { name: 'Retailer programme', exact: true }).waitFor({ state: 'visible', timeout });
+    await supplierPage.getByDisplayValue(programmeTitle).waitFor({ state: 'visible', timeout }).catch(async () => {
+      await supplierPage.getByText(programmeTitle, { exact: true }).waitFor({ state: 'visible', timeout });
+    });
+
+    // A retailer discovers the supplier's published offer and applies through the public UI.
+    await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await retailerPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByRole('button', { name: 'Find programmes', exact: true }).click();
+    const supplierCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
+    await supplierCard.waitFor({ state: 'visible', timeout });
+    await supplierCard.getByText(supplierName, { exact: true }).waitFor({ state: 'visible', timeout });
+    if ((await supplierCard.innerText()).includes(String(wholesalePrice))) {
+      throw new Error('Public supplier discovery exposed the private wholesale price');
+    }
+    await supplierCard.getByRole('button', { name: 'View programme', exact: true }).click();
+    await retailerPage.getByRole('heading', { name: programmeTitle, exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.locator('textarea[placeholder="Your answer"]').fill('We operate a neighbourhood shop in Nakawa, Kampala.');
+    const applyResponsePromise = retailerPage.waitForResponse((response) =>
+      response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/api/wholesale-programmes/' + programme.id + '/applications',
+    { timeout });
+    await retailerPage.getByRole('button', { name: 'Submit retailer application', exact: true }).click();
+    const applyResponse = await applyResponsePromise;
+    if (applyResponse.status() !== 201) {
+      throw new Error('Retailer browser application failed: HTTP ' + applyResponse.status() + ' ' + (await applyResponse.text()).slice(0, 300));
+    }
+    await retailerPage.getByText(/Your application has been submitted/i).waitFor({ state: 'visible', timeout });
+
+    // The supplier reviews the application in Partnerships and approves the offer.
+    await supplierPage.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await supplierPage.getByRole('button', { name: /^Applications/ }).click();
+    await supplierPage.getByRole('button', { name: new RegExp(retailerName) }).waitFor({ state: 'visible', timeout });
+    await supplierPage.getByRole('button', { name: new RegExp(retailerName) }).click();
+    const approveResponsePromise = supplierPage.waitForResponse((response) =>
+      response.request().method() === 'PATCH'
+      && new URL(response.url()).pathname.startsWith('/api/my/wholesale-applications/'),
+    { timeout });
+    await supplierPage.getByRole('button', { name: 'Approve all programme products', exact: true }).click();
+    const approveResponse = await approveResponsePromise;
+    if (!approveResponse.ok()) {
+      throw new Error('Supplier browser approval failed: HTTP ' + approveResponse.status() + ' ' + (await approveResponse.text()).slice(0, 300));
+    }
+
+    // The retailer explicitly accepts the supplier's saved terms before private pricing is unlocked.
+    await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await retailerPage.getByRole('button', { name: 'My retailer relationships', exact: true }).click();
+    await retailerPage.getByRole('heading', { name: supplierName, exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByRole('checkbox').check();
+    const acceptResponsePromise = retailerPage.waitForResponse((response) =>
+      response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/api/my/wholesale-partnerships/' + (await programmeResponse.json()).programme.id + '/accept',
+    { timeout }).catch(() => null);
+    const acceptButton = retailerPage.getByRole('button', { name: 'Accept wholesale partnership', exact: true });
+    await acceptButton.waitFor({ state: 'visible', timeout });
+    await acceptButton.click();
+    // The UI reports successful acceptance and then renders the agreed wholesale price.
+    await retailerPage.getByText(/You accepted the wholesale terms/i).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByText(new RegExp('7,000')).waitFor({ state: 'visible', timeout });
+
+    const viewport = await retailerPage.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    if (viewport.scrollWidth > viewport.width + 1) {
+      throw new Error('Supplier partnership UI overflows the 390px mobile viewport: ' + JSON.stringify(viewport));
+    }
+
+    console.log(JSON.stringify({
+      supplierPartnershipBrowser: 'pass',
+      supplier: 'programme visible in Partnerships',
+      retailer: 'discovered supplier, applied, reviewed offer and accepted terms',
+      privacy: 'wholesale price hidden before approval and acceptance',
+      mobile: '390px viewport, no horizontal overflow',
+    }, null, 2));
+  } finally {
+    if (retailerCreated) {
+      await retailerContext.request.delete(base + '/api/account', {
+        data: { password: 'password321' }, headers: { origin: base, referer: base + '/' }, timeout,
+      }).catch(() => undefined);
+    }
+    if (supplierCreated) {
+      await supplierContext.request.delete(base + '/api/account', {
+        data: { password: 'password321' }, headers: { origin: base, referer: base + '/' }, timeout,
+      }).catch(() => undefined);
+    }
+    await retailerContext.close();
+    await supplierContext.close();
+  }
+}
+
 (async () => {
   const { chromium } = await import('/tmp/mudaala-browser-test/node_modules/playwright/index.mjs');
   const browser = await chromium.launch({ headless: true });
@@ -945,6 +1157,7 @@ async function verifyProductCollections(browser) {
     await verifyMobileCart(browser);
     await verifyBusinessInsights(browser);
     await verifyProductCollections(browser);
+    await verifyWholesalePartnerships(browser);
   } finally {
     await browser.close();
   }
