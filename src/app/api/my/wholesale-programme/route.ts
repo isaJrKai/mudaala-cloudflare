@@ -3,30 +3,41 @@ import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { wholesaleProgrammeSaveSchema } from '@/lib/wholesale-partnerships'
 
-type DecimalLike = { toNumber(): number }
-type ProgrammeRecord = {
-  openingOrderMinimum: DecimalLike | null
-  reorderOrderMinimum: DecimalLike | null
-  products: Array<{
-    wholesalePrice: DecimalLike
-    minimumQuantity: DecimalLike
-    packIncrement: DecimalLike
-  }>
-}
-
-function serializeProgramme<T extends ProgrammeRecord>(programme: T | null) {
+function serializeProgramme(programme: any) {
   if (!programme) return null
   return {
     ...programme,
     openingOrderMinimum: programme.openingOrderMinimum?.toNumber() ?? null,
     reorderOrderMinimum: programme.reorderOrderMinimum?.toNumber() ?? null,
-    products: programme.products.map((item) => ({
-      ...item,
-      wholesalePrice: item.wholesalePrice.toNumber(),
-      minimumQuantity: item.minimumQuantity.toNumber(),
-      packIncrement: item.packIncrement.toNumber(),
-    })),
+    products: programme.products.map((item: any) => {
+      const source = item.listing ?? item.supplierCatalogueItem
+      const productId = item.listingId ?? item.supplierCatalogueItemId
+      return {
+        ...item,
+        listingId: productId, // Kept as the stable UI field; it is an opaque product id.
+        listing: source ? {
+          id: productId,
+          title: source.title,
+          description: source.description ?? '',
+          category: source.category,
+          price: item.listing?.price ?? null,
+          unit: item.unit ?? source.unit ?? null,
+          photos: source.photos ?? '[]',
+          isPrivate: !item.listing,
+          isPublicPreview: item.supplierCatalogueItem?.isPublicPreview ?? true,
+        } : null,
+        wholesalePrice: item.wholesalePrice.toNumber(),
+        minimumQuantity: item.minimumQuantity.toNumber(),
+        packIncrement: item.packIncrement.toNumber(),
+        unit: item.unit ?? source?.unit ?? null,
+      }
+    }),
   }
+}
+
+const productInclude = {
+  listing: { select: { id: true, title: true, description: true, category: true, price: true, unit: true, currency: true, photos: true, status: true } },
+  supplierCatalogueItem: { select: { id: true, title: true, description: true, category: true, unit: true, photos: true, availabilityStatus: true, isPublicPreview: true } },
 }
 
 export async function GET() {
@@ -36,11 +47,7 @@ export async function GET() {
       where: { wholesalerId: user.id },
       include: {
         criteria: { orderBy: { sortOrder: 'asc' } },
-        products: {
-          where: { isActive: true },
-          include: { listing: { select: { id: true, title: true, description: true, category: true, price: true, unit: true, currency: true, photos: true, status: true } } },
-          orderBy: { createdAt: 'asc' },
-        },
+        products: { where: { isActive: true }, include: productInclude, orderBy: { createdAt: 'asc' } },
       },
     })
     return jsonOk({ programme: serializeProgramme(programme) })
@@ -53,31 +60,30 @@ export async function PUT(request: Request) {
     const limit = await hit('wholesale-programme:save:' + user.id, 20, 60 * 60 * 1000)
     if (!limit.ok) throw new ApiError(429, 'You have made several programme changes. Try again later.')
     const data = await parseBody(request, wholesaleProgrammeSaveSchema)
-    const profile = await db.businessProfile.findUnique({ where: { userId: user.id }, select: { moderationStatus: true, isSeed: true } })
+    const profile = await db.businessProfile.findUnique({
+      where: { userId: user.id }, select: { id: true, moderationStatus: true, isSeed: true },
+    })
     if (!profile || profile.moderationStatus !== 'ACTIVE' || profile.isSeed) {
-      throw new ApiError(403, 'An active shop profile is required to manage a retailer programme.')
+      throw new ApiError(403, 'An active business profile is required to supply retailers.')
     }
 
-    const listingIds = [...new Set(data.products.map((product) => product.listingId))]
-    if (listingIds.length !== data.products.length) throw new ApiError(400, 'A product can only appear once in this programme.')
-    if (listingIds.length) {
-      const owned = await db.listing.findMany({
-        where: {
-          id: { in: listingIds }, userId: user.id, type: 'OFFER', status: 'ACTIVE',
-          isSeed: false, expiresAt: { gt: new Date() },
-        },
-        select: { id: true, price: true },
-      })
-      if (owned.length !== listingIds.length) {
-        throw new ApiError(400, 'Only your own active, published products can be added to a retailer programme.')
-      }
-      const referencePrices = new Map(owned.map((listing) => [listing.id, listing.price]))
-      for (const product of data.products) {
-        const listedPrice = referencePrices.get(product.listingId)
-        if (listedPrice !== null && listedPrice !== undefined && product.wholesalePrice >= listedPrice) {
-          throw new ApiError(400, 'Each wholesale price must be lower than that product’s current public listed price.')
-        }
-      }
+    const productIds = [...new Set(data.products.map((product) => product.listingId))]
+    if (productIds.length !== data.products.length) throw new ApiError(400, 'A product can only appear once in this supply offer.')
+
+    const [ownedListings, ownedCatalogueItems] = productIds.length ? await Promise.all([
+      db.listing.findMany({
+        where: { id: { in: productIds }, userId: user.id, type: 'OFFER', status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
+        select: { id: true },
+      }),
+      db.supplierCatalogueItem.findMany({
+        where: { id: { in: productIds }, supplierId: user.id, isActive: true },
+        select: { id: true },
+      }),
+    ]) : [[], []]
+    const listingIds = new Set(ownedListings.map((item) => item.id))
+    const catalogueIds = new Set(ownedCatalogueItems.map((item) => item.id))
+    if (productIds.some((id) => listingIds.has(id) === catalogueIds.has(id))) {
+      throw new ApiError(400, 'Choose only your own active retail products or products you have added to your supplier catalogue.')
     }
 
     const saved = await db.$transaction(async (tx) => {
@@ -136,32 +142,62 @@ export async function PUT(request: Request) {
         data: { isActive: false },
       })
 
-      const keptListings: string[] = []
-      for (const product of data.products) {
-        await tx.wholesaleProgrammeProduct.upsert({
-          where: { programmeId_listingId: { programmeId: programme.id, listingId: product.listingId } },
-          create: {
-            programmeId: programme.id, listingId: product.listingId,
-            wholesalePrice: product.wholesalePrice, minimumQuantity: product.minimumQuantity,
-            packIncrement: product.packIncrement,
-          },
-          update: {
-            wholesalePrice: product.wholesalePrice, minimumQuantity: product.minimumQuantity,
-            packIncrement: product.packIncrement, isActive: true,
-          },
-        })
-        keptListings.push(product.listingId)
-      }
-      await tx.wholesaleProgrammeProduct.updateMany({
-        where: { programmeId: programme.id, ...(keptListings.length ? { listingId: { notIn: keptListings } } : {}) },
-        data: { isActive: false },
+      const existingProducts = await tx.wholesaleProgrammeProduct.findMany({
+        where: { programmeId: programme.id, isActive: true },
+        select: { id: true, listingId: true, supplierCatalogueItemId: true },
       })
+      const existingByProductId = new Map(existingProducts.map((item) => [
+        item.listingId ?? item.supplierCatalogueItemId ?? '', item.id,
+      ]))
+      const keptProductIds: string[] = []
+      for (const product of data.products) {
+        const isListing = listingIds.has(product.listingId)
+        const existingProductId = existingByProductId.get(product.listingId)
+        const productData = {
+          wholesalePrice: product.wholesalePrice,
+          minimumQuantity: product.minimumQuantity,
+          packIncrement: product.packIncrement,
+          unit: product.unit?.trim() || null,
+          isActive: true,
+        }
+        if (existingProductId) {
+          await tx.wholesaleProgrammeProduct.update({ where: { id: existingProductId }, data: productData })
+        } else {
+          await tx.wholesaleProgrammeProduct.create({
+            data: {
+              programmeId: programme.id,
+              listingId: isListing ? product.listingId : null,
+              supplierCatalogueItemId: isListing ? null : product.listingId,
+              ...productData,
+            },
+          })
+        }
+        keptProductIds.push(product.listingId)
+      }
+      const removedProducts = existingProducts.filter((item) => {
+        const id = item.listingId ?? item.supplierCatalogueItemId
+        return id && !keptProductIds.includes(id)
+      }).map((item) => item.id)
+      if (removedProducts.length) {
+        await tx.wholesaleProgrammeProduct.updateMany({ where: { id: { in: removedProducts } }, data: { isActive: false } })
+      }
+
+      // A supplier-only business does not need to expose an empty consumer shop.
+      // Publishing a retail Listing later automatically reopens its shop page.
+      if (data.status === 'ACTIVE' && productIds.some((id) => catalogueIds.has(id))) {
+        const activeRetailListings = await tx.listing.count({
+          where: { userId: user.id, type: 'OFFER', status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
+        })
+        if (activeRetailListings === 0) {
+          await tx.businessProfile.update({ where: { id: profile.id }, data: { retailStorefrontEnabled: false } })
+        }
+      }
 
       return tx.wholesaleProgramme.findUnique({
         where: { id: programme.id },
         include: {
           criteria: { orderBy: { sortOrder: 'asc' } },
-          products: { where: { isActive: true }, include: { listing: { select: { id: true, title: true, category: true, photos: true, status: true } } } },
+          products: { where: { isActive: true }, include: productInclude },
         },
       })
     })
