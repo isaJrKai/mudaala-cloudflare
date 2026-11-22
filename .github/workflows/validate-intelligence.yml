@@ -18,6 +18,7 @@ on:
     paths:
       - "intelligence/**"
       - "src/lib/intelligence/**"
+      - "src/app/api/cron/hermes/**"
       - ".github/workflows/validate-intelligence.yml"
   workflow_dispatch:
 
@@ -52,6 +53,9 @@ jobs:
         run: bun test src/lib/intelligence/
       - name: Test the Mudaala -> Hermes control-plane client
         run: bun test src/lib/hermes-client.test.ts
+
+      - name: Test the protected Mudaala -> Nous Hermes trigger
+        run: bun test src/app/api/cron/hermes/route.test.ts
 
       - name: SQL gate — fresh and repeatable migrations against disposable PostgreSQL
         run: bun test intelligence/jobs/
