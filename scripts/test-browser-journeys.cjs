@@ -14,6 +14,11 @@ function uniquePhone() {
   return '+2567' + String(Math.floor(10000000 + Math.random() * 89999999));
 }
 
+const reusableBrowserAccounts = {
+  retailer: null,
+  supplier: null,
+};
+
 // APIRequestContext and page contexts normally share cookies; explicitly syncing
 // the registration cookie keeps authenticated browser journeys deterministic.
 async function syncSessionCookie(context, response) {
@@ -48,6 +53,11 @@ async function verifySavedSearch(browser) {
     if (registration.status() !== 201) {
       throw new Error('Could not create disposable browser-test account: HTTP ' + registration.status() + ' ' + (await registration.text()).slice(0, 200));
     }
+    reusableBrowserAccounts.retailer = {
+      phone,
+      name: 'Browser Saved Search Tester',
+      password: 'password321',
+    };
     // APIRequestContext does not automatically guarantee that the page's browser
     // context receives the registration cookie; explicitly copy it before navigation.
     await syncSessionCookie(context, registration);
@@ -234,6 +244,11 @@ async function verifyListingLifecycle(browser) {
     if (registration.status() !== 201) {
       throw new Error('Could not create listing-lifecycle account: HTTP ' + registration.status() + ' ' + (await registration.text()).slice(0, 200));
     }
+    reusableBrowserAccounts.supplier = {
+      phone,
+      name: 'Browser Listing Lifecycle Tester',
+      password: 'password321',
+    };
 
     await syncSessionCookie(context, registration);
 
@@ -396,11 +411,13 @@ async function verifyListingLifecycle(browser) {
     const publicGallerySection = publicGallery.locator('xpath=..');
     await publicGallery.waitFor({ state: 'visible', timeout });
     await publicGallerySection.getByRole('button', { name: 'Next product photo' }).click();
-    await publicGallerySection.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
+    // The public gallery counter is rendered as a sibling of the carousel,
+    // rather than inside its immediate parent section.
+    await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
     const publicPhotoFit = await publicGallery.locator('img').first().evaluate((img) => getComputedStyle(img).objectFit);
     if (publicPhotoFit !== 'contain') throw new Error('Public product gallery must show the whole photo; object-fit was ' + publicPhotoFit);
     await publicGallerySection.getByRole('button', { name: 'Previous product photo' }).click();
-    await publicGallerySection.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
 
     // Public product pages now route buyers into Mudaala's native enquiry
     // experience instead of exposing direct phone/WhatsApp contact actions.
@@ -935,6 +952,281 @@ async function verifyProductCollections(browser) {
   }
 }
 
+
+async function verifyWholesalePartnerships(browser) {
+  const supplierContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+  const retailerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+  const supplierPage = await supplierContext.newPage();
+  const retailerPage = await retailerContext.newPage();
+  const supplierFixture = reusableBrowserAccounts.supplier;
+  const retailerFixture = reusableBrowserAccounts.retailer;
+  if (!supplierFixture || !retailerFixture) {
+    throw new Error('Supplier browser journey requires the disposable seller and retailer accounts created by earlier browser checks.');
+  }
+  const supplierPhone = supplierFixture.phone;
+  const retailerPhone = retailerFixture.phone;
+  let supplierCreated = false;
+  let retailerCreated = false;
+  const supplierName = 'Browser Supplier ' + Date.now();
+  const retailerName = 'Browser Retailer ' + Date.now();
+  const programmeTitle = 'Supplier partnership ' + Date.now();
+  const listingTitle = 'Supplier test cooking oil ' + Date.now();
+  const wholesalePrice = 48000;
+
+  async function createProfile(context, businessName, phone) {
+    const response = await context.request.put(base + '/api/profile', {
+      data: {
+        businessName,
+        photoUrl: null,
+        category: null,
+        description: 'Disposable browser-test business profile.',
+        county: 'Kampala',
+        area: 'Nakawa',
+        phone,
+        whatsapp: null,
+        hours: null,
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (!response.ok()) {
+      throw new Error('Could not create browser-test business profile: HTTP ' + response.status() + ' ' + (await response.text()).slice(0, 300));
+    }
+  }
+
+  try {
+    // Reuse two disposable accounts created by earlier browser journeys. This
+    // avoids inflating the normal registration rate limit in the same CI run.
+    const supplierLogin = await supplierContext.request.post(base + '/api/auth/login', {
+      data: { phone: supplierFixture.phone, password: supplierFixture.password },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (supplierLogin.status() !== 200) {
+      throw new Error('Could not sign in supplier browser fixture: HTTP ' + supplierLogin.status() + ' ' + (await supplierLogin.text()).slice(0, 300));
+    }
+    supplierCreated = true;
+    await syncSessionCookie(supplierContext, supplierLogin);
+    const supplierUser = (await supplierLogin.json()).user;
+    if (!supplierUser?.id) throw new Error('Supplier fixture login did not return a user id');
+
+    const retailerLogin = await retailerContext.request.post(base + '/api/auth/login', {
+      data: { phone: retailerFixture.phone, password: retailerFixture.password },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (retailerLogin.status() !== 200) {
+      throw new Error('Could not sign in retailer browser fixture: HTTP ' + retailerLogin.status() + ' ' + (await retailerLogin.text()).slice(0, 300));
+    }
+    retailerCreated = true;
+    await syncSessionCookie(retailerContext, retailerLogin);
+
+    await createProfile(supplierContext, supplierName, supplierPhone);
+    await createProfile(retailerContext, retailerName, retailerPhone);
+    const supplierProfileResponse = await supplierContext.request.get(base + '/api/profile', { timeout });
+    if (!supplierProfileResponse.ok()) {
+      throw new Error('Could not read supplier browser-test profile: HTTP ' + supplierProfileResponse.status());
+    }
+    const supplierProfile = (await supplierProfileResponse.json()).profile;
+    if (supplierProfile?.businessName !== supplierName) {
+      throw new Error('Supplier profile name did not persist. Expected "' + supplierName + '", received "' + (supplierProfile?.businessName ?? 'null') + '".');
+    }
+
+    // This supplier has no consumer listing or storefront. The product exists
+    // only in the supplier catalogue and is shared with retailers through Partnerships.
+    const catalogueResponse = await supplierContext.request.post(base + '/api/my/supplier-catalogue', {
+      data: {
+        title: listingTitle,
+        description: 'A private supplier product sold by carton.',
+        category: 'food',
+        unit: 'carton of 12',
+        isPublicPreview: true,
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (catalogueResponse.status() !== 201) {
+      throw new Error('Could not create supplier browser-test catalogue item: HTTP ' + catalogueResponse.status() + ' ' + (await catalogueResponse.text()).slice(0, 300));
+    }
+    const supplierProduct = (await catalogueResponse.json()).item;
+    if (!supplierProduct?.id) throw new Error('Supplier catalogue item was not returned');
+    const hiddenRetailShop = await supplierContext.request.get(base + '/api/shops/' + encodeURIComponent(supplierUser.id), { timeout });
+    if (hiddenRetailShop.status() !== 404) {
+      throw new Error('Supplier-only business unexpectedly exposed a consumer storefront after adding a private product: HTTP ' + hiddenRetailShop.status());
+    }
+
+    const programmeResponse = await supplierContext.request.put(base + '/api/my/wholesale-programme', {
+      data: {
+        title: programmeTitle,
+        description: 'A disposable supplier programme used for browser acceptance.',
+        serviceArea: 'Kampala',
+        status: 'ACTIVE',
+        openingOrderMinimum: 30000,
+        reorderOrderMinimum: 15000,
+        criteria: [{
+          title: 'Operating retail business',
+          description: 'Tell the supplier where your shop serves customers.',
+          importance: 'REQUIRED',
+          timing: 'APPLICATION',
+          evidenceType: 'TEXT',
+          sortOrder: 0,
+        }],
+        products: [{ listingId: supplierProduct.id, wholesalePrice, minimumQuantity: 1, packIncrement: 1, unit: 'carton of 12' }],
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (!programmeResponse.ok()) {
+      throw new Error('Could not create supplier browser-test programme: HTTP ' + programmeResponse.status() + ' ' + (await programmeResponse.text()).slice(0, 500));
+    }
+    const programme = (await programmeResponse.json()).programme;
+    if (!programme?.id) throw new Error('Supplier programme was not returned');
+    const directoryResponse = await retailerContext.request.get(base + '/api/wholesale-programmes', { timeout });
+    if (!directoryResponse.ok()) {
+      throw new Error('Supplier directory API failed: HTTP ' + directoryResponse.status());
+    }
+    const directorySupplier = (await directoryResponse.json()).programmes.find((item) => item.id === programme.id);
+    if (!directorySupplier) throw new Error('Published supplier offer did not appear in the public supplier directory.');
+    if (directorySupplier.supplier?.name !== supplierName) {
+      throw new Error('Supplier directory returned the wrong business name. Expected "' + supplierName + '", received "' + (directorySupplier.supplier?.name ?? 'null') + '".');
+    }
+
+    // The supplier sees and manages the programme in the existing Partnerships workspace.
+    await supplierPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    // Supplier-only profiles must not be prompted to build a consumer shop.
+    const supplierSetupDialog = supplierPage.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await supplierPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    if (await supplierSetupDialog.isVisible().catch(() => false)) {
+      throw new Error('Supplier-only account was shown the retail shop setup prompt');
+    }
+    await supplierPage.getByRole('heading', { name: 'Supply to retailers', exact: true }).waitFor({ state: 'visible', timeout });
+    const supplierProgrammeTitle = await supplierPage.locator('#wholesale-title').inputValue();
+    if (supplierProgrammeTitle !== programmeTitle) throw new Error('Supplier programme title did not load in the Partnerships editor');
+
+    // A retailer discovers the supplier's published offer and applies through the public UI.
+    await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const retailerSetupDialog = retailerPage.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await retailerSetupDialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
+    if (await retailerSetupDialog.isVisible().catch(() => false)) {
+      await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await retailerSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
+    await retailerPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByRole('button', { name: 'Find Suppliers', exact: true }).click();
+    await retailerPage.getByRole('textbox', { name: 'Search suppliers by business, product or area' }).fill(listingTitle);
+    const supplierCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
+    await supplierCard.waitFor({ state: 'visible', timeout });
+    const visibleSupplierCardText = await supplierCard.innerText();
+    if (!visibleSupplierCardText.includes(supplierName)) {
+      throw new Error('Supplier card did not render the verified supplier name. Card text: ' + visibleSupplierCardText.slice(0, 500));
+    }
+    if ((await supplierCard.innerText()).includes(String(wholesalePrice))) {
+      throw new Error('Public supplier discovery exposed the private wholesale price');
+    }
+    await supplierCard.getByRole('button', { name: 'View supplier', exact: true }).click();
+    await retailerPage.getByRole('heading', { name: programmeTitle, exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.locator('textarea[placeholder="Your answer"]').fill('We operate a neighbourhood shop in Nakawa, Kampala.');
+    const applyResponsePromise = retailerPage.waitForResponse((response) =>
+      response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/api/wholesale-programmes/' + programme.id + '/applications',
+    { timeout });
+    await retailerPage.getByRole('button', { name: 'Submit retailer application', exact: true }).click();
+    const applyResponse = await applyResponsePromise;
+    if (applyResponse.status() !== 201) {
+      throw new Error('Retailer browser application failed: HTTP ' + applyResponse.status() + ' ' + (await applyResponse.text()).slice(0, 300));
+    }
+    const applicationId = (await applyResponse.json()).application?.id;
+    if (!applicationId) throw new Error('Retailer application response did not include an id');
+    await retailerPage.getByText(/Your application has been submitted/i).waitFor({ state: 'visible', timeout });
+    if (await retailerPage.getByText('48,000', { exact: false }).count()) {
+      throw new Error('Private supplier price was visible before supplier approval');
+    }
+
+    // The supplier reviews the application in Partnerships and approves the offer.
+    await supplierPage.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await supplierPage.getByRole('button', { name: /^Applications/ }).click();
+    await supplierPage.getByRole('button', { name: new RegExp(retailerName) }).waitFor({ state: 'visible', timeout });
+    await supplierPage.getByRole('button', { name: new RegExp(retailerName) }).click();
+    const approveResponsePromise = supplierPage.waitForResponse((response) =>
+      response.request().method() === 'PATCH'
+      && new URL(response.url()).pathname.startsWith('/api/my/wholesale-applications/'),
+    { timeout });
+    await supplierPage.getByRole('button', { name: 'Approve all products', exact: true }).click();
+    const approveResponse = await approveResponsePromise;
+    if (!approveResponse.ok()) {
+      throw new Error('Supplier browser approval failed: HTTP ' + approveResponse.status() + ' ' + (await approveResponse.text()).slice(0, 300));
+    }
+
+    // Confirm the retailer's private application API contains this supplier before
+    // checking how the connection card renders in the browser.
+    const retailerApplicationsResponse = await retailerContext.request.get(base + '/api/my/retailer-applications', { timeout });
+    if (!retailerApplicationsResponse.ok()) {
+      throw new Error('Retailer supplier-connections API failed: HTTP ' + retailerApplicationsResponse.status());
+    }
+    const retailerApplications = (await retailerApplicationsResponse.json()).applications ?? [];
+    const retailerApplication = retailerApplications.find((item) => item.id === applicationId);
+    if (!retailerApplication) throw new Error('Retailer supplier-connections API did not return the submitted application.');
+    if (retailerApplication.supplier?.name !== supplierName) {
+      throw new Error('Retailer supplier-connections API returned the wrong supplier name. Expected "' + supplierName + '", received "' + (retailerApplication.supplier?.name ?? 'null') + '".');
+    }
+
+    // The retailer explicitly accepts the supplier's saved terms before private pricing is unlocked.
+    await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await retailerPage.getByRole('button', { name: 'My supplier connections', exact: true }).click();
+    const retailerConnectionCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
+    await retailerConnectionCard.waitFor({ state: 'visible', timeout });
+    const retailerConnectionCardText = await retailerConnectionCard.innerText();
+    if (!retailerConnectionCardText.includes(supplierName)) {
+      throw new Error('Retailer connection card did not render the supplier name. Card text: ' + retailerConnectionCardText.slice(0, 600));
+    }
+    await retailerPage.getByText('48,000', { exact: false }).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByRole('checkbox').check();
+    const acceptResponsePromise = retailerPage.waitForResponse((response) =>
+      response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/api/my/wholesale-partnerships/' + applicationId + '/accept',
+    { timeout });
+    const acceptButton = retailerPage.getByRole('button', { name: 'Accept supplier connection', exact: true });
+    await acceptButton.waitFor({ state: 'visible', timeout });
+    await acceptButton.click();
+    const acceptResponse = await acceptResponsePromise;
+    if (acceptResponse.status() !== 200) {
+      throw new Error('Retailer browser acceptance failed: HTTP ' + acceptResponse.status() + ' ' + (await acceptResponse.text()).slice(0, 300));
+    }
+    // The UI reports successful acceptance and then renders the agreed wholesale price.
+    await retailerPage.getByText(/You accepted the supplier's terms/i).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByText(new RegExp('48,000')).waitFor({ state: 'visible', timeout });
+
+    const viewport = await retailerPage.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    if (viewport.scrollWidth > viewport.width + 1) {
+      throw new Error('Supplier partnership UI overflows the 390px mobile viewport: ' + JSON.stringify(viewport));
+    }
+
+    console.log(JSON.stringify({
+      supplierPartnershipBrowser: 'pass',
+      supplier: 'supplier-only programme visible in Partnerships without a consumer shop',
+      retailer: 'discovered supplier-only product, applied, reviewed offer and accepted carton terms',
+      privacy: 'wholesale price hidden before approval and acceptance',
+      mobile: '390px viewport, no horizontal overflow',
+    }, null, 2));
+  } finally {
+    if (retailerCreated) {
+      await retailerContext.request.delete(base + '/api/account', {
+        data: { password: 'password321' }, headers: { origin: base, referer: base + '/' }, timeout,
+      }).catch(() => undefined);
+    }
+    if (supplierCreated) {
+      await supplierContext.request.delete(base + '/api/account', {
+        data: { password: 'password321' }, headers: { origin: base, referer: base + '/' }, timeout,
+      }).catch(() => undefined);
+    }
+    await retailerContext.close();
+    await supplierContext.close();
+  }
+}
+
 (async () => {
   const { chromium } = await import('/tmp/mudaala-browser-test/node_modules/playwright/index.mjs');
   const browser = await chromium.launch({ headless: true });
@@ -945,6 +1237,7 @@ async function verifyProductCollections(browser) {
     await verifyMobileCart(browser);
     await verifyBusinessInsights(browser);
     await verifyProductCollections(browser);
+    await verifyWholesalePartnerships(browser);
   } finally {
     await browser.close();
   }

@@ -26,7 +26,8 @@ export const wholesaleProgrammeSaveSchema = z.object({
   reorderOrderMinimum: money.nullable().optional(),
   criteria: z.array(wholesaleCriterionSchema).max(20),
   products: z.array(z.object({
-    listingId: z.string().trim().min(1).max(128),
+    listingId: z.string().trim().min(1).max(128), // Product id: public Listing or private supplier catalogue item.
+    unit: z.string().trim().max(40).nullable().optional(),
     wholesalePrice: z.number().finite().positive().max(100_000_000)
       .refine((value) => Math.round(value * 100) === value * 100, 'Use no more than two decimal places'),
     minimumQuantity: quantity,
@@ -39,6 +40,20 @@ export const wholesaleProgrammeSaveSchema = z.object({
   if (value.status === 'ACTIVE' && !value.criteria.some((item) => item.importance === 'REQUIRED')) {
     ctx.addIssue({ code: 'custom', path: ['criteria'], message: 'Add at least one required retailer standard before publishing.' })
   }
+})
+
+const supplierPhotoUrlSchema = z.string().trim().min(1).max(500).refine(
+  (value) => value.startsWith('/uploads/') || /^https?:\/\/\S+$/i.test(value),
+  'Invalid photo link',
+)
+
+export const supplierCatalogueItemCreateSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(500).default(''),
+  category: z.string().trim().min(1).max(80),
+  unit: z.string().trim().min(1).max(40),
+  photos: z.array(supplierPhotoUrlSchema).max(4).default([]),
+  isPublicPreview: z.boolean().default(true),
 })
 
 export const retailerApplicationSubmitSchema = z.object({
@@ -54,7 +69,7 @@ export const retailerApplicationDecisionSchema = z.discriminatedUnion('action', 
   z.object({
     action: z.literal('APPROVE_WITH_CONDITIONS'),
     conditionText: z.string().trim().min(6).max(600),
-    allowedListingIds: z.array(z.string().trim().min(1).max(128)).min(1).max(100),
+    allowedProductIds: z.array(z.string().trim().min(1).max(128)).min(1).max(100),
     internalNote: z.string().trim().max(1000).optional(),
   }),
   z.object({

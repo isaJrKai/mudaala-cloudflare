@@ -93,6 +93,7 @@ model User {
   affiliateConversionsAsMVP AffiliateConversion[] @relation("AffiliateConversionMVP")
   affiliateConversionEvents AffiliateConversionEvent[] @relation("AffiliateConversionActor")
   wholesaleProgramme WholesaleProgramme? @relation("WholesaleProgrammeWholesaler")
+  supplierCatalogueItems SupplierCatalogueItem[]
   retailerApplications RetailerApplication[] @relation("RetailerApplicationRetailer")
   wholesalePartnerships WholesalePartnership[] @relation("WholesalePartnershipRetailer")
   retailerApplicationEvents RetailerApplicationEvent[] @relation("RetailerApplicationEventActor")
@@ -171,6 +172,7 @@ model BusinessProfile {
   momoMerchantName String?
   // Admin moderation hides the shop and all public catalogue/showroom surfaces without deleting merchant data.
   moderationStatus String @default("ACTIVE")
+  retailStorefrontEnabled Boolean @default(true) // Suppliers can operate without a consumer-facing shop.
   moderatedAt DateTime?
   moderationReason String?
   moderatedBy String?
@@ -650,22 +652,50 @@ model WholesaleCriterion {
   @@index([programmeId, isActive, sortOrder])
 }
 
+// Private supplier products are separate from consumer Listings and never
+// enter Browse, public shop pages, saved-search alerts or ordinary product feeds.
+model SupplierCatalogueItem {
+  id                  String   @id @default(cuid())
+  supplierId          String
+  supplier            User     @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  title               String
+  description         String   @default("")
+  category            String
+  photos              String   @default("[]") // JSON array of photo URLs
+  unit                String?  // supplier's natural selling unit, e.g. carton, bale, sack
+  availabilityStatus  String   @default("AVAILABLE_ON_ORDER") // IN_STOCK | AVAILABLE_ON_ORDER | OUT_OF_STOCK
+  isPublicPreview     Boolean  @default(true) // Only a teaser; price and terms are always private.
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  programmeProducts WholesaleProgrammeProduct[]
+
+  @@index([supplierId, isActive, updatedAt])
+}
+
 model WholesaleProgrammeProduct {
-  id               String   @id @default(cuid())
-  programmeId      String
-  programme        WholesaleProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
-  listingId        String
-  listing          Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  wholesalePrice   Decimal  @db.Decimal(14, 2)
-  minimumQuantity  Decimal  @default(1) @db.Decimal(14, 3)
-  packIncrement    Decimal  @default(1) @db.Decimal(14, 3)
-  isActive         Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id                       String   @id @default(cuid())
+  programmeId              String
+  programme                WholesaleProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  // Exactly one product source: a public retail listing or a private supplier item.
+  listingId                String?
+  listing                  Listing? @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  supplierCatalogueItemId  String?
+  supplierCatalogueItem    SupplierCatalogueItem? @relation(fields: [supplierCatalogueItemId], references: [id], onDelete: Cascade)
+  unit                     String? // Optional supply unit when it differs from the retail listing unit.
+  wholesalePrice           Decimal  @db.Decimal(14, 2)
+  minimumQuantity          Decimal  @default(1) @db.Decimal(14, 3)
+  packIncrement            Decimal  @default(1) @db.Decimal(14, 3)
+  isActive                 Boolean  @default(true)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
   @@unique([programmeId, listingId])
+  @@unique([programmeId, supplierCatalogueItemId])
   @@index([programmeId, isActive])
   @@index([listingId])
+  @@index([supplierCatalogueItemId])
 }
 
 model RetailerApplication {
@@ -718,7 +748,7 @@ model WholesalePartnership {
   applicationId       String   @unique
   application         RetailerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   status              String   @default("PENDING_ACCEPTANCE") // PENDING_ACCEPTANCE | ACTIVE | CONDITIONAL | PAUSED | SUSPENDED | ENDED
-  allowedListingIds   Json
+  allowedProductIds   Json     @map("allowedListingIds")
   openingOrderMinimum Decimal? @db.Decimal(14, 2)
   reorderOrderMinimum Decimal? @db.Decimal(14, 2)
   paymentMethod       String   @default("PREPAID")

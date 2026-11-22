@@ -10,7 +10,6 @@ export async function GET() {
         programme: {
           include: {
             wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, phone: true, whatsapp: true, county: true, area: true } } } },
-            products: { include: { listing: { select: { id: true, title: true, category: true, photos: true } } } },
             criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
           },
         },
@@ -21,10 +20,19 @@ export async function GET() {
       take: 100,
     })
     return jsonOk({ applications: applications.map((application) => {
-      const allowed = Array.isArray(application.partnership?.allowedListingIds)
-        ? application.partnership.allowedListingIds.filter((item): item is string => typeof item === 'string')
-        : []
       const savedTerms = application.partnership?.termsSnapshot
+      const supplierContactUnlocked = Boolean(application.partnership?.acceptedTermsAt)
+      const allowedFromTerms = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms)
+        ? ('allowedProductIds' in savedTerms && Array.isArray(savedTerms.allowedProductIds)
+            ? savedTerms.allowedProductIds
+            : 'allowedListingIds' in savedTerms && Array.isArray(savedTerms.allowedListingIds)
+              ? savedTerms.allowedListingIds
+              : null)
+        : null
+      const allowedSource = allowedFromTerms ?? application.partnership?.allowedProductIds
+      const allowed = Array.isArray(allowedSource)
+        ? allowedSource.filter((item): item is string => typeof item === 'string')
+        : []
       const savedProductTerms = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms) && 'products' in savedTerms && Array.isArray(savedTerms.products)
         ? savedTerms.products
         : []
@@ -46,7 +54,7 @@ export async function GET() {
           }))
       const offeredProducts = application.partnership && ['PENDING_ACCEPTANCE', 'ACTIVE', 'CONDITIONAL'].includes(application.partnership.status)
         ? savedProductTerms
-          .filter((item): item is { listingId: string; title: string; category: string; photos: string; listedPrice: string | null; unit: string | null; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
+          .filter((item): item is { listingId: string; title: string; category: string; photos: string; description?: string; listedPrice: string | null; unit: string | null; wholesalePrice: string; minimumQuantity: string; packIncrement: string } =>
             typeof item === 'object' && item !== null &&
             'listingId' in item && typeof item.listingId === 'string' && allowed.includes(item.listingId) &&
             'title' in item && typeof item.title === 'string' &&
@@ -59,6 +67,7 @@ export async function GET() {
             'packIncrement' in item && typeof item.packIncrement === 'string')
           .map((item) => ({
             listingId: item.listingId, title: item.title, category: item.category,
+            description: typeof item.description === 'string' ? item.description : '',
             photos: (() => { try { const value: unknown = JSON.parse(item.photos); return Array.isArray(value) ? value.filter((photo): photo is string => typeof photo === 'string') : [] } catch { return [] } })(),
             listedPrice: item.listedPrice === null ? null : Number(item.listedPrice),
             unit: item.unit,
@@ -96,12 +105,12 @@ export async function GET() {
         decisionReason: application.decisionReason,
         reapplyAt: application.reapplyAt,
         events: application.events.map((event) => ({ id: event.id, eventType: event.eventType, message: event.message, createdAt: event.createdAt })),
-        wholesaler: {
+        supplier: {
           id: application.programme.wholesaler.id,
           name: application.programme.wholesaler.profile?.businessName?.trim() || application.programme.wholesaler.name,
           photoUrl: application.programme.wholesaler.profile?.photoUrl ?? null,
-          phone: application.programme.wholesaler.profile?.phone ?? null,
-          whatsapp: application.programme.wholesaler.profile?.whatsapp ?? null,
+          phone: supplierContactUnlocked ? application.programme.wholesaler.profile?.phone ?? null : null,
+          whatsapp: supplierContactUnlocked ? application.programme.wholesaler.profile?.whatsapp ?? null : null,
           county: application.programme.wholesaler.profile?.county ?? null,
           area: application.programme.wholesaler.profile?.area ?? null,
         },

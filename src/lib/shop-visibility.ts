@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client'
 // account that is not suspended.
 export const publicShopOwnerWhere = {
   suspendedAt: null,
-  profile: { is: { moderationStatus: 'ACTIVE' } },
+  profile: { is: { moderationStatus: 'ACTIVE', retailStorefrontEnabled: true } },
 } satisfies Prisma.UserWhereInput
 
 // Listings and collections may belong to sellers who have not completed a
