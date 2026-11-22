@@ -189,6 +189,8 @@ Further code-level observations:
 Shopify's own documentation treats themes as distinct styles/layouts/experiences and describes page templates as section/block compositions that can be rearranged and reused. It also recommends customer-facing preview before launch and clear menus for products, collections and business information. Relevant official references: [Shopify themes](https://help.shopify.com/en/manual/online-store/themes), [theme structure](https://help.shopify.com/en/manual/online-store/themes/theme-structure), [previewing and setting up an online store](https://help.shopify.com/en/manual/online-store/setting-up), [store navigation](https://help.shopify.com/en/manual/online-store/menus-and-links/understanding-navigation).
 
 
+A specific example of the simplicity principle exposes a small but meaningful discovery gap: Browse currently requires the buyer to tap **Near me** to request browser location. The search parser removes the word `near` as a stop word, so typing a query such as “chair near me” searches for the product but does not activate nearby ranking or request location. This is privacy-conscious by default, but it does not yet fulfil the explicit “near me” intent without a second control. Treat this as a candidate journey improvement: when the user explicitly asks for “near me” or equivalent location intent, explain/request location in context, apply proximity ranking if granted, and preserve ordinary browsing if denied. Do not request location on app open or for searches without location intent.
+
 ### Initial implementation inventory — products, discovery, payments and commerce lifecycle
 
 The repository already contains meaningful commerce building blocks:
