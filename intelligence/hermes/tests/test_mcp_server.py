@@ -3,7 +3,7 @@ import hmac
 
 from starlette.testclient import TestClient
 
-from hermes.mcp_server import _post_mudaala, _signed_headers, app
+from hermes.mcp_server import _post_mudaala, _signed_headers, app, get_my_supplier_restock_context
 
 
 def test_mcp_service_signature_matches_mudaala_hmac_contract(monkeypatch):
@@ -150,3 +150,29 @@ def test_mcp_http_endpoint_fails_closed_when_service_token_is_unconfigured(monke
 
     assert response.status_code == 503
     assert response.json() == {"error": "MCP service is not configured"}
+
+
+def test_supplier_restock_mcp_tool_uses_only_its_capability_endpoint(monkeypatch):
+    capability = "v1.encrypted-retailer-restock-grant"
+    seen = {}
+
+    def fake_post(path, payload):
+        seen["path"] = path
+        seen["payload"] = payload
+        return {"ok": True, "suppliers": [], "inventory": {"tracked_products": []}}
+
+    monkeypatch.setattr("hermes.mcp_server._post_mudaala", fake_post)
+    result = get_my_supplier_restock_context(capability)
+
+    assert result["ok"] is True
+    assert seen == {
+        "path": "/api/internal/hermes/supplier-restock",
+        "payload": {"capability": capability},
+    }
+
+
+def test_supplier_restock_mcp_tool_rejects_invalid_capability():
+    import pytest
+
+    with pytest.raises(ValueError, match="retailer-scoped"):
+        get_my_supplier_restock_context("short")
