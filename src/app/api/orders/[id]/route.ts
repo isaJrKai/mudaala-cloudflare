@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 type Context = { params: Promise<{ id: string }> }
 
 const actionSchema = z.object({
-  action: z.enum(['ACCEPT', 'REJECT', 'CANCEL', 'MARK_PAID', 'PROCESSING', 'READY', 'OUT_FOR_DELIVERY', 'COMPLETE']),
+  action: z.enum(['ACCEPT', 'REJECT', 'CANCEL', 'MARK_PAID', 'PROCESSING', 'READY', 'OUT_FOR_DELIVERY', 'COMPLETE', 'RETURN']),
   paymentMethod: z.enum(['CASH', 'MTN_MOMO', 'AIRTEL_MONEY', 'OTHER']).optional(),
   paymentReference: z.string().trim().max(120).optional(),
   sellerNote: z.string().trim().max(1000).optional(),
@@ -172,6 +172,66 @@ export async function PATCH(request: Request, context: Context) {
         })
         if (order.buyerId) await tx.notification.create({ data: { userId: order.buyerId, type: 'ORDER_ACCEPTED', category: 'SYSTEM', priority: 'HIGH', title: 'Your order was accepted', body: 'The seller accepted order ' + order.orderNumber + ' and confirmed the tracked stock.', actionUrl: '/#/orders', actionLabel: 'View order', dedupeKey: 'order-accepted:' + order.id } })
         return accepted
+      }
+
+      if (body.action === 'RETURN') {
+        if (order.status !== 'COMPLETED' || order.paymentStatus !== 'PAID') {
+          throw new ApiError(409, 'A full return can only be recorded after a paid order is completed.')
+        }
+        const sale = await tx.sale.findUnique({ where: { commerceOrderId: order.id }, include: { items: true } })
+        if (!sale || sale.status !== 'COMPLETED') {
+          throw new ApiError(409, 'The paid order sale record is missing or has already been reversed. Review the ledger before returning stock.')
+        }
+        const committed = order.reservations.filter((reservation) => reservation.status === 'COMMITTED')
+        if (committed.some((reservation) => !reservation.businessProductId)) {
+          throw new ApiError(409, 'A committed inventory record is no longer available. Resolve the stock record before completing this return.')
+        }
+        const productIds = [...new Set(committed.map((reservation) => reservation.businessProductId).filter((value): value is string => Boolean(value)))]
+        if (productIds.length) {
+          await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "BusinessProduct" WHERE "id" IN (${Prisma.join(productIds)}) ORDER BY "id" FOR UPDATE`)
+        }
+        for (const reservation of committed) {
+          const productId = reservation.businessProductId!
+          const original = await tx.stockMovement.findUnique({
+            where: { idempotencyKey: 'order-deduction:' + reservation.orderItemId },
+          })
+          if (!original || original.orderId !== order.id || original.productId !== productId || original.type !== 'ORDER') {
+            throw new ApiError(409, 'The original stock deduction cannot be verified. No return was recorded.')
+          }
+          const returnKey = 'order-return:' + reservation.orderItemId
+          const existingReturn = await tx.stockMovement.findUnique({ where: { idempotencyKey: returnKey } })
+          if (existingReturn) continue
+          const restored = await tx.businessProduct.updateMany({
+            where: { id: productId, userId: seller.id },
+            data: { stockOnHand: { increment: reservation.quantity } },
+          })
+          if (restored.count !== 1) throw new ApiError(409, 'The original seller inventory record could not be restored.')
+          await tx.stockMovement.create({
+            data: {
+              userId: seller.id,
+              productId,
+              orderId: order.id,
+              saleId: sale.id,
+              idempotencyKey: returnKey,
+              type: 'RETURN',
+              quantityDelta: reservation.quantity,
+              note: 'Stock restored for returned Mudaala order ' + order.orderNumber,
+            },
+          })
+        }
+        await tx.sale.update({
+          where: { id: sale.id },
+          data: {
+            status: 'VOIDED',
+            notes: sale.notes ? sale.notes + '\\nReturned: full order return confirmed by seller' : 'Full Mudaala order return confirmed by seller',
+          },
+        })
+        const returned = await tx.commerceOrder.update({
+          where: { id: order.id },
+          data: { status: 'RETURNED', paymentStatus: 'REFUNDED', sellerNote: body.sellerNote ?? order.sellerNote },
+        })
+        if (order.buyerId) await tx.notification.create({ data: { userId: order.buyerId, type: 'ORDER_RETURNED', category: 'SYSTEM', priority: 'HIGH', title: 'Order return recorded', body: 'The seller recorded a full return for order ' + order.orderNumber + ' and restored tracked stock.', actionUrl: '/#/orders', actionLabel: 'View order', dedupeKey: 'order-returned:' + order.id } })
+        return returned
       }
 
       if (body.action === 'MARK_PAID') {
