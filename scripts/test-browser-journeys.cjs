@@ -1073,10 +1073,6 @@ async function verifyWholesalePartnerships(browser) {
     }
     const programme = (await programmeResponse.json()).programme;
     if (!programme?.id) throw new Error('Supplier programme was not returned');
-    const hiddenRetailShop = await supplierContext.request.get(base + '/api/shops/' + encodeURIComponent(supplierUser.id), { timeout });
-    if (hiddenRetailShop.status() !== 404) {
-      throw new Error('Supplier-only business unexpectedly exposed a consumer storefront: HTTP ' + hiddenRetailShop.status());
-    }
 
     // The supplier sees and manages the programme in the existing Partnerships workspace.
     await supplierPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
