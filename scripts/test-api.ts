@@ -3514,6 +3514,22 @@ async function main() {
     const sellerOrders = await call('GET', '/api/orders', undefined, orderSeller)
     ok('21a.4 buyer and seller can see only their participant order view', buyerOrder.status === 200 && buyerOrder.json?.order?.items?.[0]?.variantId === variantId && sellerOrders.status === 200 && sellerOrders.json?.orders?.some((entry: any) => entry.id === order?.id))
 
+    const checkoutReplay = order ? await call('POST', '/api/orders', {
+      items: [{ listingId: orderListingId, variantId, quantity: 2 }],
+      deliveryOptions: { [orderSeller.user!.id]: deliveryOptionId },
+      deliveryAddress: { district: 'Kampala', area: 'Central', addressLine: 'Test landmark, Kampala', contactPhone: '+256700000111' },
+      idempotencyKey: checkoutKey,
+    }, orderBuyer) : { status: 0, json: null }
+    ok('21a.4a checkout retry returns the original order without creating another order',
+      checkoutReplay.status === 200 && checkoutReplay.json?.replayed === true && checkoutReplay.json?.orders?.[0]?.id === order?.id)
+
+    const outsiderSeller: Jar = { cookie: '' }
+    await register(outsiderSeller, uniquePhone(), 'Unrelated Order Seller', 'quiet-harbor-34')
+    const outsiderRead = order ? await call('GET', '/api/orders/' + order.id, undefined, outsiderSeller) : { status: 0, json: null }
+    const outsiderAction = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'ACCEPT' }, outsiderSeller) : { status: 0, json: null }
+    ok('21a.4b unrelated seller cannot read or change another seller order',
+      outsiderRead.status === 404 && outsiderAction.status === 404)
+
     const accepted = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'ACCEPT' }, orderSeller) : { status: 0, json: null }
     const stockAfterAccept = orderProductId ? await db.businessProduct.findUnique({ where: { id: orderProductId } }) : null
     const movement = order?.items[0]
@@ -3521,6 +3537,10 @@ async function main() {
       : null
     ok('21a.5 seller acceptance deducts tracked stock once and appends an ORDER ledger movement',
       accepted.status === 200 && accepted.json?.order?.status === 'ACCEPTED' && Number(stockAfterAccept?.stockOnHand) === 2 && Number(movement?.quantityDelta) === -2)
+    const duplicateAccept = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'ACCEPT' }, orderSeller) : { status: 0, json: null }
+    const stockAfterDuplicateAccept = orderProductId ? await db.businessProduct.findUnique({ where: { id: orderProductId } }) : null
+    ok('21a.5a repeated seller acceptance cannot deduct stock twice',
+      duplicateAccept.status === 409 && Number(stockAfterDuplicateAccept?.stockOnHand) === 2)
 
     const paid = order ? await call('PATCH', '/api/orders/' + order.id, { action: 'MARK_PAID', paymentMethod: 'MTN_MOMO' }, orderSeller) : { status: 0, json: null }
     const paidSale = order ? await db.sale.findUnique({ where: { commerceOrderId: order.id }, include: { items: true } }) : null
