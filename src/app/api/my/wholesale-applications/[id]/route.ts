@@ -18,7 +18,7 @@ export async function PATCH(request: Request, context: Context) {
       include: {
         programme: {
           include: {
-            products: { where: { isActive: true }, include: { listing: { select: { id: true, title: true, category: true, price: true, unit: true, photos: true } } } },
+            products: { where: { isActive: true, OR: [{ listing: { is: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } } }, { supplierCatalogueItem: { is: { isActive: true } } }] }, include: { listing: { select: { id: true, title: true, category: true, price: true, unit: true, photos: true } }, supplierCatalogueItem: { select: { id: true, title: true, category: true, unit: true, photos: true } } } },
             criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
           },
         },
@@ -43,20 +43,14 @@ export async function PATCH(request: Request, context: Context) {
         status = 'DECLINED'
         publicMessage = data.message
       } else {
-        const availableIds = application.programme.products.map((item) => item.listingId)
+        const availableIds = application.programme.products
+          .map((item) => item.listingId ?? item.supplierCatalogueItemId)
+          .filter((id): id is string => Boolean(id))
         const allowedIds = data.action === 'APPROVE'
           ? availableIds
-          : data.allowedListingIds
-        if (allowedIds.some((listingId) => !availableIds.includes(listingId)) || allowedIds.length === 0) {
-          throw new ApiError(400, 'Choose only products currently included in your retailer programme.')
-        }
-        const invalidPrice = application.programme.products.some((item) =>
-          allowedIds.includes(item.listingId) &&
-          item.listing.price !== null &&
-          Number(item.wholesalePrice) >= item.listing.price
-        )
-        if (invalidPrice) {
-          throw new ApiError(409, 'A selected product’s public listed price has changed. Update its wholesale price before approving this retailer.')
+          : data.allowedProductIds
+        if (allowedIds.some((productId) => !availableIds.includes(productId)) || allowedIds.length === 0) {
+          throw new ApiError(400, 'Choose only products currently included in your supply offer.')
         }
         status = data.action === 'APPROVE' ? 'APPROVED' : 'CONDITIONAL'
         publicMessage = data.action === 'APPROVE'
@@ -70,7 +64,7 @@ export async function PATCH(request: Request, context: Context) {
             retailerId: application.retailerId,
             applicationId: application.id,
             status: 'PENDING_ACCEPTANCE',
-            allowedListingIds: allowedIds,
+            allowedProductIds: allowedIds,
             openingOrderMinimum: programme.openingOrderMinimum,
             reorderOrderMinimum: programme.reorderOrderMinimum,
             paymentMethod: 'PREPAID',
@@ -84,21 +78,25 @@ export async function PATCH(request: Request, context: Context) {
               currency: programme.currency,
               openingOrderMinimum: programme.openingOrderMinimum?.toString() ?? null,
               reorderOrderMinimum: programme.reorderOrderMinimum?.toString() ?? null,
-              allowedListingIds: allowedIds,
+              allowedProductIds: allowedIds,
               paymentMethod: 'PREPAID',
               products: application.programme.products
-                .filter((item) => allowedIds.includes(item.listingId))
-                .map((item) => ({
-                  listingId: item.listingId,
-                  title: item.listing.title,
-                  category: item.listing.category,
-                  photos: item.listing.photos,
-                  listedPrice: item.listing.price?.toString() ?? null,
-                  unit: item.listing.unit,
-                  wholesalePrice: item.wholesalePrice.toString(),
-                  minimumQuantity: item.minimumQuantity.toString(),
-                  packIncrement: item.packIncrement.toString(),
-                })),
+                .filter((item) => allowedIds.includes(item.listingId ?? item.supplierCatalogueItemId ?? ''))
+                .map((item) => {
+                  const source = item.listing ?? item.supplierCatalogueItem
+                  return {
+                    // Keep listingId as a compatibility key in immutable terms snapshots.
+                    listingId: item.listingId ?? item.supplierCatalogueItemId,
+                    title: source?.title ?? '',
+                    category: source?.category ?? '',
+                    photos: source?.photos ?? '[]',
+                    listedPrice: item.listing?.price?.toString() ?? null,
+                    unit: item.unit ?? source?.unit ?? null,
+                    wholesalePrice: item.wholesalePrice.toString(),
+                    minimumQuantity: item.minimumQuantity.toString(),
+                    packIncrement: item.packIncrement.toString(),
+                  }
+                }),
               requirements: application.programme.criteria.map((item) => ({
                 id: item.id, title: item.title, description: item.description,
                 importance: item.importance, timing: item.timing,
