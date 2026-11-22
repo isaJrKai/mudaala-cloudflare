@@ -9,6 +9,30 @@ from hermes.nous_backend import NousHermesBackend, TASK_TYPE, TransientBackendEr
 def make_budget(tokens=128):
     return BudgetState(max_steps=4, max_seconds=30, max_tool_calls=3, max_model_tokens=tokens)
 
+def approved_toolset():
+    return {
+        "object": "list",
+        "platform": "api_server",
+        "data": [{
+            "name": "mudaala",
+            "enabled": True,
+            "configured": True,
+            "tools": [
+                "mcp__mudaala__get_platform_health",
+                "mcp__mudaala__get_platform_overview",
+            ],
+        }],
+    }
+
+
+def with_toolset(handler):
+    def dispatch(request):
+        if request.url.path.endswith("/toolsets"):
+            return httpx.Response(200, json=approved_toolset())
+        return handler(request)
+    return dispatch
+
+
 
 def test_live_tool_surface_probe_accepts_only_the_two_approved_mudaala_tools():
     payload = {
@@ -160,6 +184,26 @@ def test_real_agent_api_request_and_response_parsing():
     assert result.confidence is None
 
 
+def test_live_tool_surface_mismatch_blocks_inference_request():
+    inference_calls = []
+
+    def handler(request):
+        if request.url.path.endswith("/toolsets"):
+            payload = approved_toolset()
+            payload["data"][0]["tools"].append("terminal")
+            return httpx.Response(200, json=payload)
+        inference_calls.append(request.url.path)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "should not run"}, "finish_reason": "stop"}],
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
+    with pytest.raises(RuntimeError, match="NOUS_RUNTIME_TOOL_SURFACE_MISMATCH"):
+        backend.execute(TASK_TYPE, {"request": "Check platform health"}, make_budget())
+    assert inference_calls == []
+
+
 def test_rate_limit_and_server_errors_are_retryable():
     client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(503)))
     backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
@@ -168,7 +212,7 @@ def test_rate_limit_and_server_errors_are_retryable():
 
 
 def test_auth_errors_are_safe_and_do_not_echo_provider_body():
-    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(401, text="secret response")))
+    client = httpx.Client(transport=httpx.MockTransport(with_toolset(lambda request: httpx.Response(401, text="secret response"))))
     backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
     with pytest.raises(RuntimeError, match="NOUS_RUNTIME_REJECTED_HTTP_401") as error:
         backend.execute(TASK_TYPE, {"request": "Check platform health"}, make_budget())
@@ -209,18 +253,18 @@ def test_provider_idempotency_key_is_stable_for_task_retries_and_not_sent_to_mod
 
 
 def test_agent_error_finish_reason_is_not_reported_as_success():
-    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={
+    client = httpx.Client(transport=httpx.MockTransport(with_toolset(lambda request: httpx.Response(200, json={
         "choices": [{"message": {"content": "failed"}, "finish_reason": "error"}],
-    })))
+    }))))
     backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
     with pytest.raises(RuntimeError, match="NOUS_RUNTIME_AGENT_ERROR"):
         backend.execute(TASK_TYPE, {"request": "Check platform health"}, make_budget())
 
 
 def test_agent_cancelled_finish_reason_is_a_task_cancellation():
-    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={
+    client = httpx.Client(transport=httpx.MockTransport(with_toolset(lambda request: httpx.Response(200, json={
         "choices": [{"message": {"content": ""}, "finish_reason": "cancelled"}],
-    })))
+    }))))
     backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
     with pytest.raises(TaskCancelledCooperative, match="NOUS_RUNTIME_CANCELLED"):
         backend.execute(TASK_TYPE, {"request": "Check platform health"}, make_budget())
