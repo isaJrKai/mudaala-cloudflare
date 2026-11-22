@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { db, withRequestDb } from '@/lib/db'
@@ -88,9 +87,6 @@ function answerMap(value: unknown): Map<string, string> {
   return new Map(entries)
 }
 
-function digestRef(value: string): string {
-  return createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 16)
-}
 
 function inventoryStatus(stock: number, reorder: number): string {
   if (stock === 0) return 'ZERO_STOCK'
@@ -197,7 +193,6 @@ function buildAuthorizedSupplier(application: any): { supplier: JsonRecord | nul
 
   return {
     supplier: {
-      supplier_ref: digestRef(partnership.id),
       name: stringValue(profile.businessName) ?? stringValue(wholesaler.name) ?? 'Supplier',
       county: stringValue(profile.county),
       area: stringValue(profile.area),
