@@ -10,22 +10,46 @@ export async function GET(_request: Request, context: Context) {
       where: {
         id, status: 'ACTIVE',
         wholesaler: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } },
+        products: {
+          some: {
+            isActive: true,
+            OR: [
+              { listing: { is: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } } },
+              { supplierCatalogueItem: { is: { isActive: true } } },
+            ],
+          },
+        },
       },
       include: {
-        wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, county: true, area: true, description: true, phone: true, whatsapp: true } } } },
+        wholesaler: {
+          select: {
+            id: true, name: true,
+            profile: { select: { businessName: true, photoUrl: true, county: true, area: true, description: true, phone: true, whatsapp: true } },
+          },
+        },
         criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
         products: {
-          where: { isActive: true, listing: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } },
-          include: { listing: { select: { id: true, title: true, description: true, category: true, price: true, unit: true, photos: true } } },
+          where: {
+            isActive: true,
+            OR: [
+              { listing: { is: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } } },
+              { supplierCatalogueItem: { is: { isActive: true, isPublicPreview: true } } },
+            ],
+          },
+          include: {
+            listing: { select: { id: true, title: true, description: true, category: true, price: true, unit: true, photos: true } },
+            supplierCatalogueItem: { select: { id: true, title: true, description: true, category: true, unit: true, photos: true } },
+          },
           orderBy: { createdAt: 'asc' },
         },
       },
     })
-    if (!programme) throw new ApiError(404, 'This retailer programme is not available.')
-    if (!programme.products.length) throw new ApiError(404, 'This retailer programme is not accepting applications right now.')
+    if (!programme) throw new ApiError(404, 'This supplier is not available.')
     return jsonOk({
       programme: {
-        id: programme.id, title: programme.title, description: programme.description,
+        id: programme.id,
+        title: programme.title,
+        description: programme.description,
         serviceArea: programme.serviceArea,
         openingOrderMinimum: programme.openingOrderMinimum === null ? null : Number(programme.openingOrderMinimum),
         reorderOrderMinimum: programme.reorderOrderMinimum === null ? null : Number(programme.reorderOrderMinimum),
@@ -41,14 +65,21 @@ export async function GET(_request: Request, context: Context) {
           whatsapp: programme.wholesaler.profile?.whatsapp ?? null,
         },
         criteria: programme.criteria.map(({ id, title, description, importance, timing, evidenceType, sortOrder }) => ({ id, title, description, importance, timing, evidenceType, sortOrder })),
-        // Public visitors see the catalogue, never the negotiated wholesale prices.
-        products: programme.products.map((item) => ({
-          listingId: item.listing.id, title: item.listing.title,
-          description: item.listing.description, category: item.listing.category,
-          listedPrice: item.listing.price,
-          unit: item.listing.unit,
-          photos: (() => { try { return JSON.parse(item.listing.photos) } catch { return [] } })(),
-        })),
+        // Public visitors see product teasers only. Every price and negotiated term remains private.
+        products: programme.products.map((item) => {
+          const source = item.listing ?? item.supplierCatalogueItem
+          const productId = item.listingId ?? item.supplierCatalogueItemId
+          return {
+            listingId: productId,
+            title: source?.title ?? '',
+            description: source?.description ?? '',
+            category: source?.category ?? '',
+            listedPrice: item.listing?.price ?? null,
+            unit: item.unit ?? source?.unit ?? null,
+            photos: (() => { try { return JSON.parse(source?.photos ?? '[]') } catch { return [] } })(),
+          }
+        }).filter((item) => Boolean(item.listingId)),
+        hasPrivateProducts: programme.products.length === 0,
       },
     })
   })
