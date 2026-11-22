@@ -430,6 +430,7 @@ describe('streaming payload limits (remediation: cap enforced while reading)', (
       method: 'POST',
       path: '/v1/search/understand',
       timestamp: String(NOW_SECONDS),
+      nonce: 'nonce-badutf8-01',
       bodyHash,
     })
     const signature = await hmacSha256Hex(CALLER.secret, canonical)
