@@ -672,7 +672,7 @@ jobs:
           VALUES ('wholesale-migration-application','wholesale-migration-programme','wholesale-migration-retailer','Retailer migration fixture','+256700000092','[{"criterionId":"wholesale-migration-criterion","response":"Active shop"}]'::jsonb,'SUBMITTED',CURRENT_TIMESTAMP);
           INSERT INTO public."RetailerApplicationEvent" ("id","applicationId","actorId","eventType","message")
           VALUES ('wholesale-migration-event','wholesale-migration-application','wholesale-migration-retailer','SUBMITTED','Fixture application created.');
-          INSERT INTO public."WholesalePartnership" ("id","programmeId","retailerId","applicationId","status","allowedProductIds","termsSnapshot","updatedAt")
+          INSERT INTO public."WholesalePartnership" ("id","programmeId","retailerId","applicationId","status","allowedListingIds","termsSnapshot","updatedAt")
           VALUES ('wholesale-migration-partnership','wholesale-migration-programme','wholesale-migration-retailer','wholesale-migration-application','ACTIVE','["wholesale-migration-listing","wholesale-migration-private"]'::jsonb,'{"products":[]}'::jsonb,CURRENT_TIMESTAMP);
           DO $unique_check$
           BEGIN
