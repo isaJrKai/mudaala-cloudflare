@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - test/opennext-cookie-proxy-1507
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
