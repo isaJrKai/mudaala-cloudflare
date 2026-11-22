@@ -726,7 +726,7 @@ jobs:
           VALUES ('trade-proof-migration-owner','+256700000099','Migration fixture','fixture-hash',CURRENT_TIMESTAMP);
           INSERT INTO public."Sale" ("id","userId","updatedAt")
           VALUES ('trade-proof-migration-sale','trade-proof-migration-owner',CURRENT_TIMESTAMP);
-          DO $
+          DO $sale_defaults$
           BEGIN
             IF NOT EXISTS (
               SELECT 1 FROM public."Sale"
@@ -740,7 +740,7 @@ jobs:
               RAISE EXCEPTION 'legacy-style sale insert did not retain nullable UNATTRIBUTED defaults';
             END IF;
           END
-          $;
+          $sale_defaults$;
           SET ROLE mudaala_runtime;
           SELECT count(*) FROM public."SaleConfirmation";
           RESET ROLE;
