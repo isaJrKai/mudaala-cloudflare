@@ -304,3 +304,29 @@ test('a recorded zero balance remains a zero-stock fact even with no threshold',
   const body = await response.json()
   expect(body.inventory.tracked_products[0].stock_status).toBe('ZERO_STOCK')
 })
+
+
+test('tracked inventory with invalid recorded values is returned as unknown rather than dropped', async () => {
+  resetMocks()
+  inventoryFind.mockImplementation(async () => [
+    inventoryProduct({ stockOnHand: decimal('not-a-number'), reorderLevel: decimal('2') }),
+    inventoryProduct({ name: 'Missing threshold', stockOnHand: decimal('5'), reorderLevel: decimal('not-a-number') }),
+  ] as any)
+
+  const response = await POST(request())
+  const body = await response.json()
+  expect(body.inventory.tracked_product_count).toBe(2)
+  expect(body.inventory.unknown_value_count).toBe(2)
+  expect(body.inventory.tracked_products[0]).toMatchObject({
+    stock_on_hand: null,
+    reorder_level: 2,
+    stock_status: 'UNKNOWN_STOCK_BALANCE',
+    data_quality: 'STOCK_BALANCE_UNKNOWN',
+  })
+  expect(body.inventory.tracked_products[1]).toMatchObject({
+    stock_on_hand: 5,
+    reorder_level: null,
+    stock_status: 'NO_REORDER_THRESHOLD_SET',
+    data_quality: 'REORDER_THRESHOLD_UNKNOWN',
+  })
+})
