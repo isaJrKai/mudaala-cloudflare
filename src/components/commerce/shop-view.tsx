@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BadgeCheck, Check, Clock, Copy, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Clock, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,6 @@ import { formatPhonePretty } from '@/lib/format'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { useAddToBasket } from './basket-view'
-import { MudaalaCurve } from './mudaala-curve'
 import { ListingBlock } from './listing-card'
 import { PublicShopCollections } from './public-shop-collections'
 import { ShopShowroom } from './shop-showroom'
@@ -28,7 +27,6 @@ import { ShopTagsPanel } from './shop-tags-panel'
 import { ListingGridSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
 import { EmptyState } from './empty-state'
-import { PlaceholderTile } from './placeholder-tile'
 import { copy } from '@/lib/copy'
 import { categoryLabel } from '@/lib/constants'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -119,9 +117,6 @@ export function ShopView({ id }: { id: string }) {
   const [posterFile, setPosterFile] = useState<File | null>(null)
   const [posterFileReady, setPosterFileReady] = useState(false)
   const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false)
-  // Copy-the-code feedback: the button itself becomes the receipt - it swaps
-  // to a check + "Copied" for a beat, the same swap pattern as Add to basket.
-  const [copied, setCopied] = useState(false)
   // The QR encodes an absolute URL, which only exists in the browser.
   // useSyncExternalStore gives '' during SSR/hydration and the real origin
   // after mount - hydration-safe without setState-in-effect (the origin of a
@@ -200,27 +195,13 @@ export function ShopView({ id }: { id: string }) {
     )
   }
 
-  const { shop, listings, showroomItems, standaloneShowrooms } = data
+  const { shop, listings, showroomItems } = data
   const trackShopEngagement = (event: 'CALL_CLICK' | 'WHATSAPP_CLICK' | 'SHARE_CLICK') => {
     void apiFetch(`/api/shops/${encodeURIComponent(shop.id)}/engagement`, {
       method: 'POST',
       body: JSON.stringify({ event }),
       keepalive: true,
     }).catch(() => undefined)
-  }
-  const doneCount = Object.values(shop.checklist).filter(Boolean).length
-  // Copy the till-style code. If the clipboard refuses (permissions), nothing
-  // breaks - the code sits right there in big monospace; typing it was always
-  // the honest fallback.
-  const copyShopCode = async () => {
-    if (!shop.shopCode) return
-    try {
-      await navigator.clipboard.writeText(shop.shopCode)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
-    } catch {
-      // No clipboard permission - nothing to fix, the code is on screen.
-    }
   }
   // Share link: opens WhatsApp with the text pre-written (wa.me with no
   // recipient → the sender picks the chat or status). The code rides along so
@@ -267,210 +248,85 @@ export function ShopView({ id }: { id: string }) {
         </section>
       ) : null}
 
-      {/* Shop identity - the seller's own space, named by them. The name is
-          the signboard: serif, in the brand green, the way a market shop
-          paints its name. The cover carries no photo until the seller uploads
-          one: the flat grey tile (shop name + camera) stands in - no stock,
-          no seed, no generated images anywhere. */}
+      {/* Compact shop signboard: identity and contact, then straight into products. */}
       <section className="overflow-hidden rounded-lg border bg-card" aria-label={`Shop: ${shop.name}`}>
-        {/* Existing shop photos remain the cover until a seller adds a distinct
-            cover image. This keeps every current shop looking familiar. */}
-        {(shop.coverPhotoUrl || shop.photoUrl) ? (
-          <div className="relative">
-            <img
-              src={shop.coverPhotoUrl || shop.photoUrl || ''}
-              alt={`Cover photo of ${shop.name}`}
-              className="h-36 w-full object-cover object-center sm:h-48"
-            />
-            <MudaalaCurve className="absolute inset-x-0 bottom-0 block h-5 w-full text-card sm:h-6" />
-            {shop.photoUrl ? (
-              <button
-                type="button"
-                onClick={() => setPhotoPreviewOpen(true)}
-                aria-label={`Enlarge ${shop.name} profile photo`}
-                className="absolute -bottom-4 left-4 z-10 size-14 overflow-hidden rounded-lg border border-border bg-card object-cover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:-bottom-5 sm:left-5 sm:size-16"
-              >
-                <img
-                  src={shop.photoUrl}
-                  alt={`${shop.name} profile photo`}
-                  loading="lazy"
-                  className="size-full object-cover"
-                />
-              </button>
-            ) : null}
-            <Dialog open={photoPreviewOpen} onOpenChange={setPhotoPreviewOpen}>
-              <DialogContent className="max-w-[min(92vw,34rem)] p-3 sm:p-4">
-                <DialogHeader>
-                  <DialogTitle>{shop.name}</DialogTitle>
-                  <DialogDescription>Shop profile photo</DialogDescription>
-                </DialogHeader>
-                {shop.photoUrl ? (
-                  <img
-                    src={shop.photoUrl}
-                    alt={`Enlarged profile photo of ${shop.name}`}
-                    className="mx-auto max-h-[70dvh] w-auto max-w-full rounded-md object-contain"
-                  />
-                ) : null}
-              </DialogContent>
-            </Dialog>
-          </div>
-        ) : (
-          <div className="relative">
-            <PlaceholderTile
-              title={shop.name}
-              label={copy.shop.coverTileAria(shop.name)}
-              iconClassName="size-7"
-              className="h-36 w-full sm:h-44"
-            />
-            <MudaalaCurve className="absolute inset-x-0 bottom-0 block h-5 w-full text-card sm:h-6" />
-          </div>
-        )}
-        <div className="p-4 sm:p-5">
-          <div className={shop.photoUrl ? 'pl-[4.5rem] sm:pl-[5.5rem]' : undefined}>
-            <h1 className="flex flex-wrap items-center gap-2 font-display text-[1.65rem] font-semibold leading-tight tracking-tight text-primary sm:text-3xl">
-              <span>{shop.name}</span>
-              {shop.isAdmin ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-600/25 bg-emerald-50 px-2 py-0.5 font-sans text-xs font-semibold text-emerald-700" title="Verified Mudaala administrator">
-                  <BadgeCheck className="size-4" aria-hidden /> Admin
-                </span>
-              ) : null}
+        {shop.coverPhotoUrl ? <div className="relative h-24 overflow-hidden sm:h-32"><img src={shop.coverPhotoUrl} alt={`${shop.name} shop cover`} className="size-full object-cover" /></div> : null}
+        <div className="flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+          {shop.photoUrl ? (
+            <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label={`Enlarge ${shop.name} profile photo`} className="size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary sm:size-16"><img src={shop.photoUrl} alt={`${shop.name} profile`} className="size-full object-cover" /></button>
+          ) : <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent font-display text-xl font-semibold text-primary sm:size-16">{shop.name.slice(0,1).toUpperCase()}</div>}
+          <div className="min-w-0 flex-1">
+            <h1 className="flex flex-wrap items-center gap-2 font-display text-xl font-semibold leading-tight text-primary sm:text-2xl">
+              {shop.name}
+              {shop.isAdmin ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700"><BadgeCheck className="size-3.5" aria-hidden /> Admin</span> : null}
             </h1>
-            {shop.category ? (
-              <span className="mt-2 inline-flex rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground">
-                {categoryLabel(shop.category)}
-              </span>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
+              {shop.category ? <span>{categoryLabel(shop.category)}</span> : null}
+              {shop.area || shop.county ? <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{[shop.area, shop.county].filter(Boolean).join(', ')}</span> : null}
+              {shop.hours ? <span className="inline-flex items-center gap-1"><Clock className="size-3.5" aria-hidden />{shop.hours}</span> : null}
+              {shop.phoneConfirmed ? <span className="inline-flex items-center gap-1 font-medium text-primary"><BadgeCheck className="size-3.5" aria-hidden />Phone confirmed</span> : null}
+            </p>
+            {shop.description ? <p className="mt-2 line-clamp-2 max-w-prose text-sm leading-relaxed text-foreground/85">{shop.description}</p> : isOwner ? (
+              <p className="mt-2 text-xs text-muted-foreground">{copy.shop.writeAboutPrompt} <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => navigate({ name: 'account' })}>{copy.shop.writeAbout}</button></p>
             ) : null}
-            {/* The painter's stroke under a market signboard - drawn once on
-                open, then it just sits there, the way a good sign does. */}
-            <svg viewBox="0 0 150 8" className="mt-1.5 h-2 w-32 text-mango sm:w-48" aria-hidden="true">
-              <path
-                d="M2 6 C 30 2.2, 58 1.4, 82 3.4 S 130 6.4, 148 3"
-                pathLength={1}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-                className="sign-draw"
-              />
-            </svg>
+            {!isOwner ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold text-foreground hover:bg-secondary"><Phone className="size-3.5" aria-hidden />Call</a>
+                <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#176b45] px-3 text-xs font-semibold text-white hover:bg-[#125638]"><WhatsAppIcon className="size-4" />WhatsApp</a>
+                {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
+              </div>
+            ) : null}
           </div>
-
-          <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
-            {shop.area || shop.county ? (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="size-3.5" aria-hidden /> {[shop.area, shop.county].filter(Boolean).join(', ')}
-              </span>
-            ) : null}
-            {shop.hours ? (
-              <span className="inline-flex items-center gap-1">
-                <Clock className="size-3.5" aria-hidden /> {shop.hours}
-              </span>
-            ) : null}
-            <span className="tabular-nums">
-              On Mudaala since {new Date(shop.memberSince).toLocaleDateString('en', { month: 'short', year: 'numeric' })}
-            </span>
-            {shop.shopCode ? (
-              <span className="text-[13px] font-semibold tracking-widest text-foreground/70 tabular-nums">{shop.shopCode}</span>
-            ) : null}
-          </p>
-
-          {/* Trust, not decoration: the one chip we can actually back - the
-              number on screen IS the seller's login line, the API guarantees
-              it. No "verified" claims we cannot prove. The profile-completeness
-              chip is the seller's to-do, so only the seller ever sees it. */}
-          {shop.phoneConfirmed || isOwner ? (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {shop.phoneConfirmed ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground ring-1 ring-inset ring-primary/15">
-                  <BadgeCheck className="size-3.5" aria-hidden /> Phone confirmed
-                </span>
-              ) : null}
-              {isOwner ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                  {shop.complete ? 'Complete shop profile' : `Profile ${doneCount}/5 complete`}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          {shop.description ? (
-            <p className="mt-3 max-w-prose text-[15px] leading-relaxed text-foreground/90">{shop.description}</p>
-          ) : isOwner ? (
-            // The empty slot works FOR the seller: it names what belongs here
-            // and hands them the pen. Not a blank gap, not a lorem ipsum.
-            <p className="mt-3 max-w-prose rounded-md border border-dashed border-primary/30 bg-accent/40 px-3 py-2 text-sm leading-relaxed text-foreground/80">
-              {copy.shop.writeAboutPrompt}{' '}
-              <button
-                type="button"
-                className="press inline-flex items-center gap-1 font-semibold text-primary underline-offset-2 hover:underline"
-                onClick={() => navigate({ name: 'account' })}
-              >
-                <Pencil className="size-3" aria-hidden /> {copy.shop.writeAbout}
-              </button>
-            </p>
-          ) : (
-            // And no invented copy for buyers either - the honest line beats
-            // a template's polished filler.
-            <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground/85">
-              {copy.listing.noStory}
-            </p>
-          )}
         </div>
-
-        {/* Buyer contact stays inside a product-specific Mudaala enquiry.
-            Sharing and the seller's website remain available separately. */}
-        {!isOwner ? <div className="border-t bg-secondary/40 p-4 sm:p-5"><p className="text-sm text-muted-foreground">To ask about a product, open it from this shop and send the seller a private Mudaala message.</p>{shop.websiteUrl ? <Button asChild variant="outline" className="mt-3 h-10"><a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 size-4" aria-hidden /> Visit website</a></Button> : null}</div> : null}
+        <Dialog open={photoPreviewOpen} onOpenChange={setPhotoPreviewOpen}>
+          <DialogContent className="max-w-[min(92vw,34rem)] p-3 sm:p-4">
+            <DialogHeader><DialogTitle>{shop.name}</DialogTitle><DialogDescription>Shop profile photo</DialogDescription></DialogHeader>
+            {shop.photoUrl ? <img src={shop.photoUrl} alt={`Enlarged profile photo of ${shop.name}`} className="mx-auto max-h-[70dvh] w-auto max-w-full rounded-md object-contain" /> : null}
+          </DialogContent>
+        </Dialog>
       </section>
 
-      {/* The bridge for buyers: the code IS the address. Someone who landed
-          here from a shared link can carry the shop away - copy the till-style
-          code, or forward the page on WhatsApp. The owner gets the poster tool
-          below instead; two QRs on one page is one too many. */}
-      {!isOwner && shop.shopCode ? (
-        <section aria-label="Find this shop again" className="mt-4 rounded-lg border bg-card p-4 sm:p-5">
-          <div className="flex items-center gap-3.5">
-            <div className="flex size-16 shrink-0 items-center justify-center rounded-md border bg-white p-1.5">
-              {shopUrl ? <QRCode value={shopUrl} size={48} role="img" aria-label={`QR code for ${shop.name}'s shop`} /> : null}
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-semibold">{copy.shop.findAgain}</h2>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.shop.findAgainHint}</p>
-              <p className="mt-1 text-lg font-bold tracking-widest text-primary tabular-nums">{shop.shopCode}</p>
-            </div>
-            <div className="flex shrink-0 flex-col gap-1.5">
-              <Button variant="outline" size="sm" className="press h-8 gap-1 px-2.5 text-xs" onClick={copyShopCode}>
-                {copied ? (
-                  <>
-                    <Check className="size-3.5 text-emerald-700" aria-hidden /> Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="size-3.5" aria-hidden /> Copy
-                  </>
-                )}
-              </Button>
-              {shareHref ? (
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  className="press h-8 gap-1 border-emerald-600 px-2.5 text-xs text-emerald-800 hover:bg-emerald-50"
-                >
-                  <a
-                    href={shareHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Share ${shop.name} on WhatsApp`}
-                    onClick={() => trackShopEngagement('SHARE_CLICK')}
-                  >
-                    <Share2 className="size-3.5" aria-hidden /> Share
-                  </a>
+      {/* Products lead the shopfront; secondary shop content follows below. */}
+      <section aria-label="Shop catalogue" className="space-y-3">
+        <div>
+          <h2 className="text-lg font-semibold">Products <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{shop.activeCount}</span></h2>
+          {/* The platform's position, in one line: we host, we never set the
+              price. It reads as trust in the seller. */}
+          
+        </div>
+
+        {listings.length === 0 ? (
+          <EmptyState
+            title={copy.shop.emptyOwnerTitle}
+            description={isOwner ? copy.shop.emptyOwnerSub : copy.shop.emptyBuyerSub}
+            action={
+              isOwner ? (
+                <Button className="press" onClick={() => navigate({ name: 'publish' })}>
+                  {copy.common.postAnAd}
                 </Button>
-              ) : null}
-            </div>
+              ) : (
+                <Button variant="outline" className="press" onClick={() => navigate({ name: 'browse' })}>
+                  {copy.common.browseAll}
+                </Button>
+              )
+            }
+          />
+        ) : (
+          // Rows on the phone, compact blocks in a grid on desktop - the
+          // same card as the browse feed, so a shop feels like its own
+          // corner of the same market.
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
+            {listings.map((listing) => (
+              <ListingBlock
+                key={listing.id}
+                listing={{ ...listing, user: shopOwnerFrom(shop) }}
+                onOpen={(lid) => navigate({ name: 'listing', id: lid })}
+                onAdd={addToBasket}
+              />
+            ))}
           </div>
-        </section>
-      ) : null}
+        )}
+      </section>
 
       {/* Owner tool: the printable QR poster. Buyers never see this - they are
           already on the page. The seller prints it for the stall, a wheelbarrow
@@ -508,79 +364,8 @@ export function ShopView({ id }: { id: string }) {
         </section>
       ) : null}
 
-      {/* The selected showroom design stays a presentation setting; buyers see the shop and its products, not a showroom promotion. */}
-      {standaloneShowrooms?.length ? (
-        <section className="min-w-0 space-y-3" aria-label="Shop showrooms">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold tracking-tight">Shop showrooms</h2>
-              <p className="text-[11px] text-muted-foreground">Explore this shop's featured spaces</p>
-            </div>
-            <span className="text-xs text-muted-foreground">{standaloneShowrooms.length} {standaloneShowrooms.length === 1 ? 'showroom' : 'showrooms'}</span>
-          </div>
-          <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-            {standaloneShowrooms.map((showroom) => (
-              <a key={showroom.slug} href={`/showroom/${showroom.slug}`} className="press min-w-0 overflow-hidden rounded-lg border bg-card text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={`Visit ${showroom.title} showroom`}>
-                {showroom.coverPhotoUrl ? (
-                  <img src={showroom.coverPhotoUrl} alt="" loading="lazy" className="aspect-[16/10] w-full object-cover" />
-                ) : (
-                  <span className="flex aspect-[16/10] w-full items-center justify-center bg-secondary text-sm text-muted-foreground">Shop showroom</span>
-                )}
-                <span className="block space-y-1 p-3">
-                  <span className="block truncate text-sm font-semibold">{showroom.headline?.trim() || showroom.title}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{showroom.title}</span>
-                </span>
-              </a>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
       <PublicShopCollections shopId={shop.id} onOpenListing={(listingId) => navigate({ name: 'listing', id: listingId })} />
-
       <ShopShowroom shopId={shop.id} items={showroomItems ?? []} isOwner={isOwner} />
-
-      {/* The catalogue - every active listing this shop runs */}
-      <section aria-label="Shop catalogue" className="space-y-3">
-        <div>
-          <h2 className="text-base font-semibold">{copy.shop.catalogue(shop.activeCount)}</h2>
-          {/* The platform's position, in one line: we host, we never set the
-              price. It reads as trust in the seller. */}
-          <p className="mt-0.5 text-xs text-muted-foreground">{copy.shop.catalogueNote}</p>
-        </div>
-
-        {listings.length === 0 ? (
-          <EmptyState
-            title={copy.shop.emptyOwnerTitle}
-            description={isOwner ? copy.shop.emptyOwnerSub : copy.shop.emptyBuyerSub}
-            action={
-              isOwner ? (
-                <Button className="press" onClick={() => navigate({ name: 'publish' })}>
-                  {copy.common.postAnAd}
-                </Button>
-              ) : (
-                <Button variant="outline" className="press" onClick={() => navigate({ name: 'browse' })}>
-                  {copy.common.browseAll}
-                </Button>
-              )
-            }
-          />
-        ) : (
-          // Rows on the phone, compact blocks in a grid on desktop - the
-          // same card as the browse feed, so a shop feels like its own
-          // corner of the same market.
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
-            {listings.map((listing) => (
-              <ListingBlock
-                key={listing.id}
-                listing={{ ...listing, user: shopOwnerFrom(shop) }}
-                onOpen={(lid) => navigate({ name: 'listing', id: lid })}
-                onAdd={addToBasket}
-              />
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* Shareable shop poster: real shop photos, stable QR destination and Mudaala brand assets. */}
       {posterOpen ? (
