@@ -3,7 +3,7 @@ import pytest
 
 from hermes.budget import BudgetState
 from hermes.contracts import BudgetExceeded, TaskCancelledCooperative
-from hermes.nous_backend import NousHermesBackend, TASK_TYPE, TransientBackendError
+from hermes.nous_backend import MERCHANT_ANALYTICS_TASK_TYPE, NousHermesBackend, TASK_TYPE, TransientBackendError
 
 
 def make_budget(tokens=128):
@@ -20,6 +20,7 @@ def approved_toolset():
             "tools": [
                 "mcp__mudaala__get_platform_health",
                 "mcp__mudaala__get_platform_overview",
+                "mcp__mudaala__get_my_merchant_performance",
             ],
         }],
     }
@@ -46,6 +47,7 @@ def test_live_tool_surface_probe_accepts_only_the_two_approved_mudaala_tools():
                 "tools": [
                     "mcp__mudaala__get_platform_health",
                     "mcp__mudaala__get_platform_overview",
+                    "mcp__mudaala__get_my_merchant_performance",
                 ],
             },
             {
@@ -66,6 +68,7 @@ def test_live_tool_surface_probe_accepts_only_the_two_approved_mudaala_tools():
     assert backend.verify_runtime_tool_surface() == (
         "mcp__mudaala__get_platform_health",
         "mcp__mudaala__get_platform_overview",
+        "mcp__mudaala__get_my_merchant_performance",
     )
 
 
@@ -147,7 +150,9 @@ def test_runtime_is_disabled_by_default(monkeypatch):
     monkeypatch.delenv("NOUS_HERMES_ENABLED", raising=False)
     monkeypatch.delenv("NOUS_HERMES_API_URL", raising=False)
     monkeypatch.delenv("NOUS_HERMES_API_KEY", raising=False)
-    assert not NousHermesBackend.from_environment().handles(TASK_TYPE)
+    backend = NousHermesBackend.from_environment()
+    assert not backend.handles(TASK_TYPE)
+    assert not backend.handles(MERCHANT_ANALYTICS_TASK_TYPE)
 
 
 def test_enabled_runtime_requires_api_credentials():
@@ -182,6 +187,50 @@ def test_real_agent_api_request_and_response_parsing():
     assert result.summary == "Mudaala is operational."
     assert result.model_tokens_used == 73
     assert result.confidence is None
+
+
+def test_merchant_performance_task_uses_only_the_scoped_tool_and_redacts_capability():
+    seen = {}
+    capability = "v1." + "a" * 72
+
+    def handler(request):
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json={
+            "choices": [{
+                "message": {"content": "Your engagement improved. " + capability},
+                "finish_reason": "stop",
+            }],
+            "usage": {"total_tokens": 48},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(with_toolset(handler)))
+    backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client)
+    result = backend.execute(
+        MERCHANT_ANALYTICS_TASK_TYPE,
+        {
+            "request": "Analyse my shop performance",
+            "context": {"merchant_capability": capability, "period_days": 28},
+        },
+        make_budget(),
+    )
+
+    body = seen["body"]
+    assert '"allowed_tools":["get_my_merchant_performance"]' in body
+    assert capability in body
+    assert result.summary == "Your engagement improved. [redacted]"
+    assert capability not in result.summary
+
+
+def test_merchant_performance_task_rejects_missing_or_invalid_scope_context():
+    backend = NousHermesBackend(enabled=True, base_url="http://hermes:8642/v1", api_key="private")
+    with pytest.raises(ValueError, match="MERCHANT_CAPABILITY_REQUIRED"):
+        backend.execute(MERCHANT_ANALYTICS_TASK_TYPE, {"request": "Analyse"}, make_budget())
+    with pytest.raises(ValueError, match="MERCHANT_PERIOD_INVALID"):
+        backend.execute(
+            MERCHANT_ANALYTICS_TASK_TYPE,
+            {"request": "Analyse", "context": {"merchant_capability": "v1." + "a" * 72, "period_days": 30}},
+            make_budget(),
+        )
 
 
 def test_live_tool_surface_mismatch_blocks_inference_request():
