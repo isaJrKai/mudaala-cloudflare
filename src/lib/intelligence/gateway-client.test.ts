@@ -1,5 +1,5 @@
 /**
- * Gateway client tests — flag gating, golden signing parity, bounded failure
+ * Gateway client tests: flag gating, golden signing parity, bounded failure
  * posture (null, never throw), circuit breaker, single skew retry.
  */
 import { describe, expect, test } from 'bun:test'
@@ -51,7 +51,7 @@ describe('golden signing parity with the gateway', () => {
     // Golden vector computed once with intelligence/gateway/src/auth.ts
     // signRequest (bun): canonical = callerId \n secretId \n METHOD \n path
     // \n timestamp \n sha256(body). If either side changes its canonical
-    // string or HMAC, this test breaks — that is the point.
+    // string or HMAC, this test breaks. That is the point.
     const headers = await signGatewayRequest(
       { url: 'https://gateway.internal', callerId: 'golden-caller', secretId: 'golden-key', secret: 'golden-secret' },
       { method: 'POST', path: '/v1/search/understand', timestamp: '1768938000', body: '{"query":"golden"}', nonce: 'golden-nonce' },
