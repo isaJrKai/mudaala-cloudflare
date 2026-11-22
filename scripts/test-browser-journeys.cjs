@@ -1042,6 +1042,10 @@ async function verifyWholesalePartnerships(browser) {
     }
     const supplierProduct = (await catalogueResponse.json()).item;
     if (!supplierProduct?.id) throw new Error('Supplier catalogue item was not returned');
+    const hiddenRetailShop = await supplierContext.request.get(base + '/api/shops/' + encodeURIComponent(supplierUser.id), { timeout });
+    if (hiddenRetailShop.status() !== 404) {
+      throw new Error('Supplier-only business unexpectedly exposed a consumer storefront after adding a private product: HTTP ' + hiddenRetailShop.status());
+    }
 
     const programmeResponse = await supplierContext.request.put(base + '/api/my/wholesale-programme', {
       data: {
