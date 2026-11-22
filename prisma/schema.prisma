@@ -748,7 +748,7 @@ model WholesalePartnership {
   applicationId       String   @unique
   application         RetailerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   status              String   @default("PENDING_ACCEPTANCE") // PENDING_ACCEPTANCE | ACTIVE | CONDITIONAL | PAUSED | SUSPENDED | ENDED
-  allowedProductIds   Json
+  allowedProductIds   Json     @map("allowedListingIds")
   openingOrderMinimum Decimal? @db.Decimal(14, 2)
   reorderOrderMinimum Decimal? @db.Decimal(14, 2)
   paymentMethod       String   @default("PREPAID")
