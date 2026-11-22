@@ -4,6 +4,11 @@ ALTER TABLE "BusinessProduct" ADD COLUMN "listingVariantId" TEXT;
 ALTER TABLE "StockMovement" ADD COLUMN "orderId" TEXT;
 ALTER TABLE "StockMovement" ADD COLUMN "idempotencyKey" TEXT;
 
+-- The existing ledger constraint predates order-backed deductions.
+ALTER TABLE "StockMovement" DROP CONSTRAINT IF EXISTS "StockMovement_type_valid";
+ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_type_valid"
+  CHECK ("type" IN ('OPENING', 'RESTOCK', 'SALE', 'ORDER', 'RETURN', 'ADJUSTMENT', 'DAMAGE', 'CORRECTION'));
+
 CREATE UNIQUE INDEX "BusinessProduct_listingVariantId_key" ON "BusinessProduct"("listingVariantId");
 CREATE UNIQUE INDEX "StockMovement_idempotencyKey_key" ON "StockMovement"("idempotencyKey");
 CREATE INDEX "StockMovement_orderId_idx" ON "StockMovement"("orderId");
