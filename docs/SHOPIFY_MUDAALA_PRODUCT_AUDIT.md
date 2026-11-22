@@ -253,6 +253,17 @@ The final register must add severity, affected user, dependencies, owner, and a 
 
 The codebase's current country and phone validation are deliberately Uganda-only, and the merchant business-record flow defaults to UGX. This matches Mudaala's present market rather than indicating an accidental failure to copy Shopify Markets. For the current product, classify multi-country markets, cross-border tax/shipping and multi-currency checkout as **not appropriate now**. Revisit only when Mudaala has a defined second market and the required local payment, fulfilment and compliance partners. Local-language support, accessible interactions and low-bandwidth/mobile performance are separate questions and should be researched with Ugandan users rather than bundled into “international readiness.” Shopify's Markets documentation also makes clear that currency acceptance and shipping setup depend on the merchant's payment processor and regional shipping configuration; those assumptions do not transfer automatically to Mudaala's direct merchant handoff model.
 
+The showroom editor and published page reveal more specific experience gaps to verify:
+
+- The showroom data schema accepts up to eight content sections, but the seller editor exposes only one optional featured section plus a single story field. Some template promises (for example, collection chapters, maker/process storytelling or category-led navigation) therefore cannot yet be authored as fully distinct content structures through the current editor.
+- The template catalogue declares five navigation styles, but the renderer currently presents the same Products / About / Contact navigation for every template. The `navigation` field is not read by the renderer. Likewise, `imageTreatment` is not read directly; image ratios and selected shapes are hard-coded by template ID.
+- Seller cards provide stylised design thumbnails and descriptive text, but not a live rendering with the merchant's own inventory. The seller must save a draft and open its preview to see the real page.
+- The editor explicitly requires separate showroom photo uploads and does not automatically reuse existing product listing photos. This may protect art direction, but adds setup work and should be tested against the “Mudaala handles the complexity” principle.
+- A published showroom links each selected product to its existing listing detail page. This is consistent with Mudaala's enquiry/contact handoff and avoids pretending to offer showroom checkout. The showroom itself does not expose a direct phone/WhatsApp action; customers reach seller contact through a product detail. The public API correctly includes only the owner's active, unexpired, non-seed offers that were selected for that showroom.
+- The public page has canonical, Open Graph and Twitter metadata. The private draft preview and published page use the same renderer, which should help keep them consistent.
+
+These are **specific implementation limitations or unverified behaviours**, not a conclusion that all 20 designs are poor. The browser audit should decide which promises matter to the intended merchant/customer journey and which should remain intentionally simple.
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
