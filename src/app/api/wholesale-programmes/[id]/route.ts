@@ -9,7 +9,7 @@ export async function GET(_request: Request, context: Context) {
     const programme = await db.wholesaleProgramme.findFirst({
       where: {
         id, status: 'ACTIVE',
-        wholesaler: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } },
+        supplier: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } },
         products: {
           some: {
             isActive: true,
@@ -21,7 +21,7 @@ export async function GET(_request: Request, context: Context) {
         },
       },
       include: {
-        wholesaler: {
+        supplier: {
           select: {
             id: true, name: true,
             profile: { select: { businessName: true, photoUrl: true, county: true, area: true, description: true, phone: true, whatsapp: true } },
@@ -54,7 +54,7 @@ export async function GET(_request: Request, context: Context) {
         openingOrderMinimum: programme.openingOrderMinimum === null ? null : Number(programme.openingOrderMinimum),
         reorderOrderMinimum: programme.reorderOrderMinimum === null ? null : Number(programme.reorderOrderMinimum),
         currency: programme.currency,
-        wholesaler: {
+        supplier: {
           id: programme.wholesaler.id,
           name: programme.wholesaler.profile?.businessName?.trim() || programme.wholesaler.name,
           photoUrl: programme.wholesaler.profile?.photoUrl ?? null,
