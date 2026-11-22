@@ -50,12 +50,12 @@ describe('wholesale partnerships', () => {
     expect(retailerApplicationDecisionSchema.safeParse({
       action: 'APPROVE_WITH_CONDITIONS',
       conditionText: 'Cold-storage products remain locked until reviewed.',
-      allowedListingIds: ['listing_1'],
+      allowedProductIds: ['supplier_product_1'],
     }).success).toBe(true)
     expect(retailerApplicationDecisionSchema.safeParse({
       action: 'APPROVE_WITH_CONDITIONS',
       conditionText: 'Ok',
-      allowedListingIds: [],
+      allowedProductIds: [],
     }).success).toBe(false)
   })
 
