@@ -61,6 +61,7 @@ enabled}`); secrets are provisioned by the operator, never committed.
 - `hermes/nous_backend.py` sends bounded tasks to the actual NousResearch Hermes Agent API server; it does not implement another agent.
 - `hermes/mcp_server.py` exposes only `get_platform_health` and `get_platform_overview` over the private MCP endpoint.
 - The Mudaala application endpoints under `/api/internal/hermes/*` authenticate a dedicated HMAC identity and return aggregate data only.
+- The MCP bridge signs a fresh random nonce into every application-facing HMAC request; Mudaala verifies the nonce and atomically consumes it through the shared Durable Object replay guard. Replays and replay-guard outages fail closed.
 - `intelligence/hermes-agent/start.sh` limits the API-server platform to the named Mudaala MCP server and sets MCP trust to untrusted. Do not add shell, file, browser or web toolsets to this API profile.
 - `src/lib/hermes-client.ts` is the server-only Mudaala → control-plane client. Its feature flag defaults off.
 - `docker-compose.hermes.yml` describes the private three-service runtime stack. No container port is published publicly.
