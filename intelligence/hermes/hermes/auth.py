@@ -1,12 +1,13 @@
-"""Hermes service-to-service authentication (HMAC, mirrors the gateway).
+"""Hermes service-to-service authentication (HMAC).
 
-Service-to-service HMAC scheme for the Hermes control plane:
+The Hermes control-plane client and server share this canonical signature:
 
-    canonical  = callerId \\n secretId \\n METHOD \\n /path \\n timestampSeconds \\n nonce \\n sha256Hex(body)
-    signature  = hex(HMAC-SHA256(secret, canonical))
+    canonical = callerId + "\\n" + secretId + "\\n" + METHOD + "\\n" + path
+                + "\\n" + timestampSeconds + "\\n" + nonce + "\\n" + sha256Hex(body)
+    signature = hex(HMAC-SHA256(secret, canonical))
 
-The nonce is signed so changing it cannot turn a captured request into a fresh request that bypasses replay detection.)
-
+The nonce is signed, so changing it cannot turn a captured request into a
+fresh request that bypasses replay detection.
 Headers: x-hermes-caller, x-hermes-secret-id, x-hermes-timestamp,
 x-hermes-nonce, x-hermes-signature, optional x-hermes-trace-id.
 
