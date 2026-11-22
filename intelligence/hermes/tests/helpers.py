@@ -62,6 +62,7 @@ def sign_headers(
             "method": method,
             "path": path,
             "timestamp": timestamp,
+            "nonce": nonce,
             "body_hash": sha256_hex(body),
         }
     )
