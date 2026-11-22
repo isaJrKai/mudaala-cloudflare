@@ -330,3 +330,42 @@ test('tracked inventory with invalid recorded values is returned as unknown rath
     data_quality: 'REORDER_THRESHOLD_UNKNOWN',
   })
 })
+
+
+test('does not fall back to a mutable partnership allowlist when accepted snapshot scope is missing', async () => {
+  resetMocks()
+  applicationsFind.mockImplementation(async () => [
+    application({
+      partnership: partnership({
+        allowedProductIds: ['supplier-product-a'],
+        termsSnapshot: {
+          ...acceptedTerms,
+          allowedProductIds: undefined,
+          products: acceptedTerms.products,
+        },
+      }),
+    }),
+  ] as any)
+
+  const response = await POST(request())
+  const body = await response.json()
+  expect(body.supplier_count).toBe(0)
+  expect(body.blocked_suppliers[0].reason).toBe('no_products_in_accepted_terms')
+})
+
+test('blocks an accepted record when accepted snapshot status no longer matches partnership state', async () => {
+  resetMocks()
+  applicationsFind.mockImplementation(async () => [
+    application({
+      partnership: partnership({
+        status: 'ACTIVE',
+        termsSnapshot: { ...acceptedTerms, approvedStatus: 'CONDITIONAL' },
+      }),
+    }),
+  ] as any)
+
+  const response = await POST(request())
+  const body = await response.json()
+  expect(body.supplier_count).toBe(0)
+  expect(body.blocked_suppliers[0].reason).toBe('accepted_terms_snapshot_incomplete')
+})
