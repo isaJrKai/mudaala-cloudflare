@@ -57,6 +57,9 @@ jobs:
       - name: Test the protected Mudaala -> Nous Hermes trigger
         run: bun test src/lib/hermes-cron-route.test.ts
 
+      - name: Test the aggregate Mudaala operations snapshot privacy
+        run: bun test src/lib/hermes-overview-route.test.ts
+
       - name: SQL gate — fresh and repeatable migrations against disposable PostgreSQL
         run: bun test intelligence/jobs/
 
