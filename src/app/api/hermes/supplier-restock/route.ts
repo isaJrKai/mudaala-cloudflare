@@ -15,6 +15,48 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 const startSchema = z.object({}).strict()
+const MAX_START_BODY_BYTES = 1024
+
+async function readStartBody(request: Request): Promise<unknown> {
+  const declaredLength = Number(request.headers.get('content-length') ?? '0')
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_START_BODY_BYTES) {
+    throw new ApiError(413, 'The supplier restock request is too large')
+  }
+
+  if (!request.body) return {}
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (total > MAX_START_BODY_BYTES) {
+        await reader.cancel('supplier restock request too large')
+        throw new ApiError(413, 'The supplier restock request is too large')
+      }
+      chunks.push(value)
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw new ApiError(400, 'The supplier restock request could not be read')
+  }
+
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  if (bytes.length === 0) return {}
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown
+  } catch {
+    throw new ApiError(400, 'The supplier restock request must contain valid JSON')
+  }
+}
 
 function unavailableStatus(reason: string): number {
   return reason === 'TIMEOUT' ? 504
@@ -30,8 +72,8 @@ function unavailableStatus(reason: string): number {
 export async function POST(request: NextRequest) {
   return route(async () => {
     const user = await requireSeller('Sign in to review restocking with your suppliers')
-    const body = await request.json().catch(() => ({}))
-    const parsed = startSchema.safeParse(body ?? {})
+    const body = await readStartBody(request)
+    const parsed = startSchema.safeParse(body)
     if (!parsed.success) throw new ApiError(400, 'This restock request does not accept retailer or supplier identifiers')
 
     const shop = await db.businessProfile.findUnique({
