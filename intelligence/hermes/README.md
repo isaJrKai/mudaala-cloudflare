@@ -40,8 +40,8 @@ HERMES_DATABASE_URL=postgres://<app-role-url> HERMES_ADMIN_DATABASE_URL=postgres
   uvicorn hermes.server:app --port 8100                 # local; set HERMES_CALLERS to authenticate
 ```
 
-Service auth: sign requests exactly like the gateway client — canonical
-`callerId \n secretId \n METHOD \n /path \n timestampSeconds \n sha256Hex(body)`
+Service auth uses the Hermes control-plane HMAC scheme — canonical
+`callerId \n secretId \n METHOD \n /path \n timestampSeconds \n nonce \n sha256Hex(body)`
 under the `x-hermes-*` header family. The caller registry is the
 `HERMES_CALLERS` secret (JSON map: callerId → `{secret_id, secret, admin,
 enabled}`); secrets are provisioned by the operator, never committed.
