@@ -13,6 +13,7 @@ name: Validate Mudaala intelligence workstreams
 #   - Python gate: Hermes auth/ownership/lifecycle/durability tests against
 #     a disposable PostgreSQL service container
 #   - Offline benchmark run (synthetic fixtures only; reproducible report)
+#   - Oracle ARM64 staging stack: Compose validation + isolated DB bootstrap
 on:
   pull_request:
     paths:
