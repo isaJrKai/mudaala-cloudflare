@@ -1,4 +1,4 @@
-// Mudaala — intelligence gateway feature flags.
+// Mudaala: intelligence gateway feature flags.
 // Follows the repo's env-flags pattern (src/lib/env-flags.ts): pure functions,
 // no framework imports, anything unset/0/false keeps the safe default.
 //
