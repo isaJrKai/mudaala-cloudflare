@@ -143,7 +143,7 @@ export async function PUT(request: Request) {
       })
 
       const existingProducts = await tx.wholesaleProgrammeProduct.findMany({
-        where: { programmeId: programme.id, isActive: true },
+        where: { programmeId: programme.id },
         select: { id: true, listingId: true, supplierCatalogueItemId: true },
       })
       const existingByProductId = new Map(existingProducts.map((item) => [
