@@ -15,10 +15,27 @@ def required(name: str) -> str:
     return value
 
 
+def resolve_migrations_dir() -> Path:
+    """Find migrations in both the container image and a source checkout."""
+    override = os.environ.get("HERMES_MIGRATIONS_DIR")
+    candidates = (
+        [Path(override)] if override
+        else [
+            Path("/migrations"),
+            Path(__file__).resolve().parent.parent.parent / "intelligence" / "jobs" / "migrations",
+        ]
+    )
+    for candidate in candidates:
+        if candidate.is_dir() and any(candidate.glob("*.sql")):
+            return candidate
+    searched = ", ".join(str(path) for path in candidates)
+    raise RuntimeError(f"Hermes SQL migrations directory not found or empty; searched: {searched}")
+
+
 database_url = os.environ["DATABASE_URL"]
 app_password = required("HERMES_APP_DB_PASSWORD")
 worker_password = required("HERMES_WORKER_DB_PASSWORD")
-migrations_dir = Path("/migrations")
+migrations_dir = resolve_migrations_dir()
 
 with psycopg.connect(database_url, autocommit=True) as conn:
     conn.execute("CREATE SCHEMA IF NOT EXISTS intelligence")
@@ -31,7 +48,8 @@ with psycopg.connect(database_url, autocommit=True) as conn:
         """
     )
 
-    for migration in sorted(migrations_dir.glob("*.sql")):
+    migrations = sorted(migrations_dir.glob("*.sql"))
+    for migration in migrations:
         if conn.execute(
             "SELECT 1 FROM intelligence.migrations WHERE name = %s",
             (migration.name,),
