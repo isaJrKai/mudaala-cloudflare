@@ -157,7 +157,7 @@ class NousHermesBackend:
             if period_days not in {7, 28, 90}:
                 raise ValueError("MERCHANT_PERIOD_INVALID")
             allowed_tools = ["get_my_merchant_performance"]
-            system_prompt = SYSTEM_PROMPT + "\\n\\n" + (
+            system_prompt = SYSTEM_PROMPT + "\n\n" + (
                 "MERCHANT-SCOPED MODE: You are analysing only the currently signed-in merchant's own Mudaala shop. "
                 "Use get_my_merchant_performance exactly once. Its required capability is an opaque, short-lived, "
                 "encrypted access grant: pass it unchanged to that tool, never reveal, quote, decode, store or include "
