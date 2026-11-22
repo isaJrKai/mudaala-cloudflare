@@ -55,7 +55,7 @@ export async function isAuthorisedHermesRequest(
   if (!Number.isSafeInteger(seconds) || Math.abs(Date.now() / 1000 - seconds) > 90) return false
 
   const bodyHash = bodyBytes.length === 0 ? EMPTY_BODY_SHA256 : await sha256Hex(bodyBytes)
-  const canonical = [caller, secretId, request.method.toUpperCase(), request.nextUrl.pathname, timestamp, nonce, bodyHash].join('\\n')
+  const canonical = [caller, secretId, request.method.toUpperCase(), request.nextUrl.pathname, timestamp, nonce, bodyHash].join('\n')
   if (!constantTimeHexEqual(signature, await hmacSha256(secret, canonical))) return false
 
   try {
