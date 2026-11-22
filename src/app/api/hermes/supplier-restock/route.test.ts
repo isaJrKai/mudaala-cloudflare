@@ -166,3 +166,28 @@ test('another signed-in retailer cannot poll a different retailer task', async (
   expect(readTask).not.toHaveBeenCalled()
   taskAccessValid = true
 })
+
+
+test('malformed task-start JSON is rejected without creating a Hermes task', async () => {
+  currentUserId = 'retailer-owner-a'
+  submitRestock.mockClear()
+  const response = await POST(new NextRequest('https://mudaala.store/api/hermes/supplier-restock', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{',
+  }))
+  expect(response.status).toBe(400)
+  expect(submitRestock).not.toHaveBeenCalled()
+})
+
+test('oversized task-start input is rejected before task creation', async () => {
+  currentUserId = 'retailer-owner-a'
+  submitRestock.mockClear()
+  const response = await POST(new NextRequest('https://mudaala.store/api/hermes/supplier-restock', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'content-length': '2048' },
+    body: '{}',
+  }))
+  expect(response.status).toBe(413)
+  expect(submitRestock).not.toHaveBeenCalled()
+})
