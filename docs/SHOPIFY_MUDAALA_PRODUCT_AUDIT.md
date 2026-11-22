@@ -96,6 +96,78 @@ These channels are connected to the existing shop identity rather than maintaini
 - **Strengthened:** `scripts/test-wholesale-partnerships.ts` to reprice the public listing after the retailer has accepted the offer and assert the agreed listed-price reference remains unchanged. The test also verifies the public listing price itself changed.
 - **No new product feature:** multi-location companies, staff roles, volume pricing, checkout, payment processing, credit terms and delivery management remain out of scope pending evidence of actual demand and an explicit product decision.
 
+
+## Permanent product philosophy: simple outside, powerful inside
+
+This is a governing design and engineering rule for every Mudaala surface, workflow and future feature.
+
+**Mudaala handles the complexity so the customer does not have to.** People should not need to understand Mudaala's internal organisation, data model, channels or commerce terminology to accomplish an ordinary task.
+
+- A customer says, “I need a chair near me.” Mudaala handles location, matching, availability and ranking, then presents useful products and sellers. The customer should not first choose between listings, catalogues, showrooms or merchant types.
+- A business owner says, “I want retailers to apply.” Mudaala guides the owner through the relevant requirements. Permissions, private pricing, agreement versions, eligibility and access control remain underneath.
+- A person sees a choice only when their answer meaningfully changes the outcome. Otherwise, Mudaala selects a sensible default.
+- Advanced controls are progressively revealed when they become relevant, not permanently exposed to everyone.
+- Important costs, commitments, risks and consequences are explained clearly before the person commits.
+- Related capabilities should feel like one coherent experience, not disconnected features, dashboards or navigation destinations.
+- AI, automation, matching and recommendations should quietly reduce work; they must not create another layer of work or force users to learn internal system concepts.
+
+**Premium means fewer decisions and greater confidence—not more controls.** The interface should adapt to the person's task and experience. Beginners should not face expert configuration, while experienced users can reach advanced controls when they need them.
+
+Use this decision test for every existing or proposed feature:
+
+1. Does it make the user's task easier, faster, safer or more valuable?
+2. Is this choice genuinely necessary, or can Mudaala choose a safe, explainable default?
+3. Can the system manage this complexity behind the scenes without hiding material costs or consequences?
+4. Does this belong in an existing journey rather than becoming another standalone feature or dashboard?
+5. Can the same outcome be delivered with fewer steps, terms and decisions?
+
+If a control only exposes internal complexity, redesign or remove it. Do not copy Shopify's interface or feature count. Research what Shopify solves, understand the underlying user outcome, and deliver that outcome in the simplest Mudaala-native way. This principle applies equally to customers, retailers, wholesalers, service providers and platform operators.
+
+## Complete Shopify-informed review — remaining scope
+
+PR #370 completed a focused first review; it did not complete this wider evaluation. The remaining work is one coordinated audit of the existing product, not an instruction to build every Shopify capability.
+
+| Area | Evaluate against Shopify and real user outcomes | Required Mudaala decision |
+|---|---|---|
+| Storefronts | Premium storefront composition, navigation, product presentation, mobile usability, sharing and conversion clarity | Identify existing strengths, broken/incomplete paths and gaps without copying Shopify's UI |
+| 20 showroom templates | Each template as a standalone, independently art-directed customer-facing shop with real inventory, seller contact, responsive design, shareable URL and social metadata | Verify every template individually; distinguish a theme preview from a complete published showroom |
+| Merchant experience | Product creation/editing, inventory, pricing, collections, customer relationships, enquiries, shop operations and onboarding | Check whether a merchant can complete common jobs without learning internal Mudaala structure |
+| Customer experience | Guest discovery, search, local relevance, product detail, recommendations, seller identity, trust, contact and return journeys | Test natural-language/customer-intent journeys and sensible defaults; do not force users to choose internal content types |
+| Payments | Supported payment methods, payment instructions, records, receipts, invoices, payment status and reminders | Separate records and handoffs from actual payment processing; never imply money moved when it did not |
+| Orders | Retail and wholesale requests, order confirmation, status, history and repeat orders | Establish what exists, what is a direct merchant handoff and what is genuinely missing |
+| Fulfilment | Dispatch, delivery arrangements, tracking, proof of receipt and completion | Evaluate whether the workflow is useful and truthful for Mudaala's markets and operating model |
+| After-sales | Returns, cancellations, disputes, issue resolution and reordering | Identify essential trust/safety needs without importing an unsuitable enterprise workflow |
+| International readiness | Merchant/customer expectations, currency and price clarity, accessibility, localisation, performance and commerce standards | Record practical blockers and market-specific requirements; do not assume every Shopify enterprise feature is needed |
+| Admin and platform operations | Moderation, support, auditability, access boundaries, analytics and operator workflows | Ensure operational power is available to staff without leaking complexity into customer/merchant journeys |
+| Connected channels and intelligence | Web, Telegram, NFC/QR, AI, alerts and cross-channel identity/context | Verify one coherent underlying business identity and permissions; channels should simplify access, not create parallel systems |
+
+### Audit method and evidence standard
+
+For each area, inspect the current implementation before recommending changes. Trace the real user journey across UI, routes, APIs, data model, permissions and connected channels. Compare the user outcome—not just the feature name—with Shopify's current documented capability and, where useful, credible merchant/customer experience evidence.
+
+Record every finding in one consolidated register using these statuses:
+
+- **Implemented and verified:** working end-to-end with reproducible evidence.
+- **Implemented, incomplete or broken:** code exists but the complete user journey or important edge cases fail.
+- **Missing — essential:** a demonstrated user need or trust/safety requirement is blocked.
+- **Missing — defer:** useful but not necessary for the current product or market.
+- **Not appropriate for Mudaala:** would add complexity, cost or a business-model mismatch without sufficient user value.
+- **Not yet verified:** evidence is insufficient; do not describe it as complete or missing.
+
+Every finding must include the affected user, exact journey, evidence/source, severity, recommended disposition, dependencies and a test that would prove resolution. Separate code/automated evidence from real-browser, real-device and production evidence. Do not use real customer accounts or destructive production test data.
+
+### Execution order
+
+1. Complete a read-only inventory and journey map of the current product, including all 20 showroom templates.
+2. Run the Shopify-informed comparison across every area above and record evidence in the consolidated register.
+3. Test the highest-risk existing journeys in a controlled browser environment, beginning with wholesale privacy, offer acceptance and first-order gates.
+4. Prioritise defects and essential gaps by user harm, trust, frequency and business impact—not by feature count.
+5. Implement only approved, bounded fixes or essential gaps, reusing existing systems and preserving the product philosophy above.
+6. Run automated tests, account-isolation/privacy tests, responsive browser tests and relevant end-to-end acceptance tests.
+7. Deploy only changes that pass the release gates; then verify the actual production journeys and update the register with evidence.
+
+**Completion means the audit register is fully classified and every essential/high-severity finding is either fixed and verified or explicitly blocked with its owner and evidence.** It does not mean implementing every Shopify feature. No new feature should be started merely because Shopify offers it.
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
