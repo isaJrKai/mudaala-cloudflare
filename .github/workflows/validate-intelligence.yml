@@ -22,6 +22,8 @@ on:
       - "src/app/api/internal/hermes/**"
       - "src/app/api/hermes/**"
       - "src/lib/hermes-*.ts"
+      - "src/components/commerce/partnerships-view.tsx"
+      - "tsconfig.json"
       - ".github/workflows/validate-intelligence.yml"
   workflow_dispatch:
 
