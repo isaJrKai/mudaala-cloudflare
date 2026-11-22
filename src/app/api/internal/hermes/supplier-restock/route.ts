@@ -118,7 +118,7 @@ function buildAuthorizedSupplier(application: any): { supplier: JsonRecord | nul
     return {
       supplier: null,
       blocked: {
-        supplier: stringValue(profile.businessName) ?? stringValue(wholesaler.name) ?? 'Supplier',
+        supplier: stringValue(profile.businessName) ?? 'Supplier',
         reason: 'accepted_terms_snapshot_incomplete',
       },
     }
@@ -196,7 +196,7 @@ function buildAuthorizedSupplier(application: any): { supplier: JsonRecord | nul
       name: stringValue(profile.businessName) ?? stringValue(wholesaler.name) ?? 'Supplier',
       county: stringValue(profile.county),
       area: stringValue(profile.area),
-      programme: stringValue(terms.programmeTitle) ?? stringValue(application.programme?.title),
+      programme: stringValue(terms.programmeTitle),
       currency: stringValue(terms.currency),
       reorder_order_minimum: reorderOrderMinimum,
       payment_method: stringValue(terms.paymentMethod),
@@ -258,10 +258,8 @@ export async function POST(request: NextRequest) {
             },
             programme: {
               select: {
-                title: true,
                 wholesaler: {
                   select: {
-                    name: true,
                     suspendedAt: true,
                     profile: {
                       select: {
