@@ -158,7 +158,7 @@ export function PartnershipsView() {
     refetchInterval: (query) => {
       const task = query.state.data?.task
       if (query.state.error) return false
-      if (task && ['SUCCEEDED', 'FAILED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(task.status)) return false
+      if (task && ['SUCCEEDED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(task.status)) return false
       if (restockTask && Date.now() - restockTask.startedAt >= 4 * 60_000) return false
       return 2_000
     },
@@ -191,7 +191,7 @@ export function PartnershipsView() {
     ['ACTIVE', 'CONDITIONAL'].includes(item.partnership?.status ?? ''),
   ).length
   const restockTaskStatus = supplierRestockQuery.data?.task.status
-  const restockTaskTerminal = Boolean(restockTaskStatus && ['SUCCEEDED', 'FAILED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(restockTaskStatus))
+  const restockTaskTerminal = Boolean(restockTaskStatus && ['SUCCEEDED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(restockTaskStatus))
   const restockTimedOut = Boolean(restockTask && Date.now() - restockTask.startedAt >= 4 * 60_000)
   const restockNeedsStatusCheck = Boolean(restockTask && (supplierRestockQuery.isError || restockTimedOut))
   const matchingSuppliers = useMemo(() => {
@@ -611,8 +611,10 @@ export function PartnershipsView() {
                     </>
                   ) : supplierRestockQuery.data?.task.status === 'REFUSED' ? (
                     <p className="text-sm text-muted-foreground">Hermes could not complete this review under the current permissions.</p>
-                  ) : supplierRestockQuery.data?.task.status === 'FAILED' || supplierRestockQuery.data?.task.status === 'DEAD' ? (
-                    <p className="text-sm text-muted-foreground">The review did not complete. You can try again later. Your supplier and stock records have not been changed.</p>
+                  ) : supplierRestockQuery.data?.task.status === 'FAILED' ? (
+                    <p className="text-sm text-muted-foreground">Hermes encountered a temporary problem. It may retry this review; your supplier and stock records have not been changed.</p>
+                  ) : supplierRestockQuery.data?.task.status === 'DEAD' ? (
+                    <p className="text-sm text-muted-foreground">The review could not be completed after its allowed attempts. You can start a new review later. No supplier or stock records were changed.</p>
                   ) : supplierRestockQuery.data?.task.status === 'CANCELLED' ? (
                     <p className="text-sm text-muted-foreground">The review was cancelled. No supplier or stock records were changed.</p>
                   ) : (
