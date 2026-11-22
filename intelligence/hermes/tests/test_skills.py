@@ -22,6 +22,11 @@ def test_repository_skills_load_and_are_valid():
     assert msk010.task_types == ["RUN_PLATFORM_OPERATION"]
     assert msk010.allowed_tools == ["get_platform_health", "get_platform_overview"]
     assert "access_admin_dashboard" in msk010.forbidden_actions
+    msk011 = registry.get("msk-011")
+    assert msk011.status == "active"
+    assert msk011.task_types == ["RUN_MERCHANT_PERFORMANCE_ANALYSIS"]
+    assert msk011.allowed_tools == ["get_my_merchant_performance"]
+    assert "read_another_merchants_data" in msk011.forbidden_actions
 
 
 def test_only_active_skills_are_routable():
