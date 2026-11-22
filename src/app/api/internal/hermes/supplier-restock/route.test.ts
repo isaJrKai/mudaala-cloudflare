@@ -282,7 +282,7 @@ test('only products in the immutable accepted terms and retailer permission set 
 test('unknown reorder threshold is not treated as zero stock or a restock trigger', async () => {
   resetMocks()
   inventoryFind.mockImplementation(async () => [
-    inventoryProduct({ stockOnHand: decimal('0'), reorderLevel: decimal('0') }),
+    inventoryProduct({ stockOnHand: decimal('6'), reorderLevel: decimal('0') }),
     inventoryProduct({ name: 'Untracked', trackInventory: false }),
   ] as any)
 
@@ -291,4 +291,16 @@ test('unknown reorder threshold is not treated as zero stock or a restock trigge
   expect(body.inventory.tracked_products[0].stock_status).toBe('NO_REORDER_THRESHOLD_SET')
   expect(body.inventory.tracked_product_count).toBe(1)
   expect(body.inventory.untracked_product_count).toBe(1)
+})
+
+
+test('a recorded zero balance remains a zero-stock fact even with no threshold', async () => {
+  resetMocks()
+  inventoryFind.mockImplementation(async () => [
+    inventoryProduct({ stockOnHand: decimal('0'), reorderLevel: decimal('0') }),
+  ] as any)
+
+  const response = await POST(request())
+  const body = await response.json()
+  expect(body.inventory.tracked_products[0].stock_status).toBe('ZERO_STOCK')
 })
