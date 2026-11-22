@@ -213,6 +213,20 @@ The boundary is important:
 
 Shopify's official references for this comparison: [Products and product management](https://help.shopify.com/en/manual/products), [inventory tracking](https://help.shopify.com/en/manual/inventory-and-locations/setup), [order management](https://help.shopify.com/en/manual/fulfillment/managing-orders), [fulfilment](https://help.shopify.com/en/manual/fulfillment), [returns and exchanges](https://help.shopify.com/en/manual/fulfillment/managing-orders/returns), and [Markets/international selling](https://help.shopify.com/en/manual/markets).
 
+### Initial implementation inventory — merchant workspace and inventory consistency
+
+The merchant workspace already follows several parts of the agreed product philosophy: the My Business page prioritises active listings, enquiries, shop view and adding a product; deeper insights, business records, wholesale partnerships and MVP tools are grouped under a collapsible “More business tools” area. Settings are grouped and searchable rather than presented as one unstructured list. The product publish/edit flow supports product/service category-specific fields, photos and seller-managed variants. Service listings explicitly support quote enquiries when a price is not set.
+
+There are still important consistency boundaries to verify:
+
+- The `BusinessProduct` stock/sales ledger has an optional unique `listingId` relation, but the business-records creation flow creates standalone business products. The listing variant documentation explicitly states that variant stock is not connected to the BusinessProduct/SaleItem/StockMovement ledger.
+- Listing-level availability and variant-level stock are managed on the public listing side; manual business stock/sales are managed in the separate ledger. Do not assume a stock change in one system updates the other.
+- Variant products currently bypass the local basket because basket lines are keyed only by listing ID; the buyer is directed to send an enquiry for the exact selected variant instead. This is an explicit safety limitation, not an accidental missing button.
+- Settings currently expose English as a read-only language value, so full multilingual merchant/customer experiences are not yet implemented.
+
+**Preliminary classification:** the merchant dashboard's progressive disclosure is a positive example to preserve. Inventory consistency across public listings, variants and business records is a documented incomplete integration; multilingual readiness is not complete. Neither should be solved by adding more permanent dashboard controls. First decide which seller task needs a single source of truth and what the customer should see.
+
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
