@@ -625,6 +625,10 @@ async function verifyOpeningHoursSchedule(browser) {
     await builder.getByRole('button', { name: 'Use this schedule' }).click();
     await page.waitForFunction(() => document.querySelector('#bp-hours')?.value === 'Daily, 8:30 am - 6:00 pm', null, { timeout });
 
+    // Applying a schedule collapses the builder; reopen it to test a custom day selection.
+    await page.getByRole('button', { name: 'Edit weekly schedule', exact: true }).click();
+    await builder.waitFor({ state: 'visible', timeout });
+
     // Verify individual days remain selectable on a narrow phone viewport.
     await builder.getByRole('button', { name: 'Clear days', exact: true }).click();
     await builder.getByRole('checkbox', { name: 'Monday' }).check();
