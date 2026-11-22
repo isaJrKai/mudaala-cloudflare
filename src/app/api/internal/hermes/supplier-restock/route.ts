@@ -206,7 +206,9 @@ function buildAuthorizedSupplier(application: any): { supplier: JsonRecord | nul
       reorder_order_minimum: reorderOrderMinimum,
       payment_method: stringValue(terms.paymentMethod),
       agreed_conditions: stringValue(partnership.conditionText),
-      products: authorizedProducts,
+      products: authorizedProducts.slice(0, 12),
+      product_count: authorizedProducts.length,
+      products_truncated: authorizedProducts.length > 12,
       supplier_availability: 'NOT_CONFIRMED_BY_THIS_READ',
     },
     blocked: null,
@@ -247,16 +249,23 @@ export async function POST(request: NextRequest) {
       const [applications, inventoryRows] = await Promise.all([
         db.retailerApplication.findMany({
           where: { retailerId: capability.sub },
-          include: {
-            partnership: true,
+          select: {
+            status: true,
+            answers: true,
+            partnership: {
+              select: {
+                status: true,
+                acceptedTermsAt: true,
+                termsSnapshot: true,
+                allowedProductIds: true,
+                conditionText: true,
+              },
+            },
             programme: {
               select: {
-                id: true,
                 title: true,
-                currency: true,
                 wholesaler: {
                   select: {
-                    id: true,
                     name: true,
                     suspendedAt: true,
                     profile: {
@@ -292,10 +301,14 @@ export async function POST(request: NextRequest) {
 
       const suppliers: JsonRecord[] = []
       const blockedSuppliers: JsonRecord[] = []
+      let authorizedSupplierCount = 0
       for (const application of applications) {
         const result = buildAuthorizedSupplier(application)
-        if (result.supplier) suppliers.push(result.supplier)
-        if (result.blocked) blockedSuppliers.push(result.blocked)
+        if (result.supplier) {
+          authorizedSupplierCount += 1
+          if (suppliers.length < 25) suppliers.push(result.supplier)
+        }
+        if (result.blocked && blockedSuppliers.length < 50) blockedSuppliers.push(result.blocked)
       }
 
       const trackedInventory = inventoryRows.flatMap((product) => {
@@ -317,9 +330,10 @@ export async function POST(request: NextRequest) {
         ok: true,
         generatedAt: new Date().toISOString(),
         visibility: 'retailer_authorized_partnerships_and_own_inventory',
-        supplier_count: suppliers.length,
+        supplier_count: authorizedSupplierCount,
         suppliers,
-        blocked_suppliers: blockedSuppliers.slice(0, 50),
+        suppliers_truncated: authorizedSupplierCount > suppliers.length || applications.length === 100,
+        blocked_suppliers: blockedSuppliers,
         inventory: {
           tracked_products: trackedInventory,
           tracked_product_count: trackedInventory.length,
