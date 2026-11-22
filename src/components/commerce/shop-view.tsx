@@ -271,7 +271,7 @@ export function ShopView({ id }: { id: string }) {
             ) : null}
             {!isOwner ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <a href={`tel:${shop.phone}`} className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold text-foreground hover:bg-secondary"><Phone className="size-3.5" aria-hidden />Call</a>
+                <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold text-foreground hover:bg-secondary"><Phone className="size-3.5" aria-hidden />Call</a>
                 <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#176b45] px-3 text-xs font-semibold text-white hover:bg-[#125638]"><WhatsAppIcon className="size-4" />WhatsApp</a>
                 {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
               </div>
@@ -315,7 +315,7 @@ export function ShopView({ id }: { id: string }) {
           // Rows on the phone, compact blocks in a grid on desktop - the
           // same card as the browse feed, so a shop feels like its own
           // corner of the same market.
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
             {listings.map((listing) => (
               <ListingBlock
                 key={listing.id}
