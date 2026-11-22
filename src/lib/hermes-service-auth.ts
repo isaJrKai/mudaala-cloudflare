@@ -12,6 +12,11 @@ function constantTimeHexEqual(left: string, right: string): boolean {
   return mismatch === 0
 }
 
+async function sha256Hex(value: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', value)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 async function hmacSha256(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -25,12 +30,13 @@ async function hmacSha256(secret: string, message: string): Promise<string> {
 }
 
 /**
- * Authenticates read-only Hermes operational aggregate requests.
- * The nonce is part of the signature and consumed through the shared
- * Cloudflare Durable Object rate-limit store (atomic, cross-isolate replay guard).
+ * Verifies signed internal Hermes requests. The signature binds caller,
+ * method, exact path, timestamp, nonce and raw request-body hash. Nonces are
+ * consumed by the shared Durable Object guard; a replay or guard outage fails closed.
  */
-export async function isAuthorisedHermesRead(
+export async function isAuthorisedHermesRequest(
   request: NextRequest,
+  bodyBytes: Uint8Array = new Uint8Array(0),
   consumeNonce: typeof consumeReplayKey = consumeReplayKey,
 ): Promise<boolean> {
   const caller = request.headers.get('x-mudaala-hermes-caller') ?? ''
@@ -44,19 +50,26 @@ export async function isAuthorisedHermesRead(
 
   if (!expectedCaller || !expectedSecretId || !secret) return false
   if (caller !== expectedCaller || secretId !== expectedSecretId) return false
-  if (!/^\d{1,13}$/.test(timestamp) || !/^[a-f0-9]{32}$/.test(nonce)) return false
+  if (!/^\\d{1,13}$/.test(timestamp) || !/^[a-f0-9]{32}$/.test(nonce)) return false
   const seconds = Number(timestamp)
   if (!Number.isSafeInteger(seconds) || Math.abs(Date.now() / 1000 - seconds) > 90) return false
 
-  const canonical = [caller, secretId, 'GET', request.nextUrl.pathname, timestamp, nonce, EMPTY_BODY_SHA256].join('\n')
+  const bodyHash = bodyBytes.length === 0 ? EMPTY_BODY_SHA256 : await sha256Hex(bodyBytes)
+  const canonical = [caller, secretId, request.method.toUpperCase(), request.nextUrl.pathname, timestamp, nonce, bodyHash].join('\\n')
   if (!constantTimeHexEqual(signature, await hmacSha256(secret, canonical))) return false
 
-  // Fail closed if the shared replay guard is unavailable. This key is
-  // one-way hashed by the Durable Object rate-limit adapter before storage.
   try {
     const consumed = await consumeNonce(`hermes:nonce:${caller}:${nonce}`, 1, NONCE_TTL_MS)
     return consumed.ok
   } catch {
     return false
   }
+}
+
+/** Compatibility helper for the existing signed GET health/overview tools. */
+export function isAuthorisedHermesRead(
+  request: NextRequest,
+  consumeNonce: typeof consumeReplayKey = consumeReplayKey,
+): Promise<boolean> {
+  return isAuthorisedHermesRequest(request, new Uint8Array(0), consumeNonce)
 }
