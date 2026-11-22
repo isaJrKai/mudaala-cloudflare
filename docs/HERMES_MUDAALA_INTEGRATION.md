@@ -69,12 +69,12 @@ Do not force wholesale procurement into that checkout flow. A retailer asking â€
 1. Resolve the signed-in retailer and their own active `BusinessProduct` records.
 2. Identify low-stock candidates using recorded `stockOnHand`, `reorderLevel`, units and actual stock movements. Treat untracked inventory and missing reorder levels as unknown, not as zero stock.
 3. Find possible suppliers only among the retailer's currently eligible/active partnerships.
-4. Read only products in the retailer's accepted product scope and accepted `termsSnapshot`. Re-check current partnership status and conditions at the time of the request.
+4. A retailer may review the exact supplier offer snapshot while the partnership is `PENDING_ACCEPTANCE`, so they can decide whether to accept it. A restock request is allowed only after the retailer has accepted the exact terms and the partnership is currently `ACTIVE` or `CONDITIONAL`, the requested product is in the allowed scope, and required before-first-order conditions are complete. Re-check status, scope, terms version and conditions when the request is submitted.
 5. Present product name, supply unit, accepted price, minimum quantity, pack increment, service area and any known limitations. Never substitute a public listing price for a private wholesale price.
 
 **Request phase**
 
-The retailer chooses the supplier and confirms the item and quantity. A structured request is saved with an immutable product/terms snapshot and an idempotency key. Only after this explicit submission is the chosen supplier notified.
+The retailer chooses an eligible supplier and confirms the item and quantity. A structured request is saved with an immutable product/terms snapshot and an idempotency key. Only after this explicit submission is the chosen supplier notified.
 
 **Quote phase**
 
@@ -130,7 +130,7 @@ Expose a deliberately small Mudaala tool server that calls existing application 
 | `get_my_sales_summary` | Own, bounded aggregate only | Read |
 | `search_public_products` | Existing public visibility rules | Read |
 | `find_my_eligible_suppliers` | Own accepted partnerships only | Read |
-| `get_supplier_terms` | Accepted and currently eligible private scope only | Read |
+| `get_supplier_terms` | The retailer's own pending offer snapshot for review; after acceptance, only the allowed product scope and terms permitted by current partnership status and completed prerequisites. Supplier contact remains hidden until acceptance. | Read |
 | `prepare_restock_request` | Own retailer + active partnership | Draft only |
 | `submit_restock_request` | Same scope; explicit user confirmation required | Submit + notify selected supplier |
 | `get_restock_request` | Request participants only | Read |
