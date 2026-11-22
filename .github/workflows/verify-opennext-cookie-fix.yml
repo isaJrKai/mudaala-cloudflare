@@ -69,9 +69,9 @@ jobs:
       - name: Prove baseline cookie regression in local Worker
         run: |
           set -euo pipefail
-          npx wrangler dev --local --ip 127.0.0.1 --port 8790 > /tmp/mudaala-baseline-worker.log 2>&1 &
+          setsid npx wrangler dev --local --ip 127.0.0.1 --port 8790 > /tmp/mudaala-baseline-worker.log 2>&1 &
           worker_pid=$!
-          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          trap 'kill -- -"$worker_pid" 2>/dev/null || true' EXIT
           ready=0
           no_cookie_status="000"
           for attempt in $(seq 1 60); do
@@ -101,12 +101,18 @@ jobs:
             cat /tmp/mudaala-baseline-worker.log
           fi
           echo "Baseline confirmed: cookie-free /api/auth/me returns 200; dummy-cookie request returns 500."
-          kill "$worker_pid" 2>/dev/null || true
+          kill -- -"$worker_pid" 2>/dev/null || true
           wait "$worker_pid" 2>/dev/null || true
           trap - EXIT
 
       - name: Install upstream OpenNext PR #1507 prerelease without changing repository manifests
         run: npm install --no-save https://pkg.pr.new/@opennextjs/cloudflare@1507
+
+      - name: Verify upstream #1507 resolver patch is in the installed package
+        run: |
+          set -euo pipefail
+          find node_modules/@opennextjs/cloudflare -type f -name '*resolve-packages*' -print
+          grep -R -n -F 'resolvedPath === result.path' node_modules/@opennextjs/cloudflare
 
       - name: Confirm candidate dependency versions
         run: npm ls @opennextjs/cloudflare @opennextjs/aws cookie
@@ -123,13 +129,13 @@ jobs:
       - name: Verify cookie-free and dummy-cookie requests reach the route with the patch
         run: |
           set -euo pipefail
-          npx wrangler dev --local --ip 127.0.0.1 --port 8790 > /tmp/mudaala-patched-worker.log 2>&1 &
+          setsid npx wrangler dev --local --ip 127.0.0.1 --port 8791 > /tmp/mudaala-patched-worker.log 2>&1 &
           worker_pid=$!
-          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          trap 'kill -- -"$worker_pid" 2>/dev/null || true' EXIT
           ready=0
           no_cookie_status="000"
           for attempt in $(seq 1 60); do
-            no_cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 --output /tmp/mudaala-patched-no-cookie.json --write-out '%{http_code}' http://127.0.0.1:8790/api/auth/me || true)"
+            no_cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 --output /tmp/mudaala-patched-no-cookie.json --write-out '%{http_code}' http://127.0.0.1:8791/api/auth/me || true)"
             if [ "$no_cookie_status" != "000" ]; then ready=1; break; fi
             sleep 2
           done
@@ -141,7 +147,7 @@ jobs:
             exit 1
           fi
           grep -q '"user":null' /tmp/mudaala-patched-no-cookie.json
-          cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 15 --output /tmp/mudaala-patched-cookie.json --write-out '%{http_code}' -H 'Cookie: mudaala_session=not-a-real-session' http://127.0.0.1:8790/api/auth/me || true)"
+          cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 15 --output /tmp/mudaala-patched-cookie.json --write-out '%{http_code}' -H 'Cookie: mudaala_session=not-a-real-session' http://127.0.0.1:8791/api/auth/me || true)"
           if [ "$cookie_status" != "200" ]; then
             echo "Patched Worker failed dummy-cookie request: HTTP $cookie_status"
             cat /tmp/mudaala-patched-cookie.json
