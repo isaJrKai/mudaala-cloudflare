@@ -48,7 +48,7 @@ def test_healthz_readyz_and_version_are_open_and_data_free():
     assert ready["ok"] is True
     version = client.get("/version").json()
     assert version["skills"] == ["msk-001", "msk-006"]
-    assert version["backend"] == "scripted-v0"
+    assert version["backend"] == "scripted-v0+nous-hermes"
     # Increment-1 skills are REGISTERED (remediation 4C), deterministic only.
     assert version["registered_task_types"] == ["ORIENT_PRODUCT_FACTS", "RUN_SEARCH_RELEVANCE_EVAL"]
 

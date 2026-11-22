@@ -47,7 +47,8 @@ from pydantic import BaseModel, ValidationError
 
 from . import __version__
 from .auth import CallerPrincipal, InMemoryNonceStore, NonceStore, parse_caller_registry, verify_service_auth
-from .backends import ScriptedBackend
+from .backends import RuntimeBackend
+from .nous_backend import NousHermesBackend
 from .budget import AuditSink, InMemoryAuditLog
 from .contracts import TaskRecord, TaskStatus, TaskSubmission, TERMINAL_STATUSES
 from .errors import HermesError, error_response, install_error_handlers
@@ -154,7 +155,7 @@ def create_app(
 
     resolved_skills = skills_dir or DEFAULT_SKILLS_DIR
     registry = SkillRegistry(resolved_skills)
-    backend = ScriptedBackend()
+    backend = RuntimeBackend(NousHermesBackend.from_environment())
     if register_default_skills:
         # Reviewed deployment code registers the Increment-1 skills; the
         # fail-closed default (register_default_skills=False) exists for
