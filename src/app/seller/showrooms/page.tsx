@@ -44,20 +44,25 @@ const previewLayouts: Record<string, string[]> = {
   'open-shelf': ['col-span-2 row-span-2', 'col-span-2 row-span-2', 'col-span-2 row-span-2', 'col-span-3 row-span-1'],
 }
 
-function TemplateCard({ template, selected, onSelect }: { template: ShowroomTemplate; selected: boolean; onSelect: () => void }) {
+function TemplateCard({ template, selected, onSelect, previewImages }: { template: ShowroomTemplate; selected: boolean; onSelect: () => void; previewImages: string[] }) {
   return (
     <button type="button" onClick={onSelect} aria-pressed={selected} className={`group overflow-hidden rounded-2xl border text-left transition-all ${selected ? 'border-[#47734d] ring-2 ring-[#47734d]/20' : 'border-black/10 hover:border-black/30'}`}>
       <div className={`relative flex aspect-[1.35/1] flex-col justify-between overflow-hidden p-4 sm:p-5 ${surface[template.surface] || 'bg-stone-100'}`}>
         <div className="flex items-center justify-between gap-2"><span className="text-[8px] uppercase tracking-[.2em] opacity-60">{template.name}</span><span className="h-2 w-2 rounded-full" style={{ backgroundColor: accent[template.accent] }} /></div>
         <div className={`max-w-[90%] ${template.hero === 'type-led' || template.hero === 'manifesto' ? 'font-serif text-2xl leading-[.95]' : template.hero === 'campaign' ? 'text-2xl font-black uppercase leading-[.85]' : 'text-xl font-semibold leading-[.95]'}`}>{template.name}</div>
         <div className="grid h-16 grid-cols-6 grid-rows-3 gap-1.5">
-          {(previewLayouts[template.id] || previewLayouts['open-shelf']).map((tile, index) => <span key={index} className={`block min-h-0 bg-current/10 ${tile}`} />)}
+          {(previewLayouts[template.id] || previewLayouts['open-shelf']).map((tile, index) => (
+            <span key={index} className={`relative block min-h-0 overflow-hidden bg-current/10 ${tile}`}>
+              {previewImages[index] ? <Image src={previewImages[index]} alt="" fill unoptimized sizes="(max-width: 640px) 30vw, 15vw" className="object-cover" /> : null}
+            </span>
+          ))}
         </div>
         {selected && <span className="absolute right-3 top-3 rounded-full bg-[#47734d] px-2.5 py-1 text-[9px] font-semibold text-white">Selected</span>}
       </div>
       <div className="bg-white px-4 py-3 sm:px-5">
         <p className="text-xs font-semibold">{template.name}</p>
-        <p className="mt-1 text-[11px] leading-5 text-neutral-500">{template.promise}</p>
+        <p className="mt-1 text-[11px] leading-5 text-neutral-600">{template.promise}</p>
+        <p className="mt-2 line-clamp-2 text-[10px] leading-4 text-neutral-500">{template.artDirection}</p>
         <p className="mt-2 text-[9px] uppercase tracking-[.14em] text-neutral-400">{template.bestFor}</p>
       </div>
     </button>
@@ -89,7 +94,11 @@ export default function SellerShowroomsPage() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const chosen = useMemo(() => SHOWROOM_TEMPLATES.find((item) => item.id === selected) || SHOWROOM_TEMPLATES[0], [selected])
-  const visibleTemplates = useMemo(() => SHOWROOM_TEMPLATES.filter((item) => `${item.name} ${item.bestFor} ${item.vertical}`.toLowerCase().includes(search.toLowerCase())), [search])
+  const visibleTemplates = useMemo(() => SHOWROOM_TEMPLATES.filter((item) => `${item.name} ${item.bestFor} ${item.vertical}`.toLowerCase().includes(search.trim().toLowerCase())), [search])
+  const templatePreviewImages = useMemo(
+    () => [...new Set([coverPhotoUrl, ...photos, ...products.flatMap((product) => product.photos)].filter((url): url is string => Boolean(url)))].slice(0, 4),
+    [coverPhotoUrl, photos, products],
+  )
 
   useEffect(() => {
     let active = true
@@ -230,8 +239,18 @@ export default function SellerShowroomsPage() {
         {showrooms.length > 0 && <section className="mt-9 rounded-2xl border border-black/10 bg-white p-5 sm:p-6"><div className="flex items-center justify-between"><h2 className="text-sm font-semibold">Your showrooms</h2><span className="text-xs text-neutral-400">{showrooms.length}</span></div><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{showrooms.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-black/10 p-4"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.title}</p><p className="mt-1 text-[10px] uppercase tracking-wider text-neutral-400">{item.status}</p></div><div className="flex shrink-0 items-center gap-3"><a className="text-xs font-semibold text-[#47734d]" href={'/seller/showrooms?edit=' + item.id}>Edit</a>{item.status === 'PUBLISHED' ? <a className="text-xs font-semibold text-[#47734d]" href={'/showroom/' + item.slug} target="_blank" rel="noreferrer">Open ↗</a> : <a className="text-xs font-semibold text-[#47734d]" href={'/seller/showrooms/' + item.slug + '/preview'}>Preview ↗</a>}</div></div>)}</div></section>}
 
         <section className="mt-10">
-          <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 1</p><h2 className="mt-1 text-2xl font-semibold tracking-tight">Choose a design</h2></div><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a design or shop type" className="w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d] sm:w-72" /></div>
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">{visibleTemplates.map((template) => <TemplateCard key={template.id} template={template} selected={selected === template.id} onSelect={() => setSelected(template.id)} />)}</div>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div><p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 1</p><h2 className="mt-1 text-2xl font-semibold tracking-tight">Choose a design</h2><p className="mt-1 text-xs text-neutral-500" aria-live="polite">Showing {visibleTemplates.length} of {SHOWROOM_TEMPLATES.length} designs</p></div>
+            <input aria-label="Find a showroom design" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a design or shop type" className="w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d] sm:w-72" />
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            {visibleTemplates.length ? visibleTemplates.map((template) => <TemplateCard key={template.id} template={template} selected={selected === template.id} onSelect={() => setSelected(template.id)} previewImages={templatePreviewImages} />) : (
+              <div role="status" className="col-span-full rounded-2xl border border-dashed border-black/15 bg-white px-5 py-8 text-center">
+                <p className="text-sm font-medium">No designs match “{search.trim()}”.</p>
+                <button type="button" onClick={() => setSearch('')} className="mt-3 text-xs font-semibold text-[#47734d] underline underline-offset-4">Clear search</button>
+              </div>
+            )}
+          </div>
         </section>
 
         <section className="mt-12 grid gap-8 lg:grid-cols-[.9fr_1.1fr]">
@@ -275,6 +294,7 @@ export default function SellerShowroomsPage() {
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-white p-5 sm:p-7">
           <div className="min-w-0"><p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Selected design</p><p className="mt-1 text-sm font-semibold">{chosen.name}</p><p className="mt-1 text-xs text-neutral-500">{chosen.promise}</p></div>
           <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || loading} onClick={() => void create('DRAFT')} className="rounded-full border border-black/15 px-5 py-3 text-xs font-semibold disabled:opacity-40">{busy ? 'Saving…' : editingId ? 'Save changes' : 'Save draft'}</button><button type="button" disabled={busy || uploading || loading || (!coverPhotoUrl && photos.length === 0)} onClick={() => void create('PUBLISHED')} className="rounded-full bg-[#47734d] px-6 py-3 text-xs font-semibold text-white disabled:opacity-40">{busy ? 'Publishing…' : editingId ? 'Save and publish' : 'Publish showroom'}</button></div>
+          {!coverPhotoUrl && photos.length === 0 ? <p role="status" className="mt-3 text-xs text-neutral-500">Add at least one showroom photo to publish. You can save a draft now and finish it later.</p> : null}
         </div>
         {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
         {loading && <p className="mt-4 text-xs text-neutral-500">Loading your shop and active products…</p>}
