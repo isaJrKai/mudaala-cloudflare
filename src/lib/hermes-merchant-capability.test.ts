@@ -37,7 +37,10 @@ test('merchant analytics capability cannot be used for another owner or modified
   withSecret(() => {
     const token = createMerchantAnalyticsCapability('owner-a', 7)
     expect(verifyMerchantAnalyticsCapability(token)?.sub).toBe('owner-a')
-    const changed = token.slice(0, -1) + (token.endsWith('a') ? 'b' : 'a')
+    const parts = token.split('.')
+    const tag = parts[3] ?? ''
+    parts[3] = (tag[0] === 'a' ? 'b' : 'a') + tag.slice(1)
+    const changed = parts.join('.')
     expect(verifyMerchantAnalyticsCapability(changed)).toBeNull()
   })
 })
