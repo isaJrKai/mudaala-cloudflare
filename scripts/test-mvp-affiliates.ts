@@ -7,7 +7,7 @@
  * idempotency and direct-payment evidence. It never calls a payment provider.
  */
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 
@@ -200,6 +200,52 @@ async function run() {
   const partnerActivity = await requestJson('/api/mvp/me', {}, mvp.token)
   const partnerSale = partnerActivity.body.partnerships.find((item: { id: string }) => item.id === partnershipId).conversions[0]
   assert.equal(partnerSale.commissionAmount, 8000, 'MVP can see the reward amount, not buyer identity or messages')
+  assert.ok(partnerSale.sale?.buyerConfirmedAt, 'MVP sees buyer-confirmed state for the linked sale')
+
+
+  const ledgerProduct = await db.businessProduct.create({
+    data: {
+      userId: merchant.id, listingId: listing.id, name: 'MVP linked-sale product ' + suffix,
+      unit: 'piece', currency: 'UGX', sellingPrice: '100000', costPrice: '50000',
+      stockOnHand: '5', trackInventory: true,
+    },
+    select: { id: true },
+  })
+  const ledgerSaleResponse = await requestJson('/api/my/sales', {
+    method: 'POST',
+    body: JSON.stringify({
+      idempotencyKey: randomUUID(), enquiryId, channel: 'IN_PERSON',
+      items: [{ productId: ledgerProduct.id, quantity: 1, unitPrice: 100000 }],
+    }),
+  }, merchant.token)
+  assertStatus(ledgerSaleResponse.status, 201, 'merchant records the referred sale in the existing sales ledger')
+  const ledgerSaleId = ledgerSaleResponse.body.sale.id
+  const linkedReward = await db.affiliateConversion.findUnique({ where: { id: conversion.body.conversion.id }, select: { saleId: true, productSubtotal: true, commissionAmount: true } })
+  assert.equal(linkedReward?.saleId, ledgerSaleId, 'waiting MVP reward links to the exact sale record')
+  assert.equal(Number(linkedReward?.productSubtotal), 100000, 'reward amount is based on ledger sales value')
+  assert.equal(Number(linkedReward?.commissionAmount), 8000, 'linked reward retains the accepted 8 percent terms')
+
+  const prematureClear = await requestJson('/api/my/affiliate-conversions/' + encodeURIComponent(conversion.body.conversion.id), {
+    method: 'PATCH', body: JSON.stringify({ action: 'CLEAR', reason: 'Customer kept the product after the agreed return period.' }),
+  }, merchant.token)
+  assertStatus(prematureClear.status, 409, 'merchant cannot clear an MVP reward before buyer confirmation')
+
+  const tradeToken = randomBytes(32).toString('base64url')
+  await db.saleConfirmation.create({
+    data: {
+      saleId: ledgerSaleId,
+      tokenHash: createHash('sha256').update(tradeToken).digest('hex'),
+      channel: 'SMS',
+      deliveryStatus: 'SENT',
+      deliveredAt: new Date(),
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  })
+  const buyerTradeConfirmation = await requestJson('/api/sale-confirmations/' + tradeToken, {
+    method: 'POST', body: JSON.stringify({ action: 'CONFIRM' }),
+  })
+  assertStatus(buyerTradeConfirmation.status, 200, 'buyer confirms the linked trade')
+  assert.equal(buyerTradeConfirmation.body.status, 'CONFIRMED', 'buyer confirmation outcome is recorded')
 
   const clear = await requestJson('/api/my/affiliate-conversions/' + encodeURIComponent(conversion.body.conversion.id), {
     method: 'PATCH', body: JSON.stringify({ action: 'CLEAR', reason: 'Customer kept the product after the agreed return period.' }),

@@ -84,11 +84,14 @@ export async function GET(_request: Request, context: Context) {
       return jsonOk({ status: 'EXPIRED', sale: saleSummary(confirmation) })
     }
     const status = confirmation.outcome || (confirmation.sale.status === 'VOIDED' ? 'EXPIRED' : 'PENDING')
-    return jsonOk({
+    const response = jsonOk({
       status,
       expiresAt: confirmation.expiresAt.toISOString(),
       sale: saleSummary(confirmation),
     })
+    response.headers.set('Cache-Control', 'no-store, max-age=0')
+    response.headers.set('Referrer-Policy', 'no-referrer')
+    return response
   })
 }
 
@@ -206,6 +209,9 @@ export async function POST(request: Request, context: Context) {
         })
       }
     })
-    return jsonOk({ status })
+    const response = jsonOk({ status })
+    response.headers.set('Cache-Control', 'no-store, max-age=0')
+    response.headers.set('Referrer-Policy', 'no-referrer')
+    return response
   })
 }
