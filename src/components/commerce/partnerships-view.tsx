@@ -317,8 +317,8 @@ export function PartnershipsView() {
                 <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-title">Supply offer name</Label><Input id="wholesale-title" value={title} maxLength={80} onChange={(e) => updateProgrammeDraft({ title: e.target.value })} /></div>
                 <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-description">What retailers can expect</Label><Textarea id="wholesale-description" value={description} onChange={(e) => updateProgrammeDraft({ description: e.target.value })} rows={3} maxLength={1000} placeholder="Describe your products, service and how your retailer network works." /></div>
                 <div className="space-y-1.5"><Label htmlFor="wholesale-area">Service area</Label><Input id="wholesale-area" value={serviceArea} onChange={(e) => updateProgrammeDraft({ serviceArea: e.target.value })} placeholder="e.g. Kampala and Wakiso" /></div>
-                <div className="space-y-1.5"><Label htmlFor="wholesale-open-min">Opening order minimum (UGX)</Label><Input id="wholesale-open-min" type="number" min="0" value={openingMinimum} onChange={(e) => updateProgrammeDraft({ openingMinimum: e.target.value })} placeholder="Optional" /></div>
-                <div className="space-y-1.5"><Label htmlFor="wholesale-reorder-min">Reorder minimum (UGX)</Label><Input id="wholesale-reorder-min" type="number" min="0" value={reorderMinimum} onChange={(e) => updateProgrammeDraft({ reorderMinimum: e.target.value })} placeholder="Optional" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wholesale-open-min">Minimum first order (UGX)</Label><Input id="wholesale-open-min" type="number" min="0" value={openingMinimum} onChange={(e) => updateProgrammeDraft({ openingMinimum: e.target.value })} placeholder="Optional" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wholesale-reorder-min">Minimum reorder (UGX)</Label><Input id="wholesale-reorder-min" type="number" min="0" value={reorderMinimum} onChange={(e) => updateProgrammeDraft({ reorderMinimum: e.target.value })} placeholder="Optional" /></div>
               </div>
             </section>
 
@@ -375,7 +375,7 @@ export function PartnershipsView() {
                           else delete next[listing.id]
                           updateProgrammeDraft({ products: next })
                         }} />
-                        <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}{listing.source === 'SUPPLIER' ? ' · Supplier catalogue' : ''}</span></span>
+                        <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}</span></span>
                       </label>
                       {product ? <div className="space-y-2 sm:w-[430px]"><div className="grid grid-cols-4 gap-2">
                         <div><Label className="text-[11px]" htmlFor={'unit-' + listing.id}>Supply unit</Label><Input id={'unit-' + listing.id} value={product.unit ?? ''} maxLength={40} onChange={(e) => updateProduct(listing, 'unit', e.target.value)} placeholder="piece, carton…" /></div>
@@ -578,7 +578,7 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
           </div>
           {application.partnership.conditionText ? <p className="rounded-lg bg-secondary/40 p-3 text-sm">{application.partnership.conditionText}</p> : null}
           <div className="grid gap-2 sm:grid-cols-2">
-            <div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Opening order minimum</p><p className="mt-1 font-semibold">{ugx(application.programme.openingOrderMinimum)}</p></div>
+            <div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">First order minimum</p><p className="mt-1 font-semibold">{ugx(application.programme.openingOrderMinimum)}</p></div>
             <div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Reorder minimum</p><p className="mt-1 font-semibold">{ugx(application.programme.reorderOrderMinimum)}</p></div>
           </div>
           <div className="divide-y divide-border/70">
