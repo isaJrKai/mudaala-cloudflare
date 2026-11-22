@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 
 let authorised = true
 let capability: { sub: string } | null = { sub: 'retailer-owner-a' }
-const applicationsFind = mock(async (_args: unknown) => [] as any[])
+const applicationsFind = mock(async (_args: any) => [] as any[])
 const inventoryFind = mock(async (_args: unknown) => [] as any[])
 
 mock.module('@/lib/db', () => ({
