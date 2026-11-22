@@ -82,3 +82,26 @@ class ScriptedBackend:
         if not isinstance(result, TaskResult):
             raise ValueError(f"handler for {task_type} returned a non-TaskResult")
         return result
+
+
+class RuntimeBackend(ScriptedBackend):
+    """Keeps deterministic handlers and delegates platform tasks to Nous Agent."""
+
+    def __init__(self, nous_backend):
+        super().__init__()
+        self.nous_backend = nous_backend
+        self.name = "scripted-v0+nous-hermes"
+
+    def handles(self, task_type: str) -> bool:
+        return super().handles(task_type) or self.nous_backend.handles(task_type)
+
+    def registered_types(self) -> list[str]:
+        registered = super().registered_types()
+        if self.nous_backend.handles("RUN_PLATFORM_OPERATION"):
+            registered.append("RUN_PLATFORM_OPERATION")
+        return sorted(registered)
+
+    def execute(self, task_type: str, payload: dict, budget: BudgetState) -> TaskResult:
+        if super().handles(task_type):
+            return super().execute(task_type, payload, budget)
+        return self.nous_backend.execute(task_type, payload, budget)

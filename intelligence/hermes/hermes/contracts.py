@@ -117,9 +117,8 @@ class TaskBudget(BaseModel):
     max_steps: int = Field(ge=1, le=JOB_BUDGET_CAPS["max_steps"], default=6)
     max_seconds: int = Field(ge=1, le=JOB_BUDGET_CAPS["max_seconds"], default=60)
     max_tool_calls: int = Field(ge=0, le=JOB_BUDGET_CAPS["max_tool_calls"], default=3)
-    """Token/model spend is 0 in v0: no LLM calls are wired. The field exists
-    so enabling a model backend later cannot silently start spend."""
-    max_model_tokens: int = Field(ge=0, le=0, default=0)
+    """Maximum Nous Agent output tokens. Zero keeps model execution disabled."""
+    max_model_tokens: int = Field(ge=0, le=512, default=0)
 
 
 class TaskResult(BaseModel):
@@ -129,6 +128,7 @@ class TaskResult(BaseModel):
     confidence: Optional[float] = Field(default=None, ge=0, le=1)
     reason_codes: list[str] = Field(default_factory=list, max_length=16)
     warnings: list[str] = Field(default_factory=list, max_length=8)
+    model_tokens_used: int = Field(ge=0, default=0)
 
 
 class ExecutionReceipt(BaseModel):
@@ -142,6 +142,7 @@ class ExecutionReceipt(BaseModel):
     outcome: Literal["SUCCEEDED", "FAILED", "REFUSED", "TIMEOUT"]
     steps_used: int = Field(ge=0, default=0)
     tool_calls_used: int = Field(ge=0, default=0)
+    model_tokens_used: int = Field(ge=0, default=0)
     error_class: Optional[str] = Field(default=None, max_length=64)
     failure_class: Optional[FailureClass] = None
     note: Optional[str] = Field(default=None, max_length=200)

@@ -159,6 +159,7 @@ class TaskRouter:
             max_steps=record.budget.max_steps,
             max_seconds=record.budget.max_seconds,
             max_tool_calls=record.budget.max_tool_calls,
+            max_model_tokens=record.budget.max_model_tokens,
             cancel_check=self._cancel_check_for(record),
         )
 
@@ -253,6 +254,8 @@ class TaskRouter:
         receipt.finished_at = record.finished_at
         receipt.steps_used = record.steps_used
         receipt.tool_calls_used = record.tool_calls_used
+        receipt.model_tokens_used = result.model_tokens_used
+        budget.model_tokens_used = result.model_tokens_used
         self._append_receipt(record, receipt)
         self._audit.record(
             {
