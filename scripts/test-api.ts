@@ -3502,13 +3502,16 @@ async function main() {
     const unattributedQueue = await call('GET', '/api/my/sales?limit=100&unattributed=true', undefined, seller)
     ok('21a.22 sale without an enquiry stays recorded and appears in the unattributed queue', unatttributedSale.status === 201 && unatttributedId !== '' && unatttributedSale.json?.sale?.attribution === 'UNATTRIBUTED' && unatttributedQueue.status === 200 && unattributedQueue.json?.sales?.some((item: any) => item.id === unatttributedId))
 
+    const changedAttributionReplay = await call('POST', '/api/my/sales', { ...unatttributedBody, enquiryId: ownedEnquiry.id }, seller)
+    ok('21a.23 reused idempotency key cannot silently change enquiry attribution', changedAttributionReplay.status === 409)
+
     const linkedAfterward = await call('POST', '/api/my/sales/' + unatttributedId + '/enquiry', { enquiryId: ownedEnquiry.id }, seller)
     const linkReplay = await call('POST', '/api/my/sales/' + unatttributedId + '/enquiry', { enquiryId: ownedEnquiry.id }, seller)
     const linkedSaleDb = await db.sale.findUnique({ where: { id: unatttributedId }, select: { enquiryId: true, attribution: true, status: true } })
     const attributionAudit = await db.auditLog.findFirst({ where: { action: 'SALE_ATTRIBUTION_LINKED', targetType: 'Sale', targetId: unatttributedId } })
-    ok('21a.23 seller can link an unattributed sale once with an audit event and safe replay', linkedAfterward.status === 200 && linkedSaleDb?.enquiryId === ownedEnquiry.id && linkedSaleDb?.attribution === 'MUDAALA_ENQUIRY' && Boolean(attributionAudit) && linkReplay.status === 200 && linkReplay.json?.sale?.replayed === true)
+    ok('21a.24 seller can link an unattributed sale once with an audit event and safe replay', linkedAfterward.status === 200 && linkedSaleDb?.enquiryId === ownedEnquiry.id && linkedSaleDb?.attribution === 'MUDAALA_ENQUIRY' && Boolean(attributionAudit) && linkReplay.status === 200 && linkReplay.json?.sale?.replayed === true)
     const foreignPostLink = await call('POST', '/api/my/sales/' + unatttributedId + '/enquiry', { enquiryId: foreignEnquiry.id }, seller)
-    ok('21a.24 seller cannot link a sale to another merchant enquiry', foreignPostLink.status === 403)
+    ok('21a.25 seller cannot link a sale to another merchant enquiry', foreignPostLink.status === 403)
 
     const exportHeaders = { cookie: seller.cookie, ...(seller.token ? { authorization: 'Bearer ' + seller.token } : {}) }
     const [exportProducts, exportSales, exportStock] = await Promise.all([
