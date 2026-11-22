@@ -23,7 +23,6 @@ import { ErrorState } from './listings-browse'
 import { BusinessRecordsPanel } from './business-records-panel'
 import { BusinessInsightsPanel } from './business-insights-panel'
 import { ProductCollectionsManager } from './product-collections-manager'
-import { DeliveryOptionsPanel } from './delivery-options-panel'
 
 function MetricCard({
   label,
@@ -310,7 +309,6 @@ export function BusinessDashboard() {
               <Button size="sm" variant="outline" onClick={() => navigate({ name: "mvps" })}>Manage MVPs</Button>
             </div>
             <ProductCollectionsManager />
-            <DeliveryOptionsPanel />
             <BusinessInsightsPanel />
             <BusinessRecordsPanel />
           </div>
