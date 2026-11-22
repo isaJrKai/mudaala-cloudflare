@@ -1096,6 +1096,7 @@ async function verifyWholesalePartnerships(browser) {
     }
     await retailerPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('button', { name: 'Find Suppliers', exact: true }).click();
+    await retailerPage.getByRole('searchbox', { name: 'Search suppliers by business, product or area' }).fill(listingTitle);
     const supplierCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
     await supplierCard.waitFor({ state: 'visible', timeout });
     await supplierCard.getByText(supplierName, { exact: true }).waitFor({ state: 'visible', timeout });
