@@ -27,7 +27,7 @@ export const wholesaleProgrammeSaveSchema = z.object({
   criteria: z.array(wholesaleCriterionSchema).max(20),
   products: z.array(z.object({
     listingId: z.string().trim().min(1).max(128), // Product id: public Listing or private supplier catalogue item.
-    unit: z.string().trim().min(1).max(40),
+    unit: z.string().trim().max(40).nullable().optional(),
     wholesalePrice: z.number().finite().positive().max(100_000_000)
       .refine((value) => Math.round(value * 100) === value * 100, 'Use no more than two decimal places'),
     minimumQuantity: quantity,
@@ -46,7 +46,8 @@ export const supplierCatalogueItemCreateSchema = z.object({
   title: z.string().trim().min(2).max(120),
   description: z.string().trim().max(500).default(''),
   category: z.string().trim().min(1).max(80),
-  unit: z.string().trim().max(40).nullable().optional(),
+  unit: z.string().trim().min(1).max(40),
+  photos: z.array(z.string().trim().min(1).max(500)).max(4).default([]),
   isPublicPreview: z.boolean().default(true),
 })
 
