@@ -506,7 +506,7 @@ async function verifyListingLifecycle(browser) {
     const listingCard = () => page.getByTestId('listing-workspace-row').filter({ hasText: editedTitle });
     const originalCard = page.getByTestId('listing-workspace-row').filter({ hasText: title });
     await originalCard.waitFor({ state: 'visible', timeout });
-    await originalCard.getByRole('button', { name: /edit/i }).click();
+    await originalCard.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.waitForFunction(() => window.location.hash.startsWith('#/edit/'), null, { timeout });
     await page.locator('#e-title').waitFor({ state: 'visible', timeout });
     await page.locator('#e-title').fill(editedTitle);
