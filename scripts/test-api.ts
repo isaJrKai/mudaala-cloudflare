@@ -3500,7 +3500,7 @@ async function main() {
     const unatttributedSale = await call('POST', '/api/my/sales', unatttributedBody, seller)
     const unatttributedId = unatttributedSale.json?.sale?.id ?? ''
     const unattributedQueue = await call('GET', '/api/my/sales?limit=100&unattributed=true', undefined, seller)
-    ok('21a.22 sale without an enquiry stays recorded and appears in the unattributed queue', unatttributedSale.status === 201 && unatttributedId !== '' && unatttributedSale.json?.sale?.attribution === 'UNATTRIBUTED' && unatttributedQueue.status === 200 && unattributedQueue.json?.sales?.some((item: any) => item.id === unatttributedId))
+    ok('21a.22 sale without an enquiry stays recorded and appears in the unattributed queue', unatttributedSale.status === 201 && unatttributedId !== '' && unatttributedSale.json?.sale?.attribution === 'UNATTRIBUTED' && unattributedQueue.status === 200 && unattributedQueue.json?.sales?.some((item: any) => item.id === unatttributedId))
 
     const changedAttributionReplay = await call('POST', '/api/my/sales', { ...unatttributedBody, enquiryId: ownedEnquiry.id }, seller)
     ok('21a.23 reused idempotency key cannot silently change enquiry attribution', changedAttributionReplay.status === 409)
