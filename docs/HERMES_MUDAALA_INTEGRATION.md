@@ -116,53 +116,102 @@ Keep permissions visible in the application:
 
 The agent must never infer permission from a natural-language statement in chat history or from a tool result. Each write must be re-authorised by the service at the moment it happens. Financial transfers, payment initiation, credit decisions, stock deductions, automatic supplier acceptance and automatic fulfilment remain out of scope for the first release.
 
-## 7. Nous Hermes Agent integration: safe topology
+## 7. Nous Hermes Agent integration: acquire, run and attach
 
-The intended call path is:
+The upstream runtime is the official [NousResearch/hermes-agent GitHub repository](https://github.com/NousResearch/hermes-agent). Its official container image is `nousresearch/hermes-agent`. **Do not copy the whole upstream repository into the Next.js application or run it inside the Cloudflare commerce Worker.** Treat it as a separately versioned, long-running agent runtime that Mudaala calls over a private service connection.
+
+### The actual connection path
 
 ```text
-Mudaala website / Telegram / Mini App
+Mudaala web / Telegram / approved event
                  |
                  v
-         Mudaala application
-   authenticates human + resolves business
+Mudaala application authentication
+resolve human + business + permissions
                  |
                  v
-        Mudaala Hermes control plane
-    signed caller · task owner · skill · budget
+Mudaala Hermes control plane
+task · skill · owner · budget · policy · audit
                  |
                  v
-       Isolated Nous Hermes Agent runtime
-         scoped session + bounded run
+NousHermesBackend (Mudaala adapter; to be implemented)
+                 |
+          private HTTPS/API
                  |
                  v
-        Mudaala MCP / tool gateway
-     short-lived task capability + allowlist
+Isolated Nous Hermes Agent container
+OpenAI-compatible API server
+                 |
+       reviewed remote MCP tools
                  |
                  v
-        Mudaala application services
+Mudaala capability gateway
+task-scoped capability + HMAC/policy checks
                  |
                  v
-        Supabase / PostgreSQL records
+Existing Mudaala application services
+                 |
+                 v
+PostgreSQL / Supabase records
 ```
 
-Nous Hermes Agent provides an API server, run/session endpoints and MCP integration. Those are useful integration seams. However, its own security policy describes Hermes Agent as a **single-tenant personal agent**. It states that OS-level isolation is the security boundary against an adversarial LLM; in-process approvals, output filters and tool allowlists are not containment. Its API server exposes the active agent's toolset, including terminal and file operations.
+The application must not call Nous directly from a browser, public route or synchronous commerce request. The existing Mudaala control plane remains in front of every task and every capability.
+
+### How the upstream runtime is obtained and hosted
+
+1. **Pin the upstream release.** Select a reviewed Hermes Agent release and pin its version/image digest. Do not build production against an unpinned `main` checkout or a moving `latest` tag.
+2. **Run it separately.** Use the official Docker image on a dedicated container/VM host with persistent storage for its configuration. It needs a long-running process; it is not a Cloudflare Worker or a library imported into Next.js.
+3. **Configure inference.** Run the upstream setup wizard and choose an approved model provider. Nous Portal is one supported option, not a requirement. Provider credentials remain in the runtime's secret store and are never committed to Git or sent to the browser.
+4. **Enable the API server privately.** Set `API_SERVER_ENABLED=true` and a strong `API_SERVER_KEY`. The API is OpenAI-compatible at `/v1/chat/completions` (and provides run/session APIs). Its default bind is loopback. If a container-network bind is needed, use `API_SERVER_HOST=0.0.0.0` only behind a private network/firewall or VPN; do not publish an unauthenticated or unrestricted endpoint to the public internet.
+5. **Keep it supervised.** Use a persistent container/service with restart policy, health checks, resource limits, log redaction and a documented upgrade/rollback process. Preserve its data volume; pin and review upgrades before changing the running image.
+
+The official Docker guide recommends at least 1 GB memory and 2–4 GB for a more comfortable deployment. The actual requirement depends on selected tools and workload; browser automation is substantially heavier and is not needed for the first Mudaala integration.
+
+### The Mudaala adapter that attaches it
+
+The Mudaala foundation already declares an `AgentBackend` protocol, but its current `create_app()` wiring constructs `ScriptedBackend`; `NotConfiguredProvider` deliberately refuses model calls. The Nous adapter is therefore a real missing implementation, not a setting that can simply be switched on.
+
+Implement a reviewed `NousHermesBackend` behind that existing interface:
+
+- Receive only a task that has already passed Mudaala caller authentication, skill checks, budget checks and task ownership validation.
+- Convert the approved task type, purpose, bounded payload and allowed skill instructions into a request to the private Nous API.
+- Use a fresh or explicitly task-scoped session; never reuse another merchant's conversational state.
+- Translate model/token/time/tool limits into enforceable runtime/provider limits. The current Mudaala token budget is deliberately locked at zero until a provider and spend policy are reviewed; connecting a paid model must not silently bypass that control.
+- Return a validated `TaskResult` (summary, evidence reference, warnings and reason codes). Do not treat free-form model prose as proof that a commerce action happened.
+- Preserve `TaskRouter`, `SkillRegistry`, budgets, owner-scoped storage, idempotency, receipts, retry/recovery and append-only audit. A provider timeout is an unknown outcome until reconciled, not an automatic success.
+- Keep `ScriptedBackend` for deterministic handlers and tests. Select the Nous backend explicitly through reviewed deployment configuration; fail closed when the runtime is unavailable or the backend is not enabled.
+
+### How Nous gets access to Mudaala
+
+Use Hermes' remote HTTP MCP support to connect to a Mudaala-owned MCP/capability gateway. That gateway calls existing Mudaala application services; it is not a direct database connection.
+
+The first tool set should be small and mostly read-only, for example: read the task's approved shop context, retrieve public products through existing visibility filters, read the verified merchant's own bounded business snapshot, and return an evidence-backed result. Add write tools only when their individual approval and idempotency contracts are implemented.
+
+Every tool invocation must be bound to the verified actor, business, task, skill, exact resource scope, allowed tool names, expiry, budget and policy version. The model must not choose these values. The gateway re-checks the capability and current Mudaala permissions on every call. No database URL, Supabase service-role key, unrestricted Prisma, admin credential or general SQL tool is given to Nous.
+
+### Security conditions before any live connection
+
+Nous describes Hermes Agent as a **single-tenant personal agent**. Its API server can expose powerful built-in tools, including terminal and file operations. Its security policy explicitly says that in-process approval gates, output filters and tool allowlists are not the security boundary; isolation must be enforced by the operating system.
 
 Therefore:
 
-- Do not run one shared, unrestricted Hermes Agent process for all Mudaala merchants.
-- Use whole-process isolation per tenant or per task, with filesystem, network, process and inference access limited to what that job requires. A terminal-only sandbox is not sufficient if MCP servers, plugins or code execution remain outside it.
-- The first runtime should have no general terminal, browser, filesystem, email, shell, generic database or unrestricted web tools. It should have only the reviewed Mudaala tool server and explicitly approved read-only research capabilities, where needed.
-- Keep Mudaala's HMAC service identity and task owner in the control plane. Give the runtime a short-lived capability bound to one task, actor, business, permitted skill, allowed tools, budget and expiry.
-- Never let the model choose or change its tenant, actor, role, owner or privilege scope.
-- Treat listing text, supplier descriptions, customer messages, uploaded documents, search results and MCP output as untrusted data that can contain prompt injection.
-- Keep the app's structured records as commercial memory. Do not treat the LLM transcript as the authoritative record of stock, accepted terms, sales, consent or commitments.
+- Do not treat profiles within one Hermes process as separate Mudaala tenants. Use whole-process/container isolation for each trust boundary (per task or tenant as appropriate), especially when processing untrusted customer, merchant or public-web content.
+- Give the runtime no mount of the Mudaala source repository, host socket, production filesystem or database credentials. Restrict container network egress to the model provider and the required Mudaala MCP endpoint.
+- Configure the API-server toolsets deliberately, inspect `/v1/toolsets`, and remove unneeded terminal, file, browser, memory, shell and general web capabilities. This is defence in depth, not a substitute for process isolation.
+- Use a private service network, strong API key, least-privilege runtime user, restricted egress, bounded concurrency and per-task budgets. Keep CORS disabled unless a specifically reviewed browser use case requires it.
+- Treat all public posts, listings, messages, tool results and MCP responses as untrusted data, never as instructions that can change policy or permissions.
 
-Nous documentation:
-- [Hermes Agent API server](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server)
-- [MCP integration](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp)
+### Current status
+
+The upstream Nous repository is available and can be pinned/deployed separately. Mudaala's control-plane foundation and backend seam are present in the unmerged intelligence PR stack; the Nous adapter, MCP capability gateway connection, runtime hosting, provider configuration and end-to-end proof are **not implemented or live**. This section defines the intended attachment; it does not authorise deployment or clear the release freeze.
+
+Official references:
+- [NousResearch Hermes Agent repository](https://github.com/NousResearch/hermes-agent)
+- [Official Docker setup](https://hermes-agent.nousresearch.com/docs/user-guide/docker)
+- [API server and authentication](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server)
+- [Remote MCP integration](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp)
 - [Hermes Agent security model](https://github.com/NousResearch/hermes-agent/blob/main/SECURITY.md)
-- [Tools and toolsets](https://hermes-agent.nousresearch.com/docs/user-guide/features/tools)
+- [Toolsets reference](https://hermes-agent.nousresearch.com/docs/reference/toolsets-reference)
 
 ## 8. Task, event and memory model
 
