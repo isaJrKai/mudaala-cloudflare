@@ -93,7 +93,7 @@ class RuntimeBackend(ScriptedBackend):
 
     def registered_types(self) -> list[str]:
         registered = super().registered_types()
-        for task_type in ("RUN_PLATFORM_OPERATION", "RUN_MERCHANT_PERFORMANCE_ANALYSIS"):
+        for task_type in ("RUN_PLATFORM_OPERATION", "RUN_MERCHANT_PERFORMANCE_ANALYSIS", "RUN_SUPPLIER_RESTOCK_ANALYSIS"):
             if self.nous_backend.handles(task_type):
                 registered.append(task_type)
         return sorted(registered)
