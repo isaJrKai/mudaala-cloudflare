@@ -11,7 +11,7 @@ SKILLS_DIR = __import__("pathlib").Path(__file__).resolve().parent.parent / "ski
 
 def test_repository_skills_load_and_are_valid():
     registry = SkillRegistry(SKILLS_DIR)
-    assert registry.ids() == ["msk-001", "msk-006", "msk-010"]
+    assert registry.ids() == ["msk-001", "msk-006", "msk-010", "msk-011"]
     msk001 = registry.get("msk-001")
     assert msk001.status == "active"
     assert "call_paid_model_apis" in msk001.forbidden_actions
