@@ -5,6 +5,7 @@ services:
       dockerfile: intelligence/hermes-agent/Dockerfile
     command: ["gateway", "run"]
     environment:
+      API_SERVER_ENABLED: "true"
       API_SERVER_KEY: ${NOUS_HERMES_API_KEY:?Set NOUS_HERMES_API_KEY}
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_PORT: "8642"
