@@ -23,14 +23,17 @@ config.setdefault("mcp_servers", {})["mudaala"] = {
     "enabled": True,
     "timeout": 20,
     "connect_timeout": 10,
-    "trust": "full",
+    "trust": "untrusted",
     "tools": {
         "include": ["get_platform_health", "get_platform_overview"],
         "resources": False,
         "prompts": False,
     },
 }
-config.setdefault("platform_toolsets", {})["api_server"] = ["mudaala"]
+# The API server defaults to powerful built-in tools. An explicit platform
+# list containing only this MCP server selects no shell, filesystem, browser,
+# web, memory or other built-in toolsets for the API-facing Hermes process.
+config.setdefault("platform_toolsets", {})["hermes-api-server"] = ["mudaala"]
 config.setdefault("agent", {})["max_turns"] = 4
 path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
 PY
