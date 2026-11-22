@@ -1406,6 +1406,7 @@ model DeliveryOption {
   fee       Decimal  @default(0) @db.Decimal(14, 2)
   minDays   Int      @default(0)
   maxDays   Int      @default(2)
+  isFastDelivery Boolean @default(false)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
