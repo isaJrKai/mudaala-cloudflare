@@ -54,8 +54,8 @@ export async function PATCH(request: Request, context: Context) {
         }
         status = data.action === 'APPROVE' ? 'APPROVED' : 'CONDITIONAL'
         publicMessage = data.action === 'APPROVE'
-          ? 'Your request has been approved. Review and accept the supplier's terms in Partnerships to get access.'
-          : 'Your request has been approved with conditions. Review the supplier's terms and selected products in Partnerships.'
+          ? 'Your request has been approved. Review and accept the supplier’s terms in Partnerships to get access.'
+          : 'Your request has been approved with conditions. Review the supplier’s terms and selected products in Partnerships.'
         const programme = await tx.wholesaleProgramme.findUnique({ where: { id: application.programmeId } })
         if (!programme) throw new ApiError(404, 'This supplier offer is no longer available.')
         await tx.wholesalePartnership.create({
