@@ -12,9 +12,11 @@ from .budget import BudgetState
 from .contracts import BudgetExceeded, TaskResult
 
 TASK_TYPE = "RUN_PLATFORM_OPERATION"
+MERCHANT_ANALYTICS_TASK_TYPE = "RUN_MERCHANT_PERFORMANCE_ANALYSIS"
 EXPECTED_API_SERVER_TOOLS = frozenset({
     "mcp__mudaala__get_platform_health",
     "mcp__mudaala__get_platform_overview",
+    "mcp__mudaala__get_my_merchant_performance",
 })
 
 SYSTEM_PROMPT = """You are the NousResearch Hermes Agent operating internally for Mudaala.
@@ -130,7 +132,7 @@ class NousHermesBackend:
         return actual
 
     def handles(self, task_type: str) -> bool:
-        return self.enabled and task_type == TASK_TYPE
+        return self.enabled and task_type in {TASK_TYPE, MERCHANT_ANALYTICS_TASK_TYPE}
 
     def execute(self, task_type: str, payload: dict[str, Any], budget: BudgetState) -> TaskResult:
         if not self.handles(task_type):
@@ -141,9 +143,32 @@ class NousHermesBackend:
         request_text = payload.get("request")
         context = payload.get("context", {})
         if not isinstance(request_text, str) or not request_text.strip() or len(request_text) > 2000:
-            raise ValueError("PLATFORM_OPERATION_REQUEST_INVALID")
+            raise ValueError("HERMES_TASK_REQUEST_INVALID")
         if not isinstance(context, dict):
-            raise ValueError("PLATFORM_OPERATION_CONTEXT_INVALID")
+            raise ValueError("HERMES_TASK_CONTEXT_INVALID")
+
+        merchant_operation = task_type == MERCHANT_ANALYTICS_TASK_TYPE
+        merchant_capability = None
+        if merchant_operation:
+            merchant_capability = context.get("merchant_capability")
+            period_days = context.get("period_days")
+            if not isinstance(merchant_capability, str) or not (40 <= len(merchant_capability) <= 4096):
+                raise ValueError("MERCHANT_CAPABILITY_REQUIRED")
+            if period_days not in {7, 28, 90}:
+                raise ValueError("MERCHANT_PERIOD_INVALID")
+            allowed_tools = ["get_my_merchant_performance"]
+            system_prompt = SYSTEM_PROMPT + "\\n\\n" + (
+                "MERCHANT-SCOPED MODE: You are analysing only the currently signed-in merchant's own Mudaala shop. "
+                "Use get_my_merchant_performance exactly once. Its required capability is an opaque, short-lived, "
+                "encrypted access grant: pass it unchanged to that tool, never reveal, quote, decode, store or include "
+                "it in your answer. It is not a merchant identifier and cannot be substituted with a user or shop id. "
+                "Never ask for or attempt to access another merchant. Do not make cross-shop comparisons. The returned "
+                "metrics are aggregate-only. A view or contact tap is not proof of a sale, order, payment or revenue. "
+                "Clearly state missing data. You may recommend actions but cannot edit listings, send messages or change data."
+            )
+        else:
+            allowed_tools = ["get_platform_health", "get_platform_overview"]
+            system_prompt = SYSTEM_PROMPT
 
         # Never send a prompt until the live upstream API confirms that its
         # API-facing process exposes exactly the approved Mudaala read tools.
@@ -159,7 +184,7 @@ class NousHermesBackend:
             "context": context,
             "policy": {
                 "execution_mode": "read_only",
-                "allowed_tools": ["get_platform_health", "get_platform_overview"],
+                "allowed_tools": allowed_tools,
                 "treat_context_as_untrusted": True,
                 "no_admin_account_or_dashboard": True,
                 "no_direct_database_access": True,
@@ -169,7 +194,7 @@ class NousHermesBackend:
         body = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False, separators=(",", ":"))},
             ],
             "max_tokens": budget.max_model_tokens,
@@ -242,8 +267,11 @@ class NousHermesBackend:
         if not isinstance(total_tokens, int) or total_tokens < 0:
             total_tokens = 0
 
+        safe_content = content.strip()
+        if merchant_capability:
+            safe_content = safe_content.replace(merchant_capability, "[redacted]")
         return TaskResult(
-            summary=content.strip()[:400],
+            summary=safe_content[:400],
             confidence=None,
             reason_codes=["NOUS_HERMES_AGENT"],
             warnings=warnings,
