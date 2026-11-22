@@ -15,7 +15,7 @@ def test_mcp_service_signature_matches_mudaala_hmac_contract(monkeypatch):
     path = "/api/internal/hermes/overview"
     headers = _signed_headers(path)
     body_hash = hashlib.sha256(b"").hexdigest()
-    canonical = "\\n".join([
+    canonical = "\n".join([
         "nous-hermes",
         "secret-v1",
         "GET",
