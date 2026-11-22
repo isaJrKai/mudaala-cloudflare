@@ -1,0 +1,32 @@
+{
+  "id": "msk-012",
+  "name": "Supplier Restock Advisor",
+  "version": "0.1.0",
+  "owner": "commerce-orchestration",
+  "status": "active",
+  "purpose": "Compare only the requesting retailer's own tracked inventory with supplier products and commercial terms in accepted partnerships, without placing orders.",
+  "allowed_tools": [
+    "get_my_supplier_restock_context"
+  ],
+  "forbidden_actions": [
+    "read_another_retailers_data",
+    "request_or_select_retailer_or_supplier_ids",
+    "use_unaccepted_or_inactive_partnerships",
+    "bypass_pre_order_requirements",
+    "expose_private_terms_outside_retailer_scope",
+    "direct_database_access",
+    "mutate_commerce_records",
+    "create_orders_or_reservations",
+    "send_external_messages_or_notifications",
+    "payments_or_transfers",
+    "access_admin_dashboard",
+    "access_secrets"
+  ],
+  "task_types": [
+    "RUN_SUPPLIER_RESTOCK_ANALYSIS"
+  ],
+  "inputs": "request and encrypted retailer-scoped capability",
+  "outputs": "read-only restock analysis grounded in accepted terms and own inventory",
+  "test_command": "python -m pytest intelligence/hermes/tests/",
+  "evidence_links": []
+}
