@@ -76,7 +76,6 @@ export function DeliveryOptionsPanel() {
 
   async function remove(option: DeliveryOption) {
     try {
-      await apiPatch(`/api/my/delivery-options/${option.id}`, { isActive: false, isFastDelivery: false })
       await apiDelete(`/api/my/delivery-options/${option.id}`)
       await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
       toast({ title: 'Delivery option deactivated' })
