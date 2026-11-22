@@ -1,0 +1,57 @@
+services:
+  nous-hermes-agent:
+    build:
+      context: .
+      dockerfile: intelligence/hermes-agent/Dockerfile
+    environment:
+      API_SERVER_KEY: ${NOUS_HERMES_API_KEY:?Set NOUS_HERMES_API_KEY}
+      API_SERVER_HOST: 0.0.0.0
+      API_SERVER_PORT: "8642"
+      MUDAALA_MCP_URL: http://mudaala-hermes-tools:8765/mcp
+      MUDAALA_MCP_TOKEN: ${MUDAALA_MCP_TOKEN:?Set MUDAALA_MCP_TOKEN}
+    volumes:
+      - nous-hermes-data:/root/.hermes
+    expose: ["8642"]
+    networks: [mudaala-hermes-private]
+    restart: unless-stopped
+    depends_on: [mudaala-hermes-tools]
+
+  mudaala-hermes-control:
+    build:
+      context: .
+      dockerfile: intelligence/hermes/Dockerfile
+    command: ["uvicorn", "hermes.server:app", "--host", "0.0.0.0", "--port", "8100"]
+    environment:
+      HERMES_DATABASE_URL: ${HERMES_DATABASE_URL:?Set HERMES_DATABASE_URL to a dedicated Hermes database role}
+      HERMES_CALLERS: ${HERMES_CALLERS:?Set HERMES_CALLERS}
+      HERMES_WORKER_MODE: "0"
+      NOUS_HERMES_ENABLED: "true"
+      NOUS_HERMES_API_URL: http://nous-hermes-agent:8642/v1
+      NOUS_HERMES_API_KEY: ${NOUS_HERMES_API_KEY:?Set NOUS_HERMES_API_KEY}
+      NOUS_HERMES_MODEL: hermes-agent
+      NOUS_HERMES_TIMEOUT_SECONDS: "120"
+    expose: ["8100"]
+    networks: [mudaala-hermes-private]
+    restart: unless-stopped
+    depends_on: [nous-hermes-agent]
+
+  mudaala-hermes-tools:
+    build:
+      context: .
+      dockerfile: intelligence/hermes/Dockerfile
+    command: ["uvicorn", "hermes.mcp_server:app", "--host", "0.0.0.0", "--port", "8765"]
+    environment:
+      MUDAALA_MCP_TOKEN: ${MUDAALA_MCP_TOKEN:?Set MUDAALA_MCP_TOKEN}
+      MUDAALA_HERMES_TOOL_API_URL: ${MUDAALA_HERMES_TOOL_API_URL:?Set MUDAALA_HERMES_TOOL_API_URL}
+      MUDAALA_HERMES_TOOL_CALLER_ID: ${MUDAALA_HERMES_TOOL_CALLER_ID:?Set MUDAALA_HERMES_TOOL_CALLER_ID}
+      MUDAALA_HERMES_TOOL_SECRET_ID: ${MUDAALA_HERMES_TOOL_SECRET_ID:?Set MUDAALA_HERMES_TOOL_SECRET_ID}
+      MUDAALA_HERMES_TOOL_SECRET: ${MUDAALA_HERMES_TOOL_SECRET:?Set MUDAALA_HERMES_TOOL_SECRET}
+    expose: ["8765"]
+    networks: [mudaala-hermes-private]
+    restart: unless-stopped
+
+networks:
+  mudaala-hermes-private:
+
+volumes:
+  nous-hermes-data:

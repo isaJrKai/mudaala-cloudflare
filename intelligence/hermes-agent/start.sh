@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+: "${API_SERVER_KEY:?API_SERVER_KEY must be set}"
+: "${MUDAALA_MCP_URL:?MUDAALA_MCP_URL must be set}"
+: "${MUDAALA_MCP_TOKEN:?MUDAALA_MCP_TOKEN must be set}"
+HERMES_HOME="${HERMES_HOME:-/root/.hermes}"
+mkdir -p "$HERMES_HOME"
+
+# Merge only Mudaala's server policy; preserve existing provider/model setup.
+python - <<'PY'
+import os
+from pathlib import Path
+import yaml
+
+home = Path(os.environ.get("HERMES_HOME", "/root/.hermes"))
+path = home / "config.yaml"
+config = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+if not isinstance(config, dict):
+    raise SystemExit("Hermes config must be a YAML object")
+config.setdefault("mcp_servers", {})["mudaala"] = {
+    "url": os.environ["MUDAALA_MCP_URL"],
+    "headers": {"Authorization": "Bearer " + os.environ["MUDAALA_MCP_TOKEN"]},
+    "enabled": True,
+    "timeout": 20,
+    "connect_timeout": 10,
+    "trust": "full",
+    "tools": {
+        "include": ["get_platform_health", "get_platform_overview"],
+        "resources": False,
+        "prompts": False,
+    },
+}
+config.setdefault("platform_toolsets", {})["api_server"] = ["mudaala"]
+config.setdefault("agent", {})["max_turns"] = 4
+path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+PY
+
+export API_SERVER_ENABLED=true
+export API_SERVER_HOST="${API_SERVER_HOST:-0.0.0.0}"
+export API_SERVER_PORT="${API_SERVER_PORT:-8642}"
+exec hermes gateway

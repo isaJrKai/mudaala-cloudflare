@@ -1,0 +1,27 @@
+{
+  "id": "msk-010",
+  "name": "Mudaala Platform Operations",
+  "version": "0.1.0",
+  "owner": "platform-operations",
+  "status": "active",
+  "purpose": "Use NousResearch Hermes Agent to analyse Mudaala operational health and aggregate platform activity through approved read-only tools.",
+  "allowed_tools": ["get_platform_health", "get_platform_overview"],
+  "forbidden_actions": [
+    "access_admin_account",
+    "access_admin_dashboard",
+    "direct_database_access",
+    "read_personal_account_records",
+    "mutate_commerce_records",
+    "send_external_messages",
+    "send_notifications",
+    "change_roles_or_permissions",
+    "payments_or_transfers",
+    "deploy_code",
+    "access_secrets"
+  ],
+  "task_types": ["RUN_PLATFORM_OPERATION"],
+  "inputs": "request and optional aggregate-only context",
+  "outputs": "TaskResult grounded in Mudaala MCP tool responses",
+  "test_command": "python -m pytest intelligence/hermes/tests/test_nous_backend.py",
+  "evidence_links": []
+}
