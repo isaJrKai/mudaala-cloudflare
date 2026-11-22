@@ -88,11 +88,12 @@ function answerMap(value: unknown): Map<string, string> {
 }
 
 
-function inventoryStatus(stock: number, reorder: number): string {
+function inventoryStatus(stock: number | null, reorder: number | null): string {
   if (stock === 0) return 'ZERO_STOCK'
-  if (reorder > 0 && stock <= reorder) return 'AT_OR_BELOW_REORDER_LEVEL'
-  if (reorder > 0) return 'ABOVE_REORDER_LEVEL'
-  return 'NO_REORDER_THRESHOLD_SET'
+  if (stock === null) return 'UNKNOWN_STOCK_BALANCE'
+  if (reorder === null || reorder === 0) return 'NO_REORDER_THRESHOLD_SET'
+  if (stock <= reorder) return 'AT_OR_BELOW_REORDER_LEVEL'
+  return 'ABOVE_REORDER_LEVEL'
 }
 
 function buildAuthorizedSupplier(application: any): { supplier: JsonRecord | null; blocked: JsonRecord | null } {
@@ -309,7 +310,6 @@ export async function POST(request: NextRequest) {
         if (!product.trackInventory) return []
         const stockOnHand = nonNegativeNumber(product.stockOnHand.toString())
         const reorderLevel = nonNegativeNumber(product.reorderLevel.toString())
-        if (stockOnHand === null || reorderLevel === null) return []
         return [{
           product: product.name,
           linked_listing_title: stringValue(product.listing?.title),
@@ -319,8 +319,12 @@ export async function POST(request: NextRequest) {
           stock_on_hand: stockOnHand,
           reorder_level: reorderLevel,
           stock_status: inventoryStatus(stockOnHand, reorderLevel),
+          data_quality: stockOnHand === null ? 'STOCK_BALANCE_UNKNOWN'
+            : reorderLevel === null ? 'REORDER_THRESHOLD_UNKNOWN' : 'RECORDED',
         }]
       })
+
+      const unknownInventoryValues = trackedInventory.filter((item) => item.data_quality !== 'RECORDED').length
 
       return privateJson({
         ok: true,
@@ -333,6 +337,7 @@ export async function POST(request: NextRequest) {
         inventory: {
           tracked_products: trackedInventory,
           tracked_product_count: trackedInventory.length,
+          unknown_value_count: unknownInventoryValues,
           untracked_product_count: inventoryRows.filter((product) => !product.trackInventory).length,
           truncated: inventoryRows.length === 200,
         },
