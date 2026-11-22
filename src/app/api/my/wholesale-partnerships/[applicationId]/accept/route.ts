@@ -12,7 +12,7 @@ const acceptanceSchema = z.object({
 
 export async function POST(request: Request, context: Context) {
   return route(async () => {
-    const retailer = await requireUser('Sign in to accept this supplier's terms')
+    const retailer = await requireUser('Sign in to accept this supplier’s terms')
     const { applicationId } = await context.params
     const limit = await hit('wholesale-partnership:accept:' + retailer.id, 20, 60 * 60 * 1000)
     if (!limit.ok) throw new ApiError(429, 'You have accepted several partnership offers recently. Try again later.')
