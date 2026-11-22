@@ -96,6 +96,21 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r intelligence/hermes/requirements.txt -r intelligence/hermes/dev-requirements.txt
 
+      - name: Validate Hermes container and Compose configuration
+        env:
+          NOUS_HERMES_API_KEY: ci-only-nous-api-key
+          MUDAALA_MCP_TOKEN: ci-only-mcp-token
+          HERMES_DATABASE_URL: postgres://hermes:hermes-test@postgres:5432/hermes_test
+          HERMES_ADMIN_DATABASE_URL: postgres://hermes:hermes-test@postgres:5432/hermes_test
+          HERMES_CALLERS: '{"ci-operator":{"secret_id":"ci","secret":"ci-only-secret","admin":false,"enabled":true}}'
+          MUDAALA_HERMES_TOOL_API_URL: https://mudaala.example.invalid
+          MUDAALA_HERMES_TOOL_CALLER_ID: nous-hermes
+          MUDAALA_HERMES_TOOL_SECRET_ID: ci
+          MUDAALA_HERMES_TOOL_SECRET: ci-only-secret
+        run: |
+          sh -n intelligence/hermes-agent/start.sh
+          docker compose -f docker-compose.hermes.yml config --quiet
+
       - name: Test Hermes governance core (auth, ownership, lifecycle, idempotency)
         env:
           HERMES_TEST_DATABASE_URL: postgres://hermes:hermes-test@127.0.0.1:5432/hermes_test
