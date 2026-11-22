@@ -3345,7 +3345,7 @@ async function main() {
     const saleBody = { idempotencyKey: saleKey, channel: 'IN_PERSON', items: [{ productId, quantity: 2, unitPrice: 50000 }] }
     const saleRes = await call('POST', '/api/my/sales', saleBody, seller)
     const saleId = saleRes.json?.sale?.id ?? ''
-    ok('21a.5 record completed sale captures revenue and estimated gross profit', saleRes.status === 201 && saleId !== '' && saleRes.json?.sale?.revenue === 100000 && saleRes.json?.sale?.grossProfit === 40000)
+    ok('21a.5 sale defaults to UNATTRIBUTED and omits private buyerKey', saleRes.status === 201 && saleId !== '' && saleRes.json?.sale?.revenue === 100000 && saleRes.json?.sale?.grossProfit === 40000 && saleRes.json?.sale?.attribution === 'UNATTRIBUTED' && saleRes.json?.sale?.enquiryId === null && !Object.prototype.hasOwnProperty.call(saleRes.json?.sale ?? {}, 'buyerKey'))
     const afterSale = await db.businessProduct.findUnique({ where: { id: productId } })
     ok('21a.6 sale and stock decrement commit together', Number(afterSale?.stockOnHand) === 3)
 
@@ -3386,6 +3386,129 @@ async function main() {
     const noStock = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'ADJUSTMENT', direction: 'REMOVE', quantity: 99 }, seller)
     const afterNoStock = await db.businessProduct.findUnique({ where: { id: productId } })
     ok('21a.15 stock adjustment cannot make inventory negative', noStock.status === 409 && Number(afterNoStock?.stockOnHand) === 7)
+
+    const attributionListing = await db.listing.create({
+      data: {
+        userId: seller.user!.id,
+        type: 'OFFER',
+        title: 'Attribution listing ' + RUN_TAG,
+        description: 'Listing fixture for seller-to-enquiry trade attribution.',
+        category: 'scrap-recyclables',
+        county: 'Kampala',
+        contactPhone: seller.user!.phone,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      select: { id: true, title: true },
+    })
+    const mismatchListing = await db.listing.create({
+      data: {
+        userId: seller.user!.id,
+        type: 'OFFER',
+        title: 'Different attribution listing ' + RUN_TAG,
+        description: 'Second listing fixture for a negative attribution test.',
+        category: 'scrap-recyclables',
+        county: 'Kampala',
+        contactPhone: seller.user!.phone,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      select: { id: true, title: true },
+    })
+    const foreignListing = await db.listing.create({
+      data: {
+        userId: otherSeller.user!.id,
+        type: 'OFFER',
+        title: 'Other merchant listing ' + RUN_TAG,
+        description: 'A different merchant ownership fixture.',
+        category: 'scrap-recyclables',
+        county: 'Kampala',
+        contactPhone: otherSeller.user!.phone,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      select: { id: true },
+    })
+    const ownedEnquiry = await db.enquiry.create({
+      data: { listingId: attributionListing.id, merchantId: seller.user!.id, shopperId: otherSeller.user!.id, contactChannel: 'WEB' },
+      select: { id: true },
+    })
+    const foreignEnquiry = await db.enquiry.create({
+      data: { listingId: foreignListing.id, merchantId: otherSeller.user!.id, shopperId: seller.user!.id, contactChannel: 'WEB' },
+      select: { id: true },
+    })
+    const matchedProduct = await db.businessProduct.create({
+      data: {
+        userId: seller.user!.id,
+        name: 'Matched listing product ' + RUN_TAG,
+        unit: 'piece',
+        currency: 'UGX',
+        sellingPrice: '25000',
+        costPrice: '15000',
+        stockOnHand: '5',
+        trackInventory: true,
+        listingId: attributionListing.id,
+      },
+      select: { id: true },
+    })
+    const mismatchedProduct = await db.businessProduct.create({
+      data: {
+        userId: seller.user!.id,
+        name: 'Wrong listing product ' + RUN_TAG,
+        unit: 'piece',
+        currency: 'UGX',
+        sellingPrice: '25000',
+        stockOnHand: '5',
+        trackInventory: true,
+        listingId: mismatchListing.id,
+      },
+      select: { id: true },
+    })
+
+    const foreignAttribution = await call('POST', '/api/my/sales', {
+      idempotencyKey: randomUUID(),
+      enquiryId: foreignEnquiry.id,
+      channel: 'IN_PERSON',
+      items: [{ productId, quantity: 1 }],
+    }, seller)
+    ok('21a.18 enquiry belonging to another merchant is rejected with 403', foreignAttribution.status === 403)
+
+    const wrongListingAttribution = await call('POST', '/api/my/sales', {
+      idempotencyKey: randomUUID(),
+      enquiryId: ownedEnquiry.id,
+      channel: 'IN_PERSON',
+      items: [{ productId: mismatchedProduct.id, quantity: 1 }],
+    }, seller)
+    const wrongListingMessage = JSON.stringify(wrongListingAttribution.json)
+    ok('21a.19 listing mismatch is rejected with 422 naming the product and both listings', wrongListingAttribution.status === 422 && wrongListingMessage.includes('Wrong listing product') && wrongListingMessage.includes(mismatchListing.title) && wrongListingMessage.includes(attributionListing.title))
+
+    const attributedBody = {
+      idempotencyKey: randomUUID(),
+      enquiryId: ownedEnquiry.id,
+      channel: 'IN_PERSON',
+      items: [{ productId: matchedProduct.id, quantity: 1 }],
+    }
+    const attributedSale = await call('POST', '/api/my/sales', attributedBody, seller)
+    const attributedSaleId = attributedSale.json?.sale?.id ?? ''
+    ok('21a.20 valid enquiry attribution is stored independently of in-person payment channel', attributedSale.status === 201 && attributedSaleId !== '' && attributedSale.json?.sale?.attribution === 'MUDAALA_ENQUIRY' && attributedSale.json?.sale?.enquiryId === ownedEnquiry.id && attributedSale.json?.sale?.channel === 'IN_PERSON')
+    const attributedRetry = await call('POST', '/api/my/sales', attributedBody, seller)
+    const matchedStockAfterRetry = await db.businessProduct.findUnique({ where: { id: matchedProduct.id } })
+    ok('21a.21 same idempotency key cannot duplicate an attributed sale or stock decrement', attributedRetry.status === 200 && attributedRetry.json?.replayed === true && attributedRetry.json?.sale?.id === attributedSaleId && Number(matchedStockAfterRetry?.stockOnHand) === 4)
+
+    const unatttributedBody = {
+      idempotencyKey: randomUUID(),
+      channel: 'WHATSAPP',
+      items: [{ productId, quantity: 1 }],
+    }
+    const unatttributedSale = await call('POST', '/api/my/sales', unatttributedBody, seller)
+    const unatttributedId = unatttributedSale.json?.sale?.id ?? ''
+    const unattributedQueue = await call('GET', '/api/my/sales?limit=100&unattributed=true', undefined, seller)
+    ok('21a.22 sale without an enquiry stays recorded and appears in the unattributed queue', unatttributedSale.status === 201 && unatttributedId !== '' && unatttributedSale.json?.sale?.attribution === 'UNATTRIBUTED' && unatttributedQueue.status === 200 && unattributedQueue.json?.sales?.some((item: any) => item.id === unatttributedId))
+
+    const linkedAfterward = await call('POST', '/api/my/sales/' + unatttributedId + '/enquiry', { enquiryId: ownedEnquiry.id }, seller)
+    const linkReplay = await call('POST', '/api/my/sales/' + unatttributedId + '/enquiry', { enquiryId: ownedEnquiry.id }, seller)
+    const linkedSaleDb = await db.sale.findUnique({ where: { id: unatttributedId }, select: { enquiryId: true, attribution: true, status: true } })
+    const attributionAudit = await db.auditLog.findFirst({ where: { action: 'SALE_ATTRIBUTION_LINKED', targetType: 'Sale', targetId: unatttributedId } })
+    ok('21a.23 seller can link an unattributed sale once with an audit event and safe replay', linkedAfterward.status === 200 && linkedSaleDb?.enquiryId === ownedEnquiry.id && linkedSaleDb?.attribution === 'MUDAALA_ENQUIRY' && Boolean(attributionAudit) && linkReplay.status === 200 && linkReplay.json?.sale?.replayed === true)
+    const foreignPostLink = await call('POST', '/api/my/sales/' + unatttributedId + '/enquiry', { enquiryId: foreignEnquiry.id }, seller)
+    ok('21a.24 seller cannot link a sale to another merchant enquiry', foreignPostLink.status === 403)
 
     const exportHeaders = { cookie: seller.cookie, ...(seller.token ? { authorization: 'Bearer ' + seller.token } : {}) }
     const [exportProducts, exportSales, exportStock] = await Promise.all([
