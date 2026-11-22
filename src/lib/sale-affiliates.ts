@@ -62,15 +62,17 @@ export async function ensureSaleAffiliateConversion(
     : quantity.mul(rate).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
   if (subtotal.lte(0) || quantity.lte(0) || commission.lte(0) || commission.gt(subtotal)) return
 
+  const alreadyLinked = await tx.affiliateConversion.findUnique({ where: { saleId: sale.id }, select: { id: true } })
+  if (alreadyLinked) return
+
+  // Reconcile a manual MVP reward only when it is still waiting and has not
+  // already been attached to another sale. A later purchase from the same
+  // enquiry receives its own conversion row rather than being silently lost.
   const existing = await tx.affiliateConversion.findFirst({
-    where: { merchantId, enquiryId, referralId: referral.id },
+    where: { merchantId, enquiryId, referralId: referral.id, saleId: null, status: 'PENDING' },
+    orderBy: { createdAt: 'asc' },
   })
   if (existing) {
-    if (existing.saleId === sale.id) return
-    // A seller may first have recorded the MVP reward manually. Link and
-    // correct that waiting record to the authoritative sale totals, but never
-    // rewrite a cleared, paid, disputed or reversed reward.
-    if (existing.saleId || existing.status !== 'PENDING') return
     const linked = await tx.affiliateConversion.updateMany({
       where: { id: existing.id, merchantId, saleId: null, status: 'PENDING' },
       data: {
@@ -84,8 +86,10 @@ export async function ensureSaleAffiliateConversion(
       await tx.affiliateConversionEvent.create({
         data: { conversionId: existing.id, actorId: merchantId, eventType: 'LINKED_TO_SALE', reason: 'Linked the waiting MVP reward to the exact recorded sale. Awaiting buyer confirmation.' },
       })
+      return
     }
-    return
+    const linkedByRetry = await tx.affiliateConversion.findUnique({ where: { saleId: sale.id }, select: { id: true } })
+    if (linkedByRetry) return
   }
 
   const conversion = await tx.affiliateConversion.create({
@@ -99,7 +103,7 @@ export async function ensureSaleAffiliateConversion(
       enquiryId,
       saleId: sale.id,
       merchantOrderReference: null,
-      idempotencyKey: 'enquiry:' + enquiry.id,
+      idempotencyKey: 'sale:' + sale.id,
       quantity: quantity.toFixed(3),
       productSubtotal: subtotal.toFixed(2),
       commissionAmount: commission.toFixed(2),
