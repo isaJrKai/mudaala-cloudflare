@@ -88,6 +88,7 @@ export async function PATCH(request: Request, context: Context) {
                     // Keep listingId as a compatibility key in immutable terms snapshots.
                     listingId: item.listingId ?? item.supplierCatalogueItemId,
                     title: source?.title ?? '',
+                    description: source?.description ?? '',
                     category: source?.category ?? '',
                     photos: source?.photos ?? '[]',
                     listedPrice: item.listing?.price?.toString() ?? null,
