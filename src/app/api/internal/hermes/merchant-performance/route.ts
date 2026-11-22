@@ -74,11 +74,11 @@ function elapsedDays(start: string, end: string): number {
   return Math.max(0, Math.floor((b - a) / DAY_MS))
 }
 
-function sumShopRows(rows: Array<{ views: number; callClicks: number; whatsappClicks: number; shareClicks: number }>) {
+function sumShopRows(rows: Array<{ _sum: { views: number | null; callClicks: number | null; whatsappClicks: number | null; shareClicks: number | null } }>) {
   return rows.reduce((total, row) => ({
-    views: total.views + row.views,
-    contact_taps: total.contact_taps + row.callClicks + row.whatsappClicks,
-    share_clicks: total.share_clicks + row.shareClicks,
+    views: total.views + (row._sum.views ?? 0),
+    contact_taps: total.contact_taps + (row._sum.callClicks ?? 0) + (row._sum.whatsappClicks ?? 0),
+    share_clicks: total.share_clicks + (row._sum.shareClicks ?? 0),
   }), { views: 0, contact_taps: 0, share_clicks: 0 })
 }
 
@@ -93,10 +93,11 @@ async function loadMerchantSnapshot(userId: string, days: 7 | 28 | 90): Promise<
   const today = kampalaDay()
   const from = shiftDay(today, -(days - 1))
   const previousFrom = shiftDay(today, -((days * 2) - 1))
-  const [shopRows, listingRows, listingAnalytics] = await Promise.all([
-    db.shopDailyAnalytics.findMany({
+  const [dailyRows, listingRows] = await Promise.all([
+    db.listingDailyAnalytics.groupBy({
+      by: ['day'],
       where: { ownerId: userId, day: { gte: previousFrom, lte: today } },
-      select: { day: true, views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
+      _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
       orderBy: { day: 'asc' },
     }),
     db.listing.findMany({
@@ -105,15 +106,24 @@ async function loadMerchantSnapshot(userId: string, days: 7 | 28 | 90): Promise<
       orderBy: { publishedAt: 'desc' },
       take: 201,
     }),
-    db.listingDailyAnalytics.groupBy({
-      by: ['listingId'],
-      where: { ownerId: userId, listingId: { not: null }, day: { gte: from, lte: today } },
-      _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
-    }),
   ])
 
-  const currentRows = shopRows.filter((row) => row.day >= from && row.day <= today)
-  const previousRows = shopRows.filter((row) => row.day >= previousFrom && row.day < from)
+  const includedListings = listingRows.slice(0, 200)
+  const includedListingIds = includedListings.map((listing) => listing.id)
+  const listingAnalytics = includedListingIds.length
+    ? await db.listingDailyAnalytics.groupBy({
+      by: ['listingId'],
+      where: {
+        ownerId: userId,
+        listingId: { in: includedListingIds },
+        day: { gte: from, lte: today },
+      },
+      _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
+    })
+    : []
+
+  const currentRows = dailyRows.filter((row) => row.day >= from && row.day <= today)
+  const previousRows = dailyRows.filter((row) => row.day >= previousFrom && row.day < from)
   const totals = sumShopRows(currentRows)
   const previousTotals = previousRows.length > 0 ? sumShopRows(previousRows) : null
 
@@ -128,7 +138,7 @@ async function loadMerchantSnapshot(userId: string, days: 7 | 28 | 90): Promise<
   }
 
   const truncatedListings = listingRows.length > 200
-  const listings = listingRows.slice(0, 200).map((listing) => {
+  const listings = includedListings.map((listing) => {
     const dayLive = kampalaDay(listing.publishedAt)
     const metrics = analyticsByListing.get(listing.id) ?? { views: 0, contactTaps: 0, shareClicks: 0 }
     const status = ['ACTIVE', 'FULFILLED', 'EXPIRED', 'ARCHIVED', 'HIDDEN'].includes(listing.status)
@@ -151,9 +161,9 @@ async function loadMerchantSnapshot(userId: string, days: 7 | 28 | 90): Promise<
     shop_totals: totals,
     shop_daily: currentRows.map((row) => ({
       day: row.day,
-      views: row.views,
-      contact_taps: row.callClicks + row.whatsappClicks,
-      share_clicks: row.shareClicks,
+      views: row._sum.views ?? 0,
+      contact_taps: (row._sum.callClicks ?? 0) + (row._sum.whatsappClicks ?? 0),
+      share_clicks: row._sum.shareClicks ?? 0,
     })),
     listings,
     previous_period_totals: previousTotals,
