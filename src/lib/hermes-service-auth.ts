@@ -29,7 +29,10 @@ async function hmacSha256(secret: string, message: string): Promise<string> {
  * The nonce is part of the signature and consumed through the shared
  * Cloudflare Durable Object rate-limit store (atomic, cross-isolate replay guard).
  */
-export async function isAuthorisedHermesRead(request: NextRequest): Promise<boolean> {
+export async function isAuthorisedHermesRead(
+  request: NextRequest,
+  consumeNonce: typeof consumeReplayKey = consumeReplayKey,
+): Promise<boolean> {
   const caller = request.headers.get('x-mudaala-hermes-caller') ?? ''
   const secretId = request.headers.get('x-mudaala-hermes-secret-id') ?? ''
   const timestamp = request.headers.get('x-mudaala-hermes-timestamp') ?? ''
@@ -51,7 +54,7 @@ export async function isAuthorisedHermesRead(request: NextRequest): Promise<bool
   // Fail closed if the shared replay guard is unavailable. This key is
   // one-way hashed by the Durable Object rate-limit adapter before storage.
   try {
-    const consumed = await consumeReplayKey(`hermes:nonce:${caller}:${nonce}`, 1, NONCE_TTL_MS)
+    const consumed = await consumeNonce(`hermes:nonce:${caller}:${nonce}`, 1, NONCE_TTL_MS)
     return consumed.ok
   } catch {
     return false
