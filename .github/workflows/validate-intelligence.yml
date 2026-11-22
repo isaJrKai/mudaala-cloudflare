@@ -97,6 +97,8 @@ jobs:
           python -m pip install -r intelligence/hermes/requirements.txt -r intelligence/hermes/dev-requirements.txt
 
       - name: Test Hermes governance core (auth, ownership, lifecycle, idempotency)
+        env:
+          HERMES_TEST_DATABASE_URL: postgres://hermes:hermes-test@127.0.0.1:5432/hermes_test
         run: python -m pytest intelligence/hermes/tests/ -q --ignore=intelligence/hermes/tests/test_storage_postgres.py
 
       - name: Test Hermes durable storage against disposable PostgreSQL
