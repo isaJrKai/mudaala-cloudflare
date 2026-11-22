@@ -22,7 +22,7 @@ type DeliveryOption = {
   isActive: boolean
 }
 
-const empty: { name: string; method: DeliveryOption['method']; district: string; area: string; fee: string; minDays: string; maxDays: string; isFastDelivery: boolean } = { name: '', method: 'SELLER_DELIVERY', district: '', area: '', fee: '0', minDays: '0', maxDays: '2', isFastDelivery: false }
+const empty: { name: string; method: DeliveryOption['method']; district: string; area: string; fee: string; minDays: string; maxDays: string; isFastDelivery: boolean } = { name: '', method: 'SELLER_DELIVERY', district: '', area: '', fee: '0', minDays: '', maxDays: '', isFastDelivery: false }
 
 export function DeliveryOptionsPanel() {
   const queryClient = useQueryClient()
@@ -93,6 +93,7 @@ export function DeliveryOptionsPanel() {
       await Promise.all(deliveryOptions.filter((option) => option.isActive !== enabled).map((option) =>
         apiPatch(`/api/my/delivery-options/${option.id}`, { isActive: enabled, ...(enabled ? {} : { isFastDelivery: false }) }),
       ))
+      if (!enabled) setForm((current) => ({ ...current, isFastDelivery: false }))
       await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
     } catch (error) {
       toast({ title: 'Could not update delivery availability', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
@@ -161,10 +162,10 @@ export function DeliveryOptionsPanel() {
         <div className="grid grid-cols-2 gap-2"><Input aria-label="Minimum days" type="number" min="0" max="60" value={form.minDays} onChange={(e) => setForm((v) => ({ ...v, minDays: e.target.value }))} /><Input aria-label="Maximum days" type="number" min="0" max="60" value={form.maxDays} onChange={(e) => setForm((v) => ({ ...v, maxDays: e.target.value }))} /></div>
       </div>
       <label className="mt-3 flex items-start gap-2 text-sm">
-        <input type="checkbox" checked={form.isFastDelivery} disabled={form.method === 'PICKUP'} onChange={(event) => setForm((current) => ({ ...current, isFastDelivery: event.target.checked }))} />
+        <input type="checkbox" checked={form.isFastDelivery} disabled={form.method === 'PICKUP' || !deliveryAvailable} onChange={(event) => setForm((current) => ({ ...current, isFastDelivery: event.target.checked }))} />
         <span><span className="font-medium">Fast delivery</span><span className="block text-xs text-muted-foreground">Requires a district or area and a clear delivery estimate. Buyers see this claim only while this option is active.</span></span>
       </label>
-      <Button className="mt-3" size="sm" disabled={saving || !form.name.trim() || Number(form.maxDays) < Number(form.minDays) || (form.isFastDelivery && !form.area.trim() && !form.district.trim())} onClick={() => void createOption()}><Plus className="mr-1 size-3.5" /> Add delivery option</Button>
+      <Button className="mt-3" size="sm" disabled={saving || !form.name.trim() || !form.minDays || !form.maxDays || Number(form.maxDays) < Number(form.minDays) || (form.isFastDelivery && !form.area.trim() && !form.district.trim())} onClick={() => void createOption()}><Plus className="mr-1 size-3.5" /> Add delivery option</Button>
       <div className="mt-4 space-y-2">
         {query.isLoading ? <p className="text-xs text-muted-foreground">Loading delivery options…</p> : null}
         {query.error ? <p className="text-xs text-destructive">Could not load delivery options.</p> : null}
