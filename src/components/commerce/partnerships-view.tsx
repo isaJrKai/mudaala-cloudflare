@@ -522,7 +522,7 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
         acceptTerms: true,
         termsVersion: application.partnership.termsVersion,
       })
-      setNotice('You accepted the supplier's terms. Complete any required first-order standards before arranging your first order.')
+      setNotice("You accepted the supplier's terms. Complete any required first-order standards before arranging your first order.")
       setTermsAccepted(false)
       onUpdated()
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not accept this partnership.') }
