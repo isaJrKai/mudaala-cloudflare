@@ -145,6 +145,35 @@ export function createHermesClient(config: HermesClientConfig | null, options: H
       }
       return call('POST', '/v1/tasks', JSON.stringify(body))
     },
+    submitMerchantPerformanceOperation(
+      request: string,
+      opts: { capability: string; periodDays: 7 | 28 | 90; idempotencyKey?: string },
+    ): Promise<HermesCallResult<HermesTaskResponse>> {
+      const trimmed = request.trim()
+      if (!trimmed || trimmed.length > 2000 || opts.capability.length < 40 || opts.capability.length > 4096) {
+        return Promise.resolve({ ok: false, reason: 'INVALID_RESPONSE' })
+      }
+      const idempotencyKey = opts.idempotencyKey ?? ('hm-merchant-' + crypto.randomUUID())
+      if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+        return Promise.resolve({ ok: false, reason: 'INVALID_RESPONSE' })
+      }
+      const body = {
+        schema_version: '1.0',
+        task_type: 'RUN_MERCHANT_PERFORMANCE_ANALYSIS',
+        skill_id: 'msk-011',
+        purpose: 'MERCHANT_PERFORMANCE',
+        payload: {
+          request: trimmed,
+          context: {
+            merchant_capability: opts.capability,
+            period_days: opts.periodDays,
+          },
+        },
+        idempotency_key: idempotencyKey,
+        budget: { max_steps: 6, max_seconds: 120, max_tool_calls: 2, max_model_tokens: 512 },
+      }
+      return call('POST', '/v1/tasks', JSON.stringify(body))
+    },
     readTask(taskId: string): Promise<HermesCallResult<HermesTaskRecord>> {
       if (!/^task-[0-9a-f]{16}$/.test(taskId)) return Promise.resolve({ ok: false, reason: 'INVALID_RESPONSE' })
       return call('GET', '/v1/tasks/' + taskId, '')
