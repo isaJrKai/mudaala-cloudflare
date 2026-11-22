@@ -28,7 +28,7 @@ async function createUser(label: string): Promise<TestUser> {
   const token = randomBytes(32).toString('hex')
   await db.session.create({ data: { id: token, userId: user.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } })
   sessionIds.push(token)
-  await db.businessProfile.create({ data: { userId: user.id, businessName: 'Wholesale test ' + label + ' shop ' + suffix, phone: user.phone } })
+  await db.businessProfile.create({ data: { userId: user.id, businessName: 'Wholesale test ' + label + ' shop ' + suffix, phone: user.phone, whatsapp: user.phone } })
   return { ...user, token }
 }
 
