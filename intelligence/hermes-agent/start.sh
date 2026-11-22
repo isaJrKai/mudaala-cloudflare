@@ -34,7 +34,13 @@ config.setdefault("mcp_servers", {})["mudaala"] = {
 # The API server defaults to powerful built-in tools. An explicit platform
 # list containing only this MCP server selects no shell, filesystem, browser,
 # web, memory or other built-in toolsets for the API-facing Hermes process.
-config.setdefault("platform_toolsets", {})["hermes-api-server"] = ["mudaala"]
+platform_toolsets = config.setdefault("platform_toolsets", {})
+if not isinstance(platform_toolsets, dict):
+    raise SystemExit("Hermes platform_toolsets must be a YAML object")
+# `api_server` is the upstream platform key; `hermes-api-server` is its
+# default, unrestricted toolset name and must never be used as the config key.
+platform_toolsets.pop("hermes-api-server", None)
+platform_toolsets["api_server"] = ["mudaala"]
 config.setdefault("agent", {})["max_turns"] = 4
 path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
 PY
