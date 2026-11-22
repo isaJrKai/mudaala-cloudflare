@@ -60,9 +60,6 @@ export async function GET(_request: Request, context: Context) {
           photoUrl: programme.wholesaler.profile?.photoUrl ?? null,
           county: programme.wholesaler.profile?.county ?? null,
           area: programme.wholesaler.profile?.area ?? null,
-          description: programme.wholesaler.profile?.description ?? null,
-          phone: programme.wholesaler.profile?.phone ?? null,
-          whatsapp: programme.wholesaler.profile?.whatsapp ?? null,
         },
         criteria: programme.criteria.map(({ id, title, description, importance, timing, evidenceType, sortOrder }) => ({ id, title, description, importance, timing, evidenceType, sortOrder })),
         // Public visitors see product teasers only. Every price and negotiated term remains private.
