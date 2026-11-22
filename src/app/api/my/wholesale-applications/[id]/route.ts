@@ -35,7 +35,7 @@ export async function PATCH(request: Request, context: Context) {
       let publicMessage: string
       if (data.action === 'MARK_UNDER_REVIEW') {
         status = 'UNDER_REVIEW'
-        publicMessage = 'The wholesaler has started reviewing your application.'
+        publicMessage = 'The supplier has started reviewing your request.'
       } else if (data.action === 'REQUEST_INFORMATION') {
         status = 'NEEDS_INFORMATION'
         publicMessage = data.message
@@ -54,10 +54,10 @@ export async function PATCH(request: Request, context: Context) {
         }
         status = data.action === 'APPROVE' ? 'APPROVED' : 'CONDITIONAL'
         publicMessage = data.action === 'APPROVE'
-          ? 'Your retailer application has been approved. Wholesale access is now available in your Partnerships workspace.'
-          : 'Your application has been approved with conditions. Review the conditions and available products in your Partnerships workspace.'
+          ? 'Your request has been approved. Review and accept the supplier's terms in Partnerships to get access.'
+          : 'Your request has been approved with conditions. Review the supplier's terms and selected products in Partnerships.'
         const programme = await tx.wholesaleProgramme.findUnique({ where: { id: application.programmeId } })
-        if (!programme) throw new ApiError(404, 'The retailer programme is no longer available.')
+        if (!programme) throw new ApiError(404, 'This supplier offer is no longer available.')
         await tx.wholesalePartnership.create({
           data: {
             programmeId: programme.id,
@@ -139,13 +139,13 @@ export async function PATCH(request: Request, context: Context) {
           userId: application.retailerId,
           type: 'RETAILER_APPLICATION_UPDATE', category: 'SOCIAL',
           priority: status === 'APPROVED' ? 'HIGH' : 'NORMAL',
-          title: status === 'APPROVED' ? 'Retailer application approved'
-            : status === 'CONDITIONAL' ? 'Retailer application approved with conditions'
+          title: status === 'APPROVED' ? 'Supplier connection approved'
+            : status === 'CONDITIONAL' ? 'Supplier connection approved with conditions'
             : status === 'NEEDS_INFORMATION' ? 'More information requested'
             : status === 'DECLINED' ? 'Retailer application update'
             : 'Application under review',
           body: publicMessage,
-          actionUrl: '/#/partnerships', actionLabel: 'View partnership',
+          actionUrl: '/#/partnerships', actionLabel: 'View supplier connection',
           dedupeKey: 'retailer-application-update:' + application.id + ':' + now.getTime(),
         },
       })
