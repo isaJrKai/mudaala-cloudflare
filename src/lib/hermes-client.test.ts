@@ -56,6 +56,37 @@ describe('Hermes HMAC client', () => {
     expect(body.payload.request).toBe('Check Mudaala platform health')
     expect(body.submitted_by).toBeUndefined()
   })
+  test('submits merchant performance with an owner-scoped capability and dedicated skill', async () => {
+    let captured: { body?: string } = {}
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      captured = { body: String(init?.body ?? '') }
+      return new Response(JSON.stringify({ task_id: 'task-0123456789abcdef', status: 'QUEUED' }), { status: 202 })
+    }
+    const client = createHermesClient(CONFIG, { fetchImpl, nowSeconds: () => 1_800_000_000 })
+    const capability = 'v1.' + 'a'.repeat(72)
+    const result = await client.submitMerchantPerformanceOperation(
+      'Analyse my shop',
+      { capability, periodDays: 28, idempotencyKey: 'merchant-task-0001' },
+    )
+    expect(result.ok).toBe(true)
+    const body = JSON.parse(captured.body ?? '{}')
+    expect(body.task_type).toBe('RUN_MERCHANT_PERFORMANCE_ANALYSIS')
+    expect(body.skill_id).toBe('msk-011')
+    expect(body.purpose).toBe('MERCHANT_PERFORMANCE')
+    expect(body.payload.context).toEqual({ merchant_capability: capability, period_days: 28 })
+    expect(body.budget.max_model_tokens).toBe(512)
+    expect(body.submitted_by).toBeUndefined()
+  })
+  test('rejects malformed merchant capabilities before network access', async () => {
+    let calls = 0
+    const client = createHermesClient(CONFIG, { fetchImpl: async () => { calls++; return new Response('{}') } })
+    const result = await client.submitMerchantPerformanceOperation(
+      'Analyse my shop',
+      { capability: 'bad', periodDays: 28 },
+    )
+    expect(result).toEqual({ ok: false, reason: 'INVALID_RESPONSE' })
+    expect(calls).toBe(0)
+  })
   test('HMAC signs exact request method, path, timestamp and body', async () => {
     const signed = await signHermesRequest(CONFIG, {
       method: 'GET',
