@@ -46,9 +46,7 @@ CREATE UNIQUE INDEX "WholesaleProgrammeProduct_programmeId_supplierCatalogueItem
 CREATE INDEX "WholesaleProgrammeProduct_supplierCatalogueItemId_idx"
   ON public."WholesaleProgrammeProduct"("supplierCatalogueItemId");
 
--- The relationship now grants access to either kind of product, not only public Listings.
-ALTER TABLE public."WholesalePartnership"
-  RENAME COLUMN "allowedListingIds" TO "allowedProductIds";
+-- The Prisma field maps to the existing allowedListingIds column; no physical rename is needed.
 
 ALTER TABLE public."SupplierCatalogueItem" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY deny_direct_api_clients
