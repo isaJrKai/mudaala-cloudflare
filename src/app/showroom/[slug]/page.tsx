@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { StandaloneShowroom } from '@/components/showroom/standalone-showroom'
 import { db, withRequestDb } from '@/lib/db'
+import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic'
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params
   const showroom = await withRequestDb(() => db.shopShowroom.findFirst({
-    where: { slug, status: 'PUBLISHED', publishedAt: { lte: new Date() } },
+    where: { slug, status: 'PUBLISHED', publishedAt: { lte: new Date() }, user: { is: publicShopOwnerWhere } },
     select: {
       title: true, headline: true, introduction: true, coverPhotoUrl: true, photos: true,
       user: { select: { profile: { select: { businessName: true } } } },
