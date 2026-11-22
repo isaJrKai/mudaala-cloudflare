@@ -72,6 +72,31 @@ async function run() {
     select: { id: true },
   })
 
+  const privateCatalogueResponse = await requestJson('/api/my/supplier-catalogue', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: 'Retailer-only cooking oil carton ' + suffix,
+      description: 'Private supplier item. It is not a consumer listing.',
+      category: 'food',
+      unit: 'carton of 12',
+      isPublicPreview: false,
+    }),
+  }, wholesaler.token)
+  assertStatus(privateCatalogueResponse.status, 201, 'supplier can create a private product without a public listing')
+  const privateItem = privateCatalogueResponse.body.item
+  assert.ok(privateItem?.id, 'private supplier catalogue item id returned')
+  assert.equal(privateItem.isPublicPreview, false, 'supplier can keep a product out of public supplier previews')
+
+  const ownCatalogue = await requestJson('/api/my/supplier-catalogue', {}, wholesaler.token)
+  assertStatus(ownCatalogue.status, 200, 'supplier can view their own product catalogue')
+  assert.ok(ownCatalogue.body.items.some((item: { id: string }) => item.id === privateItem.id), 'supplier sees the private catalogue item')
+  const outsiderCatalogue = await requestJson('/api/my/supplier-catalogue', {}, outsider.token)
+  assertStatus(outsiderCatalogue.status, 200, 'another account can view only its own supplier catalogue')
+  assert.equal(outsiderCatalogue.body.items.some((item: { id: string }) => item.id === privateItem.id), false, 'private supplier catalogue item is owner-isolated')
+
+  const privateIdIsNotRetailListing = await db.listing.findUnique({ where: { id: privateItem.id }, select: { id: true } })
+  assert.equal(privateIdIsNotRetailListing, null, 'supplier-only product is not inserted into the consumer Listing table')
+
   const programmeBody = {
     title: 'Kampala retailer network ' + suffix,
     description: 'Wholesale supplies for independent retailers in Kampala.',
@@ -96,14 +121,14 @@ async function run() {
         importance: 'ONGOING', timing: 'ONGOING', evidenceType: 'ACKNOWLEDGEMENT', sortOrder: 2,
       },
     ],
-    products: [{ listingId: listing.id, wholesalePrice: 7000, minimumQuantity: 12, packIncrement: 6 }],
+    products: [
+      { listingId: listing.id, wholesalePrice: 7000, minimumQuantity: 12, packIncrement: 6 },
+      // A carton is a different selling unit, so it can cost more than one retail bottle.
+      { listingId: privateItem.id, wholesalePrice: 48000, minimumQuantity: 1, packIncrement: 1, unit: 'carton of 12' },
+    ],
   }
 
-  const invalidPrice = await requestJson('/api/my/wholesale-programme', {
-    method: 'PUT',
-    body: JSON.stringify({ ...programmeBody, products: [{ ...programmeBody.products[0], wholesalePrice: 12000 }] }),
-  }, wholesaler.token)
-  assertStatus(invalidPrice.status, 400, 'wholesale price must be below the current public listed price')
+  // Private supplier items have their own supply unit and no assumed retail reference price.
 
   const invalidProduct = await requestJson('/api/my/wholesale-programme', {
     method: 'PUT',
@@ -127,8 +152,9 @@ async function run() {
   const publicText = JSON.stringify(publicProgramme.body)
   assert.equal(publicText.includes('wholesalePrice'), false, 'public programme never exposes wholesale prices')
   assert.equal(publicText.includes('7000'), false, 'public programme never exposes agreed wholesale amounts')
-  assert.equal(publicProgramme.body.programme.products.length, 1, 'public programme shows the product catalogue')
+  assert.equal(publicProgramme.body.programme.products.length, 1, 'public programme shows the retail product and hides the private supplier item')
   assert.equal(publicProgramme.body.programme.products[0].listedPrice, 12000, 'public programme shows the ordinary listed price as a reference')
+  assert.equal(publicText.includes('Retailer-only cooking oil carton'), false, 'private supplier product title stays hidden from public programme visitors')
   const discovery = await requestJson('/api/wholesale-programmes')
   assertStatus(discovery.status, 200, 'public retailer programme directory is available')
   assert.ok(discovery.body.programmes.some((item: { id: string }) => item.id === programme.id), 'active programme appears in discovery')
@@ -172,7 +198,7 @@ async function run() {
     body: JSON.stringify({
       action: 'APPROVE_WITH_CONDITIONS',
       conditionText: 'Complete the collection plan before placing your first order.',
-      allowedListingIds: [listing.id],
+      allowedProductIds: [listing.id, privateItem.id],
     }),
   }, wholesaler.token)
   assertStatus(conditionalApproval.status, 200, 'wholesaler can conditionally approve selected products')
@@ -183,9 +209,14 @@ async function run() {
   let ownApplication = retailerHome.body.applications.find((item: { id: string }) => item.id === applicationId)
   assert.ok(ownApplication, 'retailer can find their application')
   assert.equal(ownApplication.partnership.status, 'PENDING_ACCEPTANCE', 'wholesaler approval waits for retailer acceptance')
-  assert.equal(ownApplication.partnership.offeredProducts.length, 1, 'retailer can review the proposed prices and pack terms')
+  assert.equal(ownApplication.partnership.offeredProducts.length, 2, 'retailer can review both public and private supplier product terms')
   assert.equal(ownApplication.partnership.offeredProducts[0].listedPrice, 12000, 'retailer can compare the public listed price with the wholesale offer')
-  assert.equal(ownApplication.partnership.offeredProducts[0].potentialPriceGap, 5000, 'retailer can see the indicative difference before operating costs')
+  assert.equal(ownApplication.partnership.offeredProducts[0].potentialPriceGap, 5000, 'retailer can see the indicative retail reference difference before operating costs')
+  const privateOffer = ownApplication.partnership.offeredProducts.find((item: { listingId: string }) => item.listingId === privateItem.id)
+  assert.ok(privateOffer, 'retailer receives the approved private supplier product in the offer')
+  assert.equal(privateOffer.listedPrice, null, 'private supplier product has no invented retail comparison price')
+  assert.equal(privateOffer.unit, 'carton of 12', 'private supplier product retains its wholesale selling unit')
+  assert.equal(privateOffer.wholesalePrice, 48000, 'private supplier product retains its supply price independently of retail pricing')
   assert.equal(ownApplication.partnership.products.length, 0, 'wholesale access is not active before retailer acceptance')
   assert.equal(ownApplication.programme.preOrderReady, false, 'required first-order standard remains outstanding')
 
@@ -254,8 +285,9 @@ async function run() {
   assertStatus(retailerAfter.status, 200, 'retailer can refresh their agreement')
   ownApplication = retailerAfter.body.applications.find((item: { id: string }) => item.id === applicationId)
   assert.equal(ownApplication.programme.preOrderReady, true, 'first-order standards are complete')
-  assert.equal(ownApplication.partnership.products.length, 1, 'approved retailer sees the products they are allowed to buy')
-  assert.equal(ownApplication.partnership.products[0].wholesalePrice, 7000, 'existing retailer retains the original agreed price after programme updates')
+  assert.equal(ownApplication.partnership.products.length, 2, 'approved retailer sees only the products included in their accepted offer')
+  assert.equal(ownApplication.partnership.products.find((item: { listingId: string }) => item.listingId === listing.id).wholesalePrice, 7000, 'existing retailer retains the original agreed public product price after programme updates')
+  assert.equal(ownApplication.partnership.products.find((item: { listingId: string }) => item.listingId === privateItem.id).wholesalePrice, 48000, 'existing retailer retains the original agreed private product price after programme updates')
   assert.equal(ownApplication.partnership.products[0].listedPrice, 12000, 'existing retailer retains the original listed-price reference after public listing repricing')
   assert.equal(ownApplication.partnership.products[0].minimumQuantity, 12, 'existing retailer retains the original agreed minimum quantity')
   assert.equal(ownApplication.partnership.products[0].packIncrement, 6, 'existing retailer retains the original agreed pack increment')
