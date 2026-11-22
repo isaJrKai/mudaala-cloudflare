@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 type Programme = {
   id: string; title: string; description: string; serviceArea: string | null
   openingOrderMinimum: number | null; reorderOrderMinimum: number | null
-  wholesaler: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null; description: string | null; phone: string | null; whatsapp: string | null }
+  supplier: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null; description: string | null; phone: string | null; whatsapp: string | null }
   criteria: Array<{ id: string; title: string; description: string; importance: string; timing: string; evidenceType: string }>
   products: Array<{ listingId: string; title: string; description: string; category: string; listedPrice: number | null; unit: string | null; photos: string[] }>; hasPrivateProducts?: boolean
 }
@@ -40,15 +40,15 @@ export function RetailerProgrammeView({ programmeId }: { programmeId: string }) 
   })
 
   if (programmeQuery.isLoading) return <div className="mx-auto max-w-3xl space-y-4"><Skeleton className="h-12 w-64" /><Skeleton className="h-64" /></div>
-  if (programmeQuery.isError || !programme) return <section className="mx-auto max-w-xl rounded-2xl border bg-card p-8 text-center"><h1 className="text-xl font-semibold">Programme unavailable</h1><p className="mt-2 text-sm text-muted-foreground">This supplier is not currently accepting retailer connections.</p><Button className="mt-4" variant="outline" onClick={() => navigate({ name: 'browse' })}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to Explore</Button></section>
+  if (programmeQuery.isError || !programme) return <section className="mx-auto max-w-xl rounded-2xl border bg-card p-8 text-center"><h1 className="text-xl font-semibold">Supplier unavailable</h1><p className="mt-2 text-sm text-muted-foreground">This supplier is not currently accepting retailer connections.</p><Button className="mt-4" variant="outline" onClick={() => navigate({ name: 'browse' })}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to Explore</Button></section>
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <button type="button" onClick={() => navigate({ name: 'browse' })} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" aria-hidden /> Back to Explore</button>
       <header className="rounded-2xl border bg-card p-5 sm:p-7">
         <div className="flex items-center gap-3">
-          <span className="flex size-12 items-center justify-center overflow-hidden rounded-xl bg-secondary">{programme.wholesaler.photoUrl ? <img src={programme.wholesaler.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
-          <div><p className="text-xs text-muted-foreground">Supplier</p><p className="font-semibold">{programme.wholesaler.name}</p><p className="text-xs text-muted-foreground">{[programme.wholesaler.area, programme.wholesaler.county, programme.serviceArea].filter(Boolean).join(' · ')}</p></div>
+          <span className="flex size-12 items-center justify-center overflow-hidden rounded-xl bg-secondary">{programme.supplier.photoUrl ? <img src={programme.supplier.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
+          <div><p className="text-xs text-muted-foreground">Supplier</p><p className="font-semibold">{programme.supplier.name}</p><p className="text-xs text-muted-foreground">{[programme.supplier.area, programme.supplier.county, programme.serviceArea].filter(Boolean).join(' · ')}</p></div>
         </div>
         <h1 className="mt-6 text-3xl font-semibold tracking-tight">{programme.title}</h1>
         {programme.description ? <p className="mt-3 max-w-2xl whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{programme.description}</p> : null}
