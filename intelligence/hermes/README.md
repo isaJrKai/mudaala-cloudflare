@@ -58,7 +58,7 @@ enabled}`); secrets are provisioned by the operator, never committed.
 
 ## NousResearch runtime connection
 
-- `hermes/nous_backend.py` sends bounded tasks to the actual NousResearch Hermes Agent API server; it does not implement another agent.
+- `hermes/nous_backend.py` sends bounded tasks to the actual NousResearch Hermes Agent API server; it does not implement another agent. Before every inference it verifies the live API-server toolset and refuses to prompt the model unless exactly the two approved Mudaala tools are enabled.
 - `hermes/mcp_server.py` exposes only `get_platform_health` and `get_platform_overview` over the private MCP endpoint.
 - The Mudaala application endpoints under `/api/internal/hermes/*` authenticate a dedicated HMAC identity and return aggregate data only.
 - The MCP bridge signs a fresh random nonce into every application-facing HMAC request; Mudaala verifies the nonce and atomically consumes it through the shared Durable Object replay guard. Replays and replay-guard outages fail closed.
