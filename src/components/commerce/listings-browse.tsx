@@ -341,15 +341,19 @@ export function ListingsBrowse() {
             </span>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 shrink-0 px-2 text-xs"
-          onClick={() => setFilters({ category: group.key, q: '', page: 1 })}
-        >
-          View category
-        </Button>
+        {group.items.length > 0 ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 shrink-0 px-2 text-xs"
+            onClick={() => setFilters({ category: group.key, q: '', page: 1 })}
+          >
+            View products
+          </Button>
+        ) : group.shops.length > 0 ? (
+          <span className="shrink-0 text-[11px] text-muted-foreground">Shop discovery</span>
+        ) : null}
       </div>
       {group.items.length > 0 ? renderListingGrid(group.items, index === 0) : (
         <p className="rounded-md bg-secondary/25 px-2.5 py-2 text-xs text-muted-foreground">
