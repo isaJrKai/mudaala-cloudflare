@@ -3484,6 +3484,10 @@ async function main() {
       isFastDelivery: true,
     }, orderSeller)
     const deliveryOptionId = deliveryRes.json?.option?.id ?? ''
+    const invalidFastUpdate = deliveryOptionId
+      ? await call('PATCH', `/api/my/delivery-options/${deliveryOptionId}`, { area: null, district: null }, orderSeller)
+      : { status: 0, json: null }
+    ok('fast delivery cannot lose its configured service area', invalidFastUpdate.status === 400)
     const publicDelivery = await call('GET', `/api/shops/${orderSeller.user!.id}/delivery-options`)
     ok('21a.2 seller can configure an area, estimate and fast-delivery claim', deliveryRes.status === 201 && Boolean(deliveryOptionId) && deliveryRes.json?.option?.isFastDelivery === true)
     ok('21a.2a public shop exposes fast delivery only for the configured option', publicDelivery.status === 200 && publicDelivery.json?.options?.some((option: any) => option.id === deliveryOptionId && option.isFastDelivery === true && option.area === 'Central'))
