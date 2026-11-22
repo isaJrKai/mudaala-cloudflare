@@ -168,6 +168,13 @@ Every finding must include the affected user, exact journey, evidence/source, se
 
 **Completion means the audit register is fully classified and every essential/high-severity finding is either fixed and verified or explicitly blocked with its owner and evidence.** It does not mean implementing every Shopify feature. No new feature should be started merely because Shopify offers it.
 
+
+### Initial implementation inventory — showroom templates
+
+The source inventory confirms 20 registered template IDs in `src/lib/showroom/templates.ts`. However, all published showroom pages currently render through the same `StandaloneShowroom` component in `src/components/showroom/standalone-showroom.tsx`. Template-specific configuration changes hero treatment, product layout, typography, image ratio, surface and accent; it does not select 20 independently implemented page compositions. The seller selector in `src/app/seller/showrooms/page.tsx` uses template-specific tile arrangements and descriptions, but its previews are abstract layout blocks rather than a rendering of each completed customer-facing showroom.
+
+This is a **verified implementation finding**, not yet a final quality verdict: the shared renderer may be a reasonable technical foundation, but the 20 customer experiences must be checked against the agreed requirement that each showroom stand alone as a distinctive, complete, premium shop. The audit must test each template with real shop content and products at desktop and mobile widths, including navigation, product detail/contact handoff, empty/low inventory, share metadata and published URL. Do not count 20 configuration records as proof of 20 finished showroom experiences.
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
