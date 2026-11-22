@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import secrets
 import time
 from typing import Any
 
@@ -30,13 +31,15 @@ def _signed_headers(path: str) -> dict[str, str]:
     secret_id = _required("MUDAALA_HERMES_TOOL_SECRET_ID")
     secret = _required("MUDAALA_HERMES_TOOL_SECRET")
     timestamp = str(int(time.time()))
+    nonce = secrets.token_hex(16)
     body_hash = hashlib.sha256(b"").hexdigest()
-    canonical = "\n".join([caller, secret_id, "GET", path, timestamp, body_hash])
+    canonical = "\n".join([caller, secret_id, "GET", path, timestamp, nonce, body_hash])
     signature = hmac.new(secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     return {
         "x-mudaala-hermes-caller": caller,
         "x-mudaala-hermes-secret-id": secret_id,
         "x-mudaala-hermes-timestamp": timestamp,
+        "x-mudaala-hermes-nonce": nonce,
         "x-mudaala-hermes-signature": signature,
     }
 
