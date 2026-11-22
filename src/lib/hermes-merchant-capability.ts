@@ -20,7 +20,15 @@ type MerchantTaskClaims = {
   taskId: string
   exp: number
 }
+type SupplierRestockClaims = {
+  v: 1
+  scope: 'supplier_restock:read'
+  sub: string
+  exp: number
+  jti: string
+}
 export type VerifiedMerchantAnalyticsCapability = MerchantAnalyticsClaims
+export type VerifiedSupplierRestockCapability = SupplierRestockClaims
 
 function capabilityKey(): Buffer {
   const secret = process.env.HERMES_MERCHANT_CAPABILITY_SECRET
@@ -30,7 +38,7 @@ function capabilityKey(): Buffer {
   return createHash('sha256').update(secret, 'utf8').digest()
 }
 
-function seal(payload: MerchantAnalyticsClaims | MerchantTaskClaims): string {
+function seal(payload: MerchantAnalyticsClaims | MerchantTaskClaims | SupplierRestockClaims): string {
   const nonce = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', capabilityKey(), nonce)
   cipher.setAAD(AAD)
@@ -87,6 +95,34 @@ export function verifyMerchantAnalyticsCapability(token: string): VerifiedMercha
     typeof claims.jti !== 'string' || !/^[a-f0-9]{32}$/.test(claims.jti)
   ) return null
   return claims as VerifiedMerchantAnalyticsCapability
+}
+
+export function createSupplierRestockCapability(userId: string): string {
+  if (typeof userId !== 'string' || !userId.trim() || userId.length > 128) {
+    throw new Error('A valid signed-in retailer is required')
+  }
+  return seal({
+    v: 1,
+    scope: 'supplier_restock:read',
+    sub: userId,
+    exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
+    jti: randomBytes(16).toString('hex'),
+  })
+}
+
+export function verifySupplierRestockCapability(token: string): VerifiedSupplierRestockCapability | null {
+  const value = open(token)
+  if (!value || typeof value !== 'object') return null
+  const claims = value as Partial<SupplierRestockClaims>
+  if (
+    claims.v !== 1 ||
+    claims.scope !== 'supplier_restock:read' ||
+    typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128 ||
+    typeof claims.exp !== 'number' || !Number.isSafeInteger(claims.exp) ||
+    claims.exp <= Math.floor(Date.now() / 1000) ||
+    typeof claims.jti !== 'string' || !/^[a-f0-9]{32}$/.test(claims.jti)
+  ) return null
+  return claims as VerifiedSupplierRestockCapability
 }
 
 export function createMerchantTaskAccessCapability(userId: string, taskId: string): string {
