@@ -445,3 +445,8 @@ This dated follow-up supersedes the earlier statements above that PRs #372 and #
 - **Still open:** production backup/export plus isolated restore drill (requires an explicitly approved safe backup destination and restore plan); real-phone QR/layout/call/WhatsApp checks; feedback notification delivery confirmation; and continued observation/root-cause classification of the six CPU exits. No production backup was exported and no customer data or settings were changed during this follow-up.
 
 **Updated release decision:** PRs #372 and #374 are merged and the guarded deployment plus listed live checks passed. The cookie-bearing auth regression and previously unknown upload smoke are now verified on the deployed release. Keep the execution freeze on unrelated storefront work, further migrations, and additional deployment until the remaining recovery, device/notification, and reliability gates above are explicitly resolved. The Shopify-informed simplicity document PR #371 remains a separate product-design record; it does not authorize the storefront redesign.
+
+
+### Latest-version post-deploy telemetry — 2026-11-22
+
+The guarded deployment run #45015951262 deployed Worker version `fa8d7ea8-6fdb-4c25-be62-30e74367c745`. A read-only Workers Observability query scoped to that exact version over the first three hours after deployment returned **0 `exceededCpu` events and 0 HTTP 5xx events**. This is a bounded clean sample for the new version; the six CPU-limit exits recorded earlier belonged to the prior version 367 and are not evidence of recurrence on the newly deployed version. Continue observation beyond this initial window before claiming sustained reliability.
