@@ -113,7 +113,7 @@ async function signedMerchantPost() {
   const bodyHash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
   const timestamp = String(Math.floor(Date.now() / 1000))
   const nonce = 'abcdef0123456789abcdef0123456789'
-  const canonical = [CALLER, SECRET_ID, 'POST', path, timestamp, nonce, bodyHash].join('\\n')
+  const canonical = [CALLER, SECRET_ID, 'POST', path, timestamp, nonce, bodyHash].join('\n')
   const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(SECRET),
