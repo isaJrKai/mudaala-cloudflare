@@ -114,6 +114,8 @@ All writes call existing Mudaala application services. Hermes receives no direct
 
 The Nous runtime must be isolated at the process/container/VM boundary appropriate to the threat model. Do not share one unrestricted personal-agent process across merchants. A tool allowlist inside an LLM process is not sufficient containment. The first runtime should expose only the reviewed Mudaala MCP tools required by the current task.
 
+The upstream Nous API server is an OpenAI-compatible service, not a tenant-aware Mudaala policy engine. It can expose terminal and file tools, and its own security model defines Hermes Agent as single-tenant. Do not expose its API directly to Mudaala browsers or treat a shared API key, profile name, task prompt or in-process tool filter as tenant isolation. Mudaala calls it only from the control-plane backend over a private service network. The runtime receives only a task-scoped capability for the Mudaala MCP gateway; OS-level isolation and restricted network/filesystem access remain mandatory.
+
 ## 7. Operations & Governance interface
 
 A separate, human-only governance surface should provide:
