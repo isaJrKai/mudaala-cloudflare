@@ -118,3 +118,38 @@ describe('Hermes HMAC client', () => {
     expect(calls).toBe(0)
   })
 })
+
+
+test('submits a supplier restock analysis using only the encrypted retailer capability', async () => {
+  let captured: { body?: string } = {}
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    captured = { body: String(init?.body ?? '') }
+    return new Response(JSON.stringify({ task_id: 'task-0123456789abcdef', status: 'QUEUED' }), { status: 202 })
+  }
+  const client = createHermesClient(CONFIG, { fetchImpl, nowSeconds: () => 1_800_000_000 })
+  const capability = 'v1.' + 'r'.repeat(72)
+  const result = await client.submitSupplierRestockOperation(
+    'Compare my inventory with accepted supplier terms',
+    { capability, idempotencyKey: 'restock-task-0001' },
+  )
+  expect(result.ok).toBe(true)
+  const body = JSON.parse(captured.body ?? '{}')
+  expect(body.task_type).toBe('RUN_SUPPLIER_RESTOCK_ANALYSIS')
+  expect(body.skill_id).toBe('msk-012')
+  expect(body.purpose).toBe('SUPPLIER_RESTOCK')
+  expect(body.payload.context).toEqual({ supplier_restock_capability: capability })
+  expect(body.payload.retailer_id).toBeUndefined()
+  expect(body.submitted_by).toBeUndefined()
+  expect(body.budget.max_tool_calls).toBe(2)
+})
+
+test('rejects invalid supplier restock capabilities before making a network request', async () => {
+  let calls = 0
+  const client = createHermesClient(CONFIG, { fetchImpl: async () => { calls++; return new Response('{}') } })
+  const result = await client.submitSupplierRestockOperation(
+    'Compare stock',
+    { capability: 'short' },
+  )
+  expect(result).toEqual({ ok: false, reason: 'INVALID_RESPONSE' })
+  expect(calls).toBe(0)
+})
