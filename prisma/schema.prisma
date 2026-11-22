@@ -838,15 +838,24 @@ model Sale {
   currency  String     @default("UGX")
   soldAt    DateTime   @default(now())
   notes     String?
+  enquiryId String?
+  enquiry   Enquiry?   @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
+  attribution String  @default("UNATTRIBUTED") // MUDAALA_ENQUIRY | WALK_IN | UNATTRIBUTED
+  buyerConfirmedAt DateTime?
+  buyerConfirmationChannel String? // TELEGRAM | SMS | WEB
+  buyerKey String? // peppered SHA-256 identity digest; never expose in API responses
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
 
   items     SaleItem[]
   movements StockMovement[]
+  confirmations SaleConfirmation[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, soldAt])
   @@index([userId, status, soldAt])
+  @@index([enquiryId])
+  @@index([userId, buyerConfirmedAt])
 }
 
 // Snapshots keep past sales readable even if the product is later renamed or
@@ -867,6 +876,24 @@ model SaleItem {
 
   @@index([saleId])
   @@index([productId, createdAt])
+}
+
+// A short-lived, single-use buyer capability. Only the token digest is stored;
+// the raw token is returned once and never persisted.
+model SaleConfirmation {
+  id        String   @id @default(cuid())
+  saleId    String
+  sale      Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  channel   String   // TELEGRAM | SMS | WEB
+  outcome   String?  // CONFIRMED | DISPUTED | EXPIRED
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([saleId, createdAt])
+  @@index([expiresAt])
 }
 
 // Append-only stock history. Corrections and returns are new signed entries,
@@ -1164,6 +1191,7 @@ model Enquiry {
   affiliateReferralId String?
   affiliateReferral   AffiliateReferral? @relation(fields: [affiliateReferralId], references: [id], onDelete: SetNull)
   affiliateConversions AffiliateConversion[]
+  sales               Sale[]
   merchant           User     @relation("EnquiryMerchant", fields: [merchantId], references: [id], onDelete: Cascade)
   shopper            User?    @relation("EnquiryShopper", fields: [shopperId], references: [id], onDelete: SetNull)
   messages           EnquiryMessage[]
