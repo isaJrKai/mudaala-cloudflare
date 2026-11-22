@@ -16,7 +16,7 @@ export async function GET(_request: Request, context: Context) {
     if (!seller) throw new ApiError(404, 'Shop not found')
     const options = await db.deliveryOption.findMany({
       where: { sellerId: id, isActive: true },
-      select: { id: true, name: true, method: true, district: true, area: true, fee: true, minDays: true, maxDays: true },
+      select: { id: true, name: true, method: true, district: true, area: true, fee: true, minDays: true, maxDays: true, isFastDelivery: true },
       orderBy: [{ fee: 'asc' }, { minDays: 'asc' }],
     })
     return jsonOk({ options: options.map((option) => ({ ...option, fee: Number(option.fee) })) })
