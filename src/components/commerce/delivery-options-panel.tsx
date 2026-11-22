@@ -29,9 +29,14 @@ export function DeliveryOptionsPanel() {
   const { toast } = useToast()
   const [form, setForm] = useState(empty)
   const [saving, setSaving] = useState(false)
+  const profileQuery = useQuery({
+    queryKey: ['profile'],
+    queryFn: () => apiGet<{ profile: { id: string } | null }>('/api/profile'),
+  })
   const query = useQuery({
     queryKey: ['delivery-options'],
     queryFn: () => apiGet<{ options: DeliveryOption[] }>('/api/my/delivery-options'),
+    enabled: Boolean(profileQuery.data?.profile),
   })
   const options = query.data?.options ?? []
   const deliveryOptions = options.filter((option) => option.method !== 'PICKUP')
@@ -138,6 +143,8 @@ export function DeliveryOptionsPanel() {
       toast({ title: 'Could not update fast delivery', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
     }
   }
+
+  if (!profileQuery.data?.profile) return null
 
   return (
     <section className="rounded-xl border border-border/80 bg-card p-4 sm:p-5">
