@@ -1,8 +1,9 @@
 """Read-only MCP tools for the isolated NousResearch Hermes Agent.
 
 No database credentials are available here. The tools call narrow Mudaala
-application endpoints through the signed service identity. Merchant analytics
-requires an encrypted, short-lived capability minted for the signed-in owner.
+application endpoints through the signed service identity. Merchant and
+supplier-restock reads require short-lived encrypted capabilities minted for
+the currently signed-in account.
 """
 from __future__ import annotations
 
@@ -124,6 +125,21 @@ def get_my_merchant_performance(capability: str) -> dict[str, Any]:
         raise ValueError("A valid owner-scoped merchant capability is required")
     return _post_mudaala(
         "/api/internal/hermes/merchant-performance",
+        {"capability": capability},
+    )
+
+
+@mudaala.tool(title="Get my supplier restock context", annotations=READ_ONLY)
+def get_my_supplier_restock_context(capability: str) -> dict[str, Any]:
+    """Read only the signed-in retailer's accepted supplier agreements and inventory.
+
+    Mudaala mints the encrypted capability from the retailer's authenticated session.
+    Never request or accept a retailer id, supplier id, phone number or shop name.
+    """
+    if not isinstance(capability, str) or not (40 <= len(capability) <= 4096):
+        raise ValueError("A valid retailer-scoped restock capability is required")
+    return _post_mudaala(
+        "/api/internal/hermes/supplier-restock",
         {"capability": capability},
     )
 

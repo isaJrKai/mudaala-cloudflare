@@ -51,6 +51,8 @@
     "src/lib/hermes-service-auth.test.ts",
     "src/lib/hermes-merchant-capability.test.ts",
     "src/app/api/internal/hermes/merchant-performance/route.test.ts",
-    "src/app/api/hermes/merchant-performance/route.test.ts"
+    "src/app/api/hermes/merchant-performance/route.test.ts",
+    "src/app/api/internal/hermes/supplier-restock/route.test.ts",
+    "src/app/api/hermes/supplier-restock/route.test.ts"
   ]
 }

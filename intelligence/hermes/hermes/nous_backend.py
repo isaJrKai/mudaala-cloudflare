@@ -13,10 +13,12 @@ from .contracts import BudgetExceeded, TaskResult
 
 TASK_TYPE = "RUN_PLATFORM_OPERATION"
 MERCHANT_ANALYTICS_TASK_TYPE = "RUN_MERCHANT_PERFORMANCE_ANALYSIS"
+SUPPLIER_RESTOCK_TASK_TYPE = "RUN_SUPPLIER_RESTOCK_ANALYSIS"
 EXPECTED_API_SERVER_TOOLS = frozenset({
     "mcp__mudaala__get_platform_health",
     "mcp__mudaala__get_platform_overview",
     "mcp__mudaala__get_my_merchant_performance",
+    "mcp__mudaala__get_my_supplier_restock_context",
 })
 
 SYSTEM_PROMPT = """You are the NousResearch Hermes Agent operating internally for Mudaala.
@@ -132,7 +134,7 @@ class NousHermesBackend:
         return actual
 
     def handles(self, task_type: str) -> bool:
-        return self.enabled and task_type in {TASK_TYPE, MERCHANT_ANALYTICS_TASK_TYPE}
+        return self.enabled and task_type in {TASK_TYPE, MERCHANT_ANALYTICS_TASK_TYPE, SUPPLIER_RESTOCK_TASK_TYPE}
 
     def execute(self, task_type: str, payload: dict[str, Any], budget: BudgetState) -> TaskResult:
         if not self.handles(task_type):
@@ -148,7 +150,9 @@ class NousHermesBackend:
             raise ValueError("PLATFORM_OPERATION_CONTEXT_INVALID")
 
         merchant_operation = task_type == MERCHANT_ANALYTICS_TASK_TYPE
+        supplier_restock_operation = task_type == SUPPLIER_RESTOCK_TASK_TYPE
         merchant_capability = None
+        supplier_restock_capability = None
         if merchant_operation:
             merchant_capability = context.get("merchant_capability")
             period_days = context.get("period_days")
@@ -165,6 +169,30 @@ class NousHermesBackend:
                 "Never ask for or attempt to access another merchant. Do not make cross-shop comparisons. The returned "
                 "metrics are aggregate-only. A view or contact tap is not proof of a sale, order, payment or revenue. "
                 "Clearly state missing data. You may recommend actions but cannot edit listings, send messages or change data."
+            )
+        elif supplier_restock_operation:
+            supplier_restock_capability = context.get("supplier_restock_capability")
+            if not isinstance(supplier_restock_capability, str) or not (40 <= len(supplier_restock_capability) <= 4096):
+                raise ValueError("SUPPLIER_RESTOCK_CAPABILITY_REQUIRED")
+            allowed_tools = ["get_my_supplier_restock_context"]
+            system_prompt = SYSTEM_PROMPT + "\n\n" + (
+                "RETAILER-SCOPED RESTOCK MODE: Analyse only the currently signed-in retailer's own inventory and "
+                "the accepted supplier agreements returned by Mudaala. Call get_my_supplier_restock_context exactly "
+                "once, passing supplier_restock_capability unchanged. It is an opaque encrypted grant: never reveal, "
+                "quote, decode, store or include it in your answer. Never request, infer or choose retailer, supplier, "
+                "shop or product IDs. Use only products explicitly included in immutable accepted terms and only "
+                "partnerships whose status and acceptance are confirmed by the tool. Required BEFORE_FIRST_ORDER "
+                "criteria must be satisfied; treat blocked suppliers as unavailable for recommendations. Compare "
+                "a retailer product with a supplier offer only when the returned name, linked listing context, unit "
+                "or other evidence supports the match. Similar names alone are not proof; label uncertain matches "
+                "and ask the retailer to confirm them. Treat a recorded stock_on_hand of 0 as ZERO_STOCK even if "
+                "its reorder threshold is unknown. UNKNOWN_STOCK_BALANCE is not zero. A missing/zero reorder "
+                "threshold is not evidence of healthy or empty stock, and untracked products have no usable stock "
+                "signal. Do not invent matches, demand, target stock, order quantities, prices, currency or totals. "
+                "If no target stock or demand basis is provided, exact restock quantity is unknown. Supplier live "
+                "availability is not confirmed by this read. Explain accepted MOQ, pack increment, reorder minimum "
+                "and payment terms only when returned. This is analysis only: never place orders or reservations, "
+                "contact suppliers, send notifications, make payments, or change stock or commerce records."
             )
         else:
             allowed_tools = ["get_platform_health", "get_platform_overview"]
@@ -268,8 +296,9 @@ class NousHermesBackend:
             total_tokens = 0
 
         safe_content = content.strip()
-        if merchant_capability:
-            safe_content = safe_content.replace(merchant_capability, "[redacted]")
+        for sensitive_capability in (merchant_capability, supplier_restock_capability):
+            if sensitive_capability:
+                safe_content = safe_content.replace(sensitive_capability, "[redacted]")
         return TaskResult(
             summary=safe_content[:400],
             confidence=None,

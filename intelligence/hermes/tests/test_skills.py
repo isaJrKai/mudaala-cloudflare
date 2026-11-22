@@ -11,7 +11,7 @@ SKILLS_DIR = __import__("pathlib").Path(__file__).resolve().parent.parent / "ski
 
 def test_repository_skills_load_and_are_valid():
     registry = SkillRegistry(SKILLS_DIR)
-    assert registry.ids() == ["msk-001", "msk-006", "msk-010", "msk-011"]
+    assert registry.ids() == ["msk-001", "msk-006", "msk-010", "msk-011", "msk-012"]
     msk001 = registry.get("msk-001")
     assert msk001.status == "active"
     assert "call_paid_model_apis" in msk001.forbidden_actions
@@ -27,6 +27,11 @@ def test_repository_skills_load_and_are_valid():
     assert msk011.task_types == ["RUN_MERCHANT_PERFORMANCE_ANALYSIS"]
     assert msk011.allowed_tools == ["get_my_merchant_performance"]
     assert "read_another_merchants_data" in msk011.forbidden_actions
+    msk012 = registry.get("msk-012")
+    assert msk012.status == "active"
+    assert msk012.task_types == ["RUN_SUPPLIER_RESTOCK_ANALYSIS"]
+    assert msk012.allowed_tools == ["get_my_supplier_restock_context"]
+    assert "create_orders_or_reservations" in msk012.forbidden_actions
 
 
 def test_only_active_skills_are_routable():

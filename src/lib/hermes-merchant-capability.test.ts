@@ -2,8 +2,10 @@ import { expect, test } from 'bun:test'
 import {
   createMerchantAnalyticsCapability,
   createMerchantTaskAccessCapability,
+  createSupplierRestockCapability,
   verifyMerchantAnalyticsCapability,
   verifyMerchantTaskAccessCapability,
+  verifySupplierRestockCapability,
 } from './hermes-merchant-capability'
 
 const SECRET = 'test-capability-key-with-at-least-32-bytes'
@@ -66,4 +68,59 @@ test('capability creation fails closed when secret is missing or weak', () => {
     if (previous === undefined) delete process.env.HERMES_MERCHANT_CAPABILITY_SECRET
     else process.env.HERMES_MERCHANT_CAPABILITY_SECRET = previous
   }
+})
+
+
+test('supplier restock capability is encrypted, retailer-scoped, short-lived and purpose-bound', () => {
+  withSecret(() => {
+    const retailerId = 'retailer-private-id-123'
+    const token = createSupplierRestockCapability(retailerId)
+    expect(token).not.toContain(retailerId)
+    expect(token.startsWith('v1.')).toBe(true)
+    expect(verifySupplierRestockCapability(token)).toMatchObject({
+      scope: 'supplier_restock:read',
+      sub: retailerId,
+    })
+    expect(verifyMerchantAnalyticsCapability(token)).toBeNull()
+  })
+})
+
+test('supplier restock capability rejects tampering and malformed tokens', () => {
+  withSecret(() => {
+    const token = createSupplierRestockCapability('retailer-a')
+    const parts = token.split('.')
+    const tag = parts[3] ?? ''
+    parts[3] = (tag[0] === 'a' ? 'b' : 'a') + tag.slice(1)
+    expect(verifySupplierRestockCapability(parts.join('.'))).toBeNull()
+    expect(verifySupplierRestockCapability('not-a-capability')).toBeNull()
+  })
+})
+
+test('supplier restock capability creation fails closed when secret is missing or weak', () => {
+  const previous = process.env.HERMES_MERCHANT_CAPABILITY_SECRET
+  try {
+    delete process.env.HERMES_MERCHANT_CAPABILITY_SECRET
+    expect(() => createSupplierRestockCapability('retailer-a')).toThrow(/at least 32 bytes/)
+    process.env.HERMES_MERCHANT_CAPABILITY_SECRET = 'too-short'
+    expect(() => createSupplierRestockCapability('retailer-a')).toThrow(/at least 32 bytes/)
+  } finally {
+    if (previous === undefined) delete process.env.HERMES_MERCHANT_CAPABILITY_SECRET
+    else process.env.HERMES_MERCHANT_CAPABILITY_SECRET = previous
+  }
+})
+
+
+test('supplier restock capability expires after its short lifetime', () => {
+  withSecret(() => {
+    const realNow = Date.now
+    const issuedAt = realNow()
+    try {
+      Date.now = () => issuedAt
+      const token = createSupplierRestockCapability('retailer-expiry-test')
+      Date.now = () => issuedAt + 16 * 60 * 1000
+      expect(verifySupplierRestockCapability(token)).toBeNull()
+    } finally {
+      Date.now = realNow
+    }
+  })
 })
