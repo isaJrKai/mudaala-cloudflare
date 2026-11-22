@@ -31,11 +31,11 @@ export async function GET() {
     const programmes = await db.wholesaleProgramme.findMany({
       where: {
         status: 'ACTIVE',
-        wholesaler: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } },
+        supplier: { profile: { is: { moderationStatus: 'ACTIVE', isSeed: false } } },
         products: { some: hasSupplyProductsWhere },
       },
       include: {
-        wholesaler: {
+        supplier: {
           select: {
             id: true,
             profile: { select: { businessName: true, photoUrl: true, county: true, area: true } },
@@ -59,7 +59,7 @@ export async function GET() {
         description: programme.description,
         serviceArea: programme.serviceArea,
         openingOrderMinimum: programme.openingOrderMinimum === null ? null : Number(programme.openingOrderMinimum),
-        wholesaler: {
+        supplier: {
           id: programme.wholesaler.id,
           name: programme.wholesaler.profile?.businessName?.trim() || 'Mudaala supplier',
           photoUrl: programme.wholesaler.profile?.photoUrl ?? null,
