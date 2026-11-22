@@ -1,6 +1,6 @@
 # Mudaala Hermes — orchestration core (v0)
 
-**Status:** Remediated control plane + durable task storage wired into the application and tested (125 pytest cases, including a disposable-PostgreSQL durability, RLS-enforcement and restricted-role lifecycle suite). **Not deployed, not continuously available, no model backend wired.** Deployment requires the owner's Modal (or other host) provisioning and approval — see `docs/intelligence/DEPLOYMENT_AND_ROLLBACK.md`.
+**Status:** Existing control plane, durable task storage and a bounded NousResearch Hermes Agent adapter are implemented on the integration branch. The real Nous runtime is containerised separately and receives only two read-only Mudaala MCP tools. Runtime, MCP bridge and app client remain disabled/unprovisioned by default; no production deployment or live agent call has been verified.
 
 ## What Hermes is here (and is not)
 
@@ -9,8 +9,8 @@ Hermes is the intelligence plane's orchestration layer (master plan §5.1.D): it
 What v0 provides:
 
 - **Skill governance** (`hermes/skills.py`): skills live in Git (`skills/msk-*/manifest.json` + `SKILL.md`), must declare allowed tools AND forbidden actions (fail-closed), and only `active` skills are routable.
-- **Budget enforcement** (`hermes/budget.py`): steps/tool-calls/time caps per task; exhaustion REFUSES the task with a reason instead of silently truncating. Model-token spend is contract-locked at 0 — no LLM backend is wired, so silent spend is impossible.
-- **Backend seam** (`hermes/backends.py`): `AgentBackend` protocol. The shipped `ScriptedBackend` runs deterministic registered handlers; the production default is an **empty registry (fail-closed)** — executable task types arrive only through reviewed deployment code. The NousResearch hermes-agent integration is deliberately NOT implemented or claimed; it lands as another backend when a release is pinned and reviewed (WS-5).
+- **Budget enforcement** (`hermes/budget.py`): step/tool/time caps and a separate bounded model-output-token allowance. Model execution defaults to zero tokens and is used only when a task explicitly opts in.
+- **NousResearch runtime** (`hermes/nous_backend.py`): `RuntimeBackend` preserves deterministic handlers and delegates only the explicitly registered `RUN_PLATFORM_OPERATION` task to the separately hosted, pinned NousResearch Hermes Agent API. It is the actual agent runtime, not a second Mudaala agent.
 - **Router** (`hermes/router.py`): the governance sequence — skill status → task-type declaration → backend handler → budget → audit. Refusal is normal, audited behaviour.
 - **Audit** (`hermes/budget.py` + `hermes/postgres_store.py`): with `HERMES_DATABASE_URL` set, audit entries land in the durable `intelligence.hermes_audit` table — append-only AT THE DATABASE LAYER for application roles (SELECT+INSERT grants only, migration 005), so admin actions survive restarts and cannot be rewritten by the app. Entries carry task/skill/actor/outcome metadata, never payload contents. Without the variable the audit trail is in-memory only and the ephemeral mode is announced on `/version`.
 - **Service authentication** (`hermes/auth.py`): HMAC service-to-service auth mirroring the gateway scheme; caller identity is derived ONLY from the verified signature (client-supplied `submitted_by` is rejected), nonces are replay-protected and caller-scoped, headers are format-checked and never echoed.
@@ -19,7 +19,7 @@ What v0 provides:
 - **Task lifecycle** (`hermes/contracts.py`): SUBMITTED → VALIDATED → QUEUED → RUNNING → SUCCEEDED/FAILED/CANCELLED (+ REFUSED governance outcome, DEAD dead-letter), legal-transition table, execution receipts per attempt, failure classification (TRANSIENT retries with bounded backoff; PERMANENT dead-letters), cooperative cancellation, structured trace ids.
 - **Durable storage, WIRED into the app** (`hermes/postgres_store.py` + `../jobs/migrations/`): `create_app()` resolves the storage stack from the environment — `HERMES_DATABASE_URL` wires `PostgresTaskStore` + `PostgresNonceStore` + `PostgresAuditLog` (a malformed URL or unreachable database FAILS STARTUP, never a silent fallback); without the variable Hermes still starts on memory stores with `memory-ephemeral` announced on `/version` (the commerce plane keeps working with or without Hermes). The store is atomic across replicas: idempotent create is a single `INSERT ... ON CONFLICT DO NOTHING` (a racing replica replays the winner instead of erroring), claims use FOR UPDATE SKIP LOCKED, and every tenant query runs in a transaction with `set_config('intelligence.owner', <verified caller>, is_local => true)` so the migration-003/005 RLS policies enforce the same boundary at the database layer — lifecycle saves carry the RECORD's owner context (round 3), so the synchronous path works on a restricted tenant connection with no admin URL. A separate infrastructure connection (`HERMES_ADMIN_DATABASE_URL`) carries worker claims, retention and admin reads under the `intelligence_admin` membership model; the store probes that connection's real capability at startup and **worker mode without an infrastructure-capable role fails startup** (never a silently idle worker) — see `../jobs/README.md`. Tests run against DISPOSABLE databases only (embedded-postgres / CI service containers) and include restricted-role RLS enforcement plus a full restricted-role create → execute → save → read lifecycle test.
 - **Worker** (`hermes/worker.py`): claim/execute loop with recovery sweeps and graceful shutdown; the API can run tasks synchronously (default) or queue them for workers (`HERMES_WORKER_MODE=1`).
-- **Registered skills** (`hermes/handlers.py`): the two Increment-1 skills have real deterministic handlers — ORIENT_PRODUCT_FACTS grounds answers only in caller-supplied approved doc excerpts (nothing invented); RUN_SEARCH_RELEVANCE_EVAL runs the one fixed benchmark command and reports metrics verbatim. The provider seam ships `NotConfiguredProvider`, which refuses everything rather than pretending to be a model.
+- **Registered skills** (`hermes/handlers.py`): the Increment-1 skills retain their deterministic handlers. `MSK-010` routes approved internal platform-operation tasks to Nous and declares its allowed and forbidden capabilities.
 
 ## First two skills (of the 15 planned in the catalogue)
 
@@ -52,3 +52,14 @@ enabled}`); secrets are provisioned by the operator, never committed.
 - No LLM calls, no token spend, and no tool execution beyond the two allowlisted handlers; the model-provider seam refuses everything until a provider is reviewed.
 - RLS on `intelligence.hermes_tasks` is enforced defense in depth, and the PG suite PROVES it with restricted roles: rows are invisible without (and with a wrong) `intelligence.owner` context, writes without context are rejected, the app role cannot drive worker/admin paths, and the audit table is append-only for app roles. Connecting as superuser/table-owner bypasses RLS BY DESIGN (FORCE RLS still binds the owner, never superusers) — deployments use the app role; see `../jobs/README.md` for the role model.
 - Memory mode (`HERMES_DATABASE_URL` unset) keeps Hermes AVAILABLE but ephemeral: tasks, nonces and audit records are lost on restart. The mode is announced in logs and on `/version`; durable deployments set the variable.
+
+
+## NousResearch runtime connection
+
+- `hermes/nous_backend.py` sends bounded tasks to the actual NousResearch Hermes Agent API server; it does not implement another agent.
+- `hermes/mcp_server.py` exposes only `get_platform_health` and `get_platform_overview` over the private MCP endpoint.
+- The Mudaala application endpoints under `/api/internal/hermes/*` authenticate a dedicated HMAC identity and return aggregate data only.
+- `intelligence/hermes-agent/start.sh` limits the API-server platform to the named Mudaala MCP server and sets MCP trust to untrusted. Do not add shell, file, browser or web toolsets to this API profile.
+- `src/lib/hermes-client.ts` is the server-only Mudaala → control-plane client. Its feature flag defaults off.
+- `docker-compose.hermes.yml` describes the private three-service runtime stack. No container port is published publicly.
+- Nothing in this branch is deployed. Provision the dedicated database roles, HMAC identities and Nous/model credentials only after the release gates are cleared.

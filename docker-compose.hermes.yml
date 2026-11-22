@@ -23,8 +23,9 @@ services:
     command: ["uvicorn", "hermes.server:app", "--host", "0.0.0.0", "--port", "8100"]
     environment:
       HERMES_DATABASE_URL: ${HERMES_DATABASE_URL:?Set HERMES_DATABASE_URL to a dedicated Hermes database role}
+      HERMES_ADMIN_DATABASE_URL: ${HERMES_ADMIN_DATABASE_URL:?Set HERMES_ADMIN_DATABASE_URL to the separate Hermes infrastructure role}
       HERMES_CALLERS: ${HERMES_CALLERS:?Set HERMES_CALLERS}
-      HERMES_WORKER_MODE: "0"
+      HERMES_WORKER_MODE: "1"
       NOUS_HERMES_ENABLED: "true"
       NOUS_HERMES_API_URL: http://nous-hermes-agent:8642/v1
       NOUS_HERMES_API_KEY: ${NOUS_HERMES_API_KEY:?Set NOUS_HERMES_API_KEY}
