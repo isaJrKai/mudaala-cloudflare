@@ -1,6 +1,6 @@
 # MCI-27 — Merchant performance analyst (deterministic v0)
 
-**Status:** IN_DEVELOPMENT (implemented + tested; not deployed, not shadowed)
+**Status:** IN_DEVELOPMENT (implemented + tested; wired to the owner-scoped Mudaala Hermes endpoint on this integration branch; not deployed or shadowed)
 **Contract:** `intelligence/contracts/modules/mci27.ts` · **Engine:** `engine.ts` (`mci27-merchant-performance-analyst-v0.1.0`)
 **Gateway route:** `/v1/merchant/insights` · **Latency budget:** 250 ms · **Compute:** CPU_XS · **Owner:** unassigned
 
@@ -29,7 +29,7 @@ Explain a merchant's own shop analytics in plain language: contact-tap rate, vie
 
 ## Data provenance and minimisation
 
-Input is one merchant's own aggregates, supplied by the authorised caller (the commerce plane computes the snapshot from its tables; the intelligence plane never queries the database). No cross-merchant comparison data is accepted in v0; category benchmarks require valid benchmark data that does not exist yet.
+Input is one merchant's own aggregates. The Mudaala internal Hermes endpoint derives the owner exclusively from a short-lived encrypted capability minted after a signed-in merchant session; the model cannot submit a merchant id. The route reads only that owner's daily analytics and listings, hashes listing refs, and runs this engine in the commerce runtime. The intelligence plane never receives database credentials. No cross-merchant comparison data is accepted in v0; category benchmarks require valid benchmark data that does not exist yet.
 
 ## Explicitly deferred
 
