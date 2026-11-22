@@ -8,12 +8,14 @@ HERMES_HOME="${HERMES_HOME:-/opt/data}"
 mkdir -p "$HERMES_HOME"
 
 # Merge only Mudaala's server policy; preserve existing provider/model setup.
-python - <<'PY'
+python - "$HERMES_HOME" <<'PY'
 import os
+import sys
 from pathlib import Path
 import yaml
 
-home = Path(os.environ.get("HERMES_HOME", "/root/.hermes"))
+# Use the exact directory created above and mounted as the runtime volume.
+home = Path(sys.argv[1])
 path = home / "config.yaml"
 config = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
 if not isinstance(config, dict):
