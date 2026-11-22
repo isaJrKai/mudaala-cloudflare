@@ -58,6 +58,16 @@ def test_tampered_body_fails_signature_verification():
     assert failure == "AUTH_BAD_SIGNATURE"
 
 
+def test_tampered_nonce_fails_signature_verification():
+    headers = sign_headers(COMMERCE, "POST", PATH, BODY, nonce="nonce-original-001")
+    headers["x-hermes-nonce"] = "nonce-replacement-01"
+    principal, failure = verify_service_auth(
+        method="POST", path=PATH, body=BODY, headers=headers, callers=test_callers()
+    )
+    assert principal is None
+    assert failure == "AUTH_BAD_SIGNATURE"
+
+
 def test_stale_timestamp_fails_clock_skew():
     principal, failure = verify(COMMERCE, timestamp=int(time.time()) - 1000)
     assert principal is None
@@ -129,6 +139,10 @@ def test_registry_parsing_and_validation():
         parse_caller_registry("not json")
     with pytest.raises(ValueError):
         parse_caller_registry(json.dumps({"bad caller!": {"secret_id": "k", "secret": "s"}}))
+    with pytest.raises(ValueError, match="admin must be a JSON boolean"):
+        parse_caller_registry(json.dumps({"svc-commerce": {"secret_id": "k", "secret": "s", "admin": "false"}}))
+    with pytest.raises(ValueError, match="enabled must be a JSON boolean"):
+        parse_caller_registry(json.dumps({"svc-commerce": {"secret_id": "k", "secret": "s", "enabled": "false"}}))
     assert parse_caller_registry(None) == {}
 
 
