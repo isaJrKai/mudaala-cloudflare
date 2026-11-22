@@ -18,7 +18,7 @@ export async function PATCH(request: Request, context: Context) {
       include: {
         programme: {
           include: {
-            products: { where: { isActive: true, OR: [{ listing: { is: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } } }, { supplierCatalogueItem: { is: { isActive: true } } }] }, include: { listing: { select: { id: true, title: true, category: true, price: true, unit: true, photos: true } }, supplierCatalogueItem: { select: { id: true, title: true, category: true, unit: true, photos: true } } } },
+            products: { where: { isActive: true, OR: [{ listing: { is: { status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } } } }, { supplierCatalogueItem: { is: { isActive: true } } }] }, include: { listing: { select: { id: true, title: true, description: true, category: true, price: true, unit: true, photos: true } }, supplierCatalogueItem: { select: { id: true, title: true, description: true, category: true, unit: true, photos: true } } } },
             criteria: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
           },
         },
