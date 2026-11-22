@@ -10,6 +10,115 @@ def make_budget(tokens=128):
     return BudgetState(max_steps=4, max_seconds=30, max_tool_calls=3, max_model_tokens=tokens)
 
 
+def test_live_tool_surface_probe_accepts_only_the_two_approved_mudaala_tools():
+    payload = {
+        "object": "list",
+        "platform": "api_server",
+        "data": [
+            {
+                "name": "mudaala",
+                "enabled": True,
+                "configured": True,
+                "tools": [
+                    "mcp__mudaala__get_platform_health",
+                    "mcp__mudaala__get_platform_overview",
+                ],
+            },
+            {
+                "name": "terminal",
+                "enabled": False,
+                "configured": True,
+                "tools": ["terminal", "process_manage"],
+            },
+        ],
+    }
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json=payload)
+    ))
+    backend = NousHermesBackend(
+        enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client
+    )
+
+    assert backend.verify_runtime_tool_surface() == (
+        "mcp__mudaala__get_platform_health",
+        "mcp__mudaala__get_platform_overview",
+    )
+
+
+def test_live_tool_surface_probe_rejects_any_additional_enabled_tool():
+    payload = {
+        "object": "list",
+        "platform": "api_server",
+        "data": [
+            {
+                "name": "mudaala",
+                "enabled": True,
+                "configured": True,
+                "tools": [
+                    "mcp__mudaala__get_platform_health",
+                    "mcp__mudaala__get_platform_overview",
+                    "terminal",
+                ],
+            },
+        ],
+    }
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json=payload)
+    ))
+    backend = NousHermesBackend(
+        enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client
+    )
+
+    with pytest.raises(RuntimeError, match="NOUS_RUNTIME_TOOL_SURFACE_MISMATCH"):
+        backend.verify_runtime_tool_surface()
+
+
+def test_live_tool_surface_probe_rejects_malformed_or_wrong_platform_payload():
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"object": "list", "platform": "cli", "data": []})
+    ))
+    backend = NousHermesBackend(
+        enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client
+    )
+
+    with pytest.raises(RuntimeError, match="NOUS_RUNTIME_TOOLSET_RESPONSE_INVALID"):
+        backend.verify_runtime_tool_surface()
+
+
+def test_live_tool_surface_probe_is_read_only_and_authenticates_to_upstream():
+    seen = {}
+
+    def handler(request):
+        seen["method"] = request.method
+        seen["url"] = str(request.url)
+        seen["authorization"] = request.headers.get("authorization")
+        return httpx.Response(200, json={
+            "object": "list",
+            "platform": "api_server",
+            "data": [{
+                "name": "mudaala",
+                "enabled": True,
+                "configured": True,
+                "tools": [
+                    "mcp__mudaala__get_platform_health",
+                    "mcp__mudaala__get_platform_overview",
+                ],
+            }],
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    backend = NousHermesBackend(
+        enabled=True, base_url="http://hermes:8642/v1", api_key="private", client=client
+    )
+    backend.verify_runtime_tool_surface()
+
+    assert seen == {
+        "method": "GET",
+        "url": "http://hermes:8642/v1/toolsets",
+        "authorization": "Bearer private",
+    }
+
+
 def test_runtime_is_disabled_by_default(monkeypatch):
     monkeypatch.delenv("NOUS_HERMES_ENABLED", raising=False)
     monkeypatch.delenv("NOUS_HERMES_API_URL", raising=False)
