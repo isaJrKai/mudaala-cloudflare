@@ -104,7 +104,6 @@ test('unauthorised service callers are rejected before database access', async (
   expect(response.status).toBe(401)
   expect(listingDailyGroupBy).not.toHaveBeenCalled()
   expect(listingRows).not.toHaveBeenCalled()
-  expect(listingDailyGroupBy).not.toHaveBeenCalled()
 })
 
 test('invalid or expired merchant capabilities fail closed before database access', async () => {
