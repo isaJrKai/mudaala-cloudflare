@@ -48,13 +48,13 @@ type Application = {
 type PublicProgramme = {
   id: string; title: string; description: string; serviceArea: string | null
   openingOrderMinimum: number | null
-  wholesaler: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null }
+  supplier: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null }
   products: Array<{ listingId: string; title: string; category: string; photo: string | null }>
 }
 type RetailerApplication = {
   id: string; status: string; submittedAt: string; answers: Array<{ criterionId: string; response: string }>
   informationRequest: string | null; decisionReason: string | null; reapplyAt: string | null
-  wholesaler: { id: string; name: string; phone: string | null; whatsapp: string | null; county: string | null; area: string | null; photoUrl: string | null }
+  supplier: { id: string; name: string; phone: string | null; whatsapp: string | null; county: string | null; area: string | null; photoUrl: string | null }
   programme: {
     id: string; title: string; description: string;
     openingOrderMinimum: number | null; reorderOrderMinimum: number | null;
@@ -195,12 +195,12 @@ export function PartnershipsView() {
       })
     },
     onSuccess: async (data) => {
-      setFeedback('Your retailer programme has been saved.')
+      setFeedback('Your supply offer has been saved.')
       setProgrammeDraft(null)
       await qc.setQueryData(['wholesale-programme', user?.id], { programme: data.programme })
       await qc.invalidateQueries({ queryKey: ['wholesale-programme', user?.id] })
     },
-    onError: (error) => setFeedback(error instanceof Error ? error.message : 'Could not save your programme.'),
+    onError: (error) => setFeedback(error instanceof Error ? error.message : 'Could not save your supply offer.'),
   })
   const createSupplierProduct = useMutation({
     mutationFn: () => apiPost<{ item: SupplierCatalogueItem }>('/api/my/supplier-catalogue', {
@@ -289,11 +289,11 @@ export function PartnershipsView() {
       <nav aria-label="Partnership sections" className="flex flex-wrap gap-2">
         {([
           ...(!programmeAccessDenied ? [
-            ['programme', 'Your programme'],
+            ['programme', 'Supply to retailers'],
             ['applications', 'Applications' + (pendingCount ? ' · ' + pendingCount : '')],
           ] as const : []),
-          ...(user ? [['retailer', 'My retailer relationships'] as const] : []),
-          ['discover', 'Find programmes'],
+          ...(user ? [['retailer', 'My supplier connections'] as const] : []),
+          ['discover', 'Find Suppliers'],
         ]).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setTab(key as typeof tab)}
             aria-current={activeTab === key ? 'page' : undefined}
@@ -310,11 +310,11 @@ export function PartnershipsView() {
           <div className="space-y-5">
             <section className="rounded-2xl border bg-card p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
-                <div><h2 className="text-lg font-semibold">Retailer programme</h2><p className="mt-1 text-sm text-muted-foreground">Tell retailers what you offer and what it takes to partner with you.</p></div>
+                <div><h2 className="text-lg font-semibold">Supply to retailers</h2><p className="mt-1 text-sm text-muted-foreground">Tell retailers what you offer and what it takes to partner with you.</p></div>
                 <span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + (programmeStatus === 'ACTIVE' ? 'bg-primary/10 text-primary' : 'bg-secondary text-muted-foreground')}>{programmeStatus === 'ACTIVE' ? 'Published' : programmeStatus === 'PAUSED' ? 'Paused' : 'Draft'}</span>
               </div>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-title">Programme name</Label><Input id="wholesale-title" value={title} maxLength={80} onChange={(e) => updateProgrammeDraft({ title: e.target.value })} /></div>
+                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-title">Supply offer name</Label><Input id="wholesale-title" value={title} maxLength={80} onChange={(e) => updateProgrammeDraft({ title: e.target.value })} /></div>
                 <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-description">What retailers can expect</Label><Textarea id="wholesale-description" value={description} onChange={(e) => updateProgrammeDraft({ description: e.target.value })} rows={3} maxLength={1000} placeholder="Describe your products, service and how your retailer network works." /></div>
                 <div className="space-y-1.5"><Label htmlFor="wholesale-area">Service area</Label><Input id="wholesale-area" value={serviceArea} onChange={(e) => updateProgrammeDraft({ serviceArea: e.target.value })} placeholder="e.g. Kampala and Wakiso" /></div>
                 <div className="space-y-1.5"><Label htmlFor="wholesale-open-min">Opening order minimum (UGX)</Label><Input id="wholesale-open-min" type="number" min="0" value={openingMinimum} onChange={(e) => updateProgrammeDraft({ openingMinimum: e.target.value })} placeholder="Optional" /></div>
@@ -393,15 +393,15 @@ export function PartnershipsView() {
           <aside className="space-y-4 xl:sticky xl:top-24">
             <section className="rounded-2xl border bg-card p-4 sm:p-5">
               <h2 className="font-semibold">Before you publish</h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Retailers can see your programme, requirements and product names. Your wholesale prices remain private until you approve a partnership.</p>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Retailers can discover your business and any product previews you choose to show. Your supplier prices remain private until you approve a partnership.</p>
               <div className="mt-4 space-y-2 text-sm">
                 <div className="flex justify-between"><span className="text-muted-foreground">Required standards</span><span className="font-medium">{criteria.filter((c) => c.importance === 'REQUIRED').length}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Wholesale products</span><span className="font-medium">{Object.keys(products).length}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Products you supply</span><span className="font-medium">{Object.keys(products).length}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Opening minimum</span><span className="font-medium">{ugx(openingMinimum.trim() ? Number(openingMinimum) : null)}</span></div>
               </div>
               <div className="mt-5 grid gap-2">
                 <Button disabled={saveProgramme.isPending} onClick={() => saveProgramme.mutate('DRAFT')}>{saveProgramme.isPending ? 'Saving…' : 'Save as draft'}</Button>
-                <Button variant="outline" disabled={saveProgramme.isPending} onClick={() => saveProgramme.mutate('ACTIVE')}>{programmeStatus === 'ACTIVE' ? 'Update published programme' : 'Publish retailer programme'}</Button>
+                <Button variant="outline" disabled={saveProgramme.isPending} onClick={() => saveProgramme.mutate('ACTIVE')}>{programmeStatus === 'ACTIVE' ? 'Update supplier offer' : 'Publish supplier offer'}</Button>
                 {programme?.id && programmeStatus === 'ACTIVE' ? <Button variant="ghost" onClick={copyProgrammeLink}><Copy className="mr-2 size-4" aria-hidden />{copied ? 'Copied link' : 'Copy application link'}</Button> : null}
                 {programme?.status === 'ACTIVE' ? <Button variant="ghost" disabled={saveProgramme.isPending} onClick={() => saveProgramme.mutate('PAUSED')}>Pause applications</Button> : null}
               </div>
@@ -445,12 +445,12 @@ export function PartnershipsView() {
                         <div className="space-y-1.5"><Label htmlFor="request-information">Request more information</Label><Textarea id="request-information" rows={2} value={reviewMessage} onChange={(e) => setReviewMessage(e.target.value)} placeholder="Explain what is missing or needs clarification." /><Button variant="outline" disabled={decision.isPending || reviewMessage.trim().length < 6} onClick={() => decision.mutate({ id: selectedIncoming.id, body: { action: 'REQUEST_INFORMATION', message: reviewMessage, internalNote: reviewNote } })}>Request information</Button></div>
                         <div className="rounded-xl border p-3">
                           <h3 className="text-sm font-semibold">Approve retailer</h3><p className="mt-1 text-xs text-muted-foreground">Approval unlocks your active wholesale products and their prices. Credit is not included.</p>
-                          <Button className="mt-3" disabled={decision.isPending || !programme?.products.length} onClick={() => decision.mutate({ id: selectedIncoming.id, body: { action: 'APPROVE', internalNote: reviewNote } })}><Check className="mr-2 size-4" aria-hidden />Approve all programme products</Button>
+                          <Button className="mt-3" disabled={decision.isPending || !programme?.products.length} onClick={() => decision.mutate({ id: selectedIncoming.id, body: { action: 'APPROVE', internalNote: reviewNote } })}><Check className="mr-2 size-4" aria-hidden />Approve all products</Button>
                         </div>
                         <div className="rounded-xl border p-3">
                           <h3 className="text-sm font-semibold">Approve with conditions</h3><Textarea className="mt-2" rows={2} value={conditionalText} onChange={(e) => setConditionalText(e.target.value)} placeholder="Explain what the retailer must complete or maintain." />
                           <div className="mt-2 space-y-2">{(programme?.products ?? []).map((item) => <label key={item.listing.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={conditionalProducts.includes(item.listing.id)} onChange={(e) => setConditionalProducts((ids) => e.target.checked ? [...ids, item.listing.id] : ids.filter((id) => id !== item.listing.id))} />{item.listing.title}</label>)}</div>
-                          <Button className="mt-3" variant="outline" disabled={decision.isPending || conditionalText.trim().length < 6 || conditionalProducts.length === 0} onClick={() => decision.mutate({ id: selectedIncoming.id, body: { action: 'APPROVE_WITH_CONDITIONS', conditionText: conditionalText, allowedListingIds: conditionalProducts, internalNote: reviewNote } })}>Approve selected products</Button>
+                          <Button className="mt-3" variant="outline" disabled={decision.isPending || conditionalText.trim().length < 6 || conditionalProducts.length === 0} onClick={() => decision.mutate({ id: selectedIncoming.id, body: { action: 'APPROVE_WITH_CONDITIONS', conditionText: conditionalText, allowedProductIds: conditionalProducts, internalNote: reviewNote } })}>Approve selected products</Button>
                         </div>
                         <div className="space-y-1.5"><Label htmlFor="decline-message">Decline with explanation</Label><Textarea id="decline-message" rows={2} value={reviewMessage} onChange={(e) => setReviewMessage(e.target.value)} placeholder="Explain the decision clearly." /><Button variant="ghost" className="text-destructive" disabled={decision.isPending || reviewMessage.trim().length < 6} onClick={() => decision.mutate({ id: selectedIncoming.id, body: { action: 'DECLINE', message: reviewMessage, internalNote: reviewNote, reapplyAfterDays: 0 } })}>Decline application</Button></div>
                       </>
@@ -465,30 +465,30 @@ export function PartnershipsView() {
 
       {activeTab === 'discover' ? (
         <section className="space-y-4">
-          <div><h2 className="text-lg font-semibold">Retailer programmes</h2><p className="text-sm text-muted-foreground">Explore wholesalers accepting applications. Their wholesale prices stay private until they approve your shop.</p></div>
+          <div><h2 className="text-lg font-semibold">Find Suppliers</h2><p className="text-sm text-muted-foreground">Find businesses that supply retailers. Product details and prices are shared at the right stage.</p></div>
           {(discoverQuery.data?.programmes ?? []).map((item) => (
             <article key={item.id} className="rounded-2xl border bg-card p-4 sm:p-5">
               <div className="flex items-start gap-3">
-                <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-secondary">{item.wholesaler.photoUrl ? <img src={item.wholesaler.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
-                <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{[item.wholesaler.area, item.wholesaler.county, item.serviceArea].filter(Boolean).join(' · ') || 'Uganda'}</p><h3 className="mt-0.5 font-semibold">{item.title}</h3><p className="text-sm text-muted-foreground">{item.wholesaler.name}</p></div>
-                <Button size="sm" onClick={() => navigate({ name: 'retailer-programme', id: item.id })}>View programme</Button>
+                <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-secondary">{item.supplier.photoUrl ? <img src={item.supplier.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
+                <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{[item.supplier.area, item.supplier.county, item.serviceArea].filter(Boolean).join(' · ') || 'Uganda'}</p><h3 className="mt-0.5 font-semibold">{item.title}</h3><p className="text-sm text-muted-foreground">{item.supplier.name}</p></div>
+                <Button size="sm" onClick={() => navigate({ name: 'retailer-programme', id: item.id })} >View supplier</Button>
               </div>
               {item.description ? <p className="mt-3 line-clamp-2 text-sm text-muted-foreground">{item.description}</p> : null}
               <div className="mt-3 flex flex-wrap gap-2">{item.products.map((product) => <span key={product.listingId} className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs">{product.photo ? <img src={product.photo} alt="" className="size-5 rounded-full object-cover" /> : null}{product.title}</span>)}</div>
-              <p className="mt-3 text-xs text-muted-foreground">Opening minimum: {ugx(item.openingOrderMinimum)} · Wholesale prices are shown privately after approval.</p>
+              <p className="mt-3 text-xs text-muted-foreground">Opening minimum: {ugx(item.openingOrderMinimum)} · Supplier prices are shared privately.</p>
             </article>
           ))}
           {discoverQuery.isLoading ? <div className="space-y-3"><Skeleton className="h-36" /><Skeleton className="h-36" /></div> : null}
           {discoverQuery.isError ? <p className="rounded-xl border p-4 text-sm text-muted-foreground">Retailer programmes could not be loaded. Try again.</p> : null}
-          {!discoverQuery.isLoading && !discoverQuery.isError && !discoverQuery.data?.programmes.length ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><p className="mt-3 font-semibold">No open programmes yet</p><p className="mt-1 text-sm text-muted-foreground">Wholesalers will appear here when they publish a retailer programme.</p></div> : null}
+          {!discoverQuery.isLoading && !discoverQuery.isError && !discoverQuery.data?.programmes.length ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><p className="mt-3 font-semibold">No suppliers yet</p><p className="mt-1 text-sm text-muted-foreground">Suppliers appear here when they are ready to connect with retailers.</p></div> : null}
         </section>
       ) : null}
 
       {activeTab === 'retailer' ? (
         <section className="space-y-3">
-          <div><h2 className="text-lg font-semibold">My retailer relationships</h2><p className="text-sm text-muted-foreground">Applications and wholesale access you've received from other businesses.</p></div>
+          <div><h2 className="text-lg font-semibold">My retailer relationships</h2><p className="text-sm text-muted-foreground">Your applications and supplier offers from other businesses.</p></div>
           {outgoing.map((item) => <RetailerRelationshipCard key={item.id} application={item} onUpdated={() => qc.invalidateQueries({ queryKey: ['retailer-applications', user?.id] })} />)}
-          {outgoing.length === 0 ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><h3 className="mt-3 font-semibold">No retailer applications yet</h3><p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">When you apply to a wholesaler's programme, your application status and any wholesale access will appear here.</p><Button className="mt-4" variant="outline" onClick={() => setTab('discover')}>Find retailer programmes <ArrowRight className="ml-2 size-4" aria-hidden /></Button></div> : null}
+          {outgoing.length === 0 ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><h3 className="mt-3 font-semibold">No supplier connections yet</h3><p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">When you connect with a supplier, your application and any approved product access will appear here.</p><Button className="mt-4" variant="outline" onClick={() => setTab('discover')}>Find Suppliers <ArrowRight className="ml-2 size-4" aria-hidden /></Button></div> : null}
         </section>
       ) : null}
     </div>
@@ -537,7 +537,7 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
         response: answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? ''),
       }))
       await apiPatch('/api/my/retailer-applications/' + application.id, { answers: payload })
-      setNotice(informationRequest ? 'Your updated application has been sent.' : 'Your first-order requirements have been sent to the wholesaler.')
+      setNotice(informationRequest ? 'Your updated application has been sent.' : 'Your first-order requirements have been sent to the supplier.')
       setAnswers({})
       onUpdated()
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not send your response.') }
@@ -548,8 +548,8 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
     <article className="rounded-2xl border bg-card p-4 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center overflow-hidden rounded-xl bg-secondary">{application.wholesaler.photoUrl ? <img src={application.wholesaler.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
-          <div><h3 className="font-semibold">{application.wholesaler.name}</h3><p className="text-xs text-muted-foreground">{application.programme.title} · {status}</p></div>
+          <span className="flex size-11 items-center justify-center overflow-hidden rounded-xl bg-secondary">{application.supplier.photoUrl ? <img src={application.supplier.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
+          <div><h3 className="font-semibold">{application.supplier.name}</h3><p className="text-xs text-muted-foreground">{application.programme.title} · {status}</p></div>
         </div>
         <span className="text-xs text-muted-foreground">{new Date(application.submittedAt).toLocaleDateString()}</span>
       </div>
@@ -557,7 +557,7 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
 
       {informationRequest || preOrderOpen ? (
         <div className="mt-4 space-y-3 rounded-xl border p-3">
-          <div><p className="text-sm font-semibold">{informationRequest ? 'Update your application answers' : 'Before your first wholesale order'}</p><p className="mt-1 text-xs text-muted-foreground">{informationRequest ? 'The wholesaler has asked for more information. Review your previous answers and complete any required fields.' : 'Complete these retailer standards to unlock your agreed wholesale prices.'}</p></div>
+          <div><p className="text-sm font-semibold">{informationRequest ? 'Update your application answers' : 'Before your first wholesale order'}</p><p className="mt-1 text-xs text-muted-foreground">{informationRequest ? 'The supplier has asked for more information. Review your previous answers and complete any required fields.' : 'Complete these retailer standards to unlock your agreed supplier prices.'}</p></div>
           {editableCriteria.map((item) => (
             <div key={item.id} className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2"><Label htmlFor={application.id + item.id}>{item.title}</Label><span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">{item.importance === 'REQUIRED' ? 'Required' : 'Preferred'}</span></div>
@@ -573,8 +573,8 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
       {pendingAcceptance && application.partnership ? (
         <section className="mt-4 space-y-3 rounded-xl border border-primary/30 bg-card p-4">
           <div>
-            <h4 className="font-semibold">Wholesale offer waiting for your acceptance</h4>
-            <p className="mt-1 text-sm text-muted-foreground">The wholesaler has approved your application. Review the exact prices, quantities and prepaid arrangement before accepting. You are not committed until you confirm below.</p>
+            <h4 className="font-semibold">Supplier offer waiting for your acceptance</h4>
+            <p className="mt-1 text-sm text-muted-foreground">The supplier has approved your application. Review the exact prices, quantities and prepaid arrangement before accepting. You are not committed until you confirm below.</p>
           </div>
           {application.partnership.conditionText ? <p className="rounded-lg bg-secondary/40 p-3 text-sm">{application.partnership.conditionText}</p> : null}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -584,9 +584,9 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
           <div className="divide-y divide-border/70">
             {application.partnership.offeredProducts.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p><p className="text-xs text-muted-foreground">Listed: {ugx(product.listedPrice)} · price gap: {product.potentialPriceGap === null ? 'Not available' : ugx(product.potentialPriceGap) + ' per unit'}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}
           </div>
-          <p className="text-xs text-muted-foreground">The price gap compares the current public listed price with the accepted wholesale price; it is not guaranteed profit and excludes your operating costs. Payment is prepaid and arranged directly with the wholesaler. Mudaala does not collect or verify payment or arrange delivery. Your approved status: {application.partnership.proposedStatus === 'CONDITIONAL' ? 'conditional approval' : 'standard approval'}.</p>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I have reviewed and accept the listed wholesale prices, minimum quantities, order minimums, any stated conditions and prepaid arrangement.</span></label>
-          <Button size="sm" disabled={!termsAccepted || busy || !application.partnership.termsVersion || application.partnership.offeredProducts.length === 0} onClick={acceptPartnership}>{busy ? 'Accepting…' : 'Accept wholesale partnership'}</Button>
+          <p className="text-xs text-muted-foreground">The price gap compares the current public listed price with the accepted wholesale price; it is not guaranteed profit and excludes your operating costs. Payment is prepaid and arranged directly with the supplier. Mudaala does not collect or verify payment or arrange delivery. Your approved status: {application.partnership.proposedStatus === 'CONDITIONAL' ? 'conditional approval' : 'standard approval'}.</p>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I have reviewed and accept the listed supplier prices, minimum quantities, order minimums, any stated conditions and prepaid arrangement.</span></label>
+          <Button size="sm" disabled={!termsAccepted || busy || !application.partnership.termsVersion || application.partnership.offeredProducts.length === 0} onClick={acceptPartnership}>{busy ? 'Accepting…' : 'Accept supplier connection'}</Button>
         </section>
       ) : null}
       {application.partnership ? (
@@ -597,9 +597,9 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
           {application.programme.criteria.some((item) => item.timing === 'ONGOING') ? <div className="rounded-xl bg-secondary/30 p-3"><p className="text-xs font-semibold">Ongoing retailer standards</p><ul className="mt-2 space-y-1">{application.programme.criteria.filter((item) => item.timing === 'ONGOING').map((item) => <li key={item.id} className="text-xs text-muted-foreground">{item.title}{item.description ? ' - ' + item.description : ''}</li>)}</ul></div> : null}
           {application.partnership.products.length > 0 ? (
             <div className="divide-y divide-border/70">{application.partnership.products.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p><p className="text-xs text-muted-foreground">Minimum {product.minimumQuantity} · packs of {product.packIncrement}</p><p className="text-xs text-muted-foreground">Listed: {ugx(product.listedPrice)} · price gap: {product.potentialPriceGap === null ? 'Not available' : ugx(product.potentialPriceGap) + ' per unit'}</p></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}</div>
-          ) : <p className="rounded-lg bg-secondary/35 p-3 text-sm text-muted-foreground">{pendingAcceptance ? 'Review and accept the wholesale offer above to activate your partnership.' : application.programme.preOrderReady ? 'Your wholesale product list is currently unavailable. Contact the wholesaler.' : 'Your wholesale prices are locked until required first-order standards are completed.'}</p>}
-          <p className="text-xs text-muted-foreground">Payment is arranged directly with the wholesaler. Mudaala does not process this wholesale order.</p>
-          <div className="flex flex-wrap gap-2">{application.wholesaler.phone ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'tel:' + application.wholesaler.phone}>Call wholesaler</a> : null}{application.wholesaler.whatsapp ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'https://wa.me/' + application.wholesaler.whatsapp.replace(/[^0-9]/g, '')} target="_blank" rel="noreferrer">Arrange first order on WhatsApp</a> : null}</div>
+          ) : <p className="rounded-lg bg-secondary/35 p-3 text-sm text-muted-foreground">{pendingAcceptance ? 'Review and accept the wholesale offer above to activate your partnership.' : application.programme.preOrderReady ? 'Your wholesale product list is currently unavailable. Contact the supplier.' : 'Your supplier prices are locked until required first-order standards are completed.'}</p>}
+          <p className="text-xs text-muted-foreground">Payment is arranged directly with the supplier. Mudaala does not process this wholesale order.</p>
+          <div className="flex flex-wrap gap-2">{application.supplier.phone ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'tel:' + application.supplier.phone}>Call supplier</a> : null}{application.supplier.whatsapp ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'https://wa.me/' + application.supplier.whatsapp.replace(/[^0-9]/g, '')} target="_blank" rel="noreferrer">Arrange first order on WhatsApp</a> : null}</div>
         </div>
       ) : null}
       {notice ? <p role="status" className="mt-3 text-sm text-muted-foreground">{notice}</p> : null}
