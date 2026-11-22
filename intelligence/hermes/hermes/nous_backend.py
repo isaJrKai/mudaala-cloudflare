@@ -70,7 +70,7 @@ class NousHermesBackend:
             timeout_seconds=timeout,
         )
 
-    def verify_runtime_tool_surface(self) -> tuple[str, ...]:
+    def verify_runtime_tool_surface(self, timeout_seconds: float | None = None) -> tuple[str, ...]:
         """Verify the live upstream API exposes only Mudaala's approved MCP tools.
 
         This check uses NousResearch Hermes' authenticated GET /v1/toolsets
@@ -79,12 +79,15 @@ class NousHermesBackend:
         if not self.enabled:
             raise RuntimeError("NOUS_RUNTIME_NOT_ENABLED")
         headers = {"Authorization": f"Bearer {self.api_key}"}
+        probe_timeout = min(self.timeout_seconds, 10.0, timeout_seconds if timeout_seconds is not None else 10.0)
+        if probe_timeout <= 0:
+            raise BudgetExceeded("BUDGET_TIME_EXCEEDED")
         try:
             if self._client is not None:
                 response = self._client.get(
                     f"{self.base_url}/toolsets",
                     headers=headers,
-                    timeout=min(self.timeout_seconds, 10.0),
+                    timeout=probe_timeout,
                 )
             else:
                 with httpx.Client(timeout=min(self.timeout_seconds, 10.0)) as client:
@@ -141,6 +144,14 @@ class NousHermesBackend:
             raise ValueError("PLATFORM_OPERATION_REQUEST_INVALID")
         if not isinstance(context, dict):
             raise ValueError("PLATFORM_OPERATION_CONTEXT_INVALID")
+
+        # Never send a prompt until the live upstream API confirms that its
+        # API-facing process exposes exactly the approved Mudaala read tools.
+        # This is a bounded read-only probe; a mismatch fails closed.
+        remaining_before_probe = budget.remaining_seconds()
+        if remaining_before_probe <= 0:
+            raise BudgetExceeded("BUDGET_TIME_EXCEEDED")
+        self.verify_runtime_tool_surface(timeout_seconds=remaining_before_probe)
 
         budget.begin_tool_call()
         user_payload = {
