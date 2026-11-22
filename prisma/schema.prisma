@@ -587,6 +587,8 @@ model AffiliateConversion {
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
+  saleId                   String?  @unique
+  sale                     Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
   events AffiliateConversionEvent[]
 
   @@unique([merchantId, merchantOrderReference])
@@ -850,6 +852,7 @@ model Sale {
   items     SaleItem[]
   movements StockMovement[]
   confirmations SaleConfirmation[]
+  affiliateConversion AffiliateConversion?
 
   @@unique([userId, idempotencyKey])
   @@index([userId, soldAt])
@@ -887,6 +890,10 @@ model SaleConfirmation {
   tokenHash String   @unique
   channel   String   // TELEGRAM | SMS | WEB
   outcome   String?  // CONFIRMED | DISPUTED | EXPIRED
+  outcomeReason String? @db.VarChar(600)
+  deliveryStatus String @default("PENDING") // PENDING | SENT | FAILED
+  deliveryAttempts Int @default(0)
+  deliveredAt DateTime?
   attempts  Int      @default(0)
   expiresAt DateTime
   usedAt    DateTime?
@@ -894,6 +901,7 @@ model SaleConfirmation {
 
   @@index([saleId, createdAt])
   @@index([expiresAt])
+  @@index([deliveryStatus, expiresAt])
 }
 
 // Append-only stock history. Corrections and returns are new signed entries,

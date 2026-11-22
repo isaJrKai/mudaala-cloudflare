@@ -14,6 +14,7 @@ type SaleForResponse = {
   attribution: string
   buyerConfirmedAt: Date | null
   buyerConfirmationChannel: string | null
+  confirmations?: { deliveryStatus: string; outcome: string | null; expiresAt: Date; channel: string; createdAt: Date }[]
   items: {
     id: string
     productId: string
@@ -51,6 +52,14 @@ function serializeSale(sale: SaleForResponse) {
     attribution: sale.attribution,
     buyerConfirmedAt: sale.buyerConfirmedAt?.toISOString() ?? null,
     buyerConfirmationChannel: sale.buyerConfirmationChannel,
+    buyerConfirmationStatus: sale.buyerConfirmedAt ? 'CONFIRMED' : (() => {
+      const latest = sale.confirmations?.[0]
+      if (!latest) return 'NOT_REQUESTED'
+      if (latest.outcome === 'DISPUTED') return 'DISPUTED'
+      if (latest.outcome === 'EXPIRED' || latest.expiresAt <= new Date()) return 'EXPIRED'
+      if (latest.deliveryStatus === 'FAILED') return 'DELIVERY_FAILED'
+      return latest.deliveryStatus === 'SENT' ? 'AWAITING_BUYER' : 'NOT_REQUESTED'
+    })(),
     items,
     revenue: Number(items.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2)),
     grossProfit,
@@ -69,7 +78,7 @@ export async function GET(request: Request) {
         userId: user.id,
         ...(unattributedOnly ? { status: 'COMPLETED', attribution: 'UNATTRIBUTED' } : {}),
       },
-      include: { items: true },
+      include: { items: true, confirmations: { orderBy: { createdAt: 'desc' }, take: 1 } },
       orderBy: [{ soldAt: 'desc' }, { createdAt: 'desc' }],
       take,
     })
@@ -106,6 +115,7 @@ export async function POST(request: Request) {
                 merchantId: true,
                 listingId: true,
                 listing: { select: { title: true } },
+                affiliateReferralId: true,
               },
             })
           : null
@@ -176,6 +186,10 @@ export async function POST(request: Request) {
           }
         }
         const sale = await tx.sale.findUniqueOrThrow({ where: { id: created.id }, include: { items: true } })
+        if (enquiry) {
+          const { ensureSaleAffiliateConversion } = await import('@/lib/sale-affiliates')
+          await ensureSaleAffiliateConversion(tx, sale.id, user.id, enquiry.id)
+        }
         return { sale, replayed: false }
       })
     } catch (error) {

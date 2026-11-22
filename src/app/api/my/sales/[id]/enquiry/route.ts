@@ -25,6 +25,7 @@ export async function POST(request: Request, context: Context) {
                   name: true,
                   listingId: true,
                   listing: { select: { title: true } },
+          affiliateReferralId: true,
                 },
               },
             },
@@ -76,6 +77,9 @@ export async function POST(request: Request, context: Context) {
         data: { enquiryId: enquiry.id, attribution: 'MUDAALA_ENQUIRY' },
       })
       if (changed.count !== 1) throw new ApiError(409, 'This sale was changed while you were linking its enquiry. Refresh and try again.')
+
+      const { ensureSaleAffiliateConversion } = await import('@/lib/sale-affiliates')
+      await ensureSaleAffiliateConversion(tx, sale.id, user.id, enquiry.id)
 
       await tx.auditLog.create({
         data: {

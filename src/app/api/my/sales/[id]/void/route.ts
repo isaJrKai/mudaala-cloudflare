@@ -47,6 +47,38 @@ export async function POST(request: Request, context: Context) {
         data: { status: 'VOIDED', notes: sale.notes ? `${sale.notes}\nVoided: ${reason}` : `Voided: ${reason}` },
       })
       if (updated.count !== 1) throw new ApiError(409, 'This sale has already been changed')
+      const linkedConversions = await tx.affiliateConversion.findMany({
+        where: { saleId: sale.id, status: { not: 'REVERSED' } },
+        select: { id: true, mvpId: true, status: true },
+      })
+      for (const conversion of linkedConversions) {
+        const changedReward = await tx.affiliateConversion.updateMany({
+          where: { id: conversion.id, status: conversion.status },
+          data: { status: 'REVERSED', statusReason: 'The linked sale was voided by the merchant: ' + reason },
+        })
+        if (changedReward.count !== 1) continue
+        await tx.affiliateConversionEvent.create({
+          data: { conversionId: conversion.id, actorId: user.id, eventType: 'REVERSED', reason: 'The linked sale was voided. Any payment already recorded remains historical evidence and is not automatically recovered.' },
+        })
+        await tx.notification.create({
+          data: {
+            userId: conversion.mvpId,
+            type: 'MVP_REWARD_REVERSED',
+            category: 'SOCIAL',
+            priority: 'HIGH',
+            title: 'A referred sale was voided',
+            body: 'The shop voided the sale linked to this reward. Open your partner activity for the recorded reason.',
+            actionUrl: '/#/mvps',
+            actionLabel: 'View partner activity',
+            dedupeKey: 'mvp-sale-voided:' + sale.id + ':' + conversion.id,
+          },
+        })
+      }
+
+      await tx.saleConfirmation.updateMany({
+        where: { saleId: sale.id, usedAt: null, outcome: null },
+        data: { outcome: 'EXPIRED', usedAt: new Date(), outcomeReason: 'The linked sale was voided.' },
+      })
       return { id: sale.id, status: 'VOIDED' }
     })
 
