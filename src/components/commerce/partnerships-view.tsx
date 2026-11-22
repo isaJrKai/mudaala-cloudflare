@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PhotoPicker } from '@/components/commerce/photo-picker'
 
 type Criterion = {
   id?: string; title: string; description: string
@@ -101,6 +102,7 @@ export function PartnershipsView() {
   const [newProductCategory, setNewProductCategory] = useState('')
   const [newProductDescription, setNewProductDescription] = useState('')
   const [newProductUnit, setNewProductUnit] = useState('')
+  const [newProductPhotos, setNewProductPhotos] = useState<string[]>([])
   const [newProductPreview, setNewProductPreview] = useState(true)
 
   const discoverQuery = useQuery({
@@ -207,7 +209,8 @@ export function PartnershipsView() {
       title: newProductTitle,
       category: newProductCategory,
       description: newProductDescription,
-      unit: newProductUnit.trim() || null,
+      unit: newProductUnit.trim(),
+      photos: newProductPhotos,
       isPublicPreview: newProductPreview,
     }),
     onSuccess: async ({ item }) => {
@@ -223,6 +226,7 @@ export function PartnershipsView() {
       setNewProductCategory('')
       setNewProductDescription('')
       setNewProductUnit('')
+      setNewProductPhotos([])
       setNewProductPreview(true)
       setShowAddSupplierProduct(false)
       setFeedback('Product added. Set its supply price and minimum quantity below.')
@@ -359,6 +363,7 @@ export function PartnershipsView() {
                     <div className="space-y-1"><Label htmlFor="supplier-product-unit">Supply unit</Label><Input id="supplier-product-unit" value={newProductUnit} maxLength={40} onChange={(e) => setNewProductUnit(e.target.value)} placeholder="e.g. carton, sack, bale" required /></div>
                     <div className="space-y-1"><Label htmlFor="supplier-product-description">Description (optional)</Label><Input id="supplier-product-description" value={newProductDescription} maxLength={500} onChange={(e) => setNewProductDescription(e.target.value)} placeholder="Size, brand or product details" /></div>
                   </div>
+                  <div className="space-y-2"><Label>Product photos (optional)</Label><PhotoPicker value={newProductPhotos} onChange={setNewProductPhotos} max={4} label="Add up to 4 real product photos for retailer previews." /></div>
                   <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={newProductPreview} onChange={(e) => setNewProductPreview(e.target.checked)} /><span>Show a product preview to retailers before they connect. Prices remain private.</span></label>
                   <div className="flex gap-2"><Button type="button" size="sm" disabled={createSupplierProduct.isPending || newProductTitle.trim().length < 2 || !newProductCategory.trim() || !newProductUnit.trim()} onClick={() => createSupplierProduct.mutate()}>{createSupplierProduct.isPending ? 'Adding…' : 'Add product'}</Button><Button type="button" size="sm" variant="ghost" onClick={() => setShowAddSupplierProduct(false)}>Cancel</Button></div>
                 </div>
