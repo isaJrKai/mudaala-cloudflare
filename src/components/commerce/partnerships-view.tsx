@@ -104,6 +104,7 @@ export function PartnershipsView() {
   const [newProductUnit, setNewProductUnit] = useState('')
   const [newProductPhotos, setNewProductPhotos] = useState<string[]>([])
   const [newProductPreview, setNewProductPreview] = useState(true)
+  const [supplierSearch, setSupplierSearch] = useState('')
 
   const discoverQuery = useQuery({
     queryKey: ['public-wholesale-programmes'],
@@ -140,6 +141,20 @@ export function PartnershipsView() {
   ], [availableListings, supplierCatalogueQuery.data?.items])
   const incoming = applicationsQuery.data?.applications ?? []
   const outgoing = retailerQuery.data?.applications ?? []
+  const matchingSuppliers = useMemo(() => {
+    const query = supplierSearch.trim().toLocaleLowerCase()
+    const suppliers = discoverQuery.data?.programmes ?? []
+    if (!query) return suppliers
+    return suppliers.filter((item) => [
+      item.supplier.name,
+      item.title,
+      item.description,
+      item.serviceArea ?? '',
+      item.supplier.area ?? '',
+      item.supplier.county ?? '',
+      ...item.products.flatMap((product) => [product.title, product.category]),
+    ].join(' ').toLocaleLowerCase().includes(query))
+  }, [discoverQuery.data?.programmes, supplierSearch])
   const pendingCount = incoming.filter((item) => ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION'].includes(item.status)).length
   const selectedIncoming = incoming.find((item) => item.id === selectedApplication) ?? null
 
@@ -471,7 +486,14 @@ export function PartnershipsView() {
       {activeTab === 'discover' ? (
         <section className="space-y-4">
           <div><h2 className="text-lg font-semibold">Find Suppliers</h2><p className="text-sm text-muted-foreground">Find businesses that supply retailers. Product details and prices are shared at the right stage.</p></div>
-          {(discoverQuery.data?.programmes ?? []).map((item) => (
+          <Input
+            value={supplierSearch}
+            onChange={(event) => setSupplierSearch(event.target.value)}
+            placeholder="Search supplier, product or area"
+            aria-label="Search suppliers by business, product or area"
+            maxLength={100}
+          />
+          {matchingSuppliers.map((item) => (
             <article key={item.id} className="rounded-2xl border bg-card p-4 sm:p-5">
               <div className="flex items-start gap-3">
                 <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-secondary">{item.supplier.photoUrl ? <img src={item.supplier.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
@@ -485,7 +507,7 @@ export function PartnershipsView() {
           ))}
           {discoverQuery.isLoading ? <div className="space-y-3"><Skeleton className="h-36" /><Skeleton className="h-36" /></div> : null}
           {discoverQuery.isError ? <p className="rounded-xl border p-4 text-sm text-muted-foreground">Suppliers could not be loaded. Try again.</p> : null}
-          {!discoverQuery.isLoading && !discoverQuery.isError && !discoverQuery.data?.programmes.length ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><p className="mt-3 font-semibold">No suppliers yet</p><p className="mt-1 text-sm text-muted-foreground">Suppliers appear here when they are ready to connect with retailers.</p></div> : null}
+          {!discoverQuery.isLoading && !discoverQuery.isError && matchingSuppliers.length === 0 ? <div className="rounded-2xl border border-dashed p-8 text-center"><Store className="mx-auto size-7 text-muted-foreground" aria-hidden /><p className="mt-3 font-semibold">{supplierSearch.trim() ? 'No matching suppliers' : 'No suppliers yet'}</p><p className="mt-1 text-sm text-muted-foreground">{supplierSearch.trim() ? 'Try a supplier name, product or another area.' : 'Suppliers appear here when they are ready to connect with retailers.'}</p>{supplierSearch.trim() ? <Button className="mt-3" variant="ghost" size="sm" onClick={() => setSupplierSearch('')}>Clear search</Button> : null}</div> : null}
         </section>
       ) : null}
 
