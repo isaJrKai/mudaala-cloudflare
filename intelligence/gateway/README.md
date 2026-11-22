@@ -20,7 +20,7 @@ All responses carry `x-mudaala-trace-id` (echoed from the caller or generated) a
 
 ## Service authentication
 
-HMAC-SHA256 over the canonical string `callerId \n secretId \n METHOD \n /path \n timestampSeconds \n sha256Hex(body)` (body hashed as raw UTF-8 bytes), ±90 s clock window, atomic nonce replay protection. The canonicalisation lives in `src/auth.ts` (`signRequest`); the commerce-plane client implements the same scheme and both are pinned by tests.
+HMAC-SHA256 over the canonical string `callerId \n secretId \n METHOD \n /path \n timestampSeconds \n nonce \n sha256Hex(body)` (body hashed as raw UTF-8 bytes), ±90 s clock window, atomic nonce replay protection. The canonicalisation lives in `src/auth.ts` (`signRequest`); the commerce-plane client implements the same scheme and both are pinned by tests.
 
 **Replay protection (remediated):** consuming a nonce is ONE atomic operation (`NonceCache.consume`) — the increment-1 seen-check/record split had a race where two concurrent identical requests could both pass. The Durable Object decides in a single synchronous block and owns exactly one shard per `(caller, nonce)` (`n:<callerId>:<nonce>`), so callers cannot pre-burn each other's nonces. Every consume arms a DO alarm at expiry; `alarm()` deletes the shard storage, so nonce records never outlive their TTL and the namespace cannot grow without bound. Header values (caller id, secret id, nonce, timestamp, signature) are format- and length-checked before use — malformed values fail closed as `AUTH_MISSING` and are never echoed.
 
