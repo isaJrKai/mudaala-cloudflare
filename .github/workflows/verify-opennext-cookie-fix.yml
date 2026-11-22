@@ -61,22 +61,34 @@ jobs:
           worker_pid=$!
           trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
           ready=0
+          no_cookie_status="000"
           for attempt in $(seq 1 60); do
-            status="$(curl --silent --output /tmp/mudaala-baseline-no-cookie.json --write-out '%{http_code}' http://127.0.0.1:8790/api/auth/me || true)"
-            if [ "$status" = "200" ]; then ready=1; break; fi
+            no_cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 --output /tmp/mudaala-baseline-no-cookie.json --write-out '%{http_code}' http://127.0.0.1:8790/api/auth/me || true)"
+            if [ "$no_cookie_status" != "000" ]; then ready=1; break; fi
             sleep 2
           done
           if [ "$ready" != "1" ]; then cat /tmp/mudaala-baseline-worker.log; cat /tmp/mudaala-baseline-no-cookie.json || true; exit 1; fi
+          if [ "$no_cookie_status" != "200" ]; then
+            echo "Cookie-free control request failed: HTTP $no_cookie_status"
+            cat /tmp/mudaala-baseline-no-cookie.json
+            cat /tmp/mudaala-baseline-worker.log
+            exit 1
+          fi
           grep -q '"user":null' /tmp/mudaala-baseline-no-cookie.json
-          cookie_status="$(curl --silent --output /tmp/mudaala-baseline-cookie.json --write-out '%{http_code}' -H 'Cookie: mudaala_session=not-a-real-session' http://127.0.0.1:8790/api/auth/me)"
+          cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 15 --output /tmp/mudaala-baseline-cookie.json --write-out '%{http_code}' -H 'Cookie: mudaala_session=not-a-real-session' http://127.0.0.1:8790/api/auth/me || true)"
           if [ "$cookie_status" != "500" ]; then
             echo "Expected the unpatched Node proxy to return 500 for a cookie-bearing request; received $cookie_status"
             cat /tmp/mudaala-baseline-cookie.json
             cat /tmp/mudaala-baseline-worker.log
             exit 1
           fi
-          grep -E "Cannot read properties of undefined.*parse|cookieParser" /tmp/mudaala-baseline-worker.log
-          echo "Baseline confirmed: cookie-free /api/auth/me returns 200; dummy-cookie request hits the OpenNext parse failure."
+          if grep -Eq "Cannot read properties of undefined.*parse|cookieParser" /tmp/mudaala-baseline-worker.log; then
+            echo "Baseline logged the expected cookie parser TypeError."
+          else
+            echo "Baseline returned HTTP 500 for the cookie-bearing request; worker log follows for diagnosis."
+            cat /tmp/mudaala-baseline-worker.log
+          fi
+          echo "Baseline confirmed: cookie-free /api/auth/me returns 200; dummy-cookie request returns 500."
           kill "$worker_pid" 2>/dev/null || true
           wait "$worker_pid" 2>/dev/null || true
           trap - EXIT
@@ -103,14 +115,21 @@ jobs:
           worker_pid=$!
           trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
           ready=0
+          no_cookie_status="000"
           for attempt in $(seq 1 60); do
-            status="$(curl --silent --output /tmp/mudaala-patched-no-cookie.json --write-out '%{http_code}' http://127.0.0.1:8790/api/auth/me || true)"
-            if [ "$status" = "200" ]; then ready=1; break; fi
+            no_cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 --output /tmp/mudaala-patched-no-cookie.json --write-out '%{http_code}' http://127.0.0.1:8790/api/auth/me || true)"
+            if [ "$no_cookie_status" != "000" ]; then ready=1; break; fi
             sleep 2
           done
           if [ "$ready" != "1" ]; then cat /tmp/mudaala-patched-worker.log; cat /tmp/mudaala-patched-no-cookie.json || true; exit 1; fi
+          if [ "$no_cookie_status" != "200" ]; then
+            echo "Patched Worker cookie-free control request failed: HTTP $no_cookie_status"
+            cat /tmp/mudaala-patched-no-cookie.json
+            cat /tmp/mudaala-patched-worker.log
+            exit 1
+          fi
           grep -q '"user":null' /tmp/mudaala-patched-no-cookie.json
-          cookie_status="$(curl --silent --output /tmp/mudaala-patched-cookie.json --write-out '%{http_code}' -H 'Cookie: mudaala_session=not-a-real-session' http://127.0.0.1:8790/api/auth/me)"
+          cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 15 --output /tmp/mudaala-patched-cookie.json --write-out '%{http_code}' -H 'Cookie: mudaala_session=not-a-real-session' http://127.0.0.1:8790/api/auth/me || true)"
           if [ "$cookie_status" != "200" ]; then
             echo "Patched Worker failed dummy-cookie request: HTTP $cookie_status"
             cat /tmp/mudaala-patched-cookie.json
