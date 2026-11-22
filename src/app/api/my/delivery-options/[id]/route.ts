@@ -15,6 +15,7 @@ const updateSchema = z.object({
   minDays: z.number().int().min(0).max(60).optional(),
   maxDays: z.number().int().min(0).max(60).optional(),
   isActive: z.boolean().optional(),
+  isFastDelivery: z.boolean().optional(),
 }).refine((value) => value.minDays === undefined || value.maxDays === undefined || value.maxDays >= value.minDays, {
   message: 'Maximum delivery days must be at least the minimum',
   path: ['maxDays'],
@@ -30,6 +31,12 @@ export async function PATCH(request: Request, context: Context) {
     const minDays = data.minDays ?? existing.minDays
     const maxDays = data.maxDays ?? existing.maxDays
     if (maxDays < minDays) throw new ApiError(400, 'Maximum delivery days must be at least the minimum')
+    const method = data.method ?? existing.method
+    const area = data.area !== undefined ? data.area : existing.area
+    const district = data.district !== undefined ? data.district : existing.district
+    const isFastDelivery = data.isFastDelivery ?? existing.isFastDelivery
+    if (isFastDelivery && method === 'PICKUP') throw new ApiError(400, 'Fast delivery requires a delivery or courier option')
+    if (isFastDelivery && !area?.trim() && !district?.trim()) throw new ApiError(400, 'Add a district or area before advertising fast delivery')
     const option = await db.deliveryOption.update({
       where: { id },
       data: {
@@ -41,6 +48,7 @@ export async function PATCH(request: Request, context: Context) {
         ...(data.minDays !== undefined ? { minDays: data.minDays } : {}),
         ...(data.maxDays !== undefined ? { maxDays: data.maxDays } : {}),
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+        ...(data.isFastDelivery !== undefined ? { isFastDelivery: data.isFastDelivery } : {}),
       },
     })
     return jsonOk({ option: { ...option, fee: Number(option.fee) } })
