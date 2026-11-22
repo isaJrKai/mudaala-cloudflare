@@ -303,9 +303,9 @@ The current Mudaala implementation confirms both scenarios raised in product dis
 
 ### Scenario A — wholesale-only stock, not listed in the consumer marketplace
 
-A wholesaler physically holds a product and wants independent retailers to sell it, but has no reason to publish it as a single-unit consumer offer on Mudaala. Examples: a carton, bale, wholesale pack, bulk food item, special retailer-only product, house-brand product or a product reserved for selected retail partners.
+A supplier physically holds a product and wants independent retailers to sell it, but has no reason to publish it as a single-unit consumer offer on Mudaala. Examples: a carton, bale, wholesale pack, bulk food item, special retailer-only product, house-brand product or a product reserved for selected retail partners.
 
-The wholesaler should be able to create a private wholesale catalogue item without publishing a retail listing. The item still needs enough information for a retailer to assess it: product name, category, description/specification, photos if available, wholesale unit/pack, minimum quantity, pack increment, availability/lead time, and wholesale price or “request price” where appropriate. The wholesaler can decide whether that item is:
+The supplier should be able to add a private catalogue item for retailers without publishing a retail listing. The item still needs enough information for a retailer to assess it: product name, category, description/specification, photos if available, selling unit/pack, minimum quantity, pack increment, availability/lead time, and price or “request price” where appropriate. The supplier can decide how that item is shared:
 - available to all eligible retailers after connection/approval;
 - shown as a product teaser in wholesale discovery with price and full terms private;
 - visible only to selected approved retailers; or
