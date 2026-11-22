@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 from mcp.server import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from starlette.responses import JSONResponse
 
@@ -112,6 +113,10 @@ app = BearerAuth(mudaala.streamable_http_app(
     stateless_http=True,
     json_response=True,
     host="0.0.0.0",
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=["mudaala-hermes-tools:8765"],
+        allowed_origins=[],
+    ),
 ))
 
 
