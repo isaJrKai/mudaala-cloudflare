@@ -951,7 +951,7 @@ async function verifyWholesalePartnerships(browser) {
   const retailerName = 'Browser Retailer ' + Date.now();
   const programmeTitle = 'Supplier partnership ' + Date.now();
   const listingTitle = 'Supplier test cooking oil ' + Date.now();
-  const wholesalePrice = 7000;
+  const wholesalePrice = 48000;
 
   async function createProfile(context, businessName, phone) {
     const response = await context.request.put(base + '/api/profile', {
@@ -1002,31 +1002,24 @@ async function verifyWholesalePartnerships(browser) {
     await createProfile(supplierContext, supplierName, supplierPhone);
     await createProfile(retailerContext, retailerName, retailerPhone);
 
-    const listingResponse = await supplierContext.request.post(base + '/api/listings', {
+    // This supplier has no consumer listing or storefront. The product exists
+    // only in the supplier catalogue and is shared with retailers through Partnerships.
+    const catalogueResponse = await supplierContext.request.post(base + '/api/my/supplier-catalogue', {
       data: {
-        type: 'OFFER',
         title: listingTitle,
-        description: 'Disposable product used to verify the supplier partnership browser journey.',
+        description: 'A private supplier product sold by carton.',
         category: 'food',
-        price: 12000,
-        currency: 'UGX',
-        priceNegotiable: false,
-        unit: 'bottle',
-        quantity: 100,
-        country: 'UG',
-        county: 'Kampala',
-        area: 'Nakawa',
-        contactPhone: supplierPhone,
-        contactWhatsapp: null,
+        unit: 'carton of 12',
+        isPublicPreview: true,
       },
       headers: { origin: base, referer: base + '/' },
       timeout,
     });
-    if (listingResponse.status() !== 201) {
-      throw new Error('Could not create supplier browser-test listing: HTTP ' + listingResponse.status() + ' ' + (await listingResponse.text()).slice(0, 300));
+    if (catalogueResponse.status() !== 201) {
+      throw new Error('Could not create supplier browser-test catalogue item: HTTP ' + catalogueResponse.status() + ' ' + (await catalogueResponse.text()).slice(0, 300));
     }
-    const listing = (await listingResponse.json()).listing;
-    if (!listing?.id) throw new Error('Supplier test listing was not returned');
+    const supplierProduct = (await catalogueResponse.json()).item;
+    if (!supplierProduct?.id) throw new Error('Supplier catalogue item was not returned');
 
     const programmeResponse = await supplierContext.request.put(base + '/api/my/wholesale-programme', {
       data: {
@@ -1044,7 +1037,7 @@ async function verifyWholesalePartnerships(browser) {
           evidenceType: 'TEXT',
           sortOrder: 0,
         }],
-        products: [{ listingId: listing.id, wholesalePrice, minimumQuantity: 6, packIncrement: 6 }],
+        products: [{ listingId: supplierProduct.id, wholesalePrice, minimumQuantity: 1, packIncrement: 1, unit: 'carton of 12' }],
       },
       headers: { origin: base, referer: base + '/' },
       timeout,
@@ -1054,6 +1047,10 @@ async function verifyWholesalePartnerships(browser) {
     }
     const programme = (await programmeResponse.json()).programme;
     if (!programme?.id) throw new Error('Supplier programme was not returned');
+    const hiddenRetailShop = await supplierContext.request.get(base + '/api/shops/' + encodeURIComponent(supplierUser.id), { timeout });
+    if (hiddenRetailShop.status() !== 404) {
+      throw new Error('Supplier-only business unexpectedly exposed a consumer storefront: HTTP ' + hiddenRetailShop.status());
+    }
 
     // The supplier sees and manages the programme in the existing Partnerships workspace.
     await supplierPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -1133,7 +1130,7 @@ async function verifyWholesalePartnerships(browser) {
     }
     // The UI reports successful acceptance and then renders the agreed wholesale price.
     await retailerPage.getByText(/You accepted the supplier's terms/i).waitFor({ state: 'visible', timeout });
-    await retailerPage.getByText(new RegExp('7,000')).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByText(new RegExp('48,000')).waitFor({ state: 'visible', timeout });
 
     const viewport = await retailerPage.evaluate(() => ({
       width: document.documentElement.clientWidth,
@@ -1145,8 +1142,8 @@ async function verifyWholesalePartnerships(browser) {
 
     console.log(JSON.stringify({
       supplierPartnershipBrowser: 'pass',
-      supplier: 'programme visible in Partnerships',
-      retailer: 'discovered supplier, applied, reviewed offer and accepted terms',
+      supplier: 'supplier-only programme visible in Partnerships without a consumer shop',
+      retailer: 'discovered supplier-only product, applied, reviewed offer and accepted carton terms',
       privacy: 'wholesale price hidden before approval and acceptance',
       mobile: '390px viewport, no horizontal overflow',
     }, null, 2));
