@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { ApiError, jsonOk, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { hit as hitMerchantAnalysisLimit } from '@/lib/rate-limit'
 import {
   createMerchantAnalyticsCapability,
   createMerchantTaskAccessCapability,
@@ -45,6 +46,9 @@ export async function POST(request: NextRequest) {
 
     const client = hermesClientFromEnvironment()
     if (!client.isConfigured()) throw new ApiError(503, 'Merchant performance analysis is temporarily unavailable')
+
+    const rate = await hitMerchantAnalysisLimit(`hermes:merchant-analysis:${user.id}`, 3, 15 * 60_000)
+    if (!rate.ok) throw new ApiError(429, 'You have requested several shop analyses. Try again later.')
 
     const capability = createMerchantAnalyticsCapability(user.id, parsed.data.periodDays)
     const submitted = await client.submitMerchantPerformanceOperation(
