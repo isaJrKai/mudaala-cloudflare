@@ -48,6 +48,9 @@
     "src/lib/hermes-client.test.ts",
     "src/lib/hermes-cron-route.test.ts",
     "src/lib/hermes-overview-route.test.ts",
-    "src/lib/hermes-service-auth.test.ts"
+    "src/lib/hermes-service-auth.test.ts",
+    "src/lib/hermes-merchant-capability.test.ts",
+    "src/app/api/internal/hermes/merchant-performance/route.test.ts",
+    "src/app/api/hermes/merchant-performance/route.test.ts"
   ]
 }
