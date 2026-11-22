@@ -45,6 +45,10 @@ class BudgetState:
             raise BudgetExceeded("BUDGET_TOOL_CALLS_EXCEEDED")
         self.tool_calls_used += 1
 
+    def remaining_seconds(self) -> float:
+        """Seconds left in this task's wall-clock budget."""
+        return max(0.0, self.max_seconds - (time.monotonic() - self._started))
+
     def check_time(self) -> None:
         elapsed = time.monotonic() - self._started
         if elapsed > self.max_seconds:
