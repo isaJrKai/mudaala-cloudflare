@@ -13,7 +13,9 @@ function constantTimeHexEqual(left: string, right: string): boolean {
 }
 
 async function sha256Hex(value: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', value)
+  const bytes = new Uint8Array(value.byteLength)
+  bytes.set(value)
+  const digest = await crypto.subtle.digest('SHA-256', bytes.buffer)
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
