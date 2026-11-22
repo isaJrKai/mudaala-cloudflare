@@ -13,9 +13,14 @@ const optionSchema = z.object({
   fee: z.number().finite().min(0).max(100_000_000),
   minDays: z.number().int().min(0).max(60),
   maxDays: z.number().int().min(0).max(60),
+  isFastDelivery: z.boolean().default(false),
 }).refine((value) => value.maxDays >= value.minDays, {
   message: 'Maximum delivery days must be at least the minimum',
   path: ['maxDays'],
+}).superRefine((value, context) => {
+  if (!value.isFastDelivery) return
+  if (value.method === 'PICKUP') context.addIssue({ code: 'custom', path: ['isFastDelivery'], message: 'Fast delivery requires a delivery or courier option' })
+  if (!value.area?.trim() && !value.district?.trim()) context.addIssue({ code: 'custom', path: ['area'], message: 'Add a district or area before advertising fast delivery' })
 })
 
 export async function GET() {
@@ -48,6 +53,7 @@ export async function POST(request: Request) {
         fee: data.fee.toFixed(2),
         minDays: data.minDays,
         maxDays: data.maxDays,
+        isFastDelivery: data.isFastDelivery,
       },
     })
     return jsonOk({ option: { ...option, fee: Number(option.fee) } }, 201)
