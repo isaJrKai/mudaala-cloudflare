@@ -31,6 +31,7 @@ import { formatPhonePretty } from '@/lib/format'
 import { PhotoPicker } from './photo-picker'
 import { ListingListSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
+import { DeliveryOptionsPanel } from './delivery-options-panel'
 
 const WEEK_DAYS = [
   { value: 'Mon', label: 'Monday' },
@@ -219,6 +220,7 @@ export function AccountView() {
       <Separator />
 
       <BusinessProfileSection user={user} />
+      <DeliveryOptionsPanel />
 
       {/* Legal - the same three doors the footer carries, reachable inside
           the app where the footer sits below the fold. */}
