@@ -220,6 +220,54 @@ export function ListingsBrowse() {
     filters.maxPrice !== '' ? 1 : 0,
   ].reduce<number>((a, b) => a + b, 0)
 
+  // Keep the actual applied choices visible after the filter dialog closes.
+  // Each chip removes only its own constraint, so buyers can refine without
+  // reopening the dialog or remembering what they selected.
+  const appliedFilterChips: { key: string; label: string; clear: () => void }[] = []
+  if (filters.type !== 'any') {
+    appliedFilterChips.push({
+      key: 'type',
+      label: filters.type === 'OFFER' ? 'Offers' : 'Requests',
+      clear: () => setFilters({ type: 'any' }),
+    })
+  }
+  if (filters.category !== 'any') {
+    appliedFilterChips.push({
+      key: 'category',
+      label: categoryLabel(filters.category),
+      clear: () => setFilters({ category: 'any' }),
+    })
+  }
+  if (filters.county !== 'any') {
+    appliedFilterChips.push({
+      key: 'county',
+      label: filters.county,
+      clear: () => setFilters({ county: 'any' }),
+    })
+  }
+  if (filters.unit !== 'any') {
+    const selectedUnit = UNITS.find((unit) => unit.key === filters.unit)?.label ?? filters.unit
+    appliedFilterChips.push({
+      key: 'unit',
+      label: `Per ${selectedUnit}`,
+      clear: () => setFilters({ unit: 'any' }),
+    })
+  }
+  if (filters.minPrice !== '') {
+    appliedFilterChips.push({
+      key: 'minPrice',
+      label: `Min ${filters.minPrice}`,
+      clear: () => setFilters({ minPrice: '' }),
+    })
+  }
+  if (filters.maxPrice !== '') {
+    appliedFilterChips.push({
+      key: 'maxPrice',
+      label: `Max ${filters.maxPrice}`,
+      clear: () => setFilters({ maxPrice: '' }),
+    })
+  }
+
   // Discovery is inserted only into the unfiltered first-page feed. A search
   // or explicit filter stays focused on the results the buyer asked for.
   const showDiscoverySections = !filters.q.trim() && activeFilterCount === 0 && (data?.page ?? 1) === 1
@@ -420,6 +468,24 @@ export function ListingsBrowse() {
           </Button>
         ) : null}
       </div>
+
+      {!lovedOnly && codeQuery === '' && appliedFilterChips.length > 0 ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Applied filters">
+          <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Filters applied</span>
+          {appliedFilterChips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={chip.clear}
+              aria-label={`Remove ${chip.label} filter`}
+              className="inline-flex h-7 max-w-full items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <span className="truncate">{chip.label}</span>
+              <X className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {nearMe.status === 'denied' ? (
         <p

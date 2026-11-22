@@ -162,11 +162,41 @@ async function verifySavedSearch(browser) {
     const dialog = page.getByRole('dialog');
     await dialog.waitFor({ state: 'visible', timeout });
     await dialog.getByLabel('Search name').fill(searchName);
+
+    // Do not navigate away while the save mutation is still in flight. The
+    // dialog only closes after the API confirms that the record was stored.
+    const saveResponsePromise = page.waitForResponse((response) => {
+      const request = response.request();
+      return request.method() === 'POST'
+        && new URL(response.url()).pathname === '/api/saved-searches';
+    }, { timeout });
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    const saveResponse = await saveResponsePromise;
+    if (saveResponse.status() !== 201) {
+      throw new Error(`Saved-search creation failed: HTTP ${saveResponse.status()} ${(await saveResponse.text()).slice(0, 240)}`);
+    }
+    const savedPayload = await saveResponse.json();
+    if (savedPayload?.search?.name !== searchName) {
+      throw new Error('Saved-search creation response did not contain the new search');
+    }
+    await dialog.waitFor({ state: 'hidden', timeout });
 
     // The user-visible toast is not the proof. Verify the stored record through
     // the actual Saved searches page, then refresh to prove persistence.
+    const savedListResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'GET'
+        && new URL(response.url()).pathname === '/api/saved-searches';
+    }, { timeout });
     await page.goto(base + '/#/saved', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.locator('.mudaala-page[data-mudaala-view="saved"]').waitFor({ state: 'visible', timeout });
+    const savedListResponse = await savedListResponsePromise;
+    if (!savedListResponse.ok()) {
+      throw new Error(`Saved-search list failed: HTTP ${savedListResponse.status()} ${(await savedListResponse.text()).slice(0, 240)}`);
+    }
+    const savedListPayload = await savedListResponse.json();
+    if (!savedListPayload?.searches?.some((search) => search.name === searchName)) {
+      throw new Error('Saved-search list did not contain the search just created');
+    }
     await page.getByRole('heading', { name: /saved searches/i }).waitFor({ state: 'visible', timeout });
     await page.getByText(searchName, { exact: true }).waitFor({ state: 'visible', timeout });
 
