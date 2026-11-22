@@ -1,0 +1,6 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN pip install --no-cache-dir "psycopg[binary]==3.3.9"
+COPY intelligence/jobs/migrations /migrations
+COPY deploy/oracle-hermes/bootstrap-db.py /bootstrap-db.py
+CMD ["python", "/bootstrap-db.py"]
