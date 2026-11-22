@@ -105,10 +105,10 @@ jobs:
           wait "$worker_pid" 2>/dev/null || true
           trap - EXIT
 
-      - name: Install upstream OpenNext PR #1507 prerelease without changing repository manifests
-        run: npm install --no-save https://pkg.pr.new/@opennextjs/cloudflare@1507
+      - name: Install immutable OpenNext PR #1507 commit 64b3f6b5608c3835d31360f0bd602bbcbe90ae8d without changing repository manifests
+        run: npm install --no-save https://pkg.pr.new/@opennextjs/cloudflare@64b3f6b5608c3835d31360f0bd602bbcbe90ae8d
 
-      - name: Verify upstream #1507 resolver patch is in the installed package
+      - name: Verify immutable upstream #1507 resolver patch is in the installed package
         run: |
           set -euo pipefail
           find node_modules/@opennextjs/cloudflare -type f -name '*resolve-packages*' -print
