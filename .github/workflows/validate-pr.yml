@@ -754,6 +754,26 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify buyer confirmation and affiliate sale-link migration
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."SaleConfirmation" DROP COLUMN IF EXISTS "outcomeReason", DROP COLUMN IF EXISTS "deliveryStatus", DROP COLUMN IF EXISTS "deliveryAttempts", DROP COLUMN IF EXISTS "deliveredAt";'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."AffiliateConversion" DROP COLUMN IF EXISTS "saleId" CASCADE;'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123100000_sale_confirmation_and_affiliate_link/migration.sql
+          delivery_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='SaleConfirmation' AND column_name IN ('outcomeReason','deliveryStatus','deliveryAttempts','deliveredAt')")
+          sale_link_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='AffiliateConversion' AND column_name='saleId' AND is_nullable='YES'")
+          indexes=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ('SaleConfirmation_deliveryStatus_expiresAt_idx','AffiliateConversion_saleId_key')")
+          sale_fk=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='AffiliateConversion_saleId_fkey' AND contype='f' AND confdeltype='n'")
+          rls=$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity::int FROM pg_class WHERE oid='public.\"SaleConfirmation\"'::regclass")
+          delivery_checks=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE contype='c' AND conname IN ('SaleConfirmation_deliveryStatus_check','SaleConfirmation_deliveryAttempts_check')")
+          if [ "$delivery_columns" != "4" ] || [ "$sale_link_column" != "1" ] || [ "$indexes" != "2" ] || [ "$sale_fk" != "1" ] || [ "$rls" != "1" ] || [ "$delivery_checks" != "2" ]; then
+            echo "Buyer confirmation/affiliate link migration failed: delivery_columns=$delivery_columns sale_link=$sale_link_column indexes=$indexes sale_fk=$sale_fk rls=$rls checks=$delivery_checks"
+            exit 1
+          fi
+          echo "Buyer confirmation/affiliate link migration passed: delivery audit fields, sale FK, unique index, RLS preserved and constraints verified."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Validate SQLite product collection migration and constraints
         run: |
           python3 - <<'PY'

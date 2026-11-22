@@ -29,6 +29,7 @@ type Conversion = {
   id: string; quantity: number; productSubtotal: number; commissionAmount: number; currency: string
   status: string; confirmedAt: string; clearedAt: string | null; paidAt: string | null
   paymentChannel: string | null; paymentReference: string | null; statusReason: string | null
+  sale: { id: string; status: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null } | null
 }
 type Partnership = {
   id: string; status: string; acceptedCommissionType: string; acceptedCommissionValue: number
@@ -44,6 +45,7 @@ type MerchantOffer = {
   _count: { conversions: number }
 }
 type MerchantConversion = Conversion & { mvp: { id: string; name: string }; listing: { id: string; title: string } }
+type SaleEnquiry = { id: string; status: string; role: string; listing: { id: string; title: string }; lastMessageAt: string }
 
 const money = (value: number, currency = 'UGX') => new Intl.NumberFormat('en-UG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
 const commissionLabel = (type: string, value: number, currency: string) =>
@@ -66,6 +68,7 @@ export function MvpsView() {
   const [applicationMode, setApplicationMode] = useState<'OPEN' | 'APPROVAL'>('APPROVAL')
   const [termsText, setTermsText] = useState('')
   const [referralCode, setReferralCode] = useState('')
+  const [saleEnquiryId, setSaleEnquiryId] = useState('')
   const [saleQuantity, setSaleQuantity] = useState('1')
   const [saleSubtotal, setSaleSubtotal] = useState('')
   const [orderReference, setOrderReference] = useState('')
@@ -78,6 +81,10 @@ export function MvpsView() {
   const opportunitiesQuery = useQuery({
     queryKey: ['mvp-opportunities'], enabled: Boolean(user),
     queryFn: () => apiGet<{ offers: Opportunity[] }>('/api/mvp/offers'), retry: false,
+  })
+  const saleEnquiriesQuery = useQuery({
+    queryKey: ['mvp-sale-enquiries'], enabled: Boolean(user),
+    queryFn: () => apiGet<{ enquiries: SaleEnquiry[] }>('/api/enquiries'), retry: false,
   })
   const partnershipsQuery = useQuery({
     queryKey: ['mvp-partnerships'], enabled: Boolean(user),
@@ -146,10 +153,10 @@ export function MvpsView() {
   })
   const recordSale = useMutation({
     mutationFn: () => apiPost('/api/my/affiliate-conversions', {
-      referralCode: referralCode.trim(), quantity: Number(saleQuantity), productSubtotal: Number(saleSubtotal),
+      referralCode: referralCode.trim(), enquiryId: saleEnquiryId, quantity: Number(saleQuantity), productSubtotal: Number(saleSubtotal),
       merchantOrderReference: orderReference.trim() || null, idempotencyKey: crypto.randomUUID(), confirmGenuineSale: true,
     }),
-    onSuccess: async () => { setFeedback('Sale recorded. The MVP can now see the reward waiting for your confirmation.'); setReferralCode(''); setSaleQuantity('1'); setSaleSubtotal(''); setOrderReference(''); await refresh() },
+    onSuccess: async () => { setFeedback('Referral sale recorded. Link the same customer enquiry to its sales-ledger entry so the buyer can confirm the trade.'); setReferralCode(''); setSaleEnquiryId(''); setSaleQuantity('1'); setSaleSubtotal(''); setOrderReference(''); await refresh() },
     onError: (error: Error) => setFeedback(error.message),
   })
   const updateConversion = useMutation({
@@ -222,7 +229,7 @@ export function MvpsView() {
               ) : null}
               {partnership.conversions.length ? <div className="mt-3 divide-y">{partnership.conversions.map((conversion) => (
                 <div key={conversion.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <div><p className="font-medium">{money(conversion.commissionAmount, conversion.currency)}</p><p className="text-xs text-muted-foreground">{new Date(conversion.confirmedAt).toLocaleDateString()} · {statusLabel[conversion.status] || conversion.status}</p></div>
+                  <div><p className="font-medium">{money(conversion.commissionAmount, conversion.currency)}</p><p className="text-xs text-muted-foreground">{new Date(conversion.confirmedAt).toLocaleDateString()} · {statusLabel[conversion.status] || conversion.status}</p><p className="text-xs text-muted-foreground">{!conversion.sale ? 'Shop-reported · waiting for a linked sales-ledger record' : conversion.sale.buyerConfirmedAt ? 'Buyer confirmed this trade' : 'Waiting for buyer confirmation'}</p></div>
                   {['PENDING','CLEARED','PAID'].includes(conversion.status) ? <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt(conversion.status === 'PAID' ? 'Tell the shop what is wrong with the recorded payment.' : 'Tell the shop what you need help with.'); if (reason && reason.trim().length >= 10) dispute.mutate({ id: conversion.id, reason: reason.trim() }) }}>{conversion.status === 'PAID' ? 'Question payment' : 'Ask about reward'}</Button> : null}
                   {conversion.paymentReference ? <p className="w-full text-xs text-muted-foreground">Payment reference: {conversion.paymentReference} · recorded by the shop</p> : null}
                   {conversion.statusReason ? <p className="w-full text-xs text-muted-foreground">{conversion.statusReason}</p> : null}
@@ -291,15 +298,16 @@ export function MvpsView() {
 
       {!merchantOffersQuery.isError && merchantOffers.length > 0 ? (
         <section className="space-y-3 rounded-xl border bg-card p-4">
-          <div><h2 className="font-semibold">Record a sale from an MVP</h2><p className="text-sm text-muted-foreground">Use the MVP's referral code after the customer has genuinely bought the product. A click or enquiry is not a sale.</p></div>
+          <div><h2 className="font-semibold">Record a sale from an MVP</h2><p className="text-sm text-muted-foreground">Record the referral reward here, then record the exact completed transaction in Products, stock and sales using the same enquiry. The reward cannot be cleared until that linked buyer confirms receipt.</p></div>
           <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1 sm:col-span-2"><Label htmlFor="mvp-sale-enquiry">Customer enquiry</Label><select id="mvp-sale-enquiry" value={saleEnquiryId} onChange={(event) => setSaleEnquiryId(event.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">Choose the original enquiry…</option>{(saleEnquiriesQuery.data?.enquiries ?? []).filter((item) => item.role === 'MERCHANT').map((item) => <option key={item.id} value={item.id}>{item.listing.title} · {new Date(item.lastMessageAt).toLocaleDateString()}</option>)}</select><p className="text-xs text-muted-foreground">This must be the enquiry that came through the partner referral link.</p></div>
             <div className="space-y-1"><Label htmlFor="mvp-sale-code">Partner referral code</Label><Input id="mvp-sale-code" value={referralCode} onChange={(event) => setReferralCode(event.target.value)} placeholder="Paste the code from the partner" /></div>
             <div className="space-y-1"><Label htmlFor="mvp-sale-quantity">Quantity sold</Label><Input id="mvp-sale-quantity" type="number" min="0.001" step="0.001" value={saleQuantity} onChange={(event) => setSaleQuantity(event.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor="mvp-sale-subtotal">Product total paid (UGX)</Label><Input id="mvp-sale-subtotal" type="number" min="0.01" step="1" value={saleSubtotal} onChange={(event) => setSaleSubtotal(event.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor="mvp-sale-order">Your order reference (optional)</Label><Input id="mvp-sale-order" value={orderReference} onChange={(event) => setOrderReference(event.target.value)} maxLength={100} /></div>
           </div>
           <p className="text-xs text-muted-foreground">By recording this, you confirm the sale happened and the MVP did not buy the product themselves. Delivery charges are not included in the product total.</p>
-          <Button disabled={!referralCode.trim() || !saleSubtotal || Number(saleSubtotal) <= 0 || Number(saleQuantity) <= 0 || recordSale.isPending} onClick={() => recordSale.mutate()}>{recordSale.isPending ? 'Recording…' : 'Record completed sale'}</Button>
+          <Button disabled={!saleEnquiryId || !referralCode.trim() || !saleSubtotal || Number(saleSubtotal) <= 0 || Number(saleQuantity) <= 0 || recordSale.isPending} onClick={() => recordSale.mutate()}>{recordSale.isPending ? 'Recording…' : 'Record completed sale'}</Button>
         </section>
       ) : null}
 
@@ -310,7 +318,8 @@ export function MvpsView() {
             {merchantConversions.map((conversion) => (
               <div key={conversion.id} className="py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">{money(conversion.commissionAmount, conversion.currency)} · {conversion.mvp.name}</p><p className="text-xs text-muted-foreground">{conversion.listing.title} · {statusLabel[conversion.status] || conversion.status}</p></div><span className="text-xs text-muted-foreground">{new Date(conversion.confirmedAt).toLocaleDateString()}</span></div>
-                {conversion.status === 'PENDING' || conversion.status === 'DISPUTED' ? <Button className="mt-2" size="sm" onClick={() => updateConversion.mutate({ id: conversion.id, body: { action: 'CLEAR' } })}>Clear reward</Button> : null}
+                {conversion.status === 'PENDING' || conversion.status === 'DISPUTED' ? <Button className="mt-2" size="sm" disabled={!conversion.sale?.buyerConfirmedAt} onClick={() => updateConversion.mutate({ id: conversion.id, body: { action: 'CLEAR' } })}>Clear reward</Button> : null}
+                {!conversion.sale?.buyerConfirmedAt && conversion.status !== 'REVERSED' ? <p className="mt-1 text-xs text-muted-foreground">{conversion.sale ? 'Waiting for the linked buyer to confirm receipt.' : 'Record and link this sale in the sales ledger before clearing the reward.'}</p> : null}
                 {conversion.status === 'CLEARED' ? (
                   <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
                     <select aria-label="Payment channel" value={paymentConversionId === conversion.id ? paymentChannel : 'MOBILE_MONEY'} onChange={(event) => { setPaymentConversionId(conversion.id); setPaymentChannel(event.target.value) }} className="h-9 rounded-md border bg-background px-2 text-sm"><option value="MOBILE_MONEY">Mobile money</option><option value="CASH">Cash</option><option value="BANK">Bank transfer</option><option value="OTHER">Other</option></select>

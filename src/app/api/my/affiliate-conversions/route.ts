@@ -12,6 +12,7 @@ export async function GET() {
       include: {
         mvp: { select: { id: true, name: true } },
         listing: { select: { id: true, title: true } },
+        sale: { select: { id: true, status: true, buyerConfirmedAt: true, buyerConfirmationChannel: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
     const limit = await hit('mvp-conversion:create:' + merchant.id, 100, 60 * 60 * 1000)
     if (!limit.ok) throw new ApiError(429, 'You have recorded several partner sales recently. Try again later.')
     const data = await parseBody(request, mvpConversionCreateSchema)
+    if (!data.enquiryId) throw new ApiError(400, 'Choose the original customer enquiry linked to this MVP referral.')
     const replay = await db.affiliateConversion.findUnique({ where: { idempotencyKey: data.idempotencyKey } })
     if (replay) {
       if (replay.merchantId !== merchant.id) throw new ApiError(409, 'That request reference has already been used.')

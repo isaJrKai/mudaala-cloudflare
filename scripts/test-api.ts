@@ -23,7 +23,7 @@ import sharp from 'sharp'
 import path from 'node:path'
 import * as fs from 'node:fs'
 import { execSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { SUPPORT_EMAIL, TERMS_VERSION } from '../src/lib/constants'
 import { route, jsonOk } from '../src/lib/api'
 // Pure-function units under test (no next/* imports - safe outside a request).
@@ -3512,6 +3512,50 @@ async function main() {
     ok('21a.24 seller can link an unattributed sale once with an audit event and safe replay', linkedAfterward.status === 200 && linkedSaleDb?.enquiryId === ownedEnquiry.id && linkedSaleDb?.attribution === 'MUDAALA_ENQUIRY' && Boolean(attributionAudit) && linkReplay.status === 200 && linkReplay.json?.sale?.replayed === true)
     const foreignPostLink = await call('POST', '/api/my/sales/' + unatttributedId + '/enquiry', { enquiryId: foreignEnquiry.id }, seller)
     ok('21a.25 seller cannot link a sale to another merchant enquiry', foreignPostLink.status === 403)
+
+
+    // Buyer confirmation is a separate, single-use response - not a seller assertion.
+    const buyerConfirmToken = randomBytes(32).toString('base64url')
+    await db.saleConfirmation.create({
+      data: {
+        saleId: attributedSaleId,
+        tokenHash: createHash('sha256').update(buyerConfirmToken).digest('hex'),
+        channel: 'TELEGRAM',
+        deliveryStatus: 'SENT',
+        deliveredAt: new Date(),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+    const buyerPreview = await call('GET', '/api/sale-confirmations/' + buyerConfirmToken)
+    ok('21a.26 buyer link returns a minimal pending trade summary', buyerPreview.status === 200 && buyerPreview.json?.status === 'PENDING' && buyerPreview.json?.sale?.items?.some((item: any) => item.productName === 'Matched listing product ' + RUN_TAG))
+    const buyerConfirmed = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
+    const confirmedSaleDb = await db.sale.findUnique({ where: { id: attributedSaleId }, select: { buyerConfirmedAt: true, buyerConfirmationChannel: true, buyerKey: true } })
+    ok('21a.27 buyer response records confirmation channel and private identity digest', buyerConfirmed.status === 200 && buyerConfirmed.json?.status === 'CONFIRMED' && confirmedSaleDb?.buyerConfirmedAt instanceof Date && confirmedSaleDb?.buyerConfirmationChannel === 'TELEGRAM' && Boolean(confirmedSaleDb?.buyerKey))
+    const buyerReplay = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
+    ok('21a.28 confirmation link is single-use and replay-safe', buyerReplay.status === 200 && buyerReplay.json?.replayed === true && buyerReplay.json?.status === 'CONFIRMED')
+    const sellerSalesAfterProof = await call('GET', '/api/my/sales?limit=100', undefined, seller)
+    const sellerSaleAfterProof = sellerSalesAfterProof.json?.sales?.find((item: any) => item.id === attributedSaleId)
+    ok('21a.29 seller sees buyer-confirmed state but never receives private buyerKey', sellerSalesAfterProof.status === 200 && sellerSaleAfterProof?.buyerConfirmationStatus === 'CONFIRMED' && !Object.prototype.hasOwnProperty.call(sellerSaleAfterProof ?? {}, 'buyerKey'))
+
+    const disputedSaleResponse = await call('POST', '/api/my/sales', {
+      idempotencyKey: randomUUID(), enquiryId: ownedEnquiry.id, channel: 'IN_PERSON',
+      items: [{ productId: matchedProduct.id, quantity: 1 }],
+    }, seller)
+    const disputedSaleId = disputedSaleResponse.json?.sale?.id ?? ''
+    const disputeToken = randomBytes(32).toString('base64url')
+    await db.saleConfirmation.create({
+      data: {
+        saleId: disputedSaleId,
+        tokenHash: createHash('sha256').update(disputeToken).digest('hex'),
+        channel: 'TELEGRAM',
+        deliveryStatus: 'SENT',
+        deliveredAt: new Date(),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+    const buyerDispute = await call('POST', '/api/sale-confirmations/' + disputeToken, { action: 'DISPUTE', reason: 'The goods have not been delivered to me.' })
+    const disputedSaleDb = await db.sale.findUnique({ where: { id: disputedSaleId }, select: { buyerConfirmedAt: true, confirmations: { select: { outcome: true, outcomeReason: true } } } })
+    ok('21a.30 buyer can dispute a sale without falsely confirming receipt', disputedSaleResponse.status === 201 && buyerDispute.status === 200 && buyerDispute.json?.status === 'DISPUTED' && disputedSaleDb?.buyerConfirmedAt === null && disputedSaleDb.confirmations[0]?.outcome === 'DISPUTED' && disputedSaleDb.confirmations[0]?.outcomeReason?.includes('not been delivered') === true)
 
     const exportHeaders = { cookie: seller.cookie, ...(seller.token ? { authorization: 'Bearer ' + seller.token } : {}) }
     const [exportProducts, exportSales, exportStock] = await Promise.all([

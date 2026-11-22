@@ -10,13 +10,16 @@ export async function PATCH(request: Request, context: Context) {
     const merchant = await requireSeller()
     const { id } = await context.params
     const data = await parseBody(request, mvpConversionUpdateSchema)
-    const conversion = await db.affiliateConversion.findFirst({ where: { id, merchantId: merchant.id } })
+    const conversion = await db.affiliateConversion.findFirst({ where: { id, merchantId: merchant.id }, include: { sale: { select: { id: true, buyerConfirmedAt: true, status: true } } } })
     if (!conversion) throw new ApiError(404, 'Partner sale not found')
 
     let nextStatus = conversion.status
     let eventType: 'CLEARED' | 'PAID' | 'REVERSED' = data.action === 'CLEAR' ? 'CLEARED' : data.action === 'RECORD_PAYMENT' ? 'PAID' : 'REVERSED'
     const update: Prisma.AffiliateConversionUpdateManyMutationInput = {}
     if (data.action === 'CLEAR') {
+      if (!conversion.saleId || !conversion.sale || conversion.sale.status !== 'COMPLETED' || !conversion.sale.buyerConfirmedAt) {
+        throw new ApiError(409, 'The buyer must confirm this linked sale before its partner reward can be cleared.')
+      }
       if (!['PENDING', 'DISPUTED'].includes(conversion.status)) throw new ApiError(409, 'Only a waiting or resolved disputed reward can be cleared.')
       nextStatus = 'CLEARED'
       update.status = nextStatus
