@@ -54,43 +54,11 @@ That distinction must survive every status report and implementation step. “He
 - The Growth Coach already has an evidence-based deterministic recommendation engine and notification controls. Hermes should coordinate it, not rebuild it.
 - Buyer searches and shortlists must remain private. A supplier or merchant is not notified just because a shopper browsed, searched or saved an item.
 
-## 4. Supplier restocking is not the same as customer checkout
+## 4. Keep supplier procurement separate from Superconnector
 
-The supplier catalogue is now part of `main` through merged PR [#372](https://github.com/isaJrKai/mudaala-cloudflare/pull/372). It adds private supplier-only products, optional public teaser previews, supply units, supplier discovery, retailer applications, and immutable accepted-terms snapshots. Supplier phone/WhatsApp details are hidden until the retailer has accepted the connection terms.
+Mudaala's supplier-only catalogue and partnership features are a separate business-to-business capability. They must remain distinct from public consumer listings and customer orders. Hermes may later assist a retailer with supplier-related work through the existing partnership, catalogue and stock services.
 
-The separate customer order implementation is still open in [#350](https://github.com/isaJrKai/mudaala-cloudflare/pull/350). Its `POST /api/orders` journey starts from public consumer `Listing` records and uses customer basket, seller order, reservation and delivery semantics. It is not a wholesale restock workflow against `SupplierCatalogueItem` and accepted supplier terms.
-
-Do not force wholesale procurement into that checkout flow. A retailer asking “Restock me from my suppliers” is initiating a business-to-business request, not placing an ordinary consumer order.
-
-### First real commerce workflow: retailer restock request
-
-**Read phase**
-
-1. Resolve the signed-in retailer and their own active `BusinessProduct` records.
-2. Identify low-stock candidates using recorded `stockOnHand`, `reorderLevel`, units and actual stock movements. Treat untracked inventory and missing reorder levels as unknown, not as zero stock.
-3. Find possible suppliers only among the retailer's currently eligible/active partnerships.
-4. A retailer may review the exact supplier offer snapshot while the partnership is `PENDING_ACCEPTANCE`, so they can decide whether to accept it. A restock request is allowed only after the retailer has accepted the exact terms and the partnership is currently `ACTIVE` or `CONDITIONAL`, the requested product is in the allowed scope, and required before-first-order conditions are complete. Re-check status, scope, terms version and conditions when the request is submitted.
-5. Present product name, supply unit, accepted price, minimum quantity, pack increment, service area and any known limitations. Never substitute a public listing price for a private wholesale price.
-
-**Request phase**
-
-The retailer chooses an eligible supplier and confirms the item and quantity. A structured request is saved with an immutable product/terms snapshot and an idempotency key. Only after this explicit submission is the chosen supplier notified.
-
-**Quote phase**
-
-The supplier can confirm the available quantity and quote price, delivery/pickup terms and an estimate. If the supplier offers less stock, a different unit, a replacement or revised pricing, that is a new quote version. The retailer must explicitly accept the revised version.
-
-**After acceptance**
-
-Acceptance records agreement to the displayed quote. It does not automatically mean the supplier has been paid, stock has been reserved, goods have shipped or the retailer's inventory has increased. When the goods are physically received, the retailer records a `RESTOCK` movement through the existing stock API. Future work may link the receipt to the request for traceability.
-
-Suggested states:
-
-`DRAFT → REQUESTED → QUOTED → ACCEPTED`
-
-Also support `DECLINED`, `CANCELLED` and `EXPIRED`. A revised quote is versioned; it must not silently overwrite the original request or a quote the retailer has already seen.
-
-The first acceptance test should be the concrete case: retailer requests five cartons; supplier confirms only three and quotes the delivery arrangement; retailer sees the revision and accepts it; both sides see the same accepted terms. Replaying a submission must not create another request. A suspended/ended partnership must block a new private request.
+**Supplier restocking is not the Superconnector described in this plan, and it is not a preselected first Hermes workflow.** Superconnector means the future Boardy-like discovery capability described below: connecting qualified public buying intent to real Mudaala shops and products. This PR does not create a new restock request/quote domain, approve a restock implementation or make supplier procurement the first agent use case. Any future restock workflow needs its own product decision, current-code mapping and release approval.
 
 ## 5. Agent responsibilities across the network
 
@@ -112,6 +80,8 @@ Help a supplier maintain its private supply catalogue, understand incoming retai
 
 Analyse bounded, privacy-protected aggregate signals such as category demand, regional gaps, recurring product requests and supplier coverage. It must not reveal a competitor's private price, customer identity, buyer shortlist, search history, sales ledger or negotiations. Do not infer an individual merchant's commercial data from an aggregate report.
 
+In this plan, **Superconnector** means the future Boardy-like discovery capability: identify qualified buying intent in permitted public conversations, match it against real public Mudaala products and relevant shops, and return a private shortlist to the requester. It is not supplier–retailer matching. A merchant must not see a buyer's private search or shortlist; contact or notification happens only after the buyer selects a merchant and authorises the introduction. Public-source connectors and external replies are future work, not implemented or authorised by this PR.
+
 ### Business support and growth
 
 Explain how to improve catalogue quality, profile completeness, product photos and customer response using the existing Growth Coach and real analytics. Recommend the next useful action, not a large new AI dashboard.
@@ -130,14 +100,7 @@ Expose a deliberately small Mudaala tool server that calls existing application 
 | `get_my_sales_summary` | Own, bounded aggregate only | Read |
 | `search_public_products` | Existing public visibility rules | Read |
 | `find_my_eligible_suppliers` | Own accepted partnerships only | Read |
-| `get_supplier_terms` | The retailer's own pending offer snapshot for review; after acceptance, only the allowed product scope and terms permitted by current partnership status and completed prerequisites. Supplier contact remains hidden until acceptance. | Read |
-| `prepare_restock_request` | Own retailer + active partnership | Draft only |
-| `submit_restock_request` | Same scope; explicit user confirmation required | Submit + notify selected supplier |
-| `get_restock_request` | Request participants only | Read |
-| `prepare_supplier_quote` | Owning supplier + their request | Draft only |
-| `submit_supplier_quote` | Owning supplier + open request | Submit quote |
-| `accept_supplier_quote` | Retailer participant + exact quote version | Explicit acceptance |
-| `record_received_stock` | Own retailer stock record | Use existing RESTOCK service after user confirms receipt |
+| `get_supplier_relationships` | Own supplier relationships and only the fields permitted by current relationship status | Read |
 
 Every call must be authenticated server-to-server and validated against the current Mudaala records. The trusted actor, user, business, role, request owner and allowed actions must be resolved by the application server—not accepted from model-generated arguments.
 
@@ -244,7 +207,7 @@ A mandate such as "replenish these five products from approved suppliers up to U
 
 Mudaala must enforce the mandate at execution time, including concurrent tasks. A model cannot create, widen, renew or approve the mandate it is using. The owner must be able to inspect, pause and revoke it without disabling the whole shop.
 
-**Initial rollout boundary:** the first restock vertical slice remains explicitly confirmed at each externally visible request, quote and acceptance step. Opt-in standing authority is a later maturity stage, after Mudaala can prove budget reservation, offer/version checks, idempotency, execution recovery and dispute evidence. A request for a quote is not itself a purchase commitment.
+**Initial rollout boundary:** begin with bounded read-only tasks and prove identity, isolation, audit, budgets, fallback and recovery. Any write-enabled workflow must be selected separately, require an exact human confirmation at first, and pass its own idempotency and recovery tests. Standing authority is a later maturity stage, not part of the initial integration.
 
 ### 9.3 Verifiable business and agent identity
 
@@ -316,7 +279,7 @@ Commercial autonomy requires more than a maximum order amount. Mudaala must acco
 
 As financial scope grows, model currency precision, delivery charges, deposits, balances, credit, refunds and reversals explicitly. A message saying "paid" or an uploaded screenshot is not proof of payment. Each method—mobile money, bank transfer, cash or cash on delivery—needs a suitable independent confirmation and reconciliation process. A change of payment destination is a high-risk exception, not a routine conversational edit.
 
-Payment initiation, movement of funds and credit decisions remain outside the initial restock slice.
+Payment initiation, movement of funds and credit decisions are outside the initial Hermes integration scope.
 
 ### 9.14 Fulfilment and physical execution
 
@@ -398,15 +361,15 @@ Reconcile the complete stack against the current main branch, preserving the 16 
 
 ### Stage 2 — read-only app integration
 
-Start with the retailer's own stock summary, supplier discovery through active partnerships, and evidence-backed business insights. Integrate through existing screens and Telegram. No new permanent AI dashboard is required.
+Start with a small set of useful, read-only capabilities: the verified actor's own shop context, products, stock or sales summaries where authorised, public product discovery, and aggregate platform health. Reuse existing Mudaala screens and channels. A dedicated chatbot or permanent AI dashboard is not a requirement.
 
-### Stage 3 — one write-enabled vertical slice
+### Stage 3 — one approved workflow
 
-Implement the structured supplier restock request/quote/acceptance lifecycle described in §4. Start with explicit user confirmation at every externally visible step. Keep payment, stock reservation, delivery and fulfilment separate.
+Choose one narrowly defined workflow only after read-only evidence is sound and the product decision is made. It may prepare an action first; any external or commercial effect requires the appropriate human confirmation and server-side re-authorisation. This audit does not select restocking or another write workflow in advance.
 
-### Stage 4 — wider coordination
+### Stage 4 — controlled expansion
 
-Only after the first slice is accepted in real merchant testing, add supplier lead triage, enquiry follow-ups, local product discovery, demand summaries and network intelligence. Then graduate from read-only work to reversible housekeeping and, later, mandate-bound unattended actions. Keep each capability separately permissioned, tested, measurable and reversible; do not enable standing commercial authority until concurrent budget enforcement, payment evidence, fulfilment handoffs, exception recovery and mandate revocation have been proven.
+Add capabilities only when a real need is demonstrated and the previous stage is reliable. Keep each capability separately permissioned, measurable and reversible. Superconnector's public-source connectors and any external replies are separate future work requiring platform-specific permission and review; they are not part of the initial Hermes runtime integration. Do not enable standing unattended authority until budgets, revocation, recovery and audit are proven.
 
 ## 11. Release and scope gates
 
@@ -424,23 +387,25 @@ This document does not clear those gates. Do not merge a new runtime, run produc
 
 ## 12. Acceptance criteria for calling Hermes integrated
 
-Hermes is not “integrated” just because a model responds in chat. The first genuine end-to-end proof requires all of the following:
+Hermes is not integrated merely because a model responds in a chat window. The first genuine integration proof must demonstrate:
 
-1. A signed-in retailer asks for restocking help in the existing Mudaala surface.
-2. The application resolves the real retailer and business identity; the model cannot override them.
-3. Hermes reads only that retailer's stock and their currently eligible accepted supplier terms.
-4. The retailer selects a supplier and confirms a request; only that supplier receives the request.
-5. The supplier can quote a smaller quantity or revised terms; the retailer must accept the exact quote version.
-6. Both sides see the same immutable accepted terms and event history.
-7. Repeated webhook, HTTP and agent-run retries do not duplicate a request, quote, notification or acceptance.
-8. A suspended partnership or revoked user permission blocks new private requests immediately.
-9. No other merchant can read the buyer's shortlist, the retailer's stock, supplier prices or request history.
-10. The system never claims payment, stock reservation, receipt or delivery without the corresponding evidence.
-11. Hermes task receipts, audit, runtime version, terminal status, mandate ID/version, authority level and budget effects are inspectable.
-12. Disabling Hermes returns Mudaala to its existing working deterministic behavior without blocking browse, shop management, inventory or notifications.
+1. An existing Mudaala surface or approved internal event can submit a task without creating a parallel identity system.
+2. Mudaala resolves the real actor, business, role and purpose before the model runs.
+3. The Mudaala control plane applies the task, skill, budget and policy limits before invoking the configured Nous runtime.
+4. The Nous runtime is isolated and replaceable; if it is unavailable, the system fails safely and existing deterministic Mudaala paths continue working.
+5. The runtime can use only the narrow, task-scoped Mudaala tools issued for that task.
+6. Cross-tenant access, admin impersonation, model-supplied identity changes and direct database access are denied.
+7. Every write is checked again by Mudaala at execution time and requires the correct approval or an already approved, narrow mandate.
+8. Untrusted merchant or public content cannot change the task's identity, permissions, tool scope or policy.
+9. Task receipts show the actor, business, runtime, policy/mandate version, evidence references, tool results, budget use and final status without storing hidden chain-of-thought.
+10. Retries, timeouts, revocation and emergency pause do not duplicate side effects or leave an unknown outcome reported as success.
+11. Disabling Hermes leaves Browse, shop management, inventory, supplier relationships, Growth Coach, Telegram deterministic commands and notifications operational.
+12. The first merchant experience uses an existing surface. A new chatbot is optional and must solve a demonstrated user task rather than exist merely because a model is connected.
+
+Social listening and Superconnector source ingestion are not prerequisites for calling the Hermes runtime integrated.
 
 ## 13. Final architecture decision
 
 **Integrate Nous Hermes Agent as a replaceable, isolated reasoning backend behind Mudaala's own Hermes control plane. Keep Mudaala's commerce services, records, permissions, deterministic modules, Growth Coach and notification lifecycle authoritative. Make owner-approved, revocable mandates the source of standing authority for future unattended work.**
 
-The first customer-visible benefit should be one simple experience—“Help me restock from my suppliers”—not a new AI cockpit. Begin with explicit confirmation and evidence-rich execution; graduate to unattended operation only for actions a business has specifically authorised and Mudaala can enforce, reconcile and recover. The broad network intelligence vision remains the direction, built through small workflows that protect the buyer, retailer and supplier equally.
+Keep the merchant experience simple and use existing Mudaala surfaces wherever possible. Hermes does not require a new chatbot, admin dashboard or separate product identity. Begin read-only; prove isolation, usefulness, auditability, budgets, fallback and recovery before enabling any write. Superconnector remains a distinct future public-demand-to-Mudaala discovery capability, not a supplier-matching workflow and not a dependency for the first Hermes integration.
