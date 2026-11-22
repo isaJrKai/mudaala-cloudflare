@@ -37,7 +37,7 @@ def with_toolset(handler):
 
 
 
-def test_live_tool_surface_probe_accepts_only_the_three_approved_mudaala_tools():
+def test_live_tool_surface_probe_accepts_only_the_four_approved_mudaala_tools():
     payload = {
         "object": "list",
         "platform": "api_server",
@@ -50,6 +50,7 @@ def test_live_tool_surface_probe_accepts_only_the_three_approved_mudaala_tools()
                     "mcp__mudaala__get_platform_health",
                     "mcp__mudaala__get_platform_overview",
                     "mcp__mudaala__get_my_merchant_performance",
+                    "mcp__mudaala__get_my_supplier_restock_context",
                 ],
             },
             {
@@ -88,6 +89,7 @@ def test_live_tool_surface_probe_rejects_any_additional_enabled_tool():
                     "mcp__mudaala__get_platform_health",
                     "mcp__mudaala__get_platform_overview",
                     "mcp__mudaala__get_my_merchant_performance",
+                    "mcp__mudaala__get_my_supplier_restock_context",
                     "terminal",
                 ],
             },
@@ -134,6 +136,7 @@ def test_live_tool_surface_probe_is_read_only_and_authenticates_to_upstream():
                     "mcp__mudaala__get_platform_health",
                     "mcp__mudaala__get_platform_overview",
                     "mcp__mudaala__get_my_merchant_performance",
+                    "mcp__mudaala__get_my_supplier_restock_context",
                 ],
             }],
         })
