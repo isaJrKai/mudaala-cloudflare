@@ -396,11 +396,13 @@ async function verifyListingLifecycle(browser) {
     const publicGallerySection = publicGallery.locator('xpath=..');
     await publicGallery.waitFor({ state: 'visible', timeout });
     await publicGallerySection.getByRole('button', { name: 'Next product photo' }).click();
-    await publicGallerySection.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
+    // The public gallery counter is rendered as a sibling of the carousel,
+    // rather than inside its immediate parent section.
+    await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
     const publicPhotoFit = await publicGallery.locator('img').first().evaluate((img) => getComputedStyle(img).objectFit);
     if (publicPhotoFit !== 'contain') throw new Error('Public product gallery must show the whole photo; object-fit was ' + publicPhotoFit);
     await publicGallerySection.getByRole('button', { name: 'Previous product photo' }).click();
-    await publicGallerySection.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
 
     // Public product pages now route buyers into Mudaala's native enquiry
     // experience instead of exposing direct phone/WhatsApp contact actions.
