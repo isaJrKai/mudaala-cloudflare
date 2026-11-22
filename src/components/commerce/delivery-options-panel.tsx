@@ -57,6 +57,7 @@ export function DeliveryOptionsPanel() {
       })
       setForm(empty)
       await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
+      await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
       toast({ title: 'Delivery option saved' })
     } catch (error) {
       toast({ title: 'Could not save delivery option', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
@@ -69,6 +70,7 @@ export function DeliveryOptionsPanel() {
     try {
       await apiPatch(`/api/my/delivery-options/${option.id}`, { isActive: !option.isActive, ...(!option.isActive ? {} : { isFastDelivery: false }) })
       await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
+      await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
     } catch (error) {
       toast({ title: 'Could not update delivery option', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
     }
@@ -78,6 +80,7 @@ export function DeliveryOptionsPanel() {
     try {
       await apiDelete(`/api/my/delivery-options/${option.id}`)
       await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
+      await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
       toast({ title: 'Delivery option deactivated' })
     } catch (error) {
       toast({ title: 'Could not deactivate option', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
@@ -95,6 +98,7 @@ export function DeliveryOptionsPanel() {
       ))
       if (!enabled) setForm((current) => ({ ...current, isFastDelivery: false }))
       await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
+      await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
     } catch (error) {
       toast({ title: 'Could not update delivery availability', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
     }
@@ -109,6 +113,7 @@ export function DeliveryOptionsPanel() {
           apiPatch(`/api/my/delivery-options/${option.id}`, { isFastDelivery: false }),
         ))
         await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
+      await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
       } catch (error) {
         toast({ title: 'Could not update fast delivery', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
       }
@@ -128,6 +133,7 @@ export function DeliveryOptionsPanel() {
         apiPatch(`/api/my/delivery-options/${option.id}`, { isFastDelivery: option.id === configured.id }),
       ))
       await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
+      await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
     } catch (error) {
       toast({ title: 'Could not update fast delivery', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
     }
