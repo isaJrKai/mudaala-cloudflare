@@ -1,5 +1,7 @@
 name: Deploy Mudaala to Cloudflare Workers
 
+# Explicit release trigger: keep the production deploy workflow eligible for workflow_dispatch and main pushes.
+
 on:
   push:
     branches: [main]
