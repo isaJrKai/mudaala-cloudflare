@@ -14,6 +14,11 @@ function uniquePhone() {
   return '+2567' + String(Math.floor(10000000 + Math.random() * 89999999));
 }
 
+const reusableBrowserAccounts = {
+  retailer: null,
+  supplier: null,
+};
+
 // APIRequestContext and page contexts normally share cookies; explicitly syncing
 // the registration cookie keeps authenticated browser journeys deterministic.
 async function syncSessionCookie(context, response) {
@@ -48,6 +53,11 @@ async function verifySavedSearch(browser) {
     if (registration.status() !== 201) {
       throw new Error('Could not create disposable browser-test account: HTTP ' + registration.status() + ' ' + (await registration.text()).slice(0, 200));
     }
+    reusableBrowserAccounts.retailer = {
+      phone,
+      name: 'Browser Saved Search Tester',
+      password: 'password321',
+    };
     // APIRequestContext does not automatically guarantee that the page's browser
     // context receives the registration cookie; explicitly copy it before navigation.
     await syncSessionCookie(context, registration);
@@ -234,6 +244,11 @@ async function verifyListingLifecycle(browser) {
     if (registration.status() !== 201) {
       throw new Error('Could not create listing-lifecycle account: HTTP ' + registration.status() + ' ' + (await registration.text()).slice(0, 200));
     }
+    reusableBrowserAccounts.supplier = {
+      phone,
+      name: 'Browser Listing Lifecycle Tester',
+      password: 'password321',
+    };
 
     await syncSessionCookie(context, registration);
 
@@ -943,8 +958,13 @@ async function verifyWholesalePartnerships(browser) {
   const retailerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
   const supplierPage = await supplierContext.newPage();
   const retailerPage = await retailerContext.newPage();
-  const supplierPhone = uniquePhone();
-  const retailerPhone = uniquePhone();
+  const supplierFixture = reusableBrowserAccounts.supplier;
+  const retailerFixture = reusableBrowserAccounts.retailer;
+  if (!supplierFixture || !retailerFixture) {
+    throw new Error('Supplier browser journey requires the disposable seller and retailer accounts created by earlier browser checks.');
+  }
+  const supplierPhone = supplierFixture.phone;
+  const retailerPhone = retailerFixture.phone;
   let supplierCreated = false;
   let retailerCreated = false;
   const supplierName = 'Browser Supplier ' + Date.now();
@@ -975,29 +995,31 @@ async function verifyWholesalePartnerships(browser) {
   }
 
   try {
-    const supplierRegistration = await supplierContext.request.post(base + '/api/auth/register', {
-      data: { phone: supplierPhone, name: supplierName, password: 'password321', country: 'UG', acceptTerms: true },
+    // Reuse two disposable accounts created by earlier browser journeys. This
+    // avoids inflating the normal registration rate limit in the same CI run.
+    const supplierLogin = await supplierContext.request.post(base + '/api/auth/login', {
+      data: { phone: supplierFixture.phone, password: supplierFixture.password },
       headers: { origin: base, referer: base + '/' },
       timeout,
     });
-    if (supplierRegistration.status() !== 201) {
-      throw new Error('Could not register supplier browser account: HTTP ' + supplierRegistration.status() + ' ' + (await supplierRegistration.text()).slice(0, 300));
+    if (supplierLogin.status() !== 200) {
+      throw new Error('Could not sign in supplier browser fixture: HTTP ' + supplierLogin.status() + ' ' + (await supplierLogin.text()).slice(0, 300));
     }
     supplierCreated = true;
-    await syncSessionCookie(supplierContext, supplierRegistration);
-    const supplierUser = (await supplierRegistration.json()).user;
-    if (!supplierUser?.id) throw new Error('Supplier registration did not return a user id');
+    await syncSessionCookie(supplierContext, supplierLogin);
+    const supplierUser = (await supplierLogin.json()).user;
+    if (!supplierUser?.id) throw new Error('Supplier fixture login did not return a user id');
 
-    const retailerRegistration = await retailerContext.request.post(base + '/api/auth/register', {
-      data: { phone: retailerPhone, name: retailerName, password: 'password321', country: 'UG', acceptTerms: true },
+    const retailerLogin = await retailerContext.request.post(base + '/api/auth/login', {
+      data: { phone: retailerFixture.phone, password: retailerFixture.password },
       headers: { origin: base, referer: base + '/' },
       timeout,
     });
-    if (retailerRegistration.status() !== 201) {
-      throw new Error('Could not register retailer browser account: HTTP ' + retailerRegistration.status() + ' ' + (await retailerRegistration.text()).slice(0, 300));
+    if (retailerLogin.status() !== 200) {
+      throw new Error('Could not sign in retailer browser fixture: HTTP ' + retailerLogin.status() + ' ' + (await retailerLogin.text()).slice(0, 300));
     }
     retailerCreated = true;
-    await syncSessionCookie(retailerContext, retailerRegistration);
+    await syncSessionCookie(retailerContext, retailerLogin);
 
     await createProfile(supplierContext, supplierName, supplierPhone);
     await createProfile(retailerContext, retailerName, retailerPhone);
