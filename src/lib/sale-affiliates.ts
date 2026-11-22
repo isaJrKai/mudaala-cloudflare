@@ -30,7 +30,17 @@ export async function ensureSaleAffiliateConversion(
 
   const referral = await tx.affiliateReferral.findUnique({
     where: { id: enquiry.affiliateReferralId },
-    include: { partnership: { include: { offer: { include: { listing: { select: { id: true, userId: true, currency: true } } } } } },
+    include: {
+      partnership: {
+        include: {
+          offer: {
+            include: {
+              listing: { select: { id: true, userId: true, currency: true } },
+            },
+          },
+        },
+      },
+    },
   })
   if (!referral) return
   const partnership = referral.partnership
