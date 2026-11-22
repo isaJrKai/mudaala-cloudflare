@@ -21,6 +21,7 @@ export async function GET() {
     })
     return jsonOk({ applications: applications.map((application) => {
       const savedTerms = application.partnership?.termsSnapshot
+      const supplierContactUnlocked = Boolean(application.partnership?.acceptedTermsAt)
       const allowedFromTerms = savedTerms && typeof savedTerms === 'object' && !Array.isArray(savedTerms)
         ? ('allowedProductIds' in savedTerms && Array.isArray(savedTerms.allowedProductIds)
             ? savedTerms.allowedProductIds
@@ -107,8 +108,8 @@ export async function GET() {
           id: application.programme.wholesaler.id,
           name: application.programme.wholesaler.profile?.businessName?.trim() || application.programme.wholesaler.name,
           photoUrl: application.programme.wholesaler.profile?.photoUrl ?? null,
-          phone: application.programme.wholesaler.profile?.phone ?? null,
-          whatsapp: application.programme.wholesaler.profile?.whatsapp ?? null,
+          phone: supplierContactUnlocked ? application.programme.wholesaler.profile?.phone ?? null : null,
+          whatsapp: supplierContactUnlocked ? application.programme.wholesaler.profile?.whatsapp ?? null : null,
           county: application.programme.wholesaler.profile?.county ?? null,
           area: application.programme.wholesaler.profile?.area ?? null,
         },
