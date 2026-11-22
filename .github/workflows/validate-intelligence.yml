@@ -25,6 +25,9 @@ on:
       - "src/components/commerce/partnerships-view.tsx"
       - "tsconfig.json"
       - "package.json"
+      - "deploy/oracle-hermes/**"
+      - "intelligence/hermes/Dockerfile"
+      - "intelligence/hermes-agent/Dockerfile"
       - ".github/workflows/validate-intelligence.yml"
   workflow_dispatch:
 
@@ -129,6 +132,50 @@ jobs:
         run: |
           sh -n intelligence/hermes-agent/start.sh
           docker compose -f docker-compose.hermes.yml config --quiet
+
+      - name: Validate Oracle Always Free Compose and dedicated DB bootstrap
+        env:
+          HERMES_DOMAIN: hermes-ci.example.invalid
+          POSTGRES_PASSWORD: ci-postgres-password-0123456789abcdef
+          HERMES_APP_DB_PASSWORD: ci-app-password-0123456789abcdef
+          HERMES_WORKER_DB_PASSWORD: ci-worker-password-0123456789abcdef
+          NOUS_HERMES_API_KEY: ci-nous-agent-api-key-0123456789
+          MUDAALA_MCP_TOKEN: ci-mcp-token-01234567890123456789
+          MUDAALA_HERMES_TOOL_API_URL: https://mudaala.example.invalid
+          MUDAALA_HERMES_TOOL_CALLER_ID: mudaala-hermes-tools
+          MUDAALA_HERMES_TOOL_SECRET_ID: mudaala-tools-ci
+          MUDAALA_HERMES_TOOL_SECRET: ci-mudaala-tools-secret-0123456789
+          HERMES_CALLERS: '{"mudaala-app":{"secret_id":"mudaala-app-ci","secret":"ci-hermes-app-secret-0123456789","admin":false,"enabled":true}}'
+          NOUS_HERMES_ENABLED: "false"
+        run: |
+          sh -n deploy/oracle-hermes/install-docker.sh
+          python -m py_compile deploy/oracle-hermes/bootstrap-db.py
+          docker compose -f deploy/oracle-hermes/compose.yaml config --quiet
+          python - <<'PY'
+          import psycopg
+          with psycopg.connect("postgres://hermes:hermes-test@127.0.0.1:5432/postgres", autocommit=True) as conn:
+              conn.execute("CREATE DATABASE hermes_deploy_test")
+          PY
+          DATABASE_URL=postgres://hermes:hermes-test@127.0.0.1:5432/hermes_deploy_test \
+          HERMES_APP_DB_PASSWORD=ci-app-password-0123456789abcdef \
+          HERMES_WORKER_DB_PASSWORD=ci-worker-password-0123456789abcdef \
+          python deploy/oracle-hermes/bootstrap-db.py
+          python - <<'PY'
+          import psycopg
+          url = "postgres://hermes:hermes-test@127.0.0.1:5432/hermes_deploy_test"
+          with psycopg.connect(url) as conn:
+              migrations = {row[0] for row in conn.execute("SELECT name FROM intelligence.migrations")}
+              expected = {f"{n:03d}_{name}.sql" for n, name in [
+                  (1, "jobs_outbox"), (2, "hermes"), (3, "rls"),
+                  (4, "hermes_audit"), (5, "hermes_roles_rls"),
+                  (6, "hermes_durable_execution")
+              ]}
+              assert expected <= migrations, (expected - migrations)
+              assert conn.execute("SELECT pg_has_role('hermes_app', 'intelligence_app', 'member')").fetchone()[0]
+              assert conn.execute("SELECT pg_has_role('hermes_worker', 'intelligence_worker', 'member')").fetchone()[0]
+              assert conn.execute("SELECT pg_has_role('hermes_worker', 'intelligence_admin', 'member')").fetchone()[0]
+              print("Oracle Hermes database bootstrap verified:", len(migrations), "migrations; least-privilege roles ready")
+          PY
 
       - name: Test Hermes governance core (auth, ownership, lifecycle, idempotency)
         env:
