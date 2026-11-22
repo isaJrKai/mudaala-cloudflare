@@ -232,11 +232,18 @@ async function run() {
   }, wholesaler.token)
   assertStatus(updateProgramme.status, 200, 'wholesaler can update future programme terms')
 
+  // Change the public listing price after acceptance. The retailer's accepted
+  // terms must retain the exact reference price and wholesale price snapshot.
+  await db.listing.update({ where: { id: listing.id }, data: { price: 18000 } })
+  const changedPublicListing = await db.listing.findUnique({ where: { id: listing.id }, select: { price: true } })
+  assert.equal(changedPublicListing?.price, 18000, 'public listing price change is persisted for future buyers')
+
   const retailerAfterAcceptance = await requestJson('/api/my/retailer-applications', {}, retailer.token)
   assertStatus(retailerAfterAcceptance.status, 200, 'retailer can view access after accepting')
   ownApplication = retailerAfterAcceptance.body.applications.find((item: { id: string }) => item.id === applicationId)
   assert.equal(ownApplication.partnership.status, 'CONDITIONAL', 'retailer partnership is active with its agreed scope')
   assert.equal(ownApplication.partnership.products.length, 0, 'required first-order standards still gate order-ready access')
+  assert.equal(ownApplication.partnership.offeredProducts[0].listedPrice, 12000, 'pending accepted terms keep the original public reference price after a listing repricing')
 
   const preOrderUpdate = await requestJson('/api/my/retailer-applications/' + encodeURIComponent(applicationId), {
     method: 'PATCH',
@@ -249,6 +256,7 @@ async function run() {
   assert.equal(ownApplication.programme.preOrderReady, true, 'first-order standards are complete')
   assert.equal(ownApplication.partnership.products.length, 1, 'approved retailer sees the products they are allowed to buy')
   assert.equal(ownApplication.partnership.products[0].wholesalePrice, 7000, 'existing retailer retains the original agreed price after programme updates')
+  assert.equal(ownApplication.partnership.products[0].listedPrice, 12000, 'existing retailer retains the original listed-price reference after public listing repricing')
   assert.equal(ownApplication.partnership.products[0].minimumQuantity, 12, 'existing retailer retains the original agreed minimum quantity')
   assert.equal(ownApplication.partnership.products[0].packIncrement, 6, 'existing retailer retains the original agreed pack increment')
   assert.equal(ownApplication.partnership.products[0].potentialPriceGap, 5000, 'agreed reference price and indicative gap remain unchanged after programme edits')

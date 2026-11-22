@@ -5,6 +5,17 @@
 **Canonical product:** Mudaala — buy and sell near you  
 **Document purpose:** Define the shared shopper/merchant Telegram experience, buyer–seller messaging, and implementation boundaries for the existing Mudaala codebase.
 
+## Current implementation status (reviewed 2026-11-22)
+
+This document remains the target architecture and product-boundary specification. The following items have since shipped and should not be treated as unimplemented requirements:
+
+- Telegram account linking/unlinking, seller enquiry opt-in, webhook authentication and the secure Mini App session/link flow.
+- A Groq-backed conversational support assistant with bounded per-Telegram-user history and deterministic command handling.
+- Deterministic `/search`, `/products`, `/collections`, `/enquiries`, `/publicshop`, `/feedback` and validated `/post` product/photo publishing.
+- Persistent saved products, listing availability fields, durable enquiries/messages and Telegram message relay with explicit delivery state.
+
+Two meaningful gaps remain: conversational history is currently one context per Telegram identity rather than separate shopper and merchant contexts, and natural-language assistant replies cannot invoke live catalogue discovery (users must use the deterministic `/search` command). Keep these as explicit follow-up work; do not imply the model can search live stock or execute arbitrary writes.
+
 ---
 
 ## 1. Product direction
@@ -132,13 +143,11 @@ Discovery must query the existing published catalogue. No duplicate bot catalogu
 - Existing notification records and delivery infrastructure where suitable.
 - Existing AppSetting key/value storage may support small configuration values, but should not become the long-term relational message store.
 
-### Existing gaps to verify
-- Current conversational assistant history is not yet sufficient for isolated shopper and merchant contexts.
-- A real discovery tool must be connected to the conversational flow.
-- Persistent saved-product wishlist may require a new model.
-- A dedicated availability state is needed; listing lifecycle status is not stock availability.
-- A durable enquiry and buyer–seller message relay is needed.
-- A merchant must be able to link Telegram and initiate the bot before bot-mediated messages can be delivered.
+### Current gaps to verify
+- Separate shopper and merchant conversation histories for the same Telegram identity; the current assistant stores one bounded history per Telegram user.
+- Connect validated live catalogue discovery to natural-language assistant requests, or keep the boundary explicit and direct users to the deterministic `/search` command.
+
+The persistent saved-product model, listing availability state, enquiry/message records and relay, and merchant account-linking/opt-in flow are implemented. See the current-status note above and the executable code/tests before treating older planning text below as a statement of current shipping status.
 
 ---
 
