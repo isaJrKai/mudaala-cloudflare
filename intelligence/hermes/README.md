@@ -28,6 +28,7 @@ What v0 provides:
 | MSK-001 Product & Policy Orientation | `ORIENT_PRODUCT_FACTS` | `read_mudaala_docs` | Grounded answers from approved docs; unknowns stay unknown |
 | MSK-006 Search Relevance Evaluator | `RUN_SEARCH_RELEVANCE_EVAL` | `bun_run_eval` (one fixed command) | Run the offline benchmark, report metrics verbatim, no editorialising |
 | MSK-010 Mudaala Platform Operations | `RUN_PLATFORM_OPERATION` | `get_platform_health`, `get_platform_overview` | Read-only internal platform health and aggregate activity through Nous Agent |
+| MSK-010 Mudaala Platform Operations | `RUN_PLATFORM_OPERATION` | `get_platform_health`, `get_platform_overview` | Read-only internal platform health and aggregate activity through Nous Agent |
 
 ## Running
 

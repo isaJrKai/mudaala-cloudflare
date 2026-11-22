@@ -3,6 +3,7 @@ services:
     build:
       context: .
       dockerfile: intelligence/hermes-agent/Dockerfile
+    command: ["gateway", "run"]
     environment:
       API_SERVER_KEY: ${NOUS_HERMES_API_KEY:?Set NOUS_HERMES_API_KEY}
       API_SERVER_HOST: 0.0.0.0
@@ -10,7 +11,7 @@ services:
       MUDAALA_MCP_URL: http://mudaala-hermes-tools:8765/mcp
       MUDAALA_MCP_TOKEN: ${MUDAALA_MCP_TOKEN:?Set MUDAALA_MCP_TOKEN}
     volumes:
-      - nous-hermes-data:/root/.hermes
+      - nous-hermes-data:/opt/data
     expose: ["8642"]
     networks: [mudaala-hermes-private]
     restart: unless-stopped

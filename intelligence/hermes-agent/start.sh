@@ -4,7 +4,7 @@ set -eu
 [ "${#API_SERVER_KEY}" -ge 8 ] || { echo "API_SERVER_KEY must be at least 8 characters" >&2; exit 1; }
 : "${MUDAALA_MCP_URL:?MUDAALA_MCP_URL must be set}"
 : "${MUDAALA_MCP_TOKEN:?MUDAALA_MCP_TOKEN must be set}"
-HERMES_HOME="${HERMES_HOME:-/root/.hermes}"
+HERMES_HOME="${HERMES_HOME:-/opt/data}"
 mkdir -p "$HERMES_HOME"
 
 # Merge only Mudaala's server policy; preserve existing provider/model setup.
@@ -39,7 +39,5 @@ config.setdefault("agent", {})["max_turns"] = 4
 path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
 PY
 
-export API_SERVER_ENABLED=true
-export API_SERVER_HOST="${API_SERVER_HOST:-0.0.0.0}"
-export API_SERVER_PORT="${API_SERVER_PORT:-8642}"
-exec hermes gateway
+# The upstream image starts `gateway run` through its original /init/s6 entrypoint.
+# API_SERVER_* are supplied to that process by docker-compose.
