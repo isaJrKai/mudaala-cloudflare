@@ -200,7 +200,7 @@ async function run() {
   const partnerActivity = await requestJson('/api/mvp/me', {}, mvp.token)
   const partnerSale = partnerActivity.body.partnerships.find((item: { id: string }) => item.id === partnershipId).conversions[0]
   assert.equal(partnerSale.commissionAmount, 8000, 'MVP can see the reward amount, not buyer identity or messages')
-  assert.ok(partnerSale.sale?.buyerConfirmedAt, 'MVP sees buyer-confirmed state for the linked sale')
+  assert.equal(partnerSale.sale, null, 'a merchant-reported reward is not presented as a linked ledger sale')
 
 
   const ledgerProduct = await db.businessProduct.create({
@@ -224,6 +224,11 @@ async function run() {
   assert.equal(linkedReward?.saleId, ledgerSaleId, 'waiting MVP reward links to the exact sale record')
   assert.equal(Number(linkedReward?.productSubtotal), 100000, 'reward amount is based on ledger sales value')
   assert.equal(Number(linkedReward?.commissionAmount), 8000, 'linked reward retains the accepted 8 percent terms')
+
+  const linkedPartnerActivity = await requestJson('/api/mvp/me', {}, mvp.token)
+  const linkedPartnerSale = linkedPartnerActivity.body.partnerships.find((item: { id: string }) => item.id === partnershipId).conversions.find((item: { id: string }) => item.id === conversion.body.conversion.id)
+  assert.equal(linkedPartnerSale?.sale?.id, ledgerSaleId, 'MVP can see the exact linked ledger sale')
+  assert.equal(linkedPartnerSale?.sale?.buyerConfirmedAt, null, 'MVP sees that the linked sale is awaiting buyer confirmation')
 
   const prematureClear = await requestJson('/api/my/affiliate-conversions/' + encodeURIComponent(conversion.body.conversion.id), {
     method: 'PATCH', body: JSON.stringify({ action: 'CLEAR', reason: 'Customer kept the product after the agreed return period.' }),
