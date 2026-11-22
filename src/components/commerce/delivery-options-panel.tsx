@@ -119,7 +119,7 @@ export function DeliveryOptionsPanel() {
         ))
         setForm((current) => ({ ...current, isFastDelivery: false }))
         await queryClient.invalidateQueries({ queryKey: ['delivery-options'] })
-      await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
+        await queryClient.invalidateQueries({ queryKey: ['shop-delivery-options'] })
       } catch (error) {
         toast({ title: 'Could not update fast delivery', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
       }
@@ -153,11 +153,11 @@ export function DeliveryOptionsPanel() {
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Set the areas you serve, fees and estimated delivery windows. Buyers see these as estimates until you confirm an order.</p>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 rounded-lg bg-secondary/35 px-3 py-2.5">
         <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" checked={deliveryAvailable} onChange={(event) => void setDeliveryAvailable(event.target.checked)} />
+          <input type="checkbox" checked={deliveryAvailable} disabled={query.isLoading} onChange={(event) => void setDeliveryAvailable(event.target.checked)} />
           Delivery available
         </label>
         <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" checked={fastDelivery} disabled={!deliveryAvailable} onChange={(event) => void setFastDelivery(event.target.checked)} />
+          <input type="checkbox" checked={fastDelivery} disabled={!deliveryAvailable || query.isLoading} onChange={(event) => void setFastDelivery(event.target.checked)} />
           Fast delivery
         </label>
       </div>
