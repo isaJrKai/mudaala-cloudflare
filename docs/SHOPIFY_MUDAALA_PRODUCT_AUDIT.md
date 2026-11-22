@@ -245,9 +245,13 @@ This is an initial code-evidence register, not the final audit result. Browser/d
 | Merchant workspace | **Implemented; browser verification outstanding** | Core actions are prominent; deeper business tools are collapsed. Test first-time and experienced merchant tasks on mobile and desktop. |
 | Settings and platform administration | **Code-reviewed; browser verification outstanding** | PR #370 documents grouped settings and admin controls. Verify role boundaries and the actual workflows in browser sessions. |
 | Telegram, AI and NFC/QR | **Code-reviewed; cross-channel acceptance outstanding** | Existing integrations reuse shop/listing identity with explicit linking and permissions. Verify key handoffs and ensure no channel leaks private wholesale data or creates duplicate business records. |
-| International readiness | **Partial / not yet verified** | Listings support currency fields, but settings currently expose English as read-only and the reviewed experience does not establish full localization, international pricing or cross-border fulfilment. Define target markets before adding complexity. |
+| International readiness | **Multi-country commerce: not appropriate for the current Uganda-first scope; localization: defer pending local evidence** | The current product is deliberately Uganda-only (registration, country, location taxonomy and UGX defaults); business-record creation uses UGX. Shopify Markets' multi-currency and cross-border shipping model depends on payment/shipping infrastructure Mudaala does not claim to provide. Do not build global markets or currency conversion now. Separately research whether local language support, accessibility and low-bandwidth performance are essential for Ugandan customers. |
 
 The final register must add severity, affected user, dependencies, owner, and a reproducible acceptance test to each incomplete, missing-essential or not-yet-verified item.
+
+### International scope decision
+
+The codebase's current country and phone validation are deliberately Uganda-only, and the merchant business-record flow defaults to UGX. This matches Mudaala's present market rather than indicating an accidental failure to copy Shopify Markets. For the current product, classify multi-country markets, cross-border tax/shipping and multi-currency checkout as **not appropriate now**. Revisit only when Mudaala has a defined second market and the required local payment, fulfilment and compliance partners. Local-language support, accessible interactions and low-bandwidth/mobile performance are separate questions and should be researched with Ugandan users rather than bundled into “international readiness.” Shopify's Markets documentation also makes clear that currency acceptance and shipping setup depend on the merchant's payment processor and regional shipping configuration; those assumptions do not transfer automatically to Mudaala's direct merchant handoff model.
 
 ## Remaining verification
 
