@@ -289,7 +289,7 @@ function BasketShopSection({
 
   const deliveryQuery = useQuery({
     queryKey: ['shop-delivery-options', shopId],
-    queryFn: () => apiGet<{ options: Array<{ id: string; name: string; method: string; district: string | null; area: string | null; fee: number; minDays: number; maxDays: number }> }>(`/api/shops/${shopId}/delivery-options`),
+    queryFn: () => apiGet<{ options: Array<{ id: string; name: string; method: string; district: string | null; area: string | null; fee: number; minDays: number; maxDays: number; isFastDelivery: boolean }> }>(`/api/shops/${shopId}/delivery-options`),
     enabled: entries.length > 0,
     staleTime: 60_000,
   })
@@ -459,7 +459,7 @@ function BasketShopSection({
                 <SelectItem value="none">Arrange collection directly with seller</SelectItem>
                 {deliveryQuery.data.options.map((option) => (
                   <SelectItem key={option.id} value={option.id}>
-                    {option.name} · {option.fee === 0 ? 'Free' : formatPrice(option.fee, null, 'UGX')} · {option.minDays}-{option.maxDays} days
+                    {option.name}{option.isFastDelivery ? ' · Fast delivery' : ''} · {option.fee === 0 ? 'Free' : formatPrice(option.fee, null, 'UGX')} · {option.minDays}-{option.maxDays} days
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -472,7 +472,7 @@ function BasketShopSection({
                 <Input value={deliveryContactPhone} placeholder="Delivery contact phone (required)" onChange={(e) => setDeliveryContactPhone(e.target.value)} />
               </div>
             ) : null}
-            {selectedDeliveryOption ? <p className="text-xs text-muted-foreground">Delivery timing is an estimate. The seller confirms it when reviewing your order.</p> : null}
+            {selectedDeliveryOption ? <p className="text-xs text-muted-foreground">{selectedDeliveryOption.isFastDelivery ? 'Fast delivery is configured for this area. ' : ''}Delivery timing is an estimate. The seller confirms it when reviewing your order.</p> : null}
           </div>
         ) : null}
 
