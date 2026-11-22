@@ -142,6 +142,13 @@ class NousHermesBackend:
             content = message.get("content")
         except (ValueError, TypeError, AttributeError, IndexError) as error:
             raise RuntimeError("NOUS_RUNTIME_RESPONSE_INVALID") from error
+        finish_reason = choices[0].get("finish_reason") if choices else None
+        if finish_reason == "cancelled":
+            from .contracts import TaskCancelledCooperative
+            raise TaskCancelledCooperative("NOUS_RUNTIME_CANCELLED")
+        if finish_reason == "error":
+            raise RuntimeError("NOUS_RUNTIME_AGENT_ERROR")
+
         if isinstance(content, list):
             content = "\n".join(
                 item.get("text", "") for item in content
@@ -150,12 +157,6 @@ class NousHermesBackend:
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError("NOUS_RUNTIME_EMPTY_RESPONSE")
 
-        finish_reason = choices[0].get("finish_reason") if choices else None
-        if finish_reason == "cancelled":
-            from .contracts import TaskCancelledCooperative
-            raise TaskCancelledCooperative("NOUS_RUNTIME_CANCELLED")
-        if finish_reason == "error":
-            raise RuntimeError("NOUS_RUNTIME_AGENT_ERROR")
         warnings = ["OUTPUT_TOKEN_LIMIT_REACHED"] if finish_reason == "length" else []
         usage = data.get("usage", {}) if isinstance(data, dict) else {}
         total_tokens = usage.get("total_tokens", 0) if isinstance(usage, dict) else 0
