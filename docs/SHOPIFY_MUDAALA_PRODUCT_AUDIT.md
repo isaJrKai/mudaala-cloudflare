@@ -348,6 +348,15 @@ The closest Shopify analogue is **Shopify Collective**, not only Shopify B2B cat
 
 For Mudaala, Collective is therefore the stronger reference for **supplier discovery, wholesale-only suppliers, retailer-supplier connections and price-list access**, while Shopify B2B catalogs are the reference for **private product availability and account-specific terms**. We should compare the user outcomes and constraints, not copy the operational checkout, fulfillment or payment machinery.
 
+
+Shopify source material used for this comparison:
+- [Shopify Collective overview](https://help.shopify.com/en/manual/online-sales-channels/shopify-collective)
+- [Retailer supplier discovery, product discovery and request pricing](https://help.shopify.com/en/manual/online-sales-channels/shopify-collective/retailers/invitations)
+- [Supplier discovery and retailer profiles](https://help.shopify.com/en/manual/online-sales-channels/shopify-collective/suppliers/discovery)
+- [Supplier invitations and price lists](https://help.shopify.com/en/manual/online-sales-channels/shopify-collective/suppliers/invitations)
+- [B2B-only products and catalogs](https://help.shopify.com/en/manual/b2b/markets/catalogs)
+- [B2B store types: blended versus dedicated](https://help.shopify.com/en/manual/b2b/getting-started/store-type)
+
 ### Questions to put to Shopify
 
 1. Can Shopify Collective suppliers participate and be discovered when they do not operate a customer-facing retail storefront? What public supplier profile and minimum business information are required?
