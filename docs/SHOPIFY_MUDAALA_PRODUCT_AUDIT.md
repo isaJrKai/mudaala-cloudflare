@@ -79,6 +79,10 @@ Telegram reuses the same Mudaala user, shop, listing and enquiry records. Accoun
 
 The first merchant guide was stale and contradicted this implementation. This review updates it to describe the actual supported `/post` flow while keeping richer catalogue edits and shop-profile management in the main workspace.
 
+### Cross-channel boundary for wholesale
+
+The wholesale application/approval workflow is currently a web workspace capability. The Telegram assistant can guide users and run its supported deterministic shop/product/enquiry commands, but it does not manage wholesale programmes, retailer applications or partnership approvals, and its natural-language layer cannot query live catalogue data. NFC/QR tags open the public shop identity and must not expose private retailer terms or wholesale prices. This is a clear current boundary, not evidence that wholesale state is duplicated across channels. Any future Telegram wholesale actions should call the same authenticated wholesale APIs and preserve the same ownership, privacy and acceptance checks.
+
 ### NFC / QR
 
 The tap-to-shop tag model stores only a Mudaala shop URL, never payment details. Sellers can create/manage tags, rename, disable, rotate and mark them locked; the UI supports QR printing and Web NFC writing where available. Tag taps and QR scans are aggregate counters, not buyer identity tracking. The shop page adds buyer safety checks and a report path for potentially swapped tags.
