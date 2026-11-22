@@ -5,7 +5,7 @@ ALTER TABLE "SaleConfirmation"
   ADD COLUMN "deliveryStatus" TEXT NOT NULL DEFAULT 'PENDING',
   ADD COLUMN "deliveryAttempts" INTEGER NOT NULL DEFAULT 0,
   ADD COLUMN "deliveredAt" TIMESTAMP(3),
-  ADD COLUMN "outcomeReason" TEXT;
+  ADD COLUMN "outcomeReason" VARCHAR(600);
 
 ALTER TABLE "SaleConfirmation"
   ADD CONSTRAINT "SaleConfirmation_deliveryStatus_check"

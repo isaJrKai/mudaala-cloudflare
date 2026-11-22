@@ -9,6 +9,8 @@ type SalesAggregate = {
   gross_profit: string | null
   line_count: number
   costed_line_count: number
+  buyer_confirmed_sales: number
+  buyer_confirmed_revenue: string
 }
 
 export async function GET(request: Request) {
@@ -29,6 +31,8 @@ export async function GET(request: Request) {
         s."currency" AS currency,
         COUNT(DISTINCT s."id")::int AS sales_count,
         COALESCE(SUM(i."lineTotal"), 0)::text AS revenue,
+        COUNT(DISTINCT s."id") FILTER (WHERE s."buyerConfirmedAt" IS NOT NULL)::int AS buyer_confirmed_sales,
+        COALESCE(SUM(CASE WHEN s."buyerConfirmedAt" IS NOT NULL THEN i."lineTotal" ELSE 0 END), 0)::text AS buyer_confirmed_revenue,
         CASE
           WHEN COUNT(*) = COUNT(i."unitCost")
           THEN ROUND(COALESCE(SUM(i."lineTotal" - (i."quantity" * i."unitCost")), 0), 2)::text
@@ -99,6 +103,8 @@ export async function GET(request: Request) {
         currency: row.currency,
         completedSales: row.sales_count,
         recordedRevenue: Number(row.revenue),
+        buyerConfirmedSales: row.buyer_confirmed_sales,
+        buyerConfirmedRevenue: Number(row.buyer_confirmed_revenue),
         estimatedGrossProfit: row.gross_profit === null ? null : Number(row.gross_profit),
         saleLines: row.line_count,
         linesWithKnownCost: row.costed_line_count,
@@ -129,6 +135,7 @@ export async function GET(request: Request) {
       inventoryTrackedProducts: trackedProducts,
       definitions: {
         recordedRevenue: 'Sum of seller-recorded completed sales in the selected period; not payment-processor verified.',
+        buyerConfirmedRevenue: 'Sum of sales whose buyer used a one-time Mudaala confirmation link to confirm receipt. This is buyer-reported trade evidence, not payment verification.',
         estimatedGrossProfit: 'Revenue less recorded item costs only. Null if any item cost is unknown; excludes operating expenses.',
         listingViews: 'Recorded listing view count, not unique people reached or ad impressions.',
       },

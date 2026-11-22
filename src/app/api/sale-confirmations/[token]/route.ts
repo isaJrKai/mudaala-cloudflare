@@ -44,6 +44,7 @@ async function loadConfirmation(token: string) {
         include: {
           items: { select: { productName: true, quantity: true, unit: true, lineTotal: true } },
           user: { select: { name: true, profile: { select: { businessName: true } } } },
+          enquiry: { select: { shopperId: true, buyerTelegramHash: true } },
         },
       },
     },
