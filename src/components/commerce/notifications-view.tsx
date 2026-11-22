@@ -37,6 +37,22 @@ const tabs: { id: InboxTab; label: string }[] = [
   { id: 'archived', label: 'Archived' },
 ]
 
+function matchesNotificationTab(notification: NotificationT, tab: InboxTab, now: number): boolean {
+  if (tab === 'archived') return Boolean(notification.archivedAt)
+  if (notification.archivedAt || notification.dismissedAt) return false
+  if (tab === 'completed') return Boolean(notification.completedAt)
+
+  const reminderTime = notification.snoozedUntil
+    ? new Date(notification.snoozedUntil).getTime()
+    : 0
+  const reminderIsPending = reminderTime > now
+  if (tab === 'scheduled') return reminderIsPending
+  if (notification.completedAt || reminderIsPending) return false
+  if (tab === 'action') return Boolean(notification.actionUrl)
+  return !notification.read
+}
+
+
 export function NotificationsView() {
   const { user, isLoading: sessionLoading } = useSession()
   const { navigate } = useAppStore()
@@ -75,16 +91,18 @@ export function NotificationsView() {
   const notifications = data?.notifications ?? []
   const visible = useMemo(() => {
     const now = Date.now()
-    return notifications.filter((n) => {
-      if (tab === 'archived') return Boolean(n.archivedAt)
-      if (n.archivedAt || n.dismissedAt) return false
-      if (tab === 'completed') return Boolean(n.completedAt)
-      if (tab === 'scheduled') return Boolean(n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now)
-      if (n.completedAt || (n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now)) return false
-      if (tab === 'action') return Boolean(n.actionUrl)
-      return !n.read
-    })
+    return notifications.filter((notification) => matchesNotificationTab(notification, tab, now))
   }, [notifications, tab])
+  const tabCounts = useMemo(() => {
+    const now = Date.now()
+    return {
+      new: notifications.filter((notification) => matchesNotificationTab(notification, 'new', now)).length,
+      action: notifications.filter((notification) => matchesNotificationTab(notification, 'action', now)).length,
+      scheduled: notifications.filter((notification) => matchesNotificationTab(notification, 'scheduled', now)).length,
+      completed: notifications.filter((notification) => matchesNotificationTab(notification, 'completed', now)).length,
+      archived: notifications.filter((notification) => matchesNotificationTab(notification, 'archived', now)).length,
+    } satisfies Record<InboxTab, number>
+  }, [notifications])
 
   if (sessionLoading) return <ListingListSkeleton count={3} />
   if (!user) {
@@ -155,13 +173,22 @@ export function NotificationsView() {
             type="button"
             role="tab"
             aria-selected={tab === item.id}
+            aria-label={`${item.label}, ${tabCounts[item.id]} notifications`}
             onClick={() => setTab(item.id)}
             className={cn(
-              'shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
               tab === item.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:bg-accent',
             )}
           >
-            {item.label}
+            <span>{item.label}</span>
+            {tabCounts[item.id] > 0 ? (
+              <span className={cn(
+                'min-w-4 rounded-full px-1 text-center text-[10px] font-semibold tabular-nums',
+                tab === item.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-secondary text-foreground',
+              )}>
+                {tabCounts[item.id] > 99 ? '99+' : tabCounts[item.id]}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
