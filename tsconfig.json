@@ -45,6 +45,7 @@
     "intelligence/gateway",
     "intelligence/**/*.test.ts",
     "src/lib/intelligence/**/*.test.ts",
-    "src/lib/hermes-client.test.ts"
+    "src/lib/hermes-client.test.ts",
+    "src/app/api/cron/hermes/route.test.ts"
   ]
 }
