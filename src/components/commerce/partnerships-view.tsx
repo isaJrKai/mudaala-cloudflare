@@ -347,30 +347,46 @@ export function PartnershipsView() {
             </section>
 
             <section className="rounded-2xl border bg-card p-4 sm:p-5">
-              <div><h2 className="text-lg font-semibold">Wholesale products</h2><p className="mt-1 text-sm text-muted-foreground">Each approved applicant receives a private offer. Public visitors never see your wholesale prices.</p></div>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><h2 className="text-lg font-semibold">Products you supply</h2><p className="mt-1 text-sm text-muted-foreground">Choose products retailers can request. Your agreed prices stay private until you approve a connection.</p></div>
+                <Button type="button" size="sm" variant="outline" onClick={() => setShowAddSupplierProduct((shown) => !shown)}><Plus className="mr-1 size-4" aria-hidden />Add a product</Button>
+              </div>
+              {showAddSupplierProduct ? (
+                <div className="mt-4 space-y-3 rounded-xl border bg-secondary/20 p-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1"><Label htmlFor="supplier-product-title">Product name</Label><Input id="supplier-product-title" value={newProductTitle} maxLength={120} onChange={(e) => setNewProductTitle(e.target.value)} placeholder="e.g. Cooking oil" /></div>
+                    <div className="space-y-1"><Label htmlFor="supplier-product-category">Category</Label><Input id="supplier-product-category" value={newProductCategory} maxLength={80} onChange={(e) => setNewProductCategory(e.target.value)} placeholder="e.g. Food and groceries" /></div>
+                    <div className="space-y-1"><Label htmlFor="supplier-product-unit">How you supply it</Label><Input id="supplier-product-unit" value={newProductUnit} maxLength={40} onChange={(e) => setNewProductUnit(e.target.value)} placeholder="e.g. carton, sack, bale" /></div>
+                    <div className="space-y-1"><Label htmlFor="supplier-product-description">Description (optional)</Label><Input id="supplier-product-description" value={newProductDescription} maxLength={500} onChange={(e) => setNewProductDescription(e.target.value)} placeholder="Size, brand or product details" /></div>
+                  </div>
+                  <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={newProductPreview} onChange={(e) => setNewProductPreview(e.target.checked)} /><span>Show a product preview to retailers before they connect. Prices remain private.</span></label>
+                  <div className="flex gap-2"><Button type="button" size="sm" disabled={createSupplierProduct.isPending || newProductTitle.trim().length < 2 || !newProductCategory.trim()} onClick={() => createSupplierProduct.mutate()}>{createSupplierProduct.isPending ? 'Adding…' : 'Add product'}</Button><Button type="button" size="sm" variant="ghost" onClick={() => setShowAddSupplierProduct(false)}>Cancel</Button></div>
+                </div>
+              ) : null}
               <div className="mt-4 divide-y divide-border/70">
-                {availableListings.map((listing) => {
+                {availableProducts.map((listing) => {
                   const product = products[listing.id]
                   return (
                     <div key={listing.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start">
                       <label className="flex min-w-0 flex-1 items-start gap-3 text-sm">
-                        <input type="checkbox" className="mt-1 size-4 accent-primary" checked={Boolean(product)} onChange={(e) => (() => {
+                        <input type="checkbox" className="mt-1 size-4 accent-primary" checked={Boolean(product)} onChange={(e) => {
                           const next = { ...products }
-                          if (e.target.checked) next[listing.id] = { listingId: listing.id, wholesalePrice: 0, minimumQuantity: 1, packIncrement: 1 }
+                          if (e.target.checked) next[listing.id] = { listingId: listing.id, wholesalePrice: 0, minimumQuantity: 1, packIncrement: 1, unit: listing.unit }
                           else delete next[listing.id]
                           updateProgrammeDraft({ products: next })
-                        })()} />
-                        <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}</span></span>
+                        }} />
+                        <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}{listing.source === 'SUPPLIER' ? ' · Supplier catalogue' : ''}</span></span>
                       </label>
-                      {product ? <div className="space-y-2 sm:w-[390px]"><div className="grid grid-cols-3 gap-2">
-                        <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Wholesale price</Label><Input id={'price-' + listing.id} type="number" min="0.01" step="0.01" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
+                      {product ? <div className="space-y-2 sm:w-[430px]"><div className="grid grid-cols-4 gap-2">
+                        <div><Label className="text-[11px]" htmlFor={'unit-' + listing.id}>Supply unit</Label><Input id={'unit-' + listing.id} value={product.unit ?? ''} maxLength={40} onChange={(e) => updateProduct(listing, 'unit', e.target.value)} placeholder="piece, carton…" /></div>
+                        <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Price (UGX)</Label><Input id={'price-' + listing.id} type="number" min="0.01" step="0.01" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
                         <div><Label className="text-[11px]" htmlFor={'min-' + listing.id}>Min. qty</Label><Input id={'min-' + listing.id} type="number" min="0.001" step="0.001" value={product.minimumQuantity} onChange={(e) => updateProduct(listing, 'minimumQuantity', Number(e.target.value))} /></div>
                         <div><Label className="text-[11px]" htmlFor={'pack-' + listing.id}>Pack of</Label><Input id={'pack-' + listing.id} type="number" min="0.001" step="0.001" value={product.packIncrement} onChange={(e) => updateProduct(listing, 'packIncrement', Number(e.target.value))} /></div>
-                      </div><p className="text-[11px] text-muted-foreground">Current public listed price: {ugx(listing.price)}. {listing.price === null ? 'No public price reference is set.' : product.wholesalePrice > 0 && product.wholesalePrice < listing.price ? 'Potential price gap: ' + ugx(listing.price - product.wholesalePrice) + ' per listed unit, before your costs.' : 'Enter a positive wholesale price below the public listed price.'}</p></div> : null}
+                      </div><p className="text-[11px] text-muted-foreground">{listing.price === null ? 'No public retail price is required. Set the unit and supply price that retailers should agree to.' : 'Public retail price: ' + ugx(listing.price) + '. Your supply unit and price can be different.'}</p></div> : null}
                     </div>
                   )
                 })}
-                {availableListings.length === 0 ? <p className="py-5 text-sm text-muted-foreground">Publish an active product before adding wholesale products.</p> : null}
+                {availableProducts.length === 0 ? <p className="py-5 text-sm text-muted-foreground">Add a product you supply, or select one of your published products.</p> : null}
               </div>
             </section>
           </div>
