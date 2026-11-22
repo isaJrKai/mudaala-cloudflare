@@ -28,7 +28,7 @@ What v0 provides:
 | MSK-001 Product & Policy Orientation | `ORIENT_PRODUCT_FACTS` | `read_mudaala_docs` | Grounded answers from approved docs; unknowns stay unknown |
 | MSK-006 Search Relevance Evaluator | `RUN_SEARCH_RELEVANCE_EVAL` | `bun_run_eval` (one fixed command) | Run the offline benchmark, report metrics verbatim, no editorialising |
 | MSK-010 Mudaala Platform Operations | `RUN_PLATFORM_OPERATION` | `get_platform_health`, `get_platform_overview` | Read-only internal platform health and aggregate activity through Nous Agent |
-| MSK-010 Mudaala Platform Operations | `RUN_PLATFORM_OPERATION` | `get_platform_health`, `get_platform_overview` | Read-only internal platform health and aggregate activity through Nous Agent |
+| MSK-011 Merchant Performance Analyst | `RUN_MERCHANT_PERFORMANCE_ANALYSIS` | `get_my_merchant_performance` | Owner-scoped MCI-27 merchant analytics through an encrypted, short-lived capability |
 
 ## Running
 
@@ -59,9 +59,10 @@ enabled}`); secrets are provisioned by the operator, never committed.
 ## NousResearch runtime connection
 
 - `hermes/nous_backend.py` sends bounded tasks to the actual NousResearch Hermes Agent API server; it does not implement another agent. Before every inference it verifies the live API-server toolset and refuses to prompt the model unless exactly the two approved Mudaala tools are enabled.
-- `hermes/mcp_server.py` exposes only `get_platform_health` and `get_platform_overview` over the private MCP endpoint.
+- `hermes/mcp_server.py` exposes `get_platform_health`, `get_platform_overview` and `get_my_merchant_performance` over the private MCP endpoint. The merchant tool accepts only an encrypted short-lived capability; no merchant id, phone or email is accepted.
 - The Mudaala application endpoints under `/api/internal/hermes/*` authenticate a dedicated HMAC identity and return aggregate data only.
 - The MCP bridge signs a fresh random nonce into every application-facing HMAC request; Mudaala verifies the nonce and atomically consumes it through the shared Durable Object replay guard. Replays and replay-guard outages fail closed.
+- A signed-in merchant can start and poll their own analysis through `/api/hermes/merchant-performance`. The session-derived owner is encrypted into a short-lived AES-256-GCM capability; the internal POST signature covers the exact body, and the route verifies both identities before loading that owner's daily analytics. Listing refs are pseudonymised and results contain aggregate evidence only.
 - `intelligence/hermes-agent/start.sh` limits the API-server platform to the named Mudaala MCP server and sets MCP trust to untrusted. Do not add shell, file, browser or web toolsets to this API profile.
 - `src/lib/hermes-client.ts` is the server-only Mudaala → control-plane client. Its feature flag defaults off.
 - `docker-compose.hermes.yml` describes the private three-service runtime stack. No container port is published publicly.
