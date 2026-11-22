@@ -4,7 +4,7 @@
  * Scheme (ADR-0002): each caller has a caller id, secret id and shared secret
  * (stored in worker secrets, never Git). The signature authenticates the body:
  *
- *   canonical  = callerId \n secretId \n METHOD \n /path \n timestampSeconds \n sha256Hex(body)
+ *   canonical  = callerId \n secretId \n METHOD \n /path \n timestampSeconds \n nonce \n sha256Hex(body)
  *   signature  = hex(HMAC-SHA256(secret, canonical))
  *
  * Headers: x-mudaala-caller, x-mudaala-secret-id, x-mudaala-timestamp,
@@ -102,9 +102,10 @@ export function buildCanonicalString(parts: {
   method: string
   path: string
   timestamp: string
+  nonce: string
   bodyHash: string
 }): string {
-  return [parts.callerId, parts.secretId, parts.method, parts.path, parts.timestamp, parts.bodyHash].join('\n')
+  return [parts.callerId, parts.secretId, parts.method, parts.path, parts.timestamp, parts.nonce, parts.bodyHash].join('\n')
 }
 
 /** Client-side signing helper — the commerce-plane client mirrors this exactly (golden test vector in auth.test.ts). */
@@ -125,6 +126,7 @@ export async function signRequest(parts: {
     method: parts.method,
     path: parts.path,
     timestamp: parts.timestamp,
+    nonce: parts.nonce,
     bodyHash,
   })
   const signature = await hmacSha256Hex(parts.secret, canonical)
@@ -200,6 +202,7 @@ export async function verifyServiceAuth(input: VerifyInput): Promise<AuthSuccess
     method: input.request.method,
     path: url.pathname,
     timestamp,
+    nonce,
     bodyHash,
   })
   const expected = await hmacSha256Hex(caller.secret, canonical)
