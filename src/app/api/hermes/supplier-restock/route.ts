@@ -60,6 +60,9 @@ export async function POST(request: NextRequest) {
     if (!submitted.ok) {
       throw new ApiError(unavailableStatus(submitted.reason), 'Mudaala could not start the supplier restock review')
     }
+    if (!/^task-[0-9a-f]{16}$/.test(submitted.data.task_id) || typeof submitted.data.status !== 'string') {
+      throw new ApiError(502, 'Mudaala returned an invalid supplier restock task reference')
+    }
 
     return jsonOk({
       task_id: submitted.data.task_id,
