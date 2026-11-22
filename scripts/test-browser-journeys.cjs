@@ -1096,6 +1096,9 @@ async function verifyWholesalePartnerships(browser) {
     const applicationId = (await applyResponse.json()).application?.id;
     if (!applicationId) throw new Error('Retailer application response did not include an id');
     await retailerPage.getByText(/Your application has been submitted/i).waitFor({ state: 'visible', timeout });
+    if (await retailerPage.getByText('48,000', { exact: false }).count()) {
+      throw new Error('Private supplier price was visible before supplier approval');
+    }
 
     // The supplier reviews the application in Partnerships and approves the offer.
     await supplierPage.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -1116,6 +1119,7 @@ async function verifyWholesalePartnerships(browser) {
     await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await retailerPage.getByRole('button', { name: 'My supplier connections', exact: true }).click();
     await retailerPage.getByRole('heading', { name: supplierName, exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByText('48,000', { exact: false }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('checkbox').check();
     const acceptResponsePromise = retailerPage.waitForResponse((response) =>
       response.request().method() === 'POST'
