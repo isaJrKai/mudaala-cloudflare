@@ -1,9 +1,11 @@
 """Hermes service-to-service authentication (HMAC, mirrors the gateway).
 
-Scheme (same canonical form as `intelligence/gateway/src/auth.ts`, ADR-0002):
+Subscription HMAC scheme for the Hermes control plane:
 
-    canonical  = callerId \\n secretId \\n METHOD \\n /path \\n timestampSeconds \\n sha256Hex(body)
+    canonical  = callerId \\n secretId \\n METHOD \\n /path \\n timestampSeconds \\n nonce \\n sha256Hex(body)
     signature  = hex(HMAC-SHA256(secret, canonical))
+
+The nonce is signed so changing it cannot turn a captured request into a fresh request that bypasses replay detection.)
 
 Headers: x-hermes-caller, x-hermes-secret-id, x-hermes-timestamp,
 x-hermes-nonce, x-hermes-signature, optional x-hermes-trace-id.
@@ -121,7 +123,15 @@ def timing_safe_equal_hex(a: str, b: str) -> bool:
 
 def build_canonical_string(parts: dict) -> str:
     return "\n".join(
-        [parts["caller_id"], parts["secret_id"], parts["method"], parts["path"], parts["timestamp"], parts["body_hash"]]
+        [
+            parts["caller_id"],
+            parts["secret_id"],
+            parts["method"],
+            parts["path"],
+            parts["timestamp"],
+            parts["nonce"],
+            parts["body_hash"],
+        ]
     )
 
 
@@ -179,6 +189,7 @@ def verify_service_auth(
             "method": method.upper(),
             "path": path,
             "timestamp": timestamp,
+            "nonce": nonce,
             "body_hash": sha256_hex(body),
         }
     )
@@ -210,11 +221,17 @@ def parse_caller_registry(raw: Optional[str]) -> "dict[str, CallerConfig]":
         secret = entry.get("secret")
         if not isinstance(secret_id, str) or not isinstance(secret, str):
             raise ValueError(f"caller {caller_id} is missing secret_id/secret")
+        admin = entry.get("admin", False)
+        enabled = entry.get("enabled", True)
+        if not isinstance(admin, bool):
+            raise ValueError(f"caller {caller_id} admin must be a JSON boolean")
+        if not isinstance(enabled, bool):
+            raise ValueError(f"caller {caller_id} enabled must be a JSON boolean")
         callers[caller_id] = CallerConfig(
             caller_id=caller_id,
             secret_id=secret_id,
             secret=secret,
-            admin=bool(entry.get("admin", False)),
-            enabled=entry.get("enabled", True) is not False,
+            admin=admin,
+            enabled=enabled,
         )
     return callers
