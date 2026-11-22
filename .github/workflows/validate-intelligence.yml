@@ -86,6 +86,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - name: Install Bun for Hermes integration tests
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
 
       - name: Install Hermes dependencies (pinned)
         run: |

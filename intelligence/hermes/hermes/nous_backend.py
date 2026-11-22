@@ -78,7 +78,7 @@ class NousHermesBackend:
 
         request_text = payload.get("request")
         context = payload.get("context", {})
-        if not isinstance(request_text, str) or not request_text.strip() or len(request_text) > 4000:
+        if not isinstance(request_text, str) or not request_text.strip() or len(request_text) > 2000:
             raise ValueError("PLATFORM_OPERATION_REQUEST_INVALID")
         if not isinstance(context, dict):
             raise ValueError("PLATFORM_OPERATION_CONTEXT_INVALID")

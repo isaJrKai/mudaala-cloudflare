@@ -1,4 +1,7 @@
-import 'server-only'
+// Server-only boundary: this module signs requests with a private HMAC secret.
+if (typeof window !== 'undefined') {
+  throw new Error('Mudaala Hermes client must only be imported from server code')
+}
 
 export interface HermesClientConfig {
   url: string
@@ -126,7 +129,7 @@ export function createHermesClient(config: HermesClientConfig | null, options: H
       opts: { context?: Record<string, unknown>; idempotencyKey?: string; budget?: Partial<HermesTaskBudget> } = {},
     ): Promise<HermesCallResult<HermesTaskResponse>> {
       const trimmed = request.trim()
-      if (!trimmed || trimmed.length > 4000) return Promise.resolve({ ok: false, reason: 'INVALID_RESPONSE' })
+      if (!trimmed || trimmed.length > 2000) return Promise.resolve({ ok: false, reason: 'INVALID_RESPONSE' })
       const idempotencyKey = opts.idempotencyKey ?? ('hm-' + crypto.randomUUID())
       if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
         return Promise.resolve({ ok: false, reason: 'INVALID_RESPONSE' })
