@@ -692,6 +692,64 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify sale trade proof foundation in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          # db:push created the current Prisma shape; remove only this feature's
+          # columns/table so the real additive migration is exercised.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."SaleConfirmation" CASCADE;'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."Sale" DROP COLUMN IF EXISTS "buyerKey", DROP COLUMN IF EXISTS "buyerConfirmationChannel", DROP COLUMN IF EXISTS "buyerConfirmedAt", DROP COLUMN IF EXISTS "attribution", DROP COLUMN IF EXISTS "enquiryId" CASCADE;'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261122210000_sale_trade_proof_foundation/migration.sql
+
+          sale_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Sale' AND column_name IN ('enquiryId','attribution','buyerConfirmedAt','buyerConfirmationChannel','buyerKey')")
+          confirmation_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='SaleConfirmation' AND column_name IN ('id','saleId','tokenHash','channel','outcome','attempts','expiresAt','usedAt','createdAt')")
+          attribution_default=$(psql "$DATABASE_URL" -Atc "SELECT column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='Sale' AND column_name='attribution'")
+          attribution_nullable=$(psql "$DATABASE_URL" -Atc "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='Sale' AND column_name='attribution'")
+          nullable_sale_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Sale' AND column_name IN ('enquiryId','buyerConfirmedAt','buyerConfirmationChannel','buyerKey') AND is_nullable='YES'")
+          fk_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname IN ('Sale_enquiryId_fkey','SaleConfirmation_saleId_fkey') AND contype='f'")
+          enquiry_delete_rule=$(psql "$DATABASE_URL" -Atc "SELECT confdeltype FROM pg_constraint WHERE conname='Sale_enquiryId_fkey'")
+          confirmation_delete_rule=$(psql "$DATABASE_URL" -Atc "SELECT confdeltype FROM pg_constraint WHERE conname='SaleConfirmation_saleId_fkey'")
+          index_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ('Sale_enquiryId_idx','Sale_userId_buyerConfirmedAt_idx','SaleConfirmation_tokenHash_key','SaleConfirmation_saleId_createdAt_idx','SaleConfirmation_expiresAt_idx')")
+          check_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE contype='c' AND conname IN ('Sale_attribution_check','Sale_buyerConfirmationChannel_check','Sale_buyerKey_check','SaleConfirmation_channel_check','SaleConfirmation_outcome_check','SaleConfirmation_attempts_check','SaleConfirmation_tokenHash_check')")
+          rls=$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity::int FROM pg_class WHERE oid='public.\"SaleConfirmation\"'::regclass")
+          policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename='SaleConfirmation' AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")
+          runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name='SaleConfirmation' AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          direct_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name='SaleConfirmation' AND grantee IN ('anon','authenticated') AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+
+          if [ "$sale_columns" != "5" ] || [ "$confirmation_columns" != "9" ] || [ "$attribution_default" != "'UNATTRIBUTED'::text" ] || [ "$attribution_nullable" != "NO" ] || [ "$nullable_sale_columns" != "4" ] || [ "$fk_count" != "2" ] || [ "$enquiry_delete_rule" != "n" ] || [ "$confirmation_delete_rule" != "c" ] || [ "$index_count" != "5" ] || [ "$check_count" != "7" ] || [ "$rls" != "1" ] || [ "$policies" != "2" ] || [ "$runtime_grants" != "4" ] || [ "$direct_grants" != "0" ]; then
+            echo "Sale trade proof migration failed: sale_columns=$sale_columns confirmation_columns=$confirmation_columns attribution_default=$attribution_default attribution_nullable=$attribution_nullable nullable_sale_columns=$nullable_sale_columns fks=$fk_count enquiry_delete=$enquiry_delete_rule confirmation_delete=$confirmation_delete_rule indexes=$index_count checks=$check_count rls=$rls policies=$policies runtime_grants=$runtime_grants direct_grants=$direct_grants"
+            exit 1
+          fi
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id","phone","name","passwordHash","updatedAt")
+          VALUES ('trade-proof-migration-owner','+256700000099','Migration fixture','fixture-hash',CURRENT_TIMESTAMP);
+          INSERT INTO public."Sale" ("id","userId","updatedAt")
+          VALUES ('trade-proof-migration-sale','trade-proof-migration-owner',CURRENT_TIMESTAMP);
+          DO $
+          BEGIN
+            IF NOT EXISTS (
+              SELECT 1 FROM public."Sale"
+              WHERE "id"='trade-proof-migration-sale'
+                AND "attribution"='UNATTRIBUTED'
+                AND "enquiryId" IS NULL
+                AND "buyerConfirmedAt" IS NULL
+                AND "buyerConfirmationChannel" IS NULL
+                AND "buyerKey" IS NULL
+            ) THEN
+              RAISE EXCEPTION 'legacy-style sale insert did not retain nullable UNATTRIBUTED defaults';
+            END IF;
+          END
+          $;
+          SET ROLE mudaala_runtime;
+          SELECT count(*) FROM public."SaleConfirmation";
+          RESET ROLE;
+          DELETE FROM public."User" WHERE "id"='trade-proof-migration-owner';
+          SQL
+          echo "Sale trade proof migration passed: additive nullable fields, UNATTRIBUTED default, enquiry SET NULL, token cascade, indexes, checks, runtime RLS/grants and direct Data API denial."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Validate SQLite product collection migration and constraints
         run: |
           python3 - <<'PY'
