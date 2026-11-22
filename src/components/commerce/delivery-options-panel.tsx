@@ -130,7 +130,7 @@ export function DeliveryOptionsPanel() {
       Number.isInteger(option.minDays) && Number.isInteger(option.maxDays) && option.maxDays >= option.minDays,
     )
     if (!configured) {
-      setForm((current) => ({ ...current, isFastDelivery: true }))
+      setForm((current) => ({ ...current, method: current.method === 'PICKUP' ? 'SELLER_DELIVERY' : current.method, isFastDelivery: true }))
       toast({ title: 'Add an area and delivery window first', description: 'Fast delivery is only advertised when its service area and estimated time are configured.' })
       return
     }
