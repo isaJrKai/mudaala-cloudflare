@@ -45,7 +45,7 @@ test('Hermes platform check rejects unauthorised requests before contacting the 
   }) as typeof fetch
 
   try {
-    const response = await POST(cronRequest('POST', '/api/cron/hermes'))
+    const response = await POST(cronRequest('POST', '/api/cron/hermes', false))
     expect(response.status).toBe(403)
     expect(called).toBe(false)
   } finally {
