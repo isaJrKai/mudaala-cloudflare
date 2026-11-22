@@ -118,7 +118,7 @@ export function PartnershipsView() {
   const [newProductPreview, setNewProductPreview] = useState(true)
   const [supplierSearch, setSupplierSearch] = useState('')
   const [restockTask, setRestockTask] = useState<{ taskId: string; accessToken: string; startedAt: number } | null>(null)
-  const [restockTimedOut, setRestockTimedOut] = useState(false)
+  const [restockTimedOutState, setRestockTimedOutState] = useState(false)
 
   const discoverQuery = useQuery({
     queryKey: ['public-wholesale-programmes'],
@@ -169,7 +169,7 @@ export function PartnershipsView() {
   const startSupplierRestock = useMutation({
     mutationFn: () => apiPost<SupplierRestockStart>('/api/hermes/supplier-restock', {}),
     onSuccess: (response) => {
-      setRestockTimedOut(false)
+      setRestockTimedOutState(false)
       setRestockTask({
         taskId: response.task_id,
         accessToken: response.task_access_token,
@@ -194,15 +194,13 @@ export function PartnershipsView() {
   ).length
   const restockTaskStatus = supplierRestockQuery.data?.task.status
   const restockTaskTerminal = Boolean(restockTaskStatus && ['SUCCEEDED', 'REFUSED', 'CANCELLED', 'DEAD'].includes(restockTaskStatus))
+  const restockTimedOut = Boolean(restockTask && !restockTaskTerminal && restockTimedOutState)
   const restockNeedsStatusCheck = Boolean(restockTask && (supplierRestockQuery.isError || restockTimedOut))
 
   useEffect(() => {
-    if (!restockTask || restockTaskTerminal) {
-      setRestockTimedOut(false)
-      return
-    }
+    if (!restockTask || restockTaskTerminal) return
     const remainingMs = Math.max(0, 4 * 60_000 - (Date.now() - restockTask.startedAt))
-    const timeoutId = window.setTimeout(() => setRestockTimedOut(true), remainingMs)
+    const timeoutId = window.setTimeout(() => setRestockTimedOutState(true), remainingMs)
     return () => window.clearTimeout(timeoutId)
   }, [restockTask, restockTaskTerminal])
 
