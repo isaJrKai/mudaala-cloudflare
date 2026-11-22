@@ -135,8 +135,16 @@ jobs:
           const password = `mudaala-release-${randomUUID()}-P9!`;
           const phone = `+2567${String(randomInt(10000000, 99999999))}`;
           let registered = false;
+          let registrationPassed = false;
           let cookie = '';
-          let failure = null;
+          let uploadAttempted = false;
+          let uploadPassed = false;
+          let publicImageAttempted = false;
+          let publicImagePassed = false;
+          let cleanupPassed = false;
+          let operationFailure = null;
+          let cleanupFailure = null;
+
           try {
             const registration = await fetch(`${base}/api/auth/register`, {
               method: 'POST',
@@ -145,7 +153,9 @@ jobs:
             });
             if (registration.status !== 201) throw new Error(`Disposable registration failed: HTTP ${registration.status}`);
             registered = true;
+            registrationPassed = true;
             cookie = registration.headers.get('set-cookie')?.split(';')[0] ?? '';
+
             if (!cookie) {
               const login = await fetch(`${base}/api/auth/login`, {
                 method: 'POST',
@@ -160,6 +170,7 @@ jobs:
             const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
             const form = new FormData();
             form.append('file', new Blob([png], { type: 'image/png' }), 'release-smoke.png');
+            uploadAttempted = true;
             const upload = await fetch(`${base}/api/upload/local`, {
               method: 'POST',
               headers: { cookie },
@@ -169,13 +180,16 @@ jobs:
             if (upload.status !== 201 || typeof payload?.url !== 'string' || !payload.url.startsWith('https://')) {
               throw new Error(`Authenticated photo upload/moderation failed: HTTP ${upload.status}`);
             }
+            uploadPassed = true;
+
+            publicImageAttempted = true;
             const imageCheck = await fetch(payload.url);
             if (!imageCheck.ok || !(imageCheck.headers.get('content-type') || '').startsWith('image/')) {
               throw new Error('Published photo could not be fetched from its public URL');
             }
-            console.log(JSON.stringify({ authenticatedPhotoUpload: 'pass', moderation: 'pass', publicImageRetrieval: 'pass', uploadStatus: upload.status }));
+            publicImagePassed = true;
           } catch (error) {
-            failure = error;
+            operationFailure = error instanceof Error ? error : new Error(String(error));
           } finally {
             if (registered && cookie) {
               try {
@@ -186,19 +200,28 @@ jobs:
                 });
                 const cleanupPayload = await cleanup.json().catch(() => null);
                 if (!cleanup.ok || cleanupPayload?.deleted !== true) {
-                  failure = new Error(`Disposable account cleanup failed: HTTP ${cleanup.status}`);
+                  cleanupFailure = new Error(`Disposable account cleanup failed: HTTP ${cleanup.status}`);
+                } else {
+                  cleanupPassed = true;
                 }
-              } catch {
-                failure = new Error('Disposable account cleanup request failed; manual cleanup is required');
+              } catch (error) {
+                cleanupFailure = new Error('Disposable account cleanup request failed; manual cleanup is required');
               }
             } else if (registered) {
-              failure = new Error('Disposable account was created but no session cookie was available for cleanup');
+              cleanupFailure = new Error('Disposable account was created but no session cookie was available for cleanup');
             }
           }
-          if (failure) {
-            console.error(failure instanceof Error ? failure.message : String(failure));
-            process.exit(1);
-          }
+
+          console.log(JSON.stringify({
+            registration: registrationPassed ? 'pass' : 'not_completed',
+            authenticatedPhotoUpload: uploadPassed ? 'pass' : uploadAttempted ? 'fail' : 'not_reached',
+            moderation: uploadPassed ? 'pass' : uploadAttempted ? 'fail' : 'not_reached',
+            publicImageRetrieval: publicImagePassed ? 'pass' : publicImageAttempted ? 'fail' : 'not_reached',
+            disposableAccountCleanup: cleanupPassed ? 'pass' : registered ? 'fail' : 'not_required',
+          }));
+          if (operationFailure) console.error(`Smoke operation failed: ${operationFailure.message}`);
+          if (cleanupFailure) console.error(`Smoke cleanup failed: ${cleanupFailure.message}`);
+          if (operationFailure || cleanupFailure) process.exitCode = 1;
           NODE
 
       - name: Smoke test public Browse and shop-name search
