@@ -89,7 +89,7 @@ async function hmacSha256Hex(secret: string, message: string): Promise<string> {
 
 export async function signGatewayRequest(config: GatewayClientConfig, parts: { method: string; path: string; timestamp: string; body: string; nonce: string }): Promise<Record<string, string>> {
   const bodyHash = await sha256Hex(parts.body)
-  const canonical = [config.callerId, config.secretId, parts.method, parts.path, parts.timestamp, bodyHash].join('\n')
+  const canonical = [config.callerId, config.secretId, parts.method, parts.path, parts.timestamp, parts.nonce, bodyHash].join('\n')
   const signature = await hmacSha256Hex(config.secret, canonical)
   return {
     'content-type': 'application/json',
