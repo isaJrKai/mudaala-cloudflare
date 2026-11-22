@@ -51,7 +51,32 @@ export async function POST(_request: Request, context: Context) {
     if (sale.buyerConfirmedAt) throw new ApiError(409, 'The buyer has already confirmed this sale.')
     if (!sale.enquiry) throw new ApiError(409, 'Link the customer enquiry before requesting buyer confirmation.')
 
-    const candidates: Array<{ channel: 'TELEGRAM' | 'SMS'; send: (url: string, text: string) => Promise<boolean> }> = []
+    const candidates: Array<{ channel: 'TELEGRAM' | 'SMS' | 'WEB'; send: (url: string, text: string) => Promise<boolean> }> = []
+    if (sale.enquiry.shopperId && sale.enquiry.contactChannel === 'WEB') {
+      candidates.push({
+        channel: 'WEB',
+        send: async (url, text) => {
+          try {
+            await db.notification.create({
+              data: {
+                userId: sale.enquiry!.shopperId!,
+                type: 'SALE_BUYER_CONFIRMATION_REQUEST',
+                category: 'SOCIAL',
+                priority: 'NORMAL',
+                title: 'Please confirm your recent purchase',
+                body: text,
+                actionUrl: url,
+                actionLabel: 'Confirm purchase',
+                dedupeKey: 'sale-confirmation-request:' + sale.id,
+              },
+            })
+            return true
+          } catch {
+            return false
+          }
+        },
+      })
+    }
     if (sale.enquiry.buyerTelegramHash && process.env.TELEGRAM_BOT_TOKEN) {
       const record = await db.appSetting.findUnique({
         where: { key: 'telegram:buyer-chat:' + sale.enquiry.buyerTelegramHash },
@@ -114,7 +139,7 @@ export async function POST(_request: Request, context: Context) {
 
     let delivered = false
     let usedAttempts = 0
-    let deliveredChannel: 'TELEGRAM' | 'SMS' = candidates[0]!.channel
+    let deliveredChannel: 'TELEGRAM' | 'SMS' | 'WEB' = candidates[0]!.channel
     for (const candidate of candidates) {
       deliveredChannel = candidate.channel
       await db.saleConfirmation.update({

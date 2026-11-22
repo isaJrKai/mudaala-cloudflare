@@ -128,6 +128,7 @@ export function NotificationsView() {
     else if (url.startsWith('/#/shop/')) navigate({ name: 'shop', id: decodeURIComponent(url.slice('/#/shop/'.length)) })
     else if (url.startsWith('/#/listing/')) navigate({ name: 'listing', id: decodeURIComponent(url.slice('/#/listing/'.length)) })
     else if (url.startsWith('/#/edit/')) navigate({ name: 'edit', id: decodeURIComponent(url.slice('/#/edit/'.length)) })
+    else if (/^\\/sale-confirmation\\/[A-Za-z0-9_-]{40,50}$/.test(url)) window.location.assign(url)
     else navigate({ name: 'notifications' })
   }
 
