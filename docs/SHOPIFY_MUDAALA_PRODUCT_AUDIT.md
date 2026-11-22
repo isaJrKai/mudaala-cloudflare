@@ -188,6 +188,29 @@ Further code-level observations:
 
 Shopify's own documentation treats themes as distinct styles/layouts/experiences and describes page templates as section/block compositions that can be rearranged and reused. It also recommends customer-facing preview before launch and clear menus for products, collections and business information. Relevant official references: [Shopify themes](https://help.shopify.com/en/manual/online-store/themes), [theme structure](https://help.shopify.com/en/manual/online-store/themes/theme-structure), [previewing and setting up an online store](https://help.shopify.com/en/manual/online-store/setting-up), [store navigation](https://help.shopify.com/en/manual/online-store/menus-and-links/understanding-navigation).
 
+
+### Initial implementation inventory — products, discovery, payments and commerce lifecycle
+
+The repository already contains meaningful commerce building blocks:
+
+- Customer Browse supports product discovery, category preferences, nearby/location-aware results, saved searches, recommendations, shop discovery and a local basket.
+- Listing detail supports product variants, stock/availability signals, seller identity, private in-app enquiries and buyer-to-seller messages.
+- The basket groups items by shop, refreshes listing status before handoff, calculates an estimate and offers an in-app enquiry or a mobile-money instruction sheet.
+- Sellers have a separate business stock ledger, stock movements, low-stock thresholds, manual completed-sale recording by channel, revenue/profit summaries and CSV exports.
+- Enquiries are durable private conversations between buyer and merchant; the merchant receives a notification. This is more than a simple external WhatsApp link.
+
+The boundary is important:
+
+- The payment sheet gives the buyer the seller's self-reported MTN/Airtel merchant code or phone number, an estimated amount and safety instructions. MTN USSD prefill is supported where safe. The code is not independently verified, Mudaala does not collect payment, and the app does not receive a payment result.
+- The basket is a buyer-side shortlist and payment/enquiry handoff, not a confirmed order. The repository's route inventory contains no dedicated customer order lifecycle API for placing, confirming, tracking or closing orders.
+- `/api/my/sales` records a **completed sale entered by the merchant** for a channel such as in-person, WhatsApp, phone or Mudaala. It decrements the seller's separately managed business stock when tracking is enabled. It is a business ledger, not a buyer order created by checkout.
+- Stock movements support a `RETURN` adjustment, but that is an inventory adjustment, not a customer return request, exchange, refund or dispute workflow.
+- No invoice/receipt generation, buyer-facing order history, fulfilment status workflow, shipment tracking or customer self-service returns workflow was identified in the route/component inventory reviewed so far.
+
+**Preliminary classification:** product discovery, product variants, enquiry conversations, seller inventory records, sales ledger and direct mobile-money handoff are implemented capabilities. A unified order-to-fulfilment-to-after-sales lifecycle is **not present as a complete workflow**. This may be an intentional product boundary for Mudaala's current relationship-first model; it must not be automatically treated as a defect or an instruction to build Shopify checkout.
+
+Shopify's official references for this comparison: [Products and product management](https://help.shopify.com/en/manual/products), [inventory tracking](https://help.shopify.com/en/manual/inventory-and-locations/setup), [order management](https://help.shopify.com/en/manual/fulfillment/managing-orders), [fulfilment](https://help.shopify.com/en/manual/fulfillment), [returns and exchanges](https://help.shopify.com/en/manual/fulfillment/managing-orders/returns), and [Markets/international selling](https://help.shopify.com/en/manual/markets).
+
 ## Remaining verification
 
 The repository contains an API integration test for the wholesale flow, but code inspection and CI are not the same as a real merchant browser acceptance test. The following still needs a controlled browser session using one disposable wholesaler, one disposable retailer and one unrelated account:
