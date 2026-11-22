@@ -12,6 +12,10 @@ from .budget import BudgetState
 from .contracts import BudgetExceeded, TaskResult
 
 TASK_TYPE = "RUN_PLATFORM_OPERATION"
+EXPECTED_API_SERVER_TOOLS = frozenset({
+    "mcp__mudaala__get_platform_health",
+    "mcp__mudaala__get_platform_overview",
+})
 
 SYSTEM_PROMPT = """You are the NousResearch Hermes Agent operating internally for Mudaala.
 You are not a Mudaala administrator and do not have access to the human admin account.
@@ -65,6 +69,62 @@ class NousHermesBackend:
             model=os.getenv("NOUS_HERMES_MODEL", "hermes-agent"),
             timeout_seconds=timeout,
         )
+
+    def verify_runtime_tool_surface(self) -> tuple[str, ...]:
+        """Verify the live upstream API exposes only Mudaala's approved MCP tools.
+
+        This check uses NousResearch Hermes' authenticated GET /v1/toolsets
+        endpoint. It does not make a model call or incur inference cost.
+        """
+        if not self.enabled:
+            raise RuntimeError("NOUS_RUNTIME_NOT_ENABLED")
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        try:
+            if self._client is not None:
+                response = self._client.get(
+                    f"{self.base_url}/toolsets",
+                    headers=headers,
+                    timeout=min(self.timeout_seconds, 10.0),
+                )
+            else:
+                with httpx.Client(timeout=min(self.timeout_seconds, 10.0)) as client:
+                    response = client.get(f"{self.base_url}/toolsets", headers=headers)
+        except httpx.TimeoutException as error:
+            raise TransientBackendError("NOUS_RUNTIME_TOOLSET_PROBE_TIMEOUT") from error
+        except httpx.TransportError as error:
+            raise TransientBackendError("NOUS_RUNTIME_TOOLSET_PROBE_UNREACHABLE") from error
+
+        if response.status_code == 429 or response.status_code >= 500:
+            raise TransientBackendError(f"NOUS_RUNTIME_TOOLSET_PROBE_HTTP_{response.status_code}")
+        if response.status_code >= 400:
+            raise RuntimeError(f"NOUS_RUNTIME_TOOLSET_PROBE_REJECTED_HTTP_{response.status_code}")
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise RuntimeError("NOUS_RUNTIME_TOOLSET_RESPONSE_INVALID") from error
+        if (
+            not isinstance(payload, dict)
+            or payload.get("object") != "list"
+            or payload.get("platform") != "api_server"
+            or not isinstance(payload.get("data"), list)
+        ):
+            raise RuntimeError("NOUS_RUNTIME_TOOLSET_RESPONSE_INVALID")
+
+        enabled_tools: list[str] = []
+        for toolset in payload["data"]:
+            if not isinstance(toolset, dict) or not isinstance(toolset.get("enabled"), bool):
+                raise RuntimeError("NOUS_RUNTIME_TOOLSET_RESPONSE_INVALID")
+            if not toolset["enabled"]:
+                continue
+            tools = toolset.get("tools")
+            if not isinstance(tools, list) or any(not isinstance(name, str) or not name for name in tools):
+                raise RuntimeError("NOUS_RUNTIME_TOOLSET_RESPONSE_INVALID")
+            enabled_tools.extend(tools)
+
+        actual = tuple(sorted(enabled_tools))
+        if len(actual) != len(set(actual)) or set(actual) != EXPECTED_API_SERVER_TOOLS:
+            raise RuntimeError("NOUS_RUNTIME_TOOL_SURFACE_MISMATCH")
+        return actual
 
     def handles(self, task_type: str) -> bool:
         return self.enabled and task_type == TASK_TYPE
