@@ -86,3 +86,13 @@ public/uploads/*
 # on disk, both stay out of git.
 .pgtool/
 .t4stage/
+
+# Python control-plane generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+intelligence/hermes/*.jsonl

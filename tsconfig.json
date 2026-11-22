@@ -41,6 +41,16 @@
     "examples",
     "skills",
     "src/lib/merchant-kb/**/*.test.ts",
-    "src/lib/telegram-merchant-kb.test.ts"
+    "src/lib/telegram-merchant-kb.test.ts",
+    "intelligence/gateway",
+    "intelligence/**/*.test.ts",
+    "src/lib/intelligence/**/*.test.ts",
+    "src/lib/hermes-client.test.ts",
+    "src/lib/hermes-cron-route.test.ts",
+    "src/lib/hermes-overview-route.test.ts",
+    "src/lib/hermes-service-auth.test.ts",
+    "src/lib/hermes-merchant-capability.test.ts",
+    "src/app/api/internal/hermes/merchant-performance/route.test.ts",
+    "src/app/api/hermes/merchant-performance/route.test.ts"
   ]
 }

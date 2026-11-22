@@ -1,14 +1,36 @@
 'use client'
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { BarChart3, Eye, MessageCircle, RefreshCw, Share2, TrendingUp } from 'lucide-react'
-import { apiGet } from '@/lib/client'
+import { apiFetch, apiGet, apiPost } from '@/lib/client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 
 type Period = '7d' | '30d' | '90d'
+
+type MerchantAnalysisLaunch = {
+  task_id: string
+  status: string
+  task_access_token: string
+  reporting_period_days: 7 | 28 | 90
+}
+
+type MerchantAnalysisTask = {
+  task_id: string
+  status: string
+  result: {
+    summary: string
+    confidence: number | null
+    reason_codes: string[]
+    warnings: string[]
+  } | null
+  refusal_reason: string | null
+  attempts: number
+  created_at: number
+  finished_at: number | null
+}
 
 type BusinessAnalytics = {
   period: Period
@@ -84,6 +106,29 @@ function InsightMetric({ label, value, note, icon }: {
 /** Insights use recorded events only. They deliberately do not imply unique reach or confirmed sales. */
 export function BusinessInsightsPanel() {
   const [period, setPeriod] = useState<Period>('30d')
+  const [analysisPeriod, setAnalysisPeriod] = useState<7 | 28 | 90>(28)
+  const [analysisLaunch, setAnalysisLaunch] = useState<MerchantAnalysisLaunch | null>(null)
+  const analysisStart = useMutation({
+    mutationFn: (periodDays: 7 | 28 | 90) => apiPost<MerchantAnalysisLaunch>('/api/hermes/merchant-performance', { periodDays }),
+    onSuccess: (result) => setAnalysisLaunch(result),
+  })
+  const analysisQuery = useQuery({
+    queryKey: ['my-hermes-merchant-performance', analysisLaunch?.task_id],
+    enabled: Boolean(analysisLaunch),
+    queryFn: () => {
+      if (!analysisLaunch) throw new Error('No merchant analysis task is available')
+      return apiFetch<{ task: MerchantAnalysisTask }>(
+        `/api/hermes/merchant-performance?taskId=${encodeURIComponent(analysisLaunch.task_id)}`,
+        { headers: { 'x-mudaala-hermes-task-access': analysisLaunch.task_access_token } },
+      )
+    },
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') return false
+      const status = query.state.data?.task.status
+      return status && ['SUCCEEDED', 'FAILED', 'CANCELLED', 'DEAD', 'REFUSED'].includes(status) ? false : 2500
+    },
+    retry: 1,
+  })
   const query = useQuery({
     queryKey: ['my-business-analytics', period],
     queryFn: () => apiGet<BusinessAnalytics>(`/api/my/business-analytics?period=${period}`),
@@ -108,6 +153,67 @@ export function BusinessInsightsPanel() {
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
+        <section className="rounded-xl border border-border/80 bg-secondary/25 p-4" aria-label="Merchant performance analysis">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h3 className="font-semibold">Understand what your shop activity means</h3>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">
+                Ask Hermes to explain your own recorded views, contact taps and listing patterns. It cannot access other shops or change your business.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-1" aria-label="Hermes analysis period">
+              {([7, 28, 90] as const).map((value) => (
+                <Button key={value} type="button" size="sm" variant={analysisPeriod === value ? 'default' : 'outline'} aria-pressed={analysisPeriod === value} onClick={() => setAnalysisPeriod(value)}>
+                  {value} days
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              size="sm"
+              disabled={analysisStart.isPending}
+              onClick={() => analysisStart.mutate(analysisPeriod)}
+            >
+              {analysisStart.isPending ? 'Starting analysis…' : 'Analyse my shop'}
+            </Button>
+            {analysisStart.isError ? (
+              <p className="text-xs text-destructive" role="alert">
+                {analysisStart.error instanceof Error ? analysisStart.error.message : 'Could not start the analysis. Try again.'}
+              </p>
+            ) : null}
+          </div>
+          {analysisLaunch ? (
+            <div className="mt-4 rounded-lg border bg-card p-3" aria-live="polite">
+              {analysisQuery.isLoading || (analysisQuery.data && ['QUEUED', 'RUNNING'].includes(analysisQuery.data.task.status)) ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <RefreshCw className="size-4 animate-spin" aria-hidden />
+                  Hermes is reviewing your {analysisLaunch.reporting_period_days}-day shop activity…
+                </div>
+              ) : analysisQuery.isError ? (
+                <div className="space-y-2 text-sm">
+                  <p>We couldn't retrieve this analysis.</p>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void analysisQuery.refetch()}>Check again</Button>
+                </div>
+              ) : analysisQuery.data?.task.status === 'SUCCEEDED' && analysisQuery.data.task.result ? (
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold">Your shop performance analysis</p>
+                  <p className="text-sm leading-relaxed">{analysisQuery.data.task.result.summary}</p>
+                  {analysisQuery.data.task.result.warnings.length ? (
+                    <p className="text-xs leading-relaxed text-muted-foreground">{analysisQuery.data.task.result.warnings.join(' · ')}</p>
+                  ) : null}
+                  <p className="text-[11px] text-muted-foreground">Based on your recorded Mudaala activity. Contact taps are not confirmed sales or payments.</p>
+                </div>
+              ) : (
+                <div className="space-y-1 text-sm">
+                  <p className="font-medium">The analysis did not complete.</p>
+                  <p className="text-xs text-muted-foreground">{analysisQuery.data?.task.refusal_reason || analysisQuery.data?.task.status || 'Check your connection and try again.'}</p>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </section>
         {query.isLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
             {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24" />)}

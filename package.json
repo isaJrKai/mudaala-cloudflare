@@ -21,7 +21,8 @@
     "test:web-push": "bun test src/lib/web-push.test.mjs",
     "test:listing-visibility": "bun test scripts/test-listing-visibility.test.mjs",
     "test:shop-tags": "bun test src/lib/shop-tags.test.ts",
-    "test:merchant-kb": "bun test src/lib/merchant-kb/merchant-kb.test.ts src/lib/telegram-merchant-kb.test.ts"
+    "test:merchant-kb": "bun test src/lib/merchant-kb/merchant-kb.test.ts src/lib/telegram-merchant-kb.test.ts",
+    "test:intelligence": "bun test intelligence/ src/lib/intelligence/ src/lib/hermes-client.test.ts src/lib/hermes-cron-route.test.ts src/lib/hermes-overview-route.test.ts src/lib/hermes-service-auth.test.ts src/lib/hermes-merchant-capability.test.ts src/app/api/internal/hermes/merchant-performance/route.test.ts src/app/api/hermes/merchant-performance/route.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",
