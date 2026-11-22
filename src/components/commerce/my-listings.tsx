@@ -202,7 +202,12 @@ export function MyListings() {
                           </select>
                         </label>
                       ) : null}
-                      <span>{listing.status === 'ACTIVE' ? expiryLabel(listing.expiresAt) : copy.mySales.notActive}</span>
+                      <span
+                        key={expiryFlash?.id === listing.id ? `flash-${expiryFlash.tick}` : 'static'}
+                        className={cn('text-[11px] text-muted-foreground', expiryFlash?.id === listing.id && 'flash-good')}
+                      >
+                        {listing.status === 'ACTIVE' ? expiryLabel(listing.expiresAt) : copy.mySales.notActive}
+                      </span>
                       {locationLabel ? <span className="truncate">{locationLabel}</span> : null}
                       <span>{timeAgo(listing.refreshedAt)}</span>
                     </div>
