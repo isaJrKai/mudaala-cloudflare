@@ -144,7 +144,7 @@ export async function moderateImageUrl(
       }),
       signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
     })
-    if (!response.ok) return { status: 'unavailable', providerStatus: response.status }
+    if (!response.ok) return moderationUnavailable(response)
     const payload = await response.json() as ModerationResponse
     const categories = payload.results?.[0]?.categories
     if (!categories || typeof categories.sexual !== 'boolean' || typeof categories['sexual/minors'] !== 'boolean') {
