@@ -179,7 +179,13 @@ async function run() {
   assertStatus(publicProgramme.status, 200, 'public programme is viewable without a session')
   const publicText = JSON.stringify(publicProgramme.body)
   assert.equal(publicText.includes('wholesalePrice'), false, 'public programme never exposes wholesale prices')
-  assert.equal(publicText.includes('7000'), false, 'public programme never exposes agreed wholesale amounts')
+  // Exclude opaque generated identifiers before looking for private amount literals;
+  // cuid IDs are random strings and can coincidentally contain the digits "7000".
+  const publicTextWithoutIdentifiers = JSON.stringify(publicProgramme.body, (key, value) =>
+    key === 'id' || key === 'listingId' ? undefined : value,
+  )
+  assert.equal(publicTextWithoutIdentifiers.includes('7000'), false, 'public programme never exposes the agreed retail-listing wholesale amount')
+  assert.equal(publicTextWithoutIdentifiers.includes('48000'), false, 'public programme never exposes the agreed private-catalogue wholesale amount')
   assert.equal(publicProgramme.body.programme.products.length, 1, 'public programme shows the retail product and hides the private supplier item')
   assert.equal(publicProgramme.body.programme.products[0].listedPrice, 12000, 'public programme shows the ordinary listed price as a reference')
   assert.equal(publicProgramme.body.programme.supplier.phone, undefined, 'public supplier discovery does not expose direct phone contact')
