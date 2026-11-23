@@ -11,6 +11,7 @@ import { priceTrendsForUser, MIN_SAMPLE, TREND_DAYS } from '@/lib/price-trends'
 import { pickMovers } from '@/lib/price-movers'
 import { categoryLabel } from '@/lib/constants'
 import { ugandaCalendarDayOffset } from '@/lib/listing-analytics'
+import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 
 export async function GET() {
   return route(async () => {
@@ -18,7 +19,7 @@ export async function GET() {
 
     const [ownListings, savedSearches] = await Promise.all([
       db.listing.findMany({
-        where: { userId: user.id },
+        where: { userId: user.id, type: 'OFFER', ...activeListingEligibilityWhere(), price: { not: null }, unit: { not: null } },
         select: { category: true, unit: true, currency: true },
         take: 500,
       }),
