@@ -52,14 +52,14 @@ export function ShopFollowBar({ shopId }: { shopId: string }) {
   const state = stateQuery.data
   const count = state?.followerCount ?? 0
   return (
-    <section aria-label="Follow shop" className="flex w-full min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+    <section aria-label="Follow shop" className="box-border grid w-full min-w-0 max-w-full grid-cols-1 gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0">
         <p className="text-sm font-semibold">Keep this shop close</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           {count === 0 ? 'Be the first to follow this shop.' : `${count.toLocaleString('en')} ${count === 1 ? 'person follows' : 'people follow'} this shop.`}
         </p>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:justify-end">
         {user && state?.ownShop ? (
           <span className="inline-flex items-center gap-1.5 rounded-md bg-secondary px-3 py-2 text-sm font-medium text-muted-foreground">
             <UserRound className="size-4" aria-hidden /> Your shop
