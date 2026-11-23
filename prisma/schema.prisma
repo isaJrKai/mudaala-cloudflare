@@ -352,6 +352,12 @@ model Notification {
   dismissedAt  DateTime?
   completedAt  DateTime?
   read         Boolean  @default(false)
+  // External browser-push transport is separate from in-app notification creation.
+  pushDeliveryStatus String @default("NOT_ATTEMPTED") // NOT_ATTEMPTED | DELIVERED | PARTIAL | FAILED | NO_SUBSCRIPTIONS
+  pushDeliveryAttempts Int @default(0)
+  pushLastAttemptAt DateTime?
+  pushDeliveredAt DateTime?
+  pushLastError String?
   createdAt    DateTime @default(now())
 
   @@unique([userId, dedupeKey])
