@@ -394,7 +394,10 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // Restore the ranker's exact order after the indexed ID lookup.
     const fullRows = pageIds.length
       ? await db.listing.findMany({
-          where: { AND: [where, { id: { in: pageIds } }] },
+          // Reapply current visibility and structured filters, but not the
+          // raw database text predicate: Unicode fallback matches are valid
+          // candidates even when PostgreSQL ILIKE could not match their glyphs.
+          where: { AND: [textFallbackWhere, { id: { in: pageIds } }] },
           include: SHOP_OWNER_INCLUDE,
         })
       : []
