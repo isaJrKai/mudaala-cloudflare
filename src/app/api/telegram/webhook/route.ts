@@ -6,6 +6,7 @@ import { replyToTelegramMerchant } from '@/lib/telegram-assistant'
 import { merchantKnowledgeAnswer } from '@/lib/telegram-merchant-kb'
 import { recordTelegramActivation } from '@/lib/telegram-merchant'
 import { telegramApiUrl } from '@/lib/telegram-api'
+import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
 import { CATEGORY_KEYS } from '@/lib/constants'
 import { listingCreateSchema } from '@/lib/validation'
 import { publishListingForSeller } from '@/lib/listing-publisher'
@@ -453,7 +454,7 @@ async function confirmListingEnquiry(query: TelegramCallbackQuery): Promise<void
         shopperId: capability.shopperId,
         buyerTelegramHash: buyerHash,
         contactChannel: 'TELEGRAM',
-        messages: { create: { senderType: 'SHOPPER', body: 'Hello, I am interested in this listing.', deliveryStatus: 'PENDING' } },
+        messages: { create: { senderType: 'SHOPPER', body: 'Hello, I am interested in this listing.', deliveryStatus: 'PENDING', nextDeliveryAt: new Date() } },
       },
       include: { messages: true },
     })
@@ -480,14 +481,9 @@ async function confirmListingEnquiry(query: TelegramCallbackQuery): Promise<void
   }
 
   await answerCallbackQuery(callbackId, 'Your enquiry has been created.')
-  try {
-    await sendMessage(result.merchantChatId,
-      'New Mudaala enquiry\nProduct: ' + result.listingTitle + '\nBuyer: private Mudaala shopper\nEnquiry reference: ' + result.enquiry.id + '\n\nReply with /reply ' + result.enquiry.id + ' your message.',
-      shopKeyboard)
-    await db.enquiryMessage.update({ where: { id: result.enquiry.messages[0]!.id }, data: { deliveryStatus: 'SENT' } })
-  } catch {
-    await db.enquiryMessage.update({ where: { id: result.enquiry.messages[0]!.id }, data: { deliveryStatus: 'FAILED' } })
-    await sendMessage(chatId, 'Your enquiry was saved, but Telegram could not notify the seller right now. Please use the phone or WhatsApp contact on the listing as an alternative.')
+  const delivery = await processEnquiryMessageDelivery(result.enquiry.messages[0]!.id)
+  if (!delivery.delivered) {
+    await sendMessage(chatId, 'Your enquiry has been saved. Telegram delivery is queued for retry; you can also use the phone or WhatsApp contact on the listing.')
     return
   }
   await sendMessage(chatId, 'Your enquiry has been sent to the seller. Mudaala has kept your Telegram identity private.\n\nIf the seller replies, respond with /respond ' + result.enquiry.id + ' your message.')
@@ -988,26 +984,20 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       return
     }
     const created = await db.enquiryMessage.create({
-      data: { enquiryId: enquiry.id, senderType: 'SHOPPER', senderUserId: null, body: replyText, deliveryStatus: 'PENDING' },
+      data: {
+        enquiryId: enquiry.id,
+        senderType: 'SHOPPER',
+        senderUserId: null,
+        body: replyText,
+        deliveryStatus: 'PENDING',
+        nextDeliveryAt: new Date(),
+      },
     })
     await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
-    const merchantSetting = await db.appSetting.findUnique({ where: { key: 'telegram:merchant:' + enquiry.merchantId } })
-    let destination: number | null = null
-    if (merchantSetting) {
-      try {
-        const settings = JSON.parse(merchantSetting.value) as { activatedAt?: unknown; chatId?: unknown }
-        if (typeof settings.activatedAt === 'string' && Number.isSafeInteger(settings.chatId)) destination = settings.chatId as number
-      } catch { /* no active merchant Telegram destination */ }
-    }
-    let delivered = false
-    if (destination !== null) {
-      try {
-        await sendMessage(destination, 'Mudaala enquiry · ' + enquiry.listing.title + '\\nReference: ' + enquiry.id + '\\n\\n' + replyText)
-        delivered = true
-      } catch { delivered = false }
-    }
-    await db.enquiryMessage.update({ where: { id: created.id }, data: { deliveryStatus: delivered ? 'SENT' : 'FAILED' } })
-    await sendMessage(chatId, delivered ? 'Your reply was sent.' : 'Your reply was saved, but Telegram could not deliver it. Please retry later.')
+    const delivery = await processEnquiryMessageDelivery(created.id)
+    await sendMessage(chatId, delivery.delivered
+      ? 'Your reply was sent.'
+      : 'Your reply was saved. Telegram delivery is queued for retry.')
     return
   }
 
@@ -1253,32 +1243,14 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
         senderUserId: isMerchant ? user.id : null,
         body: replyText,
         deliveryStatus: 'PENDING',
+        nextDeliveryAt: new Date(),
       },
     })
     await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
-    let destination: number | null = null
-    if (isMerchant && enquiry.buyerTelegramHash) {
-      const buyerChat = await db.appSetting.findUnique({ where: { key: 'telegram:buyer-chat:' + enquiry.buyerTelegramHash } })
-      const value = buyerChat?.value ? Number(buyerChat.value) : NaN
-      if (Number.isSafeInteger(value)) destination = value
-    } else if (!isMerchant) {
-      const merchantSetting = await db.appSetting.findUnique({ where: { key: 'telegram:merchant:' + enquiry.merchantId } })
-      if (merchantSetting) {
-        try {
-          const settings = JSON.parse(merchantSetting.value) as { activatedAt?: unknown; chatId?: unknown }
-          if (typeof settings.activatedAt === 'string' && Number.isSafeInteger(settings.chatId)) destination = settings.chatId as number
-        } catch { /* no active merchant Telegram destination */ }
-      }
-    }
-    let delivered = false
-    if (destination !== null) {
-      try {
-        await sendMessage(destination, 'Mudaala enquiry · ' + enquiry.listing.title + '\nReference: ' + enquiry.id + '\n\n' + replyText)
-        delivered = true
-      } catch { delivered = false }
-    }
-    await db.enquiryMessage.update({ where: { id: created.id }, data: { deliveryStatus: delivered ? 'SENT' : 'FAILED' } })
-    await sendMessage(chatId, delivered ? 'Your reply was sent.' : 'Your reply was saved, but Telegram could not deliver it. Please retry later.')
+    const delivery = await processEnquiryMessageDelivery(created.id)
+    await sendMessage(chatId, delivery.delivered
+      ? 'Your reply was sent.'
+      : 'Your reply was saved. Telegram delivery is queued for retry.')
     return
   }
 

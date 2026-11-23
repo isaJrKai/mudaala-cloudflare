@@ -10,7 +10,7 @@ import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
 import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent } from '@/lib/search'
-import { activeListingExpiryFilter } from '@/lib/listing-visibility'
+import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 
@@ -173,12 +173,14 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     ? intent.sort
     : (searchText && query.sort === 'discovery' ? 'newest' : query.sort) ?? (searchText ? 'newest' : 'discovery')
 
-  const where: Prisma.ListingWhereInput = { status: { in: includeStatuses }, user: { is: publicListingOwnerWhere } }
-  // ACTIVE is a persisted state updated by the scheduled sweep; expiry itself
-  // is enforced here so a delayed sweep cannot surface stale public inventory.
-  if (includeStatuses.length === 1 && includeStatuses[0] === 'ACTIVE') {
-    Object.assign(where, activeListingExpiryFilter())
+  const where: Prisma.ListingWhereInput = {
+    ...(includeStatuses.length === 1 && includeStatuses[0] === 'ACTIVE'
+      ? activeListingEligibilityWhere()
+      : { status: { in: includeStatuses } }),
+    user: { is: publicListingOwnerWhere },
   }
+  // Use the same persisted-status + live-expiry predicate as Growth Coach and
+  // market-price snapshots, so a delayed sweep cannot surface stale offers.
 
   if (searchText) {
     // Every meaningful word must match, but each word may use customer-language
@@ -233,21 +235,25 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const sinceDay = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(since)
+    // Aggregate recent daily events in Postgres. The ranker still sees the
+    // full candidate set (no unfair newest-only cap), while the Worker receives
+    // at most one analytics row per listing instead of one row per day.
     const analytics = candidates.length
-      ? await db.listingDailyAnalytics.findMany({
+      ? await db.listingDailyAnalytics.groupBy({
+          by: ['listingId'],
           where: { listingId: { in: candidates.map((item) => item.id) }, day: { gte: sinceDay } },
-          select: { listingId: true, views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
+          _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
         })
       : []
     const engagementByListing = new Map<string, { views: number; calls: number; whatsapp: number; shares: number }>()
     for (const event of analytics) {
       if (!event.listingId) continue
-      const current = engagementByListing.get(event.listingId) ?? { views: 0, calls: 0, whatsapp: 0, shares: 0 }
-      current.views += event.views
-      current.calls += event.callClicks
-      current.whatsapp += event.whatsappClicks
-      current.shares += event.shareClicks
-      engagementByListing.set(event.listingId, current)
+      engagementByListing.set(event.listingId, {
+        views: event._sum.views ?? 0,
+        calls: event._sum.callClicks ?? 0,
+        whatsapp: event._sum.whatsappClicks ?? 0,
+        shares: event._sum.shareClicks ?? 0,
+      })
     }
     const ranked = rankDiscoveryCandidates(candidates.map((candidate) => {
       const engagement = engagementByListing.get(candidate.id)
@@ -267,7 +273,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const pageStart = (page - 1) * pageSize
     const visibleIds = ranked.slice(pageStart, pageStart + pageSize).map((entry) => entry.candidate.id)
     const fullRows = visibleIds.length
-      ? await db.listing.findMany({ where: { id: { in: visibleIds } }, include: SHOP_OWNER_INCLUDE })
+      ? await db.listing.findMany({ where: { AND: [where, { id: { in: visibleIds } }] }, include: SHOP_OWNER_INCLUDE })
       : []
     const rowsById = new Map(fullRows.map((row) => [row.id, row]))
     return {
@@ -388,7 +394,10 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // Restore the ranker's exact order after the indexed ID lookup.
     const fullRows = pageIds.length
       ? await db.listing.findMany({
-          where: { id: { in: pageIds } },
+          // Reapply current visibility and structured filters, but not the
+          // raw database text predicate: Unicode fallback matches are valid
+          // candidates even when PostgreSQL ILIKE could not match their glyphs.
+          where: { AND: [textFallbackWhere, { id: { in: pageIds } }] },
           include: SHOP_OWNER_INCLUDE,
         })
       : []
@@ -552,7 +561,7 @@ export async function notifySavedSearchMatches(listing: Listing): Promise<void> 
     if (!listingMatchesQuery(listing, parsed)) continue
 
     // Recompute the honest total of currently matching ACTIVE listings.
-    const total = await db.listing.count({ where: { ...whereFromQuery(parsed), status: 'ACTIVE' } })
+    const total = await db.listing.count({ where: { ...whereFromQuery(parsed), ...activeListingEligibilityWhere() } })
     await db.$transaction(async (tx) => {
       await tx.savedSearch.update({ where: { id: search.id }, data: { lastMatchCount: total, lastCheckedAt: new Date() } })
       await tx.notification.create({

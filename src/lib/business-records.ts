@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 const money = z.number().finite().min(0).max(100_000_000)
@@ -37,6 +38,7 @@ export const stockMovementSchema = z.object({
   quantity: quantity,
   direction: z.enum(['ADD', 'REMOVE']).optional(),
   note: z.string().trim().max(300).optional().nullable(),
+  idempotencyKey: z.string().uuid().optional(),
 }).refine((value) => !['ADJUSTMENT', 'CORRECTION'].includes(value.type) || value.direction !== undefined, {
   message: 'Choose whether this adjustment adds or removes stock',
   path: ['direction'],
@@ -65,3 +67,25 @@ export const saleVoidSchema = z.object({
 export const listingEngagementSchema = z.object({
   event: z.enum(['CALL_CLICK', 'WHATSAPP_CLICK', 'SHARE_CLICK']),
 })
+
+/**
+ * Fingerprint the caller's normalized sale request, not today's mutable
+ * product prices. An omitted unitPrice stays omitted in the fingerprint so a
+ * retry remains identical even if the product is repriced after the sale.
+ */
+export function saleRequestFingerprint(data: z.infer<typeof saleCreateSchema>): string {
+  const canonical = {
+    enquiryId: data.enquiryId ?? null,
+    channel: data.channel ?? 'OTHER',
+    soldAt: data.soldAt ? new Date(data.soldAt).toISOString() : null,
+    notes: data.notes?.trim() || null,
+    items: [...data.items]
+      .map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity.toFixed(3),
+        unitPrice: item.unitPrice === undefined ? null : item.unitPrice.toFixed(2),
+      }))
+      .sort((a, b) => a.productId.localeCompare(b.productId)),
+  }
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex')
+}

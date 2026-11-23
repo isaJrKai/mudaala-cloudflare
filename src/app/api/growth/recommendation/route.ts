@@ -1,6 +1,7 @@
 import { jsonOk, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { recommendNextMerchantAction } from '@/lib/merchant-growth'
+import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 
 function photoCount(raw: string): number {
   try {
@@ -18,51 +19,51 @@ function photoCount(raw: string): number {
 export async function GET() {
   return route(async () => {
     const user = await requireSeller('Sign in to see your shop recommendations')
-    const [profile, listings, growthEvents] = await Promise.all([
+    const now = new Date()
+    const [profile, listings, supplierCatalogueCount, programme, posterGenerated, posterShared, posterShareInitiated, latestPhotoAdded] = await Promise.all([
       db.businessProfile.findUnique({
         where: { userId: user.id },
         select: {
-          photoUrl: true,
-          description: true,
-          area: true,
-          hours: true,
-          whatsapp: true,
-          shopCode: true,
+          photoUrl: true, description: true, area: true, hours: true, whatsapp: true,
+          shopCode: true, retailStorefrontEnabled: true,
         },
       }),
       db.listing.findMany({
-        where: { userId: user.id, type: 'OFFER', status: 'ACTIVE' },
+        where: { userId: user.id, type: 'OFFER', ...activeListingEligibilityWhere(now) },
         select: { id: true, title: true, photos: true },
         orderBy: { publishedAt: 'desc' },
         take: 100,
       }),
-      db.merchantGrowthEvent.findMany({
-        where: {
-          userId: user.id,
-          eventType: { in: ['POSTER_GENERATED', 'POSTER_SHARED', 'POSTER_SHARE_INITIATED', 'PRODUCT_PHOTO_ADDED', 'PRODUCT_PHOTOS_SHARE_INITIATED'] },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 40,
-        select: { eventType: true, entityId: true, createdAt: true },
-      }),
+      db.supplierCatalogueItem.count({ where: { supplierId: user.id, isActive: true } }),
+      db.wholesaleProgramme.findUnique({ where: { wholesalerId: user.id }, select: { status: true } }),
+      db.merchantGrowthEvent.findFirst({ where: { userId: user.id, eventType: 'POSTER_GENERATED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true } }),
+      db.merchantGrowthEvent.findFirst({ where: { userId: user.id, eventType: 'POSTER_SHARED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true } }),
+      db.merchantGrowthEvent.findFirst({ where: { userId: user.id, eventType: 'POSTER_SHARE_INITIATED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true } }),
+      db.merchantGrowthEvent.findFirst({ where: { userId: user.id, eventType: 'PRODUCT_PHOTO_ADDED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { entityId: true, createdAt: true } }),
     ])
+    const photoShareEvent = latestPhotoAdded?.entityId
+      ? await db.merchantGrowthEvent.findFirst({
+          where: { userId: user.id, eventType: 'PRODUCT_PHOTOS_SHARE_INITIATED', entityId: latestPhotoAdded.entityId, createdAt: { gte: latestPhotoAdded.createdAt } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { createdAt: true },
+        })
+      : null
 
     const recommendation = recommendNextMerchantAction({
       shopExists: Boolean(profile),
       shopId: user.id,
       profile,
-      activeProducts: listings.map((listing) => ({
-        id: listing.id,
-        title: listing.title,
-        photoCount: photoCount(listing.photos),
-      })),
-      posterGeneratedAt: growthEvents.find((event) => event.eventType === 'POSTER_GENERATED')?.createdAt ?? null,
-      posterSharedAt: growthEvents.find((event) => event.eventType === 'POSTER_SHARED')?.createdAt ?? null,
-      posterShareInitiatedAt: growthEvents.find((event) => event.eventType === 'POSTER_SHARE_INITIATED')?.createdAt ?? null,
-      latestPhotoAddedAt: growthEvents.find((event) => event.eventType === 'PRODUCT_PHOTO_ADDED')?.createdAt ?? null,
-      latestPhotoListingId: growthEvents.find((event) => event.eventType === 'PRODUCT_PHOTO_ADDED')?.entityId ?? null,
-      latestPhotoListingTitle: (() => { const item = listings.find((listing) => listing.id === growthEvents.find((event) => event.eventType === 'PRODUCT_PHOTO_ADDED')?.entityId); return item && photoCount(item.photos) > 0 ? item.title : null })(),
-      productPhotosShareInitiatedAt: growthEvents.find((event) => event.eventType === 'PRODUCT_PHOTOS_SHARE_INITIATED' && event.entityId === growthEvents.find((item) => item.eventType === 'PRODUCT_PHOTO_ADDED')?.entityId)?.createdAt ?? null,
+      retailStorefrontEnabled: profile?.retailStorefrontEnabled ?? true,
+      supplierCatalogueCount,
+      hasActiveWholesaleProgramme: programme?.status === 'ACTIVE',
+      activeProducts: listings.map((listing) => ({ id: listing.id, title: listing.title, photoCount: photoCount(listing.photos) })),
+      posterGeneratedAt: posterGenerated?.createdAt ?? null,
+      posterSharedAt: posterShared?.createdAt ?? null,
+      posterShareInitiatedAt: posterShareInitiated?.createdAt ?? null,
+      latestPhotoAddedAt: latestPhotoAdded?.createdAt ?? null,
+      latestPhotoListingId: latestPhotoAdded?.entityId ?? null,
+      latestPhotoListingTitle: (() => { const item = listings.find((listing) => listing.id === latestPhotoAdded?.entityId); return item && photoCount(item.photos) > 0 ? item.title : null })(),
+      productPhotosShareInitiatedAt: photoShareEvent?.createdAt ?? null,
     })
 
     return jsonOk({ shopExists: Boolean(profile), recommendation })

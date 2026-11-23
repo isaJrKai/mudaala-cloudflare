@@ -8,6 +8,9 @@
 export type MerchantGrowthSnapshot = {
   shopExists: boolean
   shopId: string
+  retailStorefrontEnabled?: boolean
+  supplierCatalogueCount?: number
+  hasActiveWholesaleProgramme?: boolean
   activeProducts: Array<{ id: string; title: string; photoCount: number }>
   profile: {
     photoUrl: string | null
@@ -28,7 +31,7 @@ export type MerchantGrowthSnapshot = {
 
 export type GrowthRecommendation = {
   key: string
-  type: 'GROWTH_ADD_FIRST_PRODUCT' | 'GROWTH_ADD_PRODUCT_PHOTOS' | 'GROWTH_COMPLETE_PROFILE' | 'GROWTH_CREATE_POSTER' | 'GROWTH_SHARE_POSTER' | 'GROWTH_ADD_PRODUCT' | 'GROWTH_SHARE_PRODUCT_PHOTOS'
+  type: 'GROWTH_ADD_FIRST_PRODUCT' | 'GROWTH_ADD_PRODUCT_PHOTOS' | 'GROWTH_COMPLETE_PROFILE' | 'GROWTH_CREATE_POSTER' | 'GROWTH_SHARE_POSTER' | 'GROWTH_ADD_PRODUCT' | 'GROWTH_SHARE_PRODUCT_PHOTOS' | 'GROWTH_ADD_SUPPLIER_PRODUCT' | 'GROWTH_SETUP_SUPPLIER_PROGRAMME'
   title: string
   body: string
   actionLabel: string
@@ -46,7 +49,33 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
   const recommendations: GrowthRecommendation[] = []
   const profile = snapshot.profile
 
-  if (snapshot.activeProducts.length === 0) {
+  // Supplier-only businesses deliberately have no consumer-facing storefront.
+  // Their next steps belong to the retailer partnership workflow, not Browse.
+  if (snapshot.retailStorefrontEnabled === false) {
+    if ((snapshot.supplierCatalogueCount ?? 0) === 0) {
+      recommendations.push({
+        key: 'add-first-supplier-product',
+        type: 'GROWTH_ADD_SUPPLIER_PRODUCT',
+        title: 'Add the first product you supply',
+        body: 'Create a private supplier catalogue item so eligible retailers can understand what you supply.',
+        actionLabel: 'Add supplier product',
+        actionUrl: '/#/partnerships',
+        priority: 'HIGH',
+        reason: 'SUPPLIER_CATALOGUE_EMPTY',
+      })
+    } else if (!snapshot.hasActiveWholesaleProgramme) {
+      recommendations.push({
+        key: 'set-up-supplier-programme',
+        type: 'GROWTH_SETUP_SUPPLIER_PROGRAMME',
+        title: 'Make your supply offer available to retailers',
+        body: 'Review your supplier catalogue and complete the terms retailers need before applying.',
+        actionLabel: 'Review supply offer',
+        actionUrl: '/#/partnerships',
+        priority: 'NORMAL',
+        reason: 'SUPPLIER_PROGRAMME_NOT_ACTIVE',
+      })
+    }
+  } else if (snapshot.activeProducts.length === 0) {
     recommendations.push({
       key: 'add-first-product',
       type: 'GROWTH_ADD_FIRST_PRODUCT',
@@ -94,7 +123,7 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
     })
   }
 
-  if (snapshot.latestPhotoAddedAt && snapshot.latestPhotoListingId && snapshot.latestPhotoListingTitle) {
+  if (snapshot.retailStorefrontEnabled !== false && snapshot.latestPhotoAddedAt && snapshot.latestPhotoListingId && snapshot.latestPhotoListingTitle) {
     const recentShareAttempt = snapshot.productPhotosShareInitiatedAt && snapshot.productPhotosShareInitiatedAt >= snapshot.latestPhotoAddedAt
       ? Date.now() - snapshot.productPhotosShareInitiatedAt.getTime() < 24 * 60 * 60_000
       : false
@@ -112,7 +141,7 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
     }
   }
 
-  if (!snapshot.posterGeneratedAt) {
+  if (snapshot.retailStorefrontEnabled !== false && !snapshot.posterGeneratedAt) {
     recommendations.push({
       key: 'create-shop-poster',
       type: 'GROWTH_CREATE_POSTER',
@@ -123,7 +152,7 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
       priority: 'NORMAL',
       reason: 'POSTER_NOT_GENERATED',
     })
-  } else if (!snapshot.posterSharedAt) {
+  } else if (snapshot.retailStorefrontEnabled !== false && snapshot.posterGeneratedAt && !snapshot.posterSharedAt) {
     const shareAttemptIsRecent = snapshot.posterShareInitiatedAt && snapshot.posterShareInitiatedAt >= snapshot.posterGeneratedAt
       ? Date.now() - snapshot.posterShareInitiatedAt.getTime() < 24 * 60 * 60_000
       : false
@@ -141,7 +170,7 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
     }
   }
 
-  if (snapshot.activeProducts.length > 0 && snapshot.activeProducts.length < 3) {
+  if (snapshot.retailStorefrontEnabled !== false && snapshot.activeProducts.length > 0 && snapshot.activeProducts.length < 3) {
     recommendations.push({
       key: 'add-another-product',
       type: 'GROWTH_ADD_PRODUCT',

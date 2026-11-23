@@ -87,6 +87,8 @@ export async function PUT(request: Request) {
     }
 
     const saved = await db.$transaction(async (tx) => {
+      // Serialize supplier-only storefront changes with product publication.
+      await tx.$queryRaw<{ id: string }[]> `SELECT "id" FROM "BusinessProfile" WHERE "userId" = ${user.id} FOR UPDATE`
       const existing = await tx.wholesaleProgramme.findUnique({ where: { wholesalerId: user.id }, select: { id: true } })
       const programme = existing
         ? await tx.wholesaleProgramme.update({

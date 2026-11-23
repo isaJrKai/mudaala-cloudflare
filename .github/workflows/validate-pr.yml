@@ -60,6 +60,9 @@ jobs:
       - name: Test merchant Growth Coach recommendation rules
         run: npm run test:merchant-growth
 
+      - name: Test commercial transaction, paging, basket and delivery policies
+        run: npm run test:commercial-reliability
+
       - name: Test commerce taxonomy and discovery ranking
         run: npm run test:commerce-discovery
 
@@ -424,6 +427,58 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261020000000_business_records_foundation/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261020190000_listing_daily_analytics/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261020200000_business_records_rls/migration.sql
+          # The business-record tables above are deliberately rebuilt from their
+          # original migrations, so db:push no longer supplies later schema fields.
+          # Apply the commercial idempotency migration that production will run.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123120000_commercial_idempotency/migration.sql
+          sale_fingerprint_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Sale' AND column_name='requestFingerprint'")
+          stock_idempotency_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='StockMovement' AND column_name='idempotencyKey'")
+          stock_idempotency_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='StockMovement' AND indexname='StockMovement_idempotencyKey_key'")
+          if [ "$sale_fingerprint_column" != "1" ] || [ "$stock_idempotency_column" != "1" ] || [ "$stock_idempotency_index" != "1" ]; then
+            echo "Commercial idempotency migration failed: sale_fingerprint=$sale_fingerprint_column stock_key=$stock_idempotency_column stock_unique_index=$stock_idempotency_index"
+            exit 1
+          fi
+          echo "Commercial idempotency migration passed: sale fingerprint and unique stock replay key are present."
+          # Exercise each remaining PR migration from its pre-migration schema.
+          # Prisma db push supplied the current schema above; remove only the new
+          # columns/indexes so these checks execute the same additive SQL as deploy.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public."Notification" DROP CONSTRAINT IF EXISTS "Notification_pushDeliveryStatus_check";
+          DROP INDEX IF EXISTS public."Notification_growth_push_retry_idx";
+          ALTER TABLE public."Notification"
+            DROP COLUMN IF EXISTS "pushDeliveryLeaseUntil",
+            DROP COLUMN IF EXISTS "pushDeliveredAt",
+            DROP COLUMN IF EXISTS "pushLastError",
+            DROP COLUMN IF EXISTS "pushLastAttemptAt",
+            DROP COLUMN IF EXISTS "pushDeliveryAttempts",
+            DROP COLUMN IF EXISTS "pushDeliveryStatus";
+          DROP INDEX IF EXISTS public."EnquiryMessage_delivery_retry_idx";
+          ALTER TABLE public."EnquiryMessage"
+            DROP COLUMN IF EXISTS "deliveryLastError",
+            DROP COLUMN IF EXISTS "deliveredAt",
+            DROP COLUMN IF EXISTS "deliveryLeaseUntil",
+            DROP COLUMN IF EXISTS "nextDeliveryAt",
+            DROP COLUMN IF EXISTS "deliveryAttempts";
+          INSERT INTO public."PriceSnapshot" ("id", "date", "category", "unit", "currency", "medianPrice", "sampleSize")
+          VALUES ('ci-commercial-snapshot-reset', '2099-01-01', 'CI_TEST', 'piece', 'UGX', 100, 5);
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123140000_growth_push_delivery_state/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123160000_enquiry_delivery_retry_queue/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123180000_notification_push_delivery_lease/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123190000_reset_price_snapshot_sample_basis/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123200000_affiliate_event_semantics/migration.sql
+          notification_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Notification' AND column_name IN ('pushDeliveryStatus','pushDeliveryAttempts','pushLastAttemptAt','pushDeliveredAt','pushLastError','pushDeliveryLeaseUntil')")
+          notification_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='Notification_pushDeliveryStatus_check' AND contype='c'")
+          notification_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='Notification' AND indexname='Notification_growth_push_retry_idx'")
+          enquiry_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name IN ('deliveryAttempts','nextDeliveryAt','deliveryLeaseUntil','deliveredAt','deliveryLastError')")
+          enquiry_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_delivery_retry_idx'")
+          snapshot_remaining=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public.\"PriceSnapshot\" WHERE id='ci-commercial-snapshot-reset'")
+          legacy_referral_events=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public.\"AffiliateConversionEvent\" WHERE \"eventType\"='CONFIRMED'")
+          if [ "$notification_columns" != "6" ] || [ "$notification_check" != "1" ] || [ "$notification_index" != "1" ] || [ "$enquiry_columns" != "5" ] || [ "$enquiry_index" != "1" ] || [ "$snapshot_remaining" != "0" ] || [ "$legacy_referral_events" != "0" ]; then
+            echo "Commercial delivery/analytics/referral migration verification failed: notification_columns=$notification_columns check=$notification_check index=$notification_index enquiry_columns=$enquiry_columns enquiry_index=$enquiry_index snapshot_fixture_remaining=$snapshot_remaining legacy_referral_events=$legacy_referral_events"
+            exit 1
+          fi
+          echo "Commercial push, enquiry retry, price snapshot reset and referral semantics migrations passed in disposable PostgreSQL."
           # Exercise the exact additive collection migration against disposable PostgreSQL.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."ProductCollectionItem", public."ProductCollection", public."ShowroomItem" CASCADE;'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261021113000_product_collections/migration.sql
@@ -541,6 +596,17 @@ jobs:
             exit 1
           fi
           echo "Telegram commerce migration passed: ownership, availability, data constraints, RLS, deny policies and restricted runtime grants verified."
+          # The Telegram foundation migration recreates EnquiryMessage after
+          # the general schema test above. Reapply the additive retry migration
+          # to the final table shape used by the API integration suite.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123160000_enquiry_delivery_retry_queue/migration.sql
+          enquiry_retry_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name IN ('deliveryAttempts','nextDeliveryAt','deliveryLeaseUntil','deliveredAt','deliveryLastError')")
+          enquiry_retry_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_delivery_retry_idx'")
+          if [ "$enquiry_retry_columns" != "5" ] || [ "$enquiry_retry_index" != "1" ]; then
+            echo "Post-Telegram enquiry retry migration failed: columns=$enquiry_retry_columns index=$enquiry_retry_index"
+            exit 1
+          fi
+          echo "Enquiry retry migration passed against the final Telegram table."
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
@@ -615,6 +681,18 @@ jobs:
           INSERT INTO public."AffiliateConversionEvent" ("id","conversionId","actorId","eventType")
           VALUES ('mvp-migration-event','mvp-migration-conversion','mvp-migration-merchant','CONFIRMED');
           RESET ROLE;
+          SQL
+          # The MVP foundation above rebuilt AffiliateConversionEvent after the
+          # early migration smoke check. Reapply against the final table and
+          # prove a historical seller-recorded event is renamed accurately.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123200000_affiliate_event_semantics/migration.sql
+          migrated_event_type=$(psql "$DATABASE_URL" -Atc "SELECT \"eventType\" FROM public.\"AffiliateConversionEvent\" WHERE id='mvp-migration-event'")
+          if [ "$migrated_event_type" != "SALE_RECORDED" ]; then
+            echo "Affiliate event semantic migration failed after MVP table rebuild: event_type=$migrated_event_type"
+            exit 1
+          fi
+          echo "Affiliate event semantic migration passed against the final MVP table."
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DELETE FROM public."AffiliateConversion" WHERE "id"='mvp-migration-conversion';
           DELETE FROM public."User" WHERE "id" IN ('mvp-migration-merchant','mvp-migration-partner');
           SQL
