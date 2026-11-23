@@ -427,6 +427,18 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261020000000_business_records_foundation/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261020190000_listing_daily_analytics/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261020200000_business_records_rls/migration.sql
+          # The business-record tables above are deliberately rebuilt from their
+          # original migrations, so db:push no longer supplies later schema fields.
+          # Apply the commercial idempotency migration that production will run.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123120000_commercial_idempotency/migration.sql
+          sale_fingerprint_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Sale' AND column_name='requestFingerprint'")
+          stock_idempotency_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='StockMovement' AND column_name='idempotencyKey'")
+          stock_idempotency_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='StockMovement' AND indexname='StockMovement_idempotencyKey_key'")
+          if [ "$sale_fingerprint_column" != "1" ] || [ "$stock_idempotency_column" != "1" ] || [ "$stock_idempotency_index" != "1" ]; then
+            echo "Commercial idempotency migration failed: sale_fingerprint=$sale_fingerprint_column stock_key=$stock_idempotency_column stock_unique_index=$stock_idempotency_index"
+            exit 1
+          fi
+          echo "Commercial idempotency migration passed: sale fingerprint and unique stock replay key are present."
           # Exercise the exact additive collection migration against disposable PostgreSQL.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."ProductCollectionItem", public."ProductCollection", public."ShowroomItem" CASCADE;'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261021113000_product_collections/migration.sql
