@@ -57,7 +57,7 @@ export async function POST(request: Request) {
         },
         select: {
           id: true, title: true, description: true, category: true, photos: true,
-          unit: true, availabilityStatus: true, isPublicPreview: true,
+          unit: true, availabilityStatus: true, availableQuantity: true, availabilityConfirmedAt: true, availabilityExpiresAt: true, isPublicPreview: true,
           createdAt: true, updatedAt: true,
         },
       })
