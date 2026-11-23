@@ -1,6 +1,29 @@
 # Mudaala — Master Project Checklist
 
-**Last reconciled:** 2026-11-22 (UTC+3; current production, database, dependency-audit and release-gate evidence is summarized below. Entries with older dates are retained as historical records and are superseded where this reconciliation says so.)
+**Last reconciled:** 2026-11-23 (Africa/Kampala; the production database and Storage backup plus isolated restore gate is now closed. Remaining device, feedback-delivery, dependency and extended telemetry gates remain separately open.)
+
+## Production backup and isolated recovery — 2026-11-23 (Africa/Kampala)
+
+This follow-up supersedes earlier entries in this checklist that said the production off-site backup and isolated restore were still outstanding.
+
+- [x] **Encrypted production database backup:** the manual recovery workflow exported the selected production `public`, `auth`, and `storage` schemas and the role/grant recovery manifest using the dedicated read-only `backup_reader` account. Successful GitHub Actions run [#45184915517](https://github.com/isaJrKai/mudaala_backup/actions/runs/45184915517) produced `mudaala-db-recovery-45184915517.zip` (205,986 bytes; artifact SHA-256 `3f77c207e3adcdd6a883f9e860c41b197f8760bf6005b5b8395601e24a7f96fb`).
+- [x] **Encrypted Supabase Storage backup:** the same run exported 384 objects (12,550,976 bytes); each object was downloaded and its size and SHA-256 verified before encryption. Dropbox package `mudaala-storage-recovery-45184915517.zip` is 12,463,702 bytes (artifact SHA-256 `92324f8a5e117da37945074a39648f3d16febbff21820fa62a8f10f859073699`).
+- [x] **Off-site copies verified:** both encrypted packages were uploaded successfully and their Dropbox metadata rechecked at `/Mudaala Production Backups/`:
+  - `mudaala-db-recovery-45184915517.zip`
+  - `mudaala-storage-recovery-45184915517.zip`
+- [x] **Isolated restore drill:** the run's `restore-drill` job passed against an isolated `supabase/postgres:17.12.0.002` container, not the production database. It restored and verified 55 public tables, 27 auth tables, 10 Storage tables and 384 `storage.objects` metadata rows. Custom role/object/default-ACL checks passed. The drill retained six `postgres`-owned default ACL entries and excluded six provider-managed default ACL entries that cannot be replayed by the isolated test database.
+- [x] The restore job verified the restored `mudaala_runtime` privilege boundary and the dedicated `backup_reader` role settings/membership. It completed with `Custom role and ACL recovery verification passed`.
+- [x] The backup workflow has been returned to **manual-only** execution; the temporary push validation trigger was removed after the successful run.
+- [ ] **No live production restore was performed.** No production migration, destructive action or deployment was run as part of this backup exercise. A live restore remains a separately authorised incident/recovery operation, not part of routine verification.
+- [ ] This backup result does **not** pre-approve or apply PR #391's six pending application migrations. Its production schema preflight and migration review remain separate release gates.
+
+## Remaining production release gates — 2026-11-23
+
+- [ ] Physical-phone checks: scan a real shop QR, verify mobile layout, and test live `tel:` and WhatsApp actions on a phone.
+- [ ] Confirm delivery of the separate feedback notification to the authorised admin inbox; a saved feedback submission alone is not proof of notification delivery.
+- [ ] Continue observing the current Worker beyond the initial clean post-deployment sample; retain version-scoped evidence and investigate any new CPU-limit exits or 5xx events.
+- [ ] Complete the outstanding dependency-toolchain review tracked by [PR #368](https://github.com/isaJrKai/mudaala-cloudflare/pull/368) / issue [#132](https://github.com/isaJrKai/mudaala-cloudflare/issues/132). Its exact-head validation passed, but its branch needs refresh against main and the remaining moderate findings need a separate decision.
+- [ ] Keep PR #391 in draft until its six migrations, production schema preflight/rollback plan, and overlaps with open commercial/messaging PRs are reconciled. A passing isolated restore is not permission to merge or deploy those changes.
 
 **Latest evidence (2026-10-22):** PR [#185](https://github.com/isaJrKai/mudaala-cloudflare/pull/185) merged as `0f7711bf5659759055b7b0f1eac36618f2ac0d86`; exact-head CI [39667815686](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/39667815686) passed the disposable PostgreSQL logical dump/restore round-trip. This does not close the separate production off-site backup/restore gate. Production deployment [39675743575](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/39675743575) passed all deployment smoke checks. The normal scheduled sweep on **2026-10-22 03:00:28 UTC / 06:00:28 Uganda time** emitted `mudaala_scheduled_sweep_completed`, HTTP 200, with no event errors and counters `expired: 0`, `expiringNotified: 0`, `priceSnapshots: 0`. No manual trigger was used. The invocation is verified; due-record behavior remains untested because no records were due. A post-deployment Workers Observability query from 2026-10-21 20:00 UTC to 2026-10-22 05:23 UTC found zero `exceededCpu` events on the latest deployed version, while older versions still show prior CPU-limit 503s; see issue [#79](https://github.com/isaJrKai/mudaala-cloudflare/issues/79). Cloudflare version 172 (`f803b6ff-c280-4c66-a7bd-fe666a007865`) exposes `RateLimitShard` in `named_handlers` and has the `MUDAALA_RATE_LIMITER` binding; the live limiter smoke accepted only HTTP 401/429. This supports classifying the build/preflight warning as a false positive for the deployed artifact, without changing the class identity or migration history. The current GitHub advisory still lists no patched version for `braces` GHSA-vfj7-8cjw-p6xm; do not force-downgrade Next or suppress it.
 **Production app:** https://mudaala-cloudflare.kaisoisaac.workers.dev  
