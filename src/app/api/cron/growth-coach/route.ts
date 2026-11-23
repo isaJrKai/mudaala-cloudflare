@@ -8,8 +8,7 @@ import { productPostGapStage, recommendMerchantActions } from '@/lib/merchant-gr
 import { deliverPushNotification, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS } from '@/lib/push-delivery'
 import { GROWTH_COACH_DAILY_CAP, GROWTH_COACH_INACTIVITY_HOURS, GROWTH_COACH_SCHEDULED_HOURS, canCreateGrowthCoachNotification, isGrowthCoachQuietHour } from '@/lib/growth-coach-policy'
 
-const SCHEDULED_HOURS = new Set([8, 11, 15])
-const GROWTH_COACH_DAILY_CAP = 4
+const SCHEDULED_HOURS = new Set<number>(GROWTH_COACH_SCHEDULED_HOURS)
 const INACTIVITY_HOURS = [9, 10, 12, 13, 14, 16, 17, 18]
 const MERCHANT_BATCH_SIZE = 50
 const SNOOZE_BATCH_SIZE = 100
