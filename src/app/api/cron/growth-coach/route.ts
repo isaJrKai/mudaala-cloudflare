@@ -114,7 +114,7 @@ export async function POST() {
         dismissedAt: null,
         completedAt: null,
       },
-      data: { snoozedUntil: null, read: false, pushDeliveryStatus: 'NOT_ATTEMPTED', pushDeliveryLeaseUntil: null },
+      data: { snoozedUntil: null, read: false, pushDeliveryStatus: 'NOT_ATTEMPTED', pushDeliveryAttempts: 0, pushLastAttemptAt: null, pushDeliveryLeaseUntil: null },
     })
     if (dueSnoozes.count === dueNotifications.length && dueNotifications.length > 0) {
       for (const notification of dueNotifications) {
@@ -128,9 +128,20 @@ export async function POST() {
       where: {
         category: 'GROWTH',
         id: { notIn: dueNotifications.map((item) => item.id) },
-        pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
-        pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
-        pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
+        OR: [
+          {
+            pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
+            pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
+            pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
+          },
+          {
+            // Recover a Worker that stopped after claiming but before saving
+            // its outcome. The expired lease plus retry delay make this safe.
+            pushDeliveryStatus: 'NOT_ATTEMPTED',
+            pushDeliveryAttempts: { gte: 1, lt: PUSH_DELIVERY_MAX_ATTEMPTS },
+            pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
+          },
+        ],
         createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
       },
       orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],

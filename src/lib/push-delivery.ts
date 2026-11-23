@@ -31,7 +31,14 @@ export async function deliverPushNotification(userId: string, notification: Noti
       id: notification.id,
       userId,
       OR: [
-        { pushDeliveryStatus: 'NOT_ATTEMPTED' },
+        {
+          pushDeliveryStatus: 'NOT_ATTEMPTED',
+          pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
+          OR: [
+            { pushLastAttemptAt: null },
+            { pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) } },
+          ],
+        },
         {
           pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
           pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
