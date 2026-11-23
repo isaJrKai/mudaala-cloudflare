@@ -472,8 +472,8 @@ jobs:
           notification_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='Notification' AND indexname='Notification_growth_push_retry_idx'")
           enquiry_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name IN ('deliveryAttempts','nextDeliveryAt','deliveryLeaseUntil','deliveredAt','deliveryLastError')")
           enquiry_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_delivery_retry_idx'")
-          snapshot_remaining=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public."PriceSnapshot" WHERE id='ci-commercial-snapshot-reset'")
-          legacy_referral_events=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public."AffiliateConversionEvent" WHERE "eventType"='CONFIRMED'")
+          snapshot_remaining=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public.\"PriceSnapshot\" WHERE id='ci-commercial-snapshot-reset'")
+          legacy_referral_events=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public.\"AffiliateConversionEvent\" WHERE \"eventType\"='CONFIRMED'")
           if [ "$notification_columns" != "6" ] || [ "$notification_check" != "1" ] || [ "$notification_index" != "1" ] || [ "$enquiry_columns" != "5" ] || [ "$enquiry_index" != "1" ] || [ "$snapshot_remaining" != "0" ] || [ "$legacy_referral_events" != "0" ]; then
             echo "Commercial delivery/analytics/referral migration verification failed: notification_columns=$notification_columns check=$notification_check index=$notification_index enquiry_columns=$enquiry_columns enquiry_index=$enquiry_index snapshot_fixture_remaining=$snapshot_remaining legacy_referral_events=$legacy_referral_events"
             exit 1
