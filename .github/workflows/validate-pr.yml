@@ -681,10 +681,10 @@ jobs:
           INSERT INTO public."AffiliateConversionEvent" ("id","conversionId","actorId","eventType")
           VALUES ('mvp-migration-event','mvp-migration-conversion','mvp-migration-merchant','CONFIRMED');
           RESET ROLE;
+          SQL
           # The MVP foundation above rebuilt AffiliateConversionEvent after the
           # early migration smoke check. Reapply against the final table and
           # prove a historical seller-recorded event is renamed accurately.
-          SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123200000_affiliate_event_semantics/migration.sql
           migrated_event_type=$(psql "$DATABASE_URL" -Atc "SELECT \"eventType\" FROM public.\"AffiliateConversionEvent\" WHERE id='mvp-migration-event'")
           if [ "$migrated_event_type" != "SALE_RECORDED" ]; then
