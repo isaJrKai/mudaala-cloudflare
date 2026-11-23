@@ -1,5 +1,6 @@
 import { route, jsonOk, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
+import { effectiveSupplierAvailability } from '@/lib/merchant-operations'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -38,7 +39,7 @@ export async function GET(_request: Request, context: Context) {
           },
           include: {
             listing: { select: { id: true, title: true, description: true, category: true, price: true, unit: true, photos: true } },
-            supplierCatalogueItem: { select: { id: true, title: true, description: true, category: true, unit: true, photos: true } },
+            supplierCatalogueItem: { select: { id: true, title: true, description: true, category: true, unit: true, photos: true, availabilityStatus: true, availabilityConfirmedAt: true, availabilityExpiresAt: true } },
           },
           orderBy: { createdAt: 'asc' },
         },
@@ -74,6 +75,7 @@ export async function GET(_request: Request, context: Context) {
             listedPrice: item.listing?.price ?? null,
             unit: item.unit ?? source?.unit ?? null,
             photos: (() => { try { return JSON.parse(source?.photos ?? '[]') } catch { return [] } })(),
+            availabilityStatus: item.supplierCatalogueItem ? effectiveSupplierAvailability(item.supplierCatalogueItem) : null,
           }
         }).filter((item) => Boolean(item.listingId)),
         hasPrivateProducts: programme.products.length === 0,
