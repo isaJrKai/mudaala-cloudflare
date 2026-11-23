@@ -72,6 +72,9 @@ jobs:
       - name: Test public listing continues when expiry sweep fails
         run: npm run test:public-listing-expiry
 
+      - name: Test shared listing markdown pricing
+        run: bun test src/lib/listing-pricing.test.mjs
+
       - name: Test read-only listing expiry visibility
         run: npm run test:listing-visibility
 
