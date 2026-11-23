@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { db } from '@/lib/db'
 import { telegramApiUrl } from '@/lib/telegram-api'
-import { ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from '@/lib/enquiry-delivery-policy'
+import { ENQUIRY_DELIVERY_BATCH_SIZE, ENQUIRY_DELIVERY_CONCURRENCY, ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt, mapWithConcurrency } from '@/lib/enquiry-delivery-policy'
 
-export { ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from '@/lib/enquiry-delivery-policy'
+export { ENQUIRY_DELIVERY_BATCH_SIZE, ENQUIRY_DELIVERY_CONCURRENCY, ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from '@/lib/enquiry-delivery-policy'
 
 type DeliveryOutcome = {
   status: 'SENT' | 'PENDING' | 'FAILED' | 'NOT_CLAIMED'
@@ -121,10 +121,11 @@ export async function processEnquiryMessageDelivery(messageId: string): Promise<
   }
 }
 
-/** Process a bounded, leased page of due Telegram enquiry messages. */
-export async function retryPendingEnquiryMessages(limit = 50) {
+/** Process one small, bounded page of due Telegram enquiry messages. */
+export async function retryPendingEnquiryMessages(limit = ENQUIRY_DELIVERY_BATCH_SIZE) {
   const now = new Date()
-  const take = Math.max(1, Math.min(100, Math.floor(limit)))
+  const requested = Number.isFinite(limit) ? Math.floor(limit) : ENQUIRY_DELIVERY_BATCH_SIZE
+  const take = Math.max(1, Math.min(ENQUIRY_DELIVERY_BATCH_SIZE, requested))
   const due = await db.enquiryMessage.findMany({
     where: {
       deliveryStatus: 'PENDING',
@@ -136,14 +137,17 @@ export async function retryPendingEnquiryMessages(limit = 50) {
     take,
     select: { id: true },
   })
-  let sent = 0
-  let failed = 0
-  let pending = 0
-  for (const item of due) {
-    const outcome = await processEnquiryMessageDelivery(item.id)
-    if (outcome.status === 'SENT') sent++
-    else if (outcome.status === 'FAILED') failed++
-    else if (outcome.status === 'PENDING') pending++
+
+  // Each Telegram request has an 8-second timeout. A ten-row page at five
+  // workers bounds external wait to roughly two request windows, not 50
+  // serial timeouts. Leases still arbitrate competing sweep invocations.
+  const outcomes = await mapWithConcurrency(due, ENQUIRY_DELIVERY_CONCURRENCY, (item) =>
+    processEnquiryMessageDelivery(item.id),
+  )
+  return {
+    checked: due.length,
+    sent: outcomes.filter((outcome) => outcome.status === 'SENT').length,
+    pending: outcomes.filter((outcome) => outcome.status === 'PENDING').length,
+    failed: outcomes.filter((outcome) => outcome.status === 'FAILED').length,
   }
-  return { checked: due.length, sent, pending, failed }
 }
