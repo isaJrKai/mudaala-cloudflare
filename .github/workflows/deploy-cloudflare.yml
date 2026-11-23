@@ -198,11 +198,51 @@ jobs:
             }
             if (!cookie) throw new Error('No session cookie was issued; cannot safely clean up the disposable account');
 
-            const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAIAAAB7GkOtAAANj0lEQVR42u3drW5VWRgG4NPJyTQBV8UljKrD4Sq4gmoyogosV4GlCkHQvYIROBwOhawcdUQTSJiMGIGak9Jz1trrd3/P4+elrNV87/726dCTu93tBoB4fnMEAAoAAAUAgAIAQAEAoAAAUAAAKAAAFAAACgAABQCAAgBAAQCgAABQAAAoAAAUAAAKAAAFAIACAEABAKAAAFAAACgAABQCAAgBAAQCgAABQAAAKAAAFAIACAEABALAi25Z/WJF/vAJg3Zr902o2AICgFACAAgBAAQCgAABQAAAoAABmtx3hi9h9fOkmgGjOLq5tAAAoAAAUAAAKAAAFAIACAEABAKAAAFAAACgAABQAAAoAQAEAoAAAUAAAKAAAFAAACgAABQCAAgBAAQCgAABQAAAoAAAUQIInz6/lyJEjZ+ocBZB/+svvQI4cOXJ65Qxi68Ffjhw5ckI9+E+5Afz918si9yFHjhw5vXIUAAAKwEOBHDlyLAEKII8XjnLkyJk9RwFklrAcOXLkTJejAIrdgQVTjhw50+UogGIsmHLkyJk9RwFYMOXIkRMlRwEUuwMLphw5cqbLUQAAKAAPBXLkyLEEKIA8PmWSI0fO7DkKILOE5ciRI2e6HAVQ7A4smHLkyJkuRwEAoAA8FMiRI8cSoADy+JRJjhw5s+cogMwSliNHjpzpchRAsTuwYMqRI2e6HAVQjAVTjhw5s+coAAumHDlyouQogGJ3YMGUI0fOdDkKAAAF4KFAjhw5lgAFkMenTHLkyJk9RwFklrAcOXLkTJejAIrdgQVTjhw50+UoAAAUgIcCOXLkWAIUQB6fMsmRI2f2HAWQWcJy5MiRM12OAih2BxZMOXLkTJejAABQAB4K5MiRYwlQAHl8yiRHjpzZcxRAZgnLkSNHznQ5CqDYHVgw5ciRM12OAijGgilHjpxeOb9vFUDXJUCOHDlypstRAMXuwIIpR46cXjl9lwD/HwBAUEELwEOKHDlyLAE2gKV3KUeOHDkL9eqAuAXgUyY5cuTMnqMAit2BRVWOHDm9crosAV4BAQQVvQA8pMiRI6dXzj//bvouATaAfT6tkiNHTq+cxh2gAHzKJEeOnG45e0uADaB/B1hU5ciR0yyn44sgBWBRlSNHzlg5X9/fKICeS4AcOXLkNMvp9SJIAVhU5ciRM9yLoDZLgAIACEoBeEiRI0dO0CVAARzg0yo5cuT0yqndAQrgQJnLkSNHTrOcxp8GKwCLqhw5cgbKafkiSAEABKUAPKTIkSNnrJw//rxsswQogGP5tEqOHDm9cip1gAI4tszlyJEjp1nO3hJgA+jfARZVOXLkNMtp8CJIAVgw5ciRM0dO8Q5QABZVOXLkDJpT+0WQArCoypEjZ9ycqi+CFABAUArAQ4ocOXKCLgEKIJNPq+TIkdMrp1QHKIDMMpcjR46cZjmVPg1WABZMOXLkTJCz1wFFfne8AgAISgF4uJAjR07QJUABLOXTKjly5PTKWdgBCmBpmcuRI0dOs5yynwYrAAumHDlyZsop+CJIAZRhUZUjR06qIj/JsyRHAVgw5ciRM1lOqRdBCqDYXVpU5ciRk5qT/fC+97vj83IUAEBQCsASIEeOnKBLgAIozKdecuTISdXr02AFUHgJkCNHjpzmOXtLgA2gfwdYeOXIkZOa0+VFkAIACEoBWALkyJHTJ6fIj3IuyVEAtfjUS44cOakafxqsAGotAXLkyJGT+vDeOEcBVOwAC68cOXJSZ3fLF0EKACAoBWAJkCNHzlhLwNf3N22WAAVQnU+95MiRkyq7A/Y83AEKoPoSIEeOHDmpD+9tchRAiw6w8MqRIyd1djd4EaQAGrHwypEjJ1XtF0EKoNESIEeOHDmpD++1cxRAuw6w8MqRIyd1dld9EaQAAIJSAJYAOXLkjJWz9zvf6y0BCqA1n3rJkSMnVaVPgxVA6yVAjhw5clKXgGwPfxqsADp0gIVXjhw5qR1Q40WQAgAISgFYAuTIkRN0CVAA3fjUS44cOanKfhqsALotAXLkyJGTugRku/fTYAXQswMsvHLkyEntgIIvghRAZxZeOXLkpCr1IkgBdF4C5MiRIyd1Cci2twQogP4dYOGVI0dOagcU+d3xCgAgKAVgCZAjR07QJSA3gGplIEeOHDnHD3EbwMRzf/l3gxw5cuLk/FwCln8m/LM/Tu52t0XG2fnV4S/oy7v7f3Rp97FMJQJM5Oziuvg4tQEAoAAAUAAAKAAAFACAAgBAAQCgAABQAAAoAAAUAAAKAAAFAIACAEABAKAAAFAAACgAABQAAAoAAAUAgAIAQAEAoAAAONJ2hC/i7OLaTQDYAABQAAAoAAAUAAAKAAAFAIACAEABAKAAAFAAAIzxT0H8+PHdTQDRnJ4+sgEAoAAAUAAAKAAAFAAACgAABQCAAgBAAQCgAABQAAAoAAAFAIACAEABAKAAAFAAACgAABQAAAoAAAUAgAIAQAEAoAAAUAAAKAAAFAAACgAABQDAYltHEMTTVy/y/sPPbz84vSC+fXqd+p88fvbGuSkA1jDrj0/TCjHH/TEhKkEBMPHEz/gT9UGooX/8H6EMFADrmfsHvxJNEHbuP/znagIFwKqG/sEvTxmEnfuaQAEQa/T/6gtWA5HnviZQAMSa+7/6+jVB8NF/75eqBhQA6xz9FgKjXw0oAELPfQuB0a8GFADRR7+FwOhXAwqA6KNfDZj+D/+9dIACMPrVALFGv1WgPf8YnOnvNEx/f1MbAIadVcBAtArYADD9nY/p7+9uA8BoswqYgP1PwB5gAzD9nVi4wWf6OwobgEFmFfDgj1XABmD6O0PTP3YHOAQFYHI5STNOB7CIV0AG1mRHuvrXQabbkafkXZANwPR3tqa/PQAFYEI5YRNNB6AAzCbnbJbpABSAqeS0TTEdgAIwj5y5+aUDUAAmkZMHFIAZ5Pw9uloCFACmv1sws3SAAsD0dxemlQ5QAJj+bgQUAGaNe/Gg6mwVgCnjENyOCeWEFYD5gjsCBQB4OHXOCsCjJW7KVHLaCsBMwX2BAjBNCHxrHkiduQIAQAF4kCTM3XkUdfIKwATBDYICAA+hOH8F4OER9wgKwNRgbbfp8dMSoAAAUAAeGHGnoABMCtZ9s948jMNdKAAAFIDHf/cLCgCowTsHN6IAPB7ilkEBAKAAPBiy7rv2tmFM7kUBAKAAABQA3v+4cVAAwCJeNLsdBeBhEPcOCgAABQCAAvAeALcPCgAABeABkKm/B/yQyfjckQIAUAAAKAAAFEAIPgDAdwIKAAAFAIACsPXj+wEUAAAKAAAFAIACAEABzMAnfviuQAEAoAAAUAAAKAAAFABwyONnbxyCO1IAACiAwfhpP3xvgA0AQAEAoAAAUABAMj9k4nYUAAAKAAAFAIACgNXyotm9KAAAFAAACgAi8LbBjSgAABQAAAoAIvDOwV0oAAAUAAAKACLw5sEtKAAAFMAAPr/94O5p9r3h8dPjvwIAQAGAh1CcvAIAQAGAR1GcuQIAQAGAB1KctgIoyU+C0uW7wlQy/RUAAAoAPJzihBUAmFA4WwUAgAKoxufAdPx+8KDqVBUAmFY4TwUAZhZOUgGsdevHdwIoAMCjqzNUAGB+mV9OTwGAKYZzUwDtePnLIN8DZpkTUwBgouGsFIAlgHi3b645JQUAphvORwGAGYeTUQBx3gPg3k06Z1Lb1hHA4PPu26fXjsLotwFYAoh442afE1AAYAL6u1OSV0Aw0xwM9TrI6LcBeCeAu444E01/GwAQbhUw+m0AHgxxyxGnpOlvAwDCrQJGvw3A4yHuN3luzj46V/BXsAEAtgFP/TYAD4m4WY/SnvptAFNPiqevXjgH03/SbWDMhcDQVwBArCYw9xWAJQCP/7GawNxXADoA03+4JqhXBoa+AgBmKoPsSjDuFYAlAI//66wE1s2PgZog7g4UAAAKAA+Sbg0UAKaJ+wIFgJnipkABAKAAPFrijkABmC+4HVAApgzuBRSAWYMbAQVg4uAuQAGYO7gFUACmD84fFIAZhJMHBWAS4cxBAZhHOG1QAKYSzhkUgNnkhAEFYEI5WyCZ3wlcd075ZcJGP9gAzCycJCgAkwtnCAPwCqjd/PI6yOgHG4BZhhMDG4BVAKMfbACmG84HbABWAaMfsAGYd04DsAFYBYx+QAGoAaMfUABqwOgHFMDKJuMqm8DcBwVAuIXA6AcFQKyFwNwHBUC4hcDoBwVArak6YBkY+qAAaDptuzeBuQ8KgCHmb4M+MPFBATBBHyxsBbMeFAArbAUgMv8YHIACAEABAKAAAFAAACgAABQAAAoAAAUAgAIAQAEAoAAAUAAAKAAAFAAACgAABQCAAgBAAQCgAABQAAAoAAAUAAAKAEABAKAAAFAAACgAABQAAAoAAAUAgAIAQAEAoAAAUAAADGA7whdxevrITQDYAABQAAAoAAAUAAAKAAAFAIACAOCwpv8fwPnVpRMHsAEAoAAAUAAAKAAAFAAACgAABQCAAgBAAQCgAABQAAD838nd7tYpANgAAFAAACgAABQAAAoAAAUAgAIAQAEAoAAAUAAAKAAAFAAACgAABQCAAgBAAQCgAABQAAAoAAAUAAAKAAAFAMDmP41D9aqUBMjlAAAAAElFTkSuQmCC', 'base64');
-            if (png.byteLength < 2048 || png.readUInt32BE(16) !== 512 || png.readUInt32BE(20) !== 512 || png.toString('hex', png.length - 8) !== '49454e44ae426082') {
-              throw new Error('Release image smoke fixture must be a complete 512×512 PNG');
+            const { deflateSync } = require('node:zlib');
+            const crc32 = (buffer) => {
+              let crc = 0xffffffff;
+              for (const byte of buffer) {
+                crc ^= byte;
+                for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+              }
+              return (crc ^ 0xffffffff) >>> 0;
+            };
+            const pngChunk = (type, data) => {
+              const typeBytes = Buffer.from(type, 'ascii');
+              const chunk = Buffer.alloc(12 + data.length);
+              chunk.writeUInt32BE(data.length, 0);
+              typeBytes.copy(chunk, 4);
+              data.copy(chunk, 8);
+              chunk.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])), 8 + data.length);
+              return chunk;
+            };
+            const width = 512;
+            const height = 512;
+            const scanlines = Buffer.alloc(height * (1 + width * 3));
+            for (let y = 0; y < height; y++) {
+              const row = y * (1 + width * 3);
+              scanlines[row] = 0;
+              for (let x = 0; x < width; x++) {
+                const pixel = row + 1 + x * 3;
+                scanlines[pixel] = (x * 13 + y * 7) & 0xff;
+                scanlines[pixel + 1] = (x * 3 + y * 17) & 0xff;
+                scanlines[pixel + 2] = (x * 19 + y * 5) & 0xff;
+              }
             }
-            if (png.readUInt32BE(16) !== 512 || png.readUInt32BE(20) !== 512) throw new Error('Release image smoke fixture must be 512×512');
+            const ihdr = Buffer.alloc(13);
+            ihdr.writeUInt32BE(width, 0);
+            ihdr.writeUInt32BE(height, 4);
+            ihdr[8] = 8;
+            ihdr[9] = 2;
+            const png = Buffer.concat([
+              Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+              pngChunk('IHDR', ihdr),
+              pngChunk('IDAT', deflateSync(scanlines)),
+              pngChunk('IEND', Buffer.alloc(0)),
+            ]);
+            if (png.byteLength < 2048 || png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height || png.toString('hex', png.length - 8) !== '49454e44ae426082') {
+              throw new Error(`Generated release PNG failed validation (bytes=${png.byteLength}, width=${png.readUInt32BE(16)}, height=${png.readUInt32BE(20)}, validIend=${png.toString('hex', png.length - 8) === '49454e44ae426082'})`);
+            }
             const form = new FormData();
             form.append('file', new Blob([png], { type: 'image/png' }), 'release-smoke.png');
             uploadAttempted = true;
