@@ -40,7 +40,7 @@ export async function POST() {
     const priceSnapshots = await recordPriceSnapshots()
     // Enquiry message rows are the durable Telegram outbox; only a bounded
     // due page is retried per maintenance sweep.
-    const enquiryDeliveries = await retryPendingEnquiryMessages(50)
+    const enquiryDeliveries = await retryPendingEnquiryMessages(10)
     return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries })
   })
 }
