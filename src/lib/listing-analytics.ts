@@ -81,3 +81,16 @@ export async function recordShopDailyEvent(input: {
     update,
   })
 }
+
+/** Move by whole Kampala calendar days rather than fixed 24-hour windows. */
+export function ugandaCalendarDayOffset(daysAgo: number, date: Date = new Date()): string {
+  if (!Number.isInteger(daysAgo) || daysAgo < 0 || daysAgo > 3660) {
+    throw new RangeError('daysAgo must be an integer between 0 and 3660')
+  }
+  const [year, month, day] = ugandaCalendarDay(date).split('-').map(Number)
+  return new Date(Date.UTC(year!, month! - 1, day! - daysAgo)).toISOString().slice(0, 10)
+}
+
+export function ugandaCalendarStart(daysAgo: number = 0, date: Date = new Date()): Date {
+  return new Date(ugandaCalendarDayOffset(daysAgo, date) + 'T00:00:00+03:00')
+}
