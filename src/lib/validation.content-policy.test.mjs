@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { businessProfileSchema, containsMarketplaceEmoji, feedbackCreateSchema, reportActionSchema, reportCreateSchema } from './validation'
 import { REPORT_REASONS } from './constants'
 import { shouldSendFormalPolicyWarning } from './policy-violations'
-import { moderateImageContent } from './image-moderation'
+import { moderateImageContent, moderateImageUrl } from './image-moderation'
 
 describe('Mudaala marketplace content policy', () => {
   test('detects common emoji, including cake, flags and keycaps', () => {
@@ -132,6 +132,42 @@ describe('Mudaala image safety moderation', () => {
     expect(result.status).toBe('safe')
     expect(sentBody.model).toBe('omni-moderation-latest')
     expect(sentBody.input[0].image_url.url).toBe('data:image/jpeg;base64,/9j/AA==')
+  })
+
+  test('captures only safe structured diagnostics when remote image moderation returns HTTP 400', async () => {
+    let sentBody
+    const fetchImpl = async (url, init) => {
+      expect(url).toBe('https://api.openai.com/v1/moderations')
+      expect(init.headers.authorization).toBe('Bearer test-moderation-key')
+      sentBody = JSON.parse(init.body)
+      return new Response(JSON.stringify({
+        error: {
+          message: 'The supplied image URL could not be processed',
+          type: 'invalid_request_error',
+          code: 'invalid_image_url',
+          param: 'input',
+        },
+      }), {
+        status: 400,
+        headers: { 'content-type': 'application/json', 'x-request-id': 'req_mudaala_test_123' },
+      })
+    }
+    const result = await moderateImageUrl(
+      'https://mudaala.store/api/moderation-image/opaque-short-lived-token',
+      { apiKey: 'test-moderation-key', fetchImpl },
+    )
+    expect(sentBody.model).toBe('omni-moderation-latest')
+    expect(sentBody.input[0].image_url.url).toContain('/api/moderation-image/')
+    expect(result).toEqual({
+      status: 'unavailable',
+      providerStatus: 400,
+      providerErrorCode: 'invalid_image_url',
+      providerErrorType: 'invalid_request_error',
+      providerErrorParam: 'input',
+      providerRequestId: 'req_mudaala_test_123',
+    })
+    expect(JSON.stringify(result)).not.toContain('opaque-short-lived-token')
+    expect(JSON.stringify(result)).not.toContain('could not be processed')
   })
 
   test('blocks images classified as explicit sexual content', async () => {

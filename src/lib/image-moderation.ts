@@ -5,7 +5,14 @@ export type ImageModerationResult =
   | { status: 'safe' }
   | { status: 'blocked'; category: 'sexual' | 'sexual/minors' }
   | { status: 'not_configured' }
-  | { status: 'unavailable'; providerStatus?: number }
+  | {
+      status: 'unavailable'
+      providerStatus?: number
+      providerErrorCode?: string
+      providerErrorType?: string
+      providerErrorParam?: string | null
+      providerRequestId?: string
+    }
 
 interface ModerationOptions {
   apiKey?: string
@@ -14,9 +21,46 @@ interface ModerationOptions {
 }
 
 interface ModerationResponse {
+  error?: {
+    code?: unknown
+    type?: unknown
+    param?: unknown
+  }
   results?: Array<{
     categories?: Record<string, unknown>
   }>
+}
+
+/**
+ * Keep provider diagnostics useful without logging the response message: an
+ * invalid image_url error may echo the short-lived moderation capability URL.
+ * Only non-sensitive, structured fields and OpenAI's request ID are retained.
+ */
+async function moderationUnavailable(response: Response): Promise<ImageModerationResult> {
+  let providerError: ModerationResponse['error']
+  try {
+    const payload = await response.json() as ModerationResponse
+    providerError = payload.error
+  } catch {
+    // Some intermediary/provider failures return non-JSON bodies.
+  }
+
+  const safeString = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.length > 0 && value.length <= 120 ? value : undefined
+  const requestId = safeString(response.headers.get('x-request-id'))
+
+  return {
+    status: 'unavailable',
+    providerStatus: response.status,
+    ...(safeString(providerError?.code) ? { providerErrorCode: safeString(providerError?.code) } : {}),
+    ...(safeString(providerError?.type) ? { providerErrorType: safeString(providerError?.type) } : {}),
+    ...(providerError?.param === null
+      ? { providerErrorParam: null }
+      : safeString(providerError?.param)
+        ? { providerErrorParam: safeString(providerError?.param) }
+        : {}),
+    ...(requestId ? { providerRequestId: requestId } : {}),
+  }
 }
 
 const MIME_TYPES: Record<SupportedImageType, string> = {
@@ -58,7 +102,7 @@ export async function moderateImageContent(
       signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
     })
 
-    if (!response.ok) return { status: 'unavailable', providerStatus: response.status }
+    if (!response.ok) return moderationUnavailable(response)
     const payload = await response.json() as ModerationResponse
     const categories = payload.results?.[0]?.categories
     // Treat a partial category payload as malformed. In particular, never
@@ -100,7 +144,7 @@ export async function moderateImageUrl(
       }),
       signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
     })
-    if (!response.ok) return { status: 'unavailable', providerStatus: response.status }
+    if (!response.ok) return moderationUnavailable(response)
     const payload = await response.json() as ModerationResponse
     const categories = payload.results?.[0]?.categories
     if (!categories || typeof categories.sexual !== 'boolean' || typeof categories['sexual/minors'] !== 'boolean') {
