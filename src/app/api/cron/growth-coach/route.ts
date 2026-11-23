@@ -1,13 +1,19 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { Prisma } from '@prisma/client'
 import { headers } from 'next/headers'
 import { route, jsonError, jsonOk } from '@/lib/api'
 import { db } from '@/lib/db'
+import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { productPostGapStage, recommendMerchantActions } from '@/lib/merchant-growth'
-import { deliverPushNotification } from '@/lib/push-delivery'
+import { deliverPushNotification, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS } from '@/lib/push-delivery'
 
 const SCHEDULED_HOURS = new Set([8, 11, 15])
 const DAILY_GROWTH_CAP = 4
 const INACTIVITY_HOURS = [9, 10, 12, 13, 14, 16, 17, 18]
+const MERCHANT_BATCH_SIZE = 50
+const SNOOZE_BATCH_SIZE = 100
+const PUSH_RETRY_BATCH_SIZE = 100
+const GROWTH_CURSOR_KEY = 'growth-coach:merchant-cursor:v1'
 
 function secretMatches(presented: string | null, configured: string | undefined): boolean {
   if (!configured || !presented) return false
@@ -55,6 +61,29 @@ function inactivityHour(userId: string, day: string): number {
   return INACTIVITY_HOURS[digest.readUInt32BE(0) % INACTIVITY_HOURS.length]
 }
 
+type GrowthMilestone = { userId: string; eventType: string; entityId: string | null; createdAt: Date }
+
+function latestEvent(events: GrowthMilestone[], type: string): GrowthMilestone | null {
+  return events.find((event) => event.eventType === type) ?? null
+}
+
+async function persistGrowthCursor(previous: string | null, next: string): Promise<boolean> {
+  if (previous !== null) {
+    const result = await db.appSetting.updateMany({
+      where: { key: GROWTH_CURSOR_KEY, value: previous },
+      data: { value: next },
+    })
+    return result.count === 1
+  }
+  try {
+    await db.appSetting.create({ data: { key: GROWTH_CURSOR_KEY, value: next } })
+    return true
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'P2002') return false
+    throw error
+  }
+}
+
 export async function POST() {
   return route(async () => {
     const hdrs = await headers()
@@ -72,19 +101,22 @@ export async function POST() {
         dismissedAt: null,
         completedAt: null,
       },
+      orderBy: [{ snoozedUntil: 'asc' }, { id: 'asc' }],
+      take: SNOOZE_BATCH_SIZE,
       select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
     })
     const dueSnoozes = await db.notification.updateMany({
       where: {
+        id: { in: dueNotifications.map((item) => item.id) },
         category: 'GROWTH',
         snoozedUntil: { lte: now },
         archivedAt: null,
         dismissedAt: null,
         completedAt: null,
       },
-      data: { snoozedUntil: null, read: false },
+      data: { snoozedUntil: null, read: false, pushDeliveryStatus: 'NOT_ATTEMPTED', pushDeliveryLeaseUntil: null },
     })
-    if (dueSnoozes.count > 0) {
+    if (dueSnoozes.count === dueNotifications.length && dueNotifications.length > 0) {
       for (const notification of dueNotifications) {
         await deliverPushNotification(notification.userId, notification).catch((error) =>
           console.warn('[growth-coach] snooze push delivery failed', error instanceof Error ? error.message : 'unknown error'),
@@ -92,46 +124,96 @@ export async function POST() {
       }
     }
 
-    const [merchants, recentGrowth, recentGrowthCounts] = await Promise.all([
-      db.user.findMany({
-      where: { isSeed: false, profile: { isNot: null } },
-      select: {
-        id: true,
-        timezone: true,
-        profile: {
-          select: {
-            photoUrl: true,
-            description: true,
-            area: true,
-            hours: true,
-            whatsapp: true,
-            shopCode: true,
-          },
-        },
-        listings: {
-          where: { type: 'OFFER', status: 'ACTIVE' },
-          select: { id: true, title: true, photos: true, publishedAt: true },
-          orderBy: { publishedAt: 'desc' },
-          take: 100,
-        },
-        growthEvents: {
-          where: { eventType: { in: ['PRODUCT_CREATED', 'POSTER_GENERATED', 'POSTER_SHARED', 'POSTER_SHARE_INITIATED', 'PRODUCT_PHOTO_ADDED', 'PRODUCT_PHOTOS_SHARE_INITIATED'] } },
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-          select: { eventType: true, entityId: true, createdAt: true },
-        },
+    const retryCandidates = await db.notification.findMany({
+      where: {
+        category: 'GROWTH',
+        id: { notIn: dueNotifications.map((item) => item.id) },
+        pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
+        pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
+        pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
+        createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
       },
-      }),
-      db.notification.findMany({
-        where: { category: 'GROWTH', createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) } },
-        select: { userId: true, dedupeKey: true },
-      }),
-      db.notification.groupBy({
-        by: ['userId'],
-        where: { category: 'GROWTH', createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) } },
-        _count: { _all: true },
-      }),
-    ])
+      orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],
+      take: PUSH_RETRY_BATCH_SIZE,
+      select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+    })
+    for (const notification of retryCandidates) {
+      await deliverPushNotification(notification.userId, notification).catch((error) =>
+        console.warn('[growth-coach] push retry failed', error instanceof Error ? error.name : 'unknown error'),
+      )
+    }
+
+    // Rotate through fixed-size merchant pages rather than loading the entire
+    // merchant base into one Worker invocation.
+    const cursorSetting = await db.appSetting.findUnique({ where: { key: GROWTH_CURSOR_KEY }, select: { value: true } })
+    const previousCursor = cursorSetting?.value ?? null
+    const merchantSelect = {
+      id: true,
+      timezone: true,
+      profile: { select: {
+        photoUrl: true, description: true, area: true, hours: true,
+        whatsapp: true, shopCode: true, retailStorefrontEnabled: true,
+      } },
+      listings: {
+        where: { type: 'OFFER', ...activeListingEligibilityWhere(now) },
+        select: { id: true, title: true, photos: true, publishedAt: true },
+        orderBy: { publishedAt: 'desc' as const },
+        take: 100,
+      },
+    }
+    let merchants = await db.user.findMany({
+      where: { isSeed: false, profile: { isNot: null }, ...(previousCursor ? { id: { gt: previousCursor } } : {}) },
+      orderBy: { id: 'asc' },
+      take: MERCHANT_BATCH_SIZE,
+      select: merchantSelect,
+    })
+    // Wrap to the beginning when the cursor reaches the end of the merchant set.
+    if (merchants.length === 0 && previousCursor) {
+      merchants = await db.user.findMany({
+        where: { isSeed: false, profile: { isNot: null } },
+        orderBy: { id: 'asc' },
+        take: MERCHANT_BATCH_SIZE,
+        select: merchantSelect,
+      })
+    }
+    const merchantIds = merchants.map((merchant) => merchant.id)
+    const [recentGrowth, recentGrowthCounts, supplierCounts, activeProgrammes, milestoneEvents] = merchantIds.length
+      ? await Promise.all([
+          db.notification.findMany({
+            where: { category: 'GROWTH', userId: { in: merchantIds }, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) } },
+            select: { userId: true, dedupeKey: true },
+          }),
+          db.notification.groupBy({
+            by: ['userId'],
+            where: { category: 'GROWTH', userId: { in: merchantIds }, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) } },
+            _count: { _all: true },
+          }),
+          db.supplierCatalogueItem.groupBy({
+            by: ['supplierId'],
+            where: { supplierId: { in: merchantIds }, isActive: true },
+            _count: { _all: true },
+          }),
+          db.wholesaleProgramme.findMany({
+            where: { wholesalerId: { in: merchantIds }, status: 'ACTIVE' },
+            select: { wholesalerId: true },
+          }),
+          db.$queryRaw<GrowthMilestone[]>`
+            SELECT DISTINCT ON ("userId", "eventType")
+              "userId", "eventType", "entityId", "createdAt"
+            FROM "MerchantGrowthEvent"
+            WHERE "userId" IN (${Prisma.join(merchantIds)})
+              AND "eventType" IN ('PRODUCT_CREATED','POSTER_GENERATED','POSTER_SHARED','POSTER_SHARE_INITIATED','PRODUCT_PHOTO_ADDED','PRODUCT_PHOTOS_SHARE_INITIATED')
+            ORDER BY "userId", "eventType", "createdAt" DESC, "id" DESC
+          `,
+        ])
+      : [[], [], [], [], [] as GrowthMilestone[]]
+
+    const milestonesByUser = new Map<string, GrowthMilestone[]>()
+    for (const event of milestoneEvents) {
+      const userEvents = milestonesByUser.get(event.userId) ?? []
+      userEvents.push(event)
+      milestonesByUser.set(event.userId, userEvents)
+    }
     const sentKeysByUser = new Map<string, Set<string>>()
     for (const item of recentGrowth) {
       if (!item.dedupeKey) continue
@@ -140,30 +222,48 @@ export async function POST() {
       sentKeysByUser.set(item.userId, keys)
     }
     const countByUser = new Map(recentGrowthCounts.map((item) => [item.userId, item._count._all]))
+    const supplierCountByUser = new Map(supplierCounts.map((item) => [item.supplierId, item._count._all]))
+    const activeProgrammeIds = new Set(activeProgrammes.map((item) => item.wholesalerId))
 
     let created = 0
     let skipped = 0
+    let merchantFailures = 0
     for (const merchant of merchants) {
-      if (!merchant.profile) continue
-      const timezone = merchant.timezone || 'Africa/Kampala'
-      const local = localParts(now, timezone)
-      const recommendations = recommendMerchantActions({
-        shopExists: true,
-        shopId: merchant.id,
-        profile: merchant.profile,
-        activeProducts: merchant.listings.map((listing) => ({
-          id: listing.id,
-          title: listing.title,
-          photoCount: photoCount(listing.photos),
-        })),
-        posterGeneratedAt: merchant.growthEvents.find((event) => event.eventType === 'POSTER_GENERATED')?.createdAt ?? null,
-        posterSharedAt: merchant.growthEvents.find((event) => event.eventType === 'POSTER_SHARED')?.createdAt ?? null,
-        posterShareInitiatedAt: merchant.growthEvents.find((event) => event.eventType === 'POSTER_SHARE_INITIATED')?.createdAt ?? null,
-        latestPhotoAddedAt: merchant.growthEvents.find((event) => event.eventType === 'PRODUCT_PHOTO_ADDED')?.createdAt ?? null,
-        latestPhotoListingId: merchant.growthEvents.find((event) => event.eventType === 'PRODUCT_PHOTO_ADDED')?.entityId ?? null,
-        latestPhotoListingTitle: (() => { const item = merchant.listings.find((listing) => listing.id === merchant.growthEvents.find((event) => event.eventType === 'PRODUCT_PHOTO_ADDED')?.entityId); return item && photoCount(item.photos) > 0 ? item.title : null })(),
-        productPhotosShareInitiatedAt: merchant.growthEvents.find((event) => event.eventType === 'PRODUCT_PHOTOS_SHARE_INITIATED' && event.entityId === merchant.growthEvents.find((item) => item.eventType === 'PRODUCT_PHOTO_ADDED')?.entityId)?.createdAt ?? null,
-      })
+      try {
+        if (!merchant.profile) continue
+        const timezone = merchant.timezone || 'Africa/Kampala'
+        const local = localParts(now, timezone)
+        const events = milestonesByUser.get(merchant.id) ?? []
+        const posterGenerated = latestEvent(events, 'POSTER_GENERATED')
+        const posterShared = latestEvent(events, 'POSTER_SHARED')
+        const posterShareInitiated = latestEvent(events, 'POSTER_SHARE_INITIATED')
+        const latestPhotoAdded = latestEvent(events, 'PRODUCT_PHOTO_ADDED')
+        const latestPhotoShare = latestEvent(events, 'PRODUCT_PHOTOS_SHARE_INITIATED')
+        const photoShareAt = latestPhotoShare && latestPhotoAdded
+          && latestPhotoShare.entityId === latestPhotoAdded.entityId
+          && latestPhotoShare.createdAt >= latestPhotoAdded.createdAt
+          ? latestPhotoShare.createdAt : null
+        const photoListing = merchant.listings.find((listing) => listing.id === latestPhotoAdded?.entityId)
+        const recommendations = recommendMerchantActions({
+          shopExists: true,
+          shopId: merchant.id,
+          profile: merchant.profile,
+          retailStorefrontEnabled: merchant.profile.retailStorefrontEnabled,
+          supplierCatalogueCount: supplierCountByUser.get(merchant.id) ?? 0,
+          hasActiveWholesaleProgramme: activeProgrammeIds.has(merchant.id),
+          activeProducts: merchant.listings.map((listing) => ({
+            id: listing.id,
+            title: listing.title,
+            photoCount: photoCount(listing.photos),
+          })),
+          posterGeneratedAt: posterGenerated?.createdAt ?? null,
+          posterSharedAt: posterShared?.createdAt ?? null,
+          posterShareInitiatedAt: posterShareInitiated?.createdAt ?? null,
+          latestPhotoAddedAt: latestPhotoAdded?.createdAt ?? null,
+          latestPhotoListingId: latestPhotoAdded?.entityId ?? null,
+          latestPhotoListingTitle: photoListing && photoCount(photoListing.photos) > 0 ? photoListing.title : null,
+          productPhotosShareInitiatedAt: photoShareAt,
+        })
 
       const growthCount = countByUser.get(merchant.id) ?? 0
       if (growthCount >= DAILY_GROWTH_CAP) {
@@ -208,22 +308,22 @@ export async function POST() {
       // Re-engage around meaningful product-post gaps, not merely days the
       // merchant did not open the dashboard. A shop can be active in Mudaala
       // and still need a prompt to publish something fresh.
-      const latestProductPost = [
-        merchant.growthEvents.find((event) => event.eventType === 'PRODUCT_CREATED')?.createdAt ?? null,
-        merchant.listings[0]?.publishedAt ?? null,
-      ].filter((date): date is Date => date !== null)
+        const latestProductPost = [
+          latestEvent(events, 'PRODUCT_CREATED')?.createdAt ?? null,
+          merchant.listings[0]?.publishedAt ?? null,
+        ].filter((date): date is Date => date !== null)
         .sort((a, b) => b.getTime() - a.getTime())[0] ?? null
-      const postAgeDays = latestProductPost
-        ? Math.max(0, localDayOrdinal(now, timezone) - localDayOrdinal(latestProductPost, timezone))
-        : 0
-      const inactivityStage = productPostGapStage(postAgeDays)
+        const postAgeDays = latestProductPost
+          ? Math.max(0, localDayOrdinal(now, timezone) - localDayOrdinal(latestProductPost, timezone))
+          : 0
+        const inactivityStage = productPostGapStage(postAgeDays)
 
-      if (inactivityStage !== null && local.hour === inactivityHour(merchant.id, local.day)) {
-        const postAnchor = latestProductPost!.toISOString()
-        const dedupeKey = `growth:post-gap:${postAnchor}:${inactivityStage}d`
-        const sentKeys = sentKeysByUser.get(merchant.id) ?? new Set<string>()
-        if (!sentKeys.has(dedupeKey) && (countByUser.get(merchant.id) ?? 0) < DAILY_GROWTH_CAP) {
-          const reminder = inactivityStage === 3
+        if (inactivityStage !== null && local.hour === inactivityHour(merchant.id, local.day)) {
+          const postAnchor = latestProductPost!.toISOString()
+          const dedupeKey = `growth:post-gap:${postAnchor}:${inactivityStage}d`
+          const sentKeys = sentKeysByUser.get(merchant.id) ?? new Set<string>()
+          if (!sentKeys.has(dedupeKey) && (countByUser.get(merchant.id) ?? 0) < DAILY_GROWTH_CAP) {
+            const reminder = inactivityStage === 3
             ? {
                 title: 'It has been a few days since your last post',
                 body: 'Your last product post was 3 days ago. Add a fresh item or update its photos so nearby customers have something new to discover.',
@@ -264,9 +364,23 @@ export async function POST() {
             countByUser.set(merchant.id, (countByUser.get(merchant.id) ?? 0) + 1)
           }
         }
+      } catch (error) {
+        merchantFailures++
+        console.warn('[growth-coach] merchant processing failed', error instanceof Error ? error.name : 'unknown error')
       }
     }
 
-    return jsonOk({ merchantsChecked: merchants.length, notificationsCreated: created, snoozesReactivated: dueSnoozes.count, merchantsAtDailyCap: skipped })
+    const nextCursor = merchants.length === MERCHANT_BATCH_SIZE ? merchants[merchants.length - 1]!.id : ''
+    const cursorAdvanced = await persistGrowthCursor(previousCursor, nextCursor)
+
+    return jsonOk({
+      merchantsChecked: merchants.length,
+      notificationsCreated: created,
+      snoozesReactivated: dueSnoozes.count,
+      merchantsAtDailyCap: skipped,
+      merchantFailures,
+      pushRetriesConsidered: retryCandidates.length,
+      cursorAdvanced,
+    })
   })
 }

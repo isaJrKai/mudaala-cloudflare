@@ -10,6 +10,7 @@ import { db } from '@/lib/db'
 import { priceTrendsForUser, MIN_SAMPLE, TREND_DAYS } from '@/lib/price-trends'
 import { pickMovers } from '@/lib/price-movers'
 import { categoryLabel } from '@/lib/constants'
+import { ugandaCalendarDayOffset } from '@/lib/listing-analytics'
 
 export async function GET() {
   return route(async () => {
@@ -45,10 +46,9 @@ export async function GET() {
     // Market-wide movers over the SAME recorded window - the "Moving this
     // week" list. Same table, same medians the cron recorded; the pure
     // picker decides what earns the word "moving".
-    const since = new Date()
-    since.setDate(since.getDate() - (TREND_DAYS - 1))
+    const sinceKey = ugandaCalendarDayOffset(TREND_DAYS - 1)
     const moverRows = await db.priceSnapshot.findMany({
-      where: { date: { gte: since.toISOString().slice(0, 10) } },
+      where: { date: { gte: sinceKey } },
       orderBy: { date: 'asc' },
       select: { category: true, unit: true, currency: true, date: true, medianPrice: true, sampleSize: true },
     })
@@ -56,8 +56,10 @@ export async function GET() {
     return jsonOk({
       series,
       movers: pickMovers(moverRows, categoryLabel),
-      source: 'Based on Mudaala listings',
+      source: 'Based on eligible public Mudaala offers',
+      priceBasis: 'Broad category asking-price indicator grouped by selling unit and currency. Each seller contributes one median. It is not a verified market-wide price and is never used for automatic repricing.',
       minSample: MIN_SAMPLE,
+      minimumIndependentSellers: MIN_SAMPLE,
     })
   })
 }

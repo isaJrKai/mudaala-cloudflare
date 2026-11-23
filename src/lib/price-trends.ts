@@ -1,14 +1,16 @@
 // Mudaala - price trends domain service.
 //
 // PriceSnapshot rows are DERIVED data: the daily cron sweep computes the
-// median asking price per (category, unit, currency) from ACTIVE listings.
+// seller-median asking price per (category, unit, currency) from eligible public offers.
 // Nothing here invents a number - a median is only recorded when at least
-// MIN_SAMPLE real listings back it, and each median stays inside one
+// MIN_SAMPLE independent sellers back it, and each median stays inside one
 // currency so "USh 20,000 / kg" can never be averaged with "KSh 500 / kg".
 
 import { db } from '@/lib/db'
+import { activePublicOfferWhere } from '@/lib/listing-visibility'
+import { ugandaCalendarDay, ugandaCalendarDayOffset } from '@/lib/listing-analytics'
 
-// Below this many active listings a "median" is just someone's single price -
+// Below this many independent sellers a "median" is not a market signal -
 // the chart stays empty instead of pretending the market spoke.
 export const MIN_SAMPLE = 5
 
@@ -17,7 +19,7 @@ export const MIN_SAMPLE = 5
 export const TREND_DAYS = 7
 
 function todayKey(): string {
-  return new Date().toISOString().slice(0, 10)
+  return ugandaCalendarDay()
 }
 
 export function median(values: number[]): number {
@@ -33,51 +35,66 @@ export function median(values: number[]): number {
 // WANTS TO PAY - averaging the two would fabricate a number neither side
 // ever quoted.
 export async function recordPriceSnapshots(): Promise<number> {
-  const rows = await db.listing.findMany({
-    where: {
-      status: 'ACTIVE',
-      type: 'OFFER',
-      price: { not: null },
-      unit: { not: null },
-    },
-    select: { category: true, unit: true, currency: true, price: true },
-    take: 5000,
-  })
+  const now = new Date()
+  const where = {
+    ...activePublicOfferWhere(now),
+    price: { not: null },
+    unit: { not: null },
+  }
+  const groups = new Map<string, {
+    category: string
+    unit: string
+    currency: string
+    pricesBySeller: Map<string, number[]>
+  }>()
 
-  // Group in JS - SQLite groupBy can't cap-by-group and the volumes here are
-  // market-stall scale.
-  const groups = new Map<string, { category: string; unit: string; currency: string; prices: number[] }>()
-  for (const row of rows) {
-    if (row.price === null || row.unit === null) continue
-    const key = `${row.category}|${row.unit}|${row.currency}`
-    const group = groups.get(key) ?? { category: row.category, unit: row.unit, currency: row.currency, prices: [] }
-    group.prices.push(row.price)
-    groups.set(key, group)
+  // Stable primary-key pagination replaces the old unordered 5,000-row cap.
+  // Keep only per-seller prices in memory; each merchant contributes one
+  // median to a category/unit/currency group, regardless of duplicate offers.
+  const pageSize = 500
+  let cursor: string | null = null
+  while (true) {
+    const rows = await db.listing.findMany({
+      where,
+      select: { id: true, userId: true, category: true, unit: true, currency: true, price: true },
+      orderBy: { id: 'asc' },
+      take: pageSize,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    })
+    for (const row of rows) {
+      if (row.price === null || row.unit === null) continue
+      const key = `${row.category}|${row.unit}|${row.currency}`
+      const group = groups.get(key) ?? {
+        category: row.category, unit: row.unit, currency: row.currency,
+        pricesBySeller: new Map<string, number[]>(),
+      }
+      const sellerPrices = group.pricesBySeller.get(row.userId) ?? []
+      sellerPrices.push(row.price)
+      group.pricesBySeller.set(row.userId, sellerPrices)
+      groups.set(key, group)
+    }
+    if (rows.length < pageSize) break
+    cursor = rows[rows.length - 1]!.id
   }
 
   const date = todayKey()
   let written = 0
   for (const group of groups.values()) {
-    if (group.prices.length < MIN_SAMPLE) continue
-    const medianPrice = median(group.prices)
+    const sellerMedians = [...group.pricesBySeller.values()].map((values) => median(values))
+    if (sellerMedians.length < MIN_SAMPLE) continue
+    const medianPrice = median(sellerMedians)
+    const sampleSize = sellerMedians.length
     await db.priceSnapshot.upsert({
       where: {
         date_category_unit_currency: {
-          date,
-          category: group.category,
-          unit: group.unit,
-          currency: group.currency,
+          date, category: group.category, unit: group.unit, currency: group.currency,
         },
       },
       create: {
-        date,
-        category: group.category,
-        unit: group.unit,
-        currency: group.currency,
-        medianPrice,
-        sampleSize: group.prices.length,
+        date, category: group.category, unit: group.unit, currency: group.currency,
+        medianPrice, sampleSize,
       },
-      update: { medianPrice, sampleSize: group.prices.length },
+      update: { medianPrice, sampleSize },
     })
     written++
   }
@@ -158,9 +175,7 @@ export async function priceTrendsForUser(params: {
   )
   if (categories.length === 0) return { series: [] }
 
-  const since = new Date()
-  since.setDate(since.getDate() - (TREND_DAYS - 1))
-  const sinceKey = since.toISOString().slice(0, 10)
+  const sinceKey = ugandaCalendarDayOffset(TREND_DAYS - 1)
 
   const series: TrendSeries[] = []
   for (const category of categories) {

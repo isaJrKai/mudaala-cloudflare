@@ -56,20 +56,61 @@ const EMPTY: StoredBasket = { shops: {}, lines: {} }
 // Parse-once: used ONLY at module init. The live snapshot is the cached
 // `state` below - getSnapshot must return a stable reference or React will
 // loop ("The result of getSnapshot should be cached").
-function parseStored(): StoredBasket {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return EMPTY
-    const parsed = JSON.parse(raw) as StoredBasket
-    if (!parsed || typeof parsed !== 'object' || !parsed.shops || !parsed.lines) return EMPTY
-    const out: StoredBasket = { shops: parsed.shops, lines: parsed.lines }
-    if (parsed.doneShops && typeof parsed.doneShops === 'object' && !Array.isArray(parsed.doneShops)) {
-      out.doneShops = parsed.doneShops
-    }
-    return out
-  } catch {
-    return EMPTY
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function validShop(value: unknown): value is BasketShopInfo {
+  if (!isRecord(value)) return false
+  return typeof value.name === 'string' && value.name.trim().length > 0 && value.name.length <= 120
+    && (value.photoUrl === null || (typeof value.photoUrl === 'string' && value.photoUrl.length <= 500))
+    && typeof value.phone === 'string' && value.phone.length >= 5 && value.phone.length <= 40
+    && (value.whatsapp === null || (typeof value.whatsapp === 'string' && value.whatsapp.length <= 40))
+}
+
+function validLine(value: unknown): value is BasketLineInfo {
+  if (!isRecord(value)) return false
+  const validPrice = value.price === null || (typeof value.price === 'number'
+    && Number.isFinite(value.price) && value.price >= 0 && value.price <= 100_000_000
+    && Math.round(value.price * 100) === value.price * 100)
+  return typeof value.title === 'string' && value.title.trim().length > 0 && value.title.length <= 120
+    && validPrice
+    && typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency)
+    && (value.unit === null || (typeof value.unit === 'string' && value.unit.length <= 24))
+    && typeof value.qty === 'number' && Number.isFinite(value.qty) && value.qty > 0 && value.qty <= MAX_QTY
+    && Math.round(value.qty * 1000) === value.qty * 1000
+}
+
+/** Validate every restored line before it can affect totals or messages. */
+export function validateStoredBasket(value: unknown): StoredBasket {
+  if (!isRecord(value) || !isRecord(value.shops) || !isRecord(value.lines)) return EMPTY
+  const shops: StoredBasket['shops'] = {}
+  const lines: StoredBasket['lines'] = {}
+  for (const [shopId, rawShopLines] of Object.entries(value.lines).slice(0, 500)) {
+    if (!shopId || shopId.length > 128 || !isRecord(rawShopLines) || !validShop(value.shops[shopId])) continue
+    const validEntries = Object.entries(rawShopLines)
+      .slice(0, MAX_LINES_PER_SHOP)
+      .filter(([listingId, line]) => listingId.length > 0 && listingId.length <= 128 && validLine(line))
+    if (validEntries.length === 0) continue
+    shops[shopId] = value.shops[shopId] as BasketShopInfo
+    lines[shopId] = Object.fromEntries(validEntries) as Record<string, BasketLineInfo>
   }
+  const doneShops: Record<string, true> = {}
+  if (isRecord(value.doneShops)) {
+    for (const [shopId, done] of Object.entries(value.doneShops)) {
+      if (done === true && lines[shopId]) doneShops[shopId] = true
+    }
+  }
+  return Object.keys(doneShops).length ? { shops, lines, doneShops } : { shops, lines }
+}
+
+function parseStoredValue(raw: string | null): StoredBasket {
+  if (!raw) return EMPTY
+  try { return validateStoredBasket(JSON.parse(raw) as unknown) } catch { return EMPTY }
+}
+
+function parseStored(): StoredBasket {
+  try { return parseStoredValue(window.localStorage.getItem(STORAGE_KEY)) } catch { return EMPTY }
 }
 
 let state: StoredBasket = typeof window === 'undefined' ? EMPTY : parseStored()
@@ -86,8 +127,20 @@ function commit(next: StoredBasket) {
   listeners.forEach((l) => l())
 }
 
+let storageListenerRegistered = false
+
+function handleStorage(event: StorageEvent) {
+  if (event.storageArea !== window.localStorage || (event.key !== STORAGE_KEY && event.key !== null)) return
+  state = parseStoredValue(event.key === null ? null : event.newValue)
+  listeners.forEach((listener) => listener())
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
+  if (!storageListenerRegistered && typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorage)
+    storageListenerRegistered = true
+  }
   return () => listeners.delete(listener)
 }
 
@@ -194,6 +247,7 @@ export function addToBasket(listing: BasketAddListing): boolean {
 }
 
 export function setLineQty(shopId: string, listingId: string, qty: number): void {
+  if (!Number.isFinite(qty)) return
   const shopLines = { ...(state.lines[shopId] ?? {}) }
   if (qty <= 0) {
     delete shopLines[listingId]

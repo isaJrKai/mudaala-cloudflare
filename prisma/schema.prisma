@@ -352,6 +352,13 @@ model Notification {
   dismissedAt  DateTime?
   completedAt  DateTime?
   read         Boolean  @default(false)
+  // External browser-push transport is separate from in-app notification creation.
+  pushDeliveryStatus String @default("NOT_ATTEMPTED") // NOT_ATTEMPTED | DELIVERED | PARTIAL | FAILED | NO_SUBSCRIPTIONS
+  pushDeliveryAttempts Int @default(0)
+  pushLastAttemptAt DateTime?
+  pushDeliveryLeaseUntil DateTime?
+  pushDeliveredAt DateTime?
+  pushLastError String?
   createdAt    DateTime @default(now())
 
   @@unique([userId, dedupeKey])
@@ -604,7 +611,7 @@ model AffiliateConversionEvent {
   conversion   AffiliateConversion @relation(fields: [conversionId], references: [id], onDelete: Cascade)
   actorId      String?
   actor        User?    @relation("AffiliateConversionActor", fields: [actorId], references: [id], onDelete: SetNull)
-  eventType    String // CONFIRMED | CLEARED | PAID | DISPUTED | REVERSED
+  eventType    String // SALE_RECORDED | BUYER_CONFIRMED | CLEARED | PAID | DISPUTED | REVERSED
   reason       String?
   metadata     Json?
   createdAt    DateTime @default(now())
@@ -836,6 +843,7 @@ model Sale {
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   status    String     @default("COMPLETED") // COMPLETED | VOIDED
   idempotencyKey String?
+  requestFingerprint String?
   channel   String     @default("OTHER") // MUDAALA | WHATSAPP | PHONE | IN_PERSON | OTHER
   currency  String     @default("UGX")
   soldAt    DateTime   @default(now())
@@ -916,6 +924,7 @@ model StockMovement {
   saleId      String?
   sale        Sale?           @relation(fields: [saleId], references: [id], onDelete: SetNull)
   type        String // OPENING | RESTOCK | SALE | RETURN | ADJUSTMENT | DAMAGE | CORRECTION
+  idempotencyKey String? @unique
   quantityDelta Decimal       @db.Decimal(14, 3) // positive adds stock; negative removes stock
   note        String?
   createdAt   DateTime        @default(now())
@@ -1222,12 +1231,18 @@ model EnquiryMessage {
   senderUserId  String?
   body          String
   deliveryStatus String  @default("PENDING") // PENDING | SENT | FAILED
+  deliveryAttempts Int @default(0)
+  nextDeliveryAt DateTime?
+  deliveryLeaseUntil DateTime?
+  deliveredAt DateTime?
+  deliveryLastError String?
   telegramUpdateId BigInt? @unique
   createdAt     DateTime @default(now())
   enquiry       Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
   sender        User?    @relation("EnquiryMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
 
   @@index([enquiryId, createdAt])
+  @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil])
 }
 
 // Opaque, single-use Telegram deep-link capability, bound to one listing.

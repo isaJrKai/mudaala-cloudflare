@@ -109,10 +109,19 @@ export async function publishListingForSeller(input: {
     } else {
       try {
         listing = await db.$transaction(async (tx) => {
+          if (listingData.type === 'OFFER') {
+            await tx.$queryRaw<{ id: string }[]> `SELECT "id" FROM "BusinessProfile" WHERE "userId" = ${seller.id} FOR UPDATE`
+          }
           await tx.appSetting.create({
             data: { key: receiptKey, value: JSON.stringify({ status: 'PUBLISHING', sellerId: seller.id }) },
           })
           const created = await tx.listing.create({ data: listingData })
+          if (created.type === 'OFFER') {
+            await tx.businessProfile.updateMany({
+              where: { userId: seller.id, retailStorefrontEnabled: false },
+              data: { retailStorefrontEnabled: true },
+            })
+          }
           await tx.appSetting.update({
             where: { key: receiptKey },
             data: { value: JSON.stringify({ status: 'COMPLETE', sellerId: seller.id, listingId: created.id }) },
@@ -129,15 +138,30 @@ export async function publishListingForSeller(input: {
       }
     }
   } else {
-    listing = await db.listing.create({ data: listingData })
+    listing = await db.$transaction(async (tx) => {
+      if (listingData.type === 'OFFER') {
+        await tx.$queryRaw<{ id: string }[]> `SELECT "id" FROM "BusinessProfile" WHERE "userId" = ${seller.id} FOR UPDATE`
+      }
+      const created = await tx.listing.create({ data: listingData })
+      if (created.type === 'OFFER') {
+        await tx.businessProfile.updateMany({
+          where: { userId: seller.id, retailStorefrontEnabled: false },
+          data: { retailStorefrontEnabled: true },
+        })
+      }
+      return created
+    }, { isolationLevel: 'Serializable' })
   }
 
-  // Publishing a consumer offer makes the business storefront visible again.
-  // A supplier-only account publishing a request must not expose an empty retail shop.
-  if (listing.type === 'OFFER') {
-    await db.businessProfile.updateMany({
-      where: { userId: seller.id, retailStorefrontEnabled: false },
-      data: { retailStorefrontEnabled: true },
+  // A completed idempotent Telegram receipt may be replayed after a previous
+  // transition. Reassert the public-shop state under the same profile lock.
+  if (!newlyCreated && listing.type === 'OFFER') {
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw<{ id: string }[]> `SELECT "id" FROM "BusinessProfile" WHERE "userId" = ${seller.id} FOR UPDATE`
+      await tx.businessProfile.updateMany({
+        where: { userId: seller.id, retailStorefrontEnabled: false },
+        data: { retailStorefrontEnabled: true },
+      })
     })
   }
 

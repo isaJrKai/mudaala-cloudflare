@@ -142,3 +142,23 @@ describe('merchant Growth Coach recommendations', () => {
     expect(action?.actionUrl).toBe('/#/shop/merchant-1')
   })
 })
+
+describe('supplier-only Growth Coach recommendations', () => {
+  it('does not recommend retail publishing or consumer posters for supplier-only businesses', () => {
+    const actions = recommendMerchantActions({
+      ...base, retailStorefrontEnabled: false, supplierCatalogueCount: 2,
+      hasActiveWholesaleProgramme: false, activeProducts: [],
+    })
+    expect(actions.map((item) => item.type)).toEqual(['GROWTH_SETUP_SUPPLIER_PROGRAMME'])
+    expect(actions[0]?.actionUrl).toBe('/#/partnerships')
+  })
+
+  it('prompts a supplier-only merchant to add a private catalogue item', () => {
+    const action = recommendNextMerchantAction({
+      ...base, retailStorefrontEnabled: false, supplierCatalogueCount: 0,
+      hasActiveWholesaleProgramme: false, activeProducts: [],
+    })
+    expect(action?.type).toBe('GROWTH_ADD_SUPPLIER_PRODUCT')
+    expect(action?.actionUrl).toBe('/#/partnerships')
+  })
+})

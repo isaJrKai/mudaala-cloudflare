@@ -60,6 +60,9 @@ jobs:
       - name: Test merchant Growth Coach recommendation rules
         run: npm run test:merchant-growth
 
+      - name: Test commercial transaction, paging, basket and delivery policies
+        run: npm run test:commercial-reliability
+
       - name: Test commerce taxonomy and discovery ranking
         run: npm run test:commerce-discovery
 

@@ -1,6 +1,6 @@
 import { route, jsonOk, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
-import { ugandaCalendarDay } from '@/lib/listing-analytics'
+import { ugandaCalendarDayOffset, ugandaCalendarStart } from '@/lib/listing-analytics'
 
 type SalesAggregate = {
   currency: string
@@ -20,8 +20,10 @@ export async function GET(request: Request) {
     const period = url.searchParams.get('period') ?? '30d'
     const days = period === '7d' ? 7 : period === '30d' ? 30 : period === '90d' ? 90 : null
     if (days === null) throw new ApiError(400, 'Choose a 7d, 30d, or 90d reporting period')
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
-    const sinceDay = ugandaCalendarDay(since)
+    // Revenue timestamps and daily engagement now share one inclusive Uganda
+    // calendar window instead of mixing rolling 24-hour slices with local days.
+    const sinceDay = ugandaCalendarDayOffset(days - 1)
+    const since = ugandaCalendarStart(days - 1)
 
     // Aggregate in PostgreSQL so the dashboard does not load an unbounded
     // sale-item history into a Worker. Only completed, seller-recorded sales

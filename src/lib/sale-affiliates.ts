@@ -114,7 +114,7 @@ export async function ensureSaleAffiliateConversion(
     },
   })
   await tx.affiliateConversionEvent.create({
-    data: { conversionId: conversion.id, actorId: merchantId, eventType: 'CONFIRMED', reason: 'Merchant recorded a completed sale from this MVP enquiry. Buyer confirmation is still required before the reward can be cleared.' },
+    data: { conversionId: conversion.id, actorId: merchantId, eventType: 'SALE_RECORDED', reason: 'Merchant recorded a completed sale from this MVP enquiry. Buyer confirmation is still required before the reward can be cleared.' },
   })
   await tx.notification.create({
     data: {

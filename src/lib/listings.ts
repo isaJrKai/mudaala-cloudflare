@@ -233,21 +233,25 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const sinceDay = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(since)
+    // Aggregate recent daily events in Postgres. The ranker still sees the
+    // full candidate set (no unfair newest-only cap), while the Worker receives
+    // at most one analytics row per listing instead of one row per day.
     const analytics = candidates.length
-      ? await db.listingDailyAnalytics.findMany({
+      ? await db.listingDailyAnalytics.groupBy({
+          by: ['listingId'],
           where: { listingId: { in: candidates.map((item) => item.id) }, day: { gte: sinceDay } },
-          select: { listingId: true, views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
+          _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
         })
       : []
     const engagementByListing = new Map<string, { views: number; calls: number; whatsapp: number; shares: number }>()
     for (const event of analytics) {
       if (!event.listingId) continue
-      const current = engagementByListing.get(event.listingId) ?? { views: 0, calls: 0, whatsapp: 0, shares: 0 }
-      current.views += event.views
-      current.calls += event.callClicks
-      current.whatsapp += event.whatsappClicks
-      current.shares += event.shareClicks
-      engagementByListing.set(event.listingId, current)
+      engagementByListing.set(event.listingId, {
+        views: event._sum.views ?? 0,
+        calls: event._sum.callClicks ?? 0,
+        whatsapp: event._sum.whatsappClicks ?? 0,
+        shares: event._sum.shareClicks ?? 0,
+      })
     }
     const ranked = rankDiscoveryCandidates(candidates.map((candidate) => {
       const engagement = engagementByListing.get(candidate.id)

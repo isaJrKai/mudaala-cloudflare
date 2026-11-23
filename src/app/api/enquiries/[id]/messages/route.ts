@@ -1,30 +1,14 @@
 import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
-import { createHash } from 'node:crypto'
 import { hit } from '@/lib/rate-limit'
-import { telegramApiUrl } from '@/lib/telegram-api'
+import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 type Params = { params: Promise<{ id: string }> }
 
-async function deliverTelegram(chatId: number, text: string): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN
-  if (!token) return false
-  try {
-    const response = await fetch(telegramApiUrl(token, 'sendMessage'), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
-      signal: AbortSignal.timeout(8000),
-    })
-    if (!response.ok) return false
-    const result = await response.json() as { ok?: boolean }
-    return result.ok === true
-  } catch { return false }
-}
 
 export async function GET(_request: Request, { params }: Params) {
   return route(async () => {
@@ -75,6 +59,7 @@ export async function POST(request: Request, { params }: Params) {
         // WEB messages are delivered to the durable Mudaala conversation;
         // Telegram transport status is relevant only to Telegram enquiries.
         deliveryStatus: inApp ? 'SENT' : 'PENDING',
+        ...(!inApp ? { nextDeliveryAt: new Date() } : {}),
       },
       select: { id: true, senderType: true, body: true, createdAt: true },
     })
@@ -101,28 +86,7 @@ export async function POST(request: Request, { params }: Params) {
       return jsonOk({ message: { ...created, deliveryStatus: 'SENT' } }, 201)
     }
 
-    let chatId: number | null = null
-    if (senderType === 'MERCHANT') {
-      const identityHash = enquiry.buyerTelegramHash || (enquiry.shopperId ? createHash('sha256').update(enquiry.shopperId).digest('hex') : null)
-      if (identityHash) {
-        const chatKey = enquiry.buyerTelegramHash
-          ? 'telegram:buyer-chat:' + enquiry.buyerTelegramHash
-          : 'telegram:chat:' + identityHash
-        const record = await db.appSetting.findUnique({ where: { key: chatKey } })
-        const value = record?.value ? Number(record.value) : NaN
-        if (Number.isSafeInteger(value)) chatId = value
-      }
-    } else {
-      const record = await db.appSetting.findUnique({ where: { key: 'telegram:merchant:' + enquiry.merchantId } })
-      if (record) {
-        try {
-          const settings = JSON.parse(record.value) as { activatedAt?: unknown; chatId?: unknown }
-          if (typeof settings.activatedAt === 'string' && Number.isSafeInteger(settings.chatId)) chatId = settings.chatId as number
-        } catch { /* no active Telegram destination */ }
-      }
-    }
-    const delivered = chatId !== null && await deliverTelegram(chatId, 'Mudaala enquiry · ' + enquiry.listing.title + '\n\n' + body.message)
-    await db.enquiryMessage.update({ where: { id: created.id }, data: { deliveryStatus: delivered ? 'SENT' : 'FAILED' } })
-    return jsonOk({ message: { ...created, deliveryStatus: delivered ? 'SENT' : 'FAILED' } }, 201)
+    const delivery = await processEnquiryMessageDelivery(created.id)
+    return jsonOk({ message: { ...created, deliveryStatus: delivery.status === 'NOT_CLAIMED' ? 'PENDING' : delivery.status } }, 201)
   })
 }
