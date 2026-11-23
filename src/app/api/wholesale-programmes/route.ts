@@ -1,5 +1,6 @@
 import { route, jsonOk } from '@/lib/api'
 import { db } from '@/lib/db'
+import { effectiveSupplierAvailability } from '@/lib/merchant-operations'
 
 const publicProductWhere = {
   isActive: true,
@@ -45,7 +46,7 @@ export async function GET() {
           where: publicProductWhere,
           include: {
             listing: { select: { id: true, title: true, category: true, photos: true } },
-            supplierCatalogueItem: { select: { id: true, title: true, category: true, photos: true, isPublicPreview: true } },
+            supplierCatalogueItem: { select: { id: true, title: true, category: true, photos: true, isPublicPreview: true, availabilityStatus: true, availabilityConfirmedAt: true, availabilityExpiresAt: true } },
           },
         },
       },
@@ -73,6 +74,7 @@ export async function GET() {
             title: product?.title ?? '',
             category: product?.category ?? '',
             photo: firstPhoto(product?.photos),
+            availabilityStatus: item.supplierCatalogueItem ? effectiveSupplierAvailability(item.supplierCatalogueItem) : null,
           }
         }).filter((item) => Boolean(item.listingId)),
       })),
