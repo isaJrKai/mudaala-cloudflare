@@ -152,7 +152,7 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
       priority: 'NORMAL',
       reason: 'POSTER_NOT_GENERATED',
     })
-  } else if (snapshot.retailStorefrontEnabled !== false && !snapshot.posterSharedAt) {
+  } else if (snapshot.retailStorefrontEnabled !== false && snapshot.posterGeneratedAt && !snapshot.posterSharedAt) {
     const shareAttemptIsRecent = snapshot.posterShareInitiatedAt && snapshot.posterShareInitiatedAt >= snapshot.posterGeneratedAt
       ? Date.now() - snapshot.posterShareInitiatedAt.getTime() < 24 * 60 * 60_000
       : false
