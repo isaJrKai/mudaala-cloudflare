@@ -102,3 +102,16 @@ export function missingRequiredAnswers(criteria: CriterionRequirement[], answers
     .filter((criterion) => !supplied.get(criterion.id))
     .map((criterion) => criterion.id)
 }
+
+
+export const supplierAvailabilityUpdateSchema = z.object({
+  availabilityStatus: z.enum(['IN_STOCK', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK']),
+  availableQuantity: z.number().finite().positive().max(1_000_000)
+    .refine((value) => Math.round(value * 1000) === value * 1000, 'Quantity must have at most three decimal places')
+    .nullable().optional(),
+  validHours: z.number().int().min(1).max(72).default(24),
+}).superRefine((value, ctx) => {
+  if (value.availabilityStatus === 'IN_STOCK' && (value.availableQuantity === null || value.availableQuantity === undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['availableQuantity'], message: 'Enter the quantity currently available.' })
+  }
+})
