@@ -367,6 +367,7 @@ model Notification {
   @@index([userId, category, archivedAt, createdAt])
   @@index([userId, scheduledFor])
   @@index([userId, snoozedUntil])
+  @@index([category, pushDeliveryStatus, pushLastAttemptAt, createdAt], map: "Notification_growth_push_retry_idx")
 }
 
 // A browser push endpoint belongs to exactly one authenticated user. The
@@ -1242,7 +1243,7 @@ model EnquiryMessage {
   sender        User?    @relation("EnquiryMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
 
   @@index([enquiryId, createdAt])
-  @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil])
+  @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil], map: "EnquiryMessage_delivery_retry_idx")
 }
 
 // Opaque, single-use Telegram deep-link capability, bound to one listing.
