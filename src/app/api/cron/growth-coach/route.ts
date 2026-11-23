@@ -103,11 +103,19 @@ export async function POST() {
       },
       orderBy: [{ snoozedUntil: 'asc' }, { id: 'asc' }],
       take: SNOOZE_BATCH_SIZE,
-      select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+      select: {
+        id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true,
+        user: { select: { timezone: true } },
+      },
     })
+    // Keep a due snooze active until its merchant's local quiet window ends.
+    // It will be picked up by the next quarter-hour sweep.
+    const deliverableDueNotifications = dueNotifications.filter((notification) =>
+      !isGrowthCoachQuietHour(localParts(now, notification.user.timezone || 'Africa/Kampala').hour),
+    )
     const dueSnoozes = await db.notification.updateMany({
       where: {
-        id: { in: dueNotifications.map((item) => item.id) },
+        id: { in: deliverableDueNotifications.map((item) => item.id) },
         category: 'GROWTH',
         snoozedUntil: { lte: now },
         archivedAt: null,
@@ -122,7 +130,7 @@ export async function POST() {
     const reactivatedSnoozes = dueSnoozes.count > 0
       ? await db.notification.findMany({
           where: {
-            id: { in: dueNotifications.map((item) => item.id) },
+            id: { in: deliverableDueNotifications.map((item) => item.id) },
             category: 'GROWTH',
             snoozedUntil: null,
             archivedAt: null,
@@ -167,9 +175,13 @@ export async function POST() {
       },
       orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],
       take: PUSH_RETRY_BATCH_SIZE,
-      select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+      select: {
+        id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true,
+        user: { select: { timezone: true } },
+      },
     })
     for (const notification of retryCandidates) {
+      if (isGrowthCoachQuietHour(localParts(now, notification.user.timezone || 'Africa/Kampala').hour)) continue
       await deliverPushNotification(notification.userId, notification).catch((error) =>
         console.warn('[growth-coach] push retry failed', error instanceof Error ? error.name : 'unknown error'),
       )
