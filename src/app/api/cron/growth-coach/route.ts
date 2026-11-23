@@ -114,14 +114,31 @@ export async function POST() {
         dismissedAt: null,
         completedAt: null,
       },
-      data: { snoozedUntil: null, read: false, pushDeliveryStatus: 'NOT_ATTEMPTED', pushDeliveryAttempts: 0, pushLastAttemptAt: null, pushDeliveryLeaseUntil: null },
+      data: { snoozedUntil: null, read: false, pushDeliveryStatus: 'NOT_ATTEMPTED', pushDeliveryAttempts: 0, pushLastAttemptAt: null, pushDeliveryLeaseUntil: null, pushDeliveredAt: null, pushLastError: null },
     })
-    if (dueSnoozes.count === dueNotifications.length && dueNotifications.length > 0) {
-      for (const notification of dueNotifications) {
-        await deliverPushNotification(notification.userId, notification).catch((error) =>
-          console.warn('[growth-coach] snooze push delivery failed', error instanceof Error ? error.message : 'unknown error'),
-        )
-      }
+    // A concurrent sweep can reactivate only part of this page. Deliver
+    // every row that is now active and still unclaimed; the push lease makes
+    // overlapping sweeps safe without dropping the successful subset.
+    const reactivatedSnoozes = dueSnoozes.count > 0
+      ? await db.notification.findMany({
+          where: {
+            id: { in: dueNotifications.map((item) => item.id) },
+            category: 'GROWTH',
+            snoozedUntil: null,
+            archivedAt: null,
+            dismissedAt: null,
+            completedAt: null,
+            pushDeliveryStatus: 'NOT_ATTEMPTED',
+            pushDeliveryAttempts: 0,
+          },
+          orderBy: { id: 'asc' },
+          select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+        })
+      : []
+    for (const notification of reactivatedSnoozes) {
+      await deliverPushNotification(notification.userId, notification).catch((error) =>
+        console.warn('[growth-coach] snooze push delivery failed', error instanceof Error ? error.message : 'unknown error'),
+      )
     }
 
     const retryCandidates = await db.notification.findMany({
