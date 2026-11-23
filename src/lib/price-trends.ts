@@ -55,11 +55,10 @@ export async function recordPriceSnapshots(): Promise<number> {
   let cursor: string | null = null
   while (true) {
     const rows = await db.listing.findMany({
-      where,
+      where: cursor ? { AND: [where, { id: { gt: cursor } }] } : where,
       select: { id: true, userId: true, category: true, unit: true, currency: true, price: true },
       orderBy: { id: 'asc' },
       take: pageSize,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     })
     for (const row of rows) {
       if (row.price === null || row.unit === null) continue
