@@ -65,10 +65,10 @@ function CurrentViewContent() {
       return view.id ? <ListingDetail id={view.id} /> : <ListingsBrowse />
     case 'shop':
       return view.id ? (
-        <>
+        <div className="w-full min-w-0 max-w-full space-y-4">
           <ShopView id={view.id} />
           <ShopFollowBar shopId={view.id} />
-        </>
+        </div>
       ) : <ListingsBrowse />
     case 'basket':
       return <BasketView />
