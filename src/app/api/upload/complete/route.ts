@@ -78,6 +78,10 @@ export async function POST(request: Request) {
       console.error('[upload] image moderation unavailable', {
         status: moderation.status,
         providerStatus: moderation.status === 'unavailable' ? moderation.providerStatus : undefined,
+        providerErrorCode: moderation.status === 'unavailable' ? moderation.providerErrorCode : undefined,
+        providerErrorType: moderation.status === 'unavailable' ? moderation.providerErrorType : undefined,
+        providerErrorParam: moderation.status === 'unavailable' ? moderation.providerErrorParam : undefined,
+        providerRequestId: moderation.status === 'unavailable' ? moderation.providerRequestId : undefined,
       })
       throw new ApiError(503, 'Photo safety checks are temporarily unavailable. Please try again later.')
     }
@@ -94,6 +98,10 @@ export async function POST(request: Request) {
         console.error('[upload] thumbnail moderation unavailable', {
           status: thumbnailModeration.status,
           providerStatus: thumbnailModeration.status === 'unavailable' ? thumbnailModeration.providerStatus : undefined,
+          providerErrorCode: thumbnailModeration.status === 'unavailable' ? thumbnailModeration.providerErrorCode : undefined,
+          providerErrorType: thumbnailModeration.status === 'unavailable' ? thumbnailModeration.providerErrorType : undefined,
+          providerErrorParam: thumbnailModeration.status === 'unavailable' ? thumbnailModeration.providerErrorParam : undefined,
+          providerRequestId: thumbnailModeration.status === 'unavailable' ? thumbnailModeration.providerRequestId : undefined,
         })
         throw new ApiError(503, 'Photo safety checks are temporarily unavailable. Please try again later.')
       }
