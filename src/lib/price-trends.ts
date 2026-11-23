@@ -1,16 +1,16 @@
 // Mudaala - price trends domain service.
 //
 // PriceSnapshot rows are DERIVED data: the daily cron sweep computes the
-// median asking price per (category, unit, currency) from ACTIVE listings.
+// seller-median asking price per (category, unit, currency) from eligible public offers.
 // Nothing here invents a number - a median is only recorded when at least
-// MIN_SAMPLE real listings back it, and each median stays inside one
+// MIN_SAMPLE independent sellers back it, and each median stays inside one
 // currency so "USh 20,000 / kg" can never be averaged with "KSh 500 / kg".
 
 import { db } from '@/lib/db'
 import { activePublicOfferWhere } from '@/lib/listing-visibility'
 import { ugandaCalendarDay, ugandaCalendarDayOffset } from '@/lib/listing-analytics'
 
-// Below this many active listings a "median" is just someone's single price -
+// Below this many independent sellers a "median" is not a market signal -
 // the chart stays empty instead of pretending the market spoke.
 export const MIN_SAMPLE = 5
 

@@ -1,14 +1,9 @@
 import { createHash } from 'node:crypto'
 import { db } from '@/lib/db'
 import { telegramApiUrl } from '@/lib/telegram-api'
+import { ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from '@/lib/enquiry-delivery-policy'
 
-export const ENQUIRY_DELIVERY_MAX_ATTEMPTS = 5
-
-export function enquiryDeliveryRetryAt(now: Date, attempt: number): Date | null {
-  if (!Number.isInteger(attempt) || attempt < 1 || attempt >= ENQUIRY_DELIVERY_MAX_ATTEMPTS) return null
-  const delayMs = Math.min(60 * 60_000, 15 * 60_000 * (2 ** (attempt - 1)))
-  return new Date(now.getTime() + delayMs)
-}
+export { ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from '@/lib/enquiry-delivery-policy'
 
 type DeliveryOutcome = {
   status: 'SENT' | 'PENDING' | 'FAILED' | 'NOT_CLAIMED'

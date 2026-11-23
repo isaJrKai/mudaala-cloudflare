@@ -998,7 +998,8 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     const delivery = await processEnquiryMessageDelivery(created.id)
     await sendMessage(chatId, delivery.delivered
       ? 'Your reply was sent.'
-      : 'Your reply was saved. Telegram delivery is queued for retry.')    return
+      : 'Your reply was saved. Telegram delivery is queued for retry.')
+    return
   }
 
   const mapping = await db.appSetting.findUnique({ where: { key: telegramKey(telegramUserId) } })
@@ -1250,7 +1251,8 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     const delivery = await processEnquiryMessageDelivery(created.id)
     await sendMessage(chatId, delivery.delivered
       ? 'Your reply was sent.'
-      : 'Your reply was saved. Telegram delivery is queued for retry.')    return
+      : 'Your reply was saved. Telegram delivery is queued for retry.')
+    return
   }
 
   if (command === '/messages') {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from './enquiry-delivery'
+import { ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from './enquiry-delivery-policy'
 
 describe('Telegram enquiry delivery retry policy', () => {
   const now = new Date('2026-11-23T00:00:00.000Z')

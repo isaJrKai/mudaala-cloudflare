@@ -36,7 +36,7 @@ export interface PriceMover {
   direction: 'up' | 'down'
 }
 
-// Both endpoint days must carry at least this many real listings behind their
+// Both endpoint days must carry at least this many independent sellers behind their
 // median. Matches the recording bar in price-trends.ts (MIN_SAMPLE): rows in
 // the table are already recorded at that bar, so for database rows this guard
 // is a second lock on the same door - it exists so this function stays honest
@@ -66,7 +66,7 @@ export function pickMovers(rows: MoverRow[], categoryLabel: (key: string) => str
     const last = sorted[sorted.length - 1]
     if (first.date === last.date) continue
     if (first.sampleSize < MOVER_MIN_SAMPLE || last.sampleSize < MOVER_MIN_SAMPLE) continue
-    // Zero-price listings are valid inputs elsewhere, but a percentage move
+    // Zero-price offers are valid inputs elsewhere, but a percentage move
     // from a zero baseline is undefined and must never become market evidence.
     if (!Number.isFinite(first.medianPrice) || !Number.isFinite(last.medianPrice)
       || first.medianPrice <= 0 || last.medianPrice < 0) continue
