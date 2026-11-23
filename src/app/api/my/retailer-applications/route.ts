@@ -1,5 +1,6 @@
 import { route, jsonOk, requireUser } from '@/lib/api'
 import { db } from '@/lib/db'
+import { effectiveSupplierAvailability } from '@/lib/merchant-operations'
 
 export async function GET() {
   return route(async () => {
@@ -19,6 +20,19 @@ export async function GET() {
       orderBy: { submittedAt: 'desc' },
       take: 100,
     })
+    const availabilityIds = [...new Set(applications.flatMap((application) => {
+      const raw = application.partnership?.allowedProductIds
+      return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : []
+    }))]
+    const availabilitySupplierIds = [...new Set(applications.map((application) => application.programme.wholesalerId))]
+    const supplierAvailabilityRows = availabilityIds.length
+      ? await db.supplierCatalogueItem.findMany({
+          where: { id: { in: availabilityIds }, supplierId: { in: availabilitySupplierIds } },
+          select: { id: true, availabilityStatus: true, availableQuantity: true, availabilityConfirmedAt: true, availabilityExpiresAt: true },
+        })
+      : []
+    const supplierAvailabilityById = new Map(supplierAvailabilityRows.map((item) => [item.id, item]))
+
     return jsonOk({ applications: applications.map((application) => {
       const savedTerms = application.partnership?.termsSnapshot
       const supplierContactUnlocked = Boolean(application.partnership?.acceptedTermsAt)
@@ -75,6 +89,16 @@ export async function GET() {
             potentialPriceGap: item.listedPrice === null ? null : Number(item.listedPrice) - Number(item.wholesalePrice),
             minimumQuantity: Number(item.minimumQuantity),
             packIncrement: Number(item.packIncrement),
+            availabilityStatus: supplierAvailabilityById.has(item.listingId)
+              ? effectiveSupplierAvailability(supplierAvailabilityById.get(item.listingId)!)
+              : null,
+            availableQuantity: (() => {
+              const live = supplierAvailabilityById.get(item.listingId)
+              return live && effectiveSupplierAvailability(live) === 'IN_STOCK' && live.availableQuantity !== null
+                ? Number(live.availableQuantity) : null
+            })(),
+            availabilityConfirmedAt: supplierAvailabilityById.get(item.listingId)?.availabilityConfirmedAt?.toISOString() ?? null,
+            availabilityExpiresAt: supplierAvailabilityById.get(item.listingId)?.availabilityExpiresAt?.toISOString() ?? null,
           }))
         : []
       const answerRows = Array.isArray(application.answers)
