@@ -1,6 +1,7 @@
 import { ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { saleCreateSchema, saleRequestFingerprint, stockMovementSchema } from '@/lib/business-records'
+import { supplierAvailabilityUpdateSchema } from '@/lib/wholesale-partnerships'
 import { z } from 'zod'
 
 type StockInput = z.infer<typeof stockMovementSchema>
