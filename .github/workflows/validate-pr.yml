@@ -862,7 +862,10 @@ jobs:
           # fields/constraint so this test exercises the additive SQL migration.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."SupplierCatalogueItem" DROP CONSTRAINT IF EXISTS "SupplierCatalogueItem_availableQuantity_nonnegative", DROP COLUMN IF EXISTS "availableQuantity", DROP COLUMN IF EXISTS "availabilityConfirmedAt", DROP COLUMN IF EXISTS "availabilityExpiresAt";'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."StockMovement" DROP CONSTRAINT IF EXISTS "StockMovement_sourceChannel_valid", DROP COLUMN IF EXISTS "sourceChannel";'
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."Sale" DROP CONSTRAINT IF EXISTS "Sale_channel_valid"; ALTER TABLE public."Sale" ADD CONSTRAINT "Sale_channel_valid" CHECK ("channel" IN (''MUDAALA'', ''WHATSAPP'', ''PHONE'', ''IN_PERSON'', ''OTHER''));'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public."Sale" DROP CONSTRAINT IF EXISTS "Sale_channel_valid";
+          ALTER TABLE public."Sale" ADD CONSTRAINT "Sale_channel_valid" CHECK ("channel" IN ('MUDAALA', 'WHATSAPP', 'PHONE', 'IN_PERSON', 'OTHER'));
+          SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123210000_shared_inventory_channel_operations/migration.sql
 
           supplier_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='SupplierCatalogueItem' AND column_name IN ('availableQuantity','availabilityConfirmedAt','availabilityExpiresAt')")
@@ -885,7 +888,7 @@ jobs:
           INSERT INTO public."Sale" ("id","userId","channel","currency","updatedAt")
           VALUES ('shared-inventory-migration-sale','shared-inventory-migration-owner','TELEGRAM','UGX',CURRENT_TIMESTAMP);
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DELETE FROM public."User" WHERE id=''shared-inventory-migration-owner'';'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DELETE FROM public.\"User\" WHERE id='shared-inventory-migration-owner';"
           echo "Shared inventory migration passed: supplier confirmation fields, freshness storage, source-channel attribution and Telegram sales are valid."
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
