@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { pickMovers } from './price-movers'
 
-const label = (key: string) => key
+const label = (key) => key
 
 describe('market price mover evidence', () => {
   it('does not calculate a percentage move from a zero baseline', () => {

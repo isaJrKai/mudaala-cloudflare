@@ -8,7 +8,7 @@ describe('sale request fingerprints', () => {
         { productId: 'product_b', quantity: 2 },
         { productId: 'product_a', quantity: 1.5 },
       ],
-    } as never)
+    })
     const replay = saleRequestFingerprint({
       channel: 'OTHER',
       notes: null,
@@ -17,7 +17,7 @@ describe('sale request fingerprints', () => {
         { productId: 'product_a', quantity: 1.5 },
         { productId: 'product_b', quantity: 2 },
       ],
-    } as never)
+    })
     expect(first).toBe(replay)
   })
 
