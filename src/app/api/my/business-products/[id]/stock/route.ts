@@ -6,16 +6,6 @@ import { decodeCursor, encodeCursor } from '@/lib/pagination'
 
 type Context = { params: Promise<{ id: string }> }
 
-function sameOperation(
-  movement: { userId: string; productId: string; type: string; quantityDelta: { toString(): string }; note: string | null },
-  input: { userId: string; productId: string; type: string; quantityDelta: string; note: string | null },
-): boolean {
-  return movement.userId === input.userId
-    && movement.productId === input.productId
-    && movement.type === input.type
-    && Number(movement.quantityDelta).toFixed(3) === Number(input.quantityDelta).toFixed(3)
-    && movement.note === input.note
-}
 
 function conflict() {
   throw new ApiError(409, 'This stock adjustment key has already been used for a different operation.')
