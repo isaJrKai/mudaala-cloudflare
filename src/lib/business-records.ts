@@ -47,7 +47,7 @@ export const stockMovementSchema = z.object({
 export const saleCreateSchema = z.object({
   idempotencyKey: z.string().uuid().optional(),
   enquiryId: z.string().trim().min(1).max(128).optional().nullable(),
-  channel: z.enum(['MUDAALA', 'WHATSAPP', 'PHONE', 'IN_PERSON', 'OTHER']).default('OTHER'),
+  channel: z.enum(['MUDAALA', 'WHATSAPP', 'TELEGRAM', 'PHONE', 'IN_PERSON', 'OTHER']).default('OTHER'),
   soldAt: z.string().datetime().optional(),
   notes: z.string().trim().max(500).optional().nullable(),
   items: z.array(z.object({
