@@ -7,6 +7,7 @@ import { merchantKnowledgeAnswer } from '@/lib/telegram-merchant-kb'
 import { recordTelegramActivation } from '@/lib/telegram-merchant'
 import { telegramApiUrl } from '@/lib/telegram-api'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
+import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
 import { CATEGORY_KEYS } from '@/lib/constants'
 import { listingCreateSchema } from '@/lib/validation'
 import { publishListingForSeller } from '@/lib/listing-publisher'
@@ -486,7 +487,7 @@ async function confirmListingEnquiry(query: TelegramCallbackQuery): Promise<void
     await sendMessage(chatId, 'Your enquiry has been saved. Telegram delivery is queued for retry; you can also use the phone or WhatsApp contact on the listing.')
     return
   }
-  await sendMessage(chatId, 'Your enquiry has been sent to the seller. Mudaala has kept your Telegram identity private.\n\nIf the seller replies, respond with /respond ' + result.enquiry.id + ' your message.)
+  await sendMessage(chatId, 'Your enquiry has been sent to the seller. Mudaala has kept your Telegram identity private.\n\nIf the seller replies, respond with /respond ' + result.enquiry.id + ' your message.')
 }
 
 async function sendMainMenu(chatId: number, intro = 'Welcome to Mudaala Merchant Assistant. What would you like to do?'): Promise<void> {
