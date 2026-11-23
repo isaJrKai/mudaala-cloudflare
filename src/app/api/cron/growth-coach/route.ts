@@ -152,11 +152,15 @@ export async function POST() {
             pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
           },
           {
-            // Recover a Worker that stopped after claiming but before saving
-            // its outcome. The expired lease plus retry delay make this safe.
+            // Recover a Worker that stopped after creating a notification
+            // or claiming a push before recording the outcome. Never-attached
+            // work is due immediately; claimed work respects the retry delay.
             pushDeliveryStatus: 'NOT_ATTEMPTED',
-            pushDeliveryAttempts: { gte: 1, lt: PUSH_DELIVERY_MAX_ATTEMPTS },
-            pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
+            pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
+            OR: [
+              { pushLastAttemptAt: null },
+              { pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) } },
+            ],
           },
         ],
         createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
