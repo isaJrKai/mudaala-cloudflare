@@ -273,7 +273,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const pageStart = (page - 1) * pageSize
     const visibleIds = ranked.slice(pageStart, pageStart + pageSize).map((entry) => entry.candidate.id)
     const fullRows = visibleIds.length
-      ? await db.listing.findMany({ where: { id: { in: visibleIds } }, include: SHOP_OWNER_INCLUDE })
+      ? await db.listing.findMany({ where: { AND: [where, { id: { in: visibleIds } }] }, include: SHOP_OWNER_INCLUDE })
       : []
     const rowsById = new Map(fullRows.map((row) => [row.id, row]))
     return {
@@ -394,7 +394,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // Restore the ranker's exact order after the indexed ID lookup.
     const fullRows = pageIds.length
       ? await db.listing.findMany({
-          where: { id: { in: pageIds } },
+          where: { AND: [where, { id: { in: pageIds } }] },
           include: SHOP_OWNER_INCLUDE,
         })
       : []
