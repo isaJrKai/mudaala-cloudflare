@@ -558,7 +558,7 @@ export async function notifySavedSearchMatches(listing: Listing): Promise<void> 
     if (!listingMatchesQuery(listing, parsed)) continue
 
     // Recompute the honest total of currently matching ACTIVE listings.
-    const total = await db.listing.count({ where: { ...whereFromQuery(parsed), status: 'ACTIVE' } })
+    const total = await db.listing.count({ where: { ...whereFromQuery(parsed), ...activeListingEligibilityWhere() } })
     await db.$transaction(async (tx) => {
       await tx.savedSearch.update({ where: { id: search.id }, data: { lastMatchCount: total, lastCheckedAt: new Date() } })
       await tx.notification.create({
