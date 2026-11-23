@@ -90,7 +90,7 @@ export function BusinessRecordsPanel() {
       if (!selected) throw new Error('Add a product before recording a sale')
       return apiPost('/api/my/sales', { idempotencyKey, channel, enquiryId: saleEnquiryId || null, items: [{ productId: selected.id, quantity: Number(saleQty), ...(salePrice.trim() ? { unitPrice: Number(salePrice) } : {}) }] })
     },
-    onSuccess: async () => { setSaleQty('1'); setSalePrice(''); setSaleRequestKey(''); setSaleEnquiryId(''); setError(''); await refresh() },
+    onSuccess: async () => { setSaleQty('1'); setSalePrice(''); setSaleRequestKey(''); setSaleEnquiryId(''); setError(''); await refresh(); if (stockHistoryProductId) await qc.invalidateQueries({ queryKey: ['business-stock-history', stockHistoryProductId] }) },
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not record sale'),
   })
   const linkSaleEnquiry = useMutation({
