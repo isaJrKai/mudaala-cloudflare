@@ -10,7 +10,7 @@ import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
 import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent } from '@/lib/search'
-import { activeListingExpiryFilter } from '@/lib/listing-visibility'
+import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 
@@ -173,12 +173,14 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     ? intent.sort
     : (searchText && query.sort === 'discovery' ? 'newest' : query.sort) ?? (searchText ? 'newest' : 'discovery')
 
-  const where: Prisma.ListingWhereInput = { status: { in: includeStatuses }, user: { is: publicListingOwnerWhere } }
-  // ACTIVE is a persisted state updated by the scheduled sweep; expiry itself
-  // is enforced here so a delayed sweep cannot surface stale public inventory.
-  if (includeStatuses.length === 1 && includeStatuses[0] === 'ACTIVE') {
-    Object.assign(where, activeListingExpiryFilter())
+  const where: Prisma.ListingWhereInput = {
+    ...(includeStatuses.length === 1 && includeStatuses[0] === 'ACTIVE'
+      ? activeListingEligibilityWhere()
+      : { status: { in: includeStatuses } }),
+    user: { is: publicListingOwnerWhere },
   }
+  // Use the same persisted-status + live-expiry predicate as Growth Coach and
+  // market-price snapshots, so a delayed sweep cannot surface stale offers.
 
   if (searchText) {
     // Every meaningful word must match, but each word may use customer-language

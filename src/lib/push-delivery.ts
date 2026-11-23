@@ -50,6 +50,8 @@ export async function deliverPushNotification(userId: string, notification: Noti
     data: {
       pushDeliveryAttempts: { increment: 1 },
       pushLastAttemptAt: now,
+      pushDeliveredAt: null,
+      pushLastError: null,
       pushDeliveryLeaseUntil: leaseUntil,
     },
   })
