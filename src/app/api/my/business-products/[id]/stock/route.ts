@@ -7,10 +7,6 @@ import { decodeCursor, encodeCursor } from '@/lib/pagination'
 type Context = { params: Promise<{ id: string }> }
 
 
-function conflict() {
-  throw new ApiError(409, 'This stock adjustment key has already been used for a different operation.')
-}
-
 export async function GET(request: Request, context: Context) {
   return route(async () => {
     const user = await requireSeller()
