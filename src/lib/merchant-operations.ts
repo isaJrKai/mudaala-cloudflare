@@ -7,8 +7,8 @@ type StockInput = z.infer<typeof stockMovementSchema>
 type SaleInput = z.infer<typeof saleCreateSchema>
 
 function sameStockOperation(
-  movement: { userId: string; productId: string; type: string; quantityDelta: { toString(): string }; note: string | null },
-  input: { userId: string; productId: string; type: string; quantityDelta: string; note: string | null },
+  movement: { userId: string; productId: string; type: string; quantityDelta: { toString(): string }; note: string | null; sourceChannel: string },
+  input: { userId: string; productId: string; type: string; quantityDelta: string; note: string | null; sourceChannel: string },
 ): boolean {
   return movement.userId === input.userId
     && movement.productId === input.productId
@@ -26,7 +26,7 @@ function stockKeyConflict(): never {
  * merchantId from an authenticated merchant identity, never client input.
  * The balance mutation, movement record and idempotency receipt are atomic.
  */
-export async function adjustMerchantStock(merchantId: string, productId: string, data: StockInput) {
+export async function adjustMerchantStock(merchantId: string, productId: string, data: StockInput, sourceChannel: 'APP' | 'TELEGRAM' | 'WHATSAPP' | 'PHONE' | 'IN_PERSON' | 'OTHER' = 'APP') {
   const add = data.type === 'RESTOCK' || data.type === 'RETURN'
     || ((data.type === 'ADJUSTMENT' || data.type === 'CORRECTION') && data.direction === 'ADD')
   const delta = add ? data.quantity : -data.quantity
@@ -36,6 +36,7 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
     type: data.type,
     quantityDelta: delta.toFixed(3),
     note: data.note?.trim() || null,
+    sourceChannel,
   }
 
   if (data.idempotencyKey) {
@@ -210,6 +211,7 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
               type: 'SALE',
               quantityDelta: (-quantity).toFixed(3),
               note: 'Recorded sale ' + created.id,
+              sourceChannel: data.channel === 'MUDAALA' ? 'APP' : data.channel,
             },
           })
         }
@@ -238,4 +240,44 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
     }
     throw error
   }
+}
+
+
+export async function updateSupplierAvailability(input: {
+  supplierId: string
+  itemId: string
+  update: unknown
+}) {
+  const data = supplierAvailabilityUpdateSchema.parse(input.update)
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + data.validHours * 60 * 60 * 1000)
+  const updated = await db.supplierCatalogueItem.updateMany({
+    where: { id: input.itemId, supplierId: input.supplierId, isActive: true },
+    data: {
+      availabilityStatus: data.availabilityStatus,
+      availableQuantity: data.availabilityStatus === 'IN_STOCK' ? data.availableQuantity : null,
+      availabilityConfirmedAt: now,
+      availabilityExpiresAt: expiresAt,
+    },
+  })
+  if (updated.count !== 1) throw new ApiError(404, 'Supplier product not found')
+  return db.supplierCatalogueItem.findFirstOrThrow({
+    where: { id: input.itemId, supplierId: input.supplierId },
+    select: {
+      id: true, title: true, unit: true, availabilityStatus: true,
+      availableQuantity: true, availabilityConfirmedAt: true, availabilityExpiresAt: true,
+      updatedAt: true,
+    },
+  })
+}
+
+export function effectiveSupplierAvailability(item: {
+  availabilityStatus: string
+  availabilityConfirmedAt?: Date | null
+  availabilityExpiresAt?: Date | null
+}, now = new Date()): string {
+  if (!item.availabilityConfirmedAt || !item.availabilityExpiresAt || item.availabilityExpiresAt <= now) {
+    return 'NEEDS_CONFIRMATION'
+  }
+  return item.availabilityStatus
 }
