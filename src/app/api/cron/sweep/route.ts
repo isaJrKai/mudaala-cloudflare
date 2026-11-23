@@ -11,6 +11,7 @@ import { headers } from 'next/headers'
 import { route, jsonOk, jsonError } from '@/lib/api'
 import { expireOverdueListings, notifyExpiringSoon } from '@/lib/listings'
 import { recordPriceSnapshots } from '@/lib/price-trends'
+import { retryPendingEnquiryMessages } from '@/lib/enquiry-delivery'
 
 function secretMatches(presented: string | null, configured: string | undefined): boolean {
   if (!configured || !presented) return false
@@ -37,6 +38,9 @@ export async function POST() {
     const expiring = await notifyExpiringSoon()
     // Daily price medians - same sweep, derived honestly from ACTIVE listings.
     const priceSnapshots = await recordPriceSnapshots()
-    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots })
+    // Enquiry message rows are the durable Telegram outbox; only a bounded
+    // due page is retried per maintenance sweep.
+    const enquiryDeliveries = await retryPendingEnquiryMessages(50)
+    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries })
   })
 }
