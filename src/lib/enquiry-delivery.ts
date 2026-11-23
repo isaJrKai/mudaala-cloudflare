@@ -77,8 +77,12 @@ export async function processEnquiryMessageDelivery(messageId: string): Promise<
 
     const token = process.env.TELEGRAM_BOT_TOKEN
     if (!token) throw new Error('Telegram bot is not configured')
+    const senderLabel = message.senderType === 'SHOPPER'
+      ? 'Sender: private Mudaala shopper'
+      : 'Seller reply'
     const text = 'Mudaala enquiry · ' + message.enquiry.listing.title
-      + '\nReference: ' + message.enquiry.id + '\n\n' + message.body
+      + '\nReference: ' + message.enquiry.id
+      + '\n' + senderLabel + '\n\n' + message.body
     const response = await fetch(telegramApiUrl(token, 'sendMessage'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
