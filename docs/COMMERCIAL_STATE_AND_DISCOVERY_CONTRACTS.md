@@ -42,6 +42,27 @@ engagement in PostgreSQL, reducing rows transferred to the Worker. Candidate
 retrieval still needs query-plan evidence, representative load tests and,
 if needed, a precomputed fair discovery pool before any hard cap is introduced.
 
+## Growth Coach scheduler and delivery boundaries
+
+- Merchant-local Growth Coach reminders are currently generated only from
+  08:00 through 18:59: routine opportunities at 08:00, 11:00 and 15:00, plus
+  inactivity reminders at one bounded hour between 09:00 and 18:00. This
+  creates a fixed overnight quiet window from 19:00 to 07:59.
+- Configurable merchant quiet hours, notification preferences and channel
+  choices are not yet implemented. In-app notifications remain available;
+  browser push is attempted only for an active, explicitly registered push
+  subscription. Do not describe the fixed window as configurable.
+- The scheduler enforces per-day dedupe keys and a four-notification cap.
+  Recorded business milestones are re-evaluated from durable events and shop
+  state; user-marked completion without a corresponding business event is
+  only suppressed for the current dedupe window.
+- Push `DELIVERED` currently means the push provider accepted the request, not
+  that a browser displayed it or a person opened it. Display/open evidence
+  remains a separate measurement requirement.
+- Telegram enquiry delivery uses a persisted, leased message outbox with
+  bounded retries. Provider timeouts can still produce at-least-once delivery;
+  exactly-once external messaging is not claimed.
+
 ## Price intelligence
 
 The current chart is a broad category asking-price indicator grouped by
@@ -59,8 +80,8 @@ label and show sample coverage honestly.
 - Define and evaluate a qualified impression event contract for discovery.
 - Collect query-plan and catalogue-scale load evidence for the full-candidate
   ranker.
-- Add a durable outbound delivery queue for Telegram and other external channels.
 - Extract remaining reusable merchant operations into shared permission-checked
   application services used by web, Telegram and later Hermes.
-- Give the Growth Coach scheduler persisted delivery outcomes, independent
-  retries and controlled merchant batches.
+- Complete configurable quiet-hours/channel-preference controls and physical-device
+  delivery evidence; add scheduler acceptance tests for completion lifecycle and
+  end-to-end notification outcomes.

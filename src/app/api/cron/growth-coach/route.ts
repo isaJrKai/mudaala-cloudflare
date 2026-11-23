@@ -6,9 +6,10 @@ import { db } from '@/lib/db'
 import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { productPostGapStage, recommendMerchantActions } from '@/lib/merchant-growth'
 import { deliverPushNotification, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS } from '@/lib/push-delivery'
+import { GROWTH_COACH_DAILY_CAP, GROWTH_COACH_INACTIVITY_HOURS, GROWTH_COACH_SCHEDULED_HOURS, canCreateGrowthCoachNotification, isGrowthCoachQuietHour } from '@/lib/growth-coach-policy'
 
 const SCHEDULED_HOURS = new Set([8, 11, 15])
-const DAILY_GROWTH_CAP = 4
+const GROWTH_COACH_DAILY_CAP = 4
 const INACTIVITY_HOURS = [9, 10, 12, 13, 14, 16, 17, 18]
 const MERCHANT_BATCH_SIZE = 50
 const SNOOZE_BATCH_SIZE = 100
@@ -277,14 +278,14 @@ export async function POST() {
         })
 
       const growthCount = countByUser.get(merchant.id) ?? 0
-      if (growthCount >= DAILY_GROWTH_CAP) {
+      if (growthCount >= GROWTH_COACH_DAILY_CAP) {
         skipped += 1
         continue
       }
 
       if (SCHEDULED_HOURS.has(local.hour) && recommendations.length > 0) {
         const sentKeys = sentKeysByUser.get(merchant.id) ?? new Set<string>()
-        const next = recommendations.find((item) => !sentKeys.has(`growth:${local.day}:${item.key}`))
+        const next = recommendations.find((item) => canCreateGrowthCoachNotification(growthCount, sentKeys, `growth:${local.day}:${item.key}`))
         if (next) {
           const dedupeKey = `growth:${local.day}:${next.key}`
           const result = await db.notification.createMany({
@@ -329,11 +330,11 @@ export async function POST() {
           : 0
         const inactivityStage = productPostGapStage(postAgeDays)
 
-        if (inactivityStage !== null && local.hour === inactivityHour(merchant.id, local.day)) {
+        if (!isGrowthCoachQuietHour(local.hour) && inactivityStage !== null && local.hour === inactivityHour(merchant.id, local.day)) {
           const postAnchor = latestProductPost!.toISOString()
           const dedupeKey = `growth:post-gap:${postAnchor}:${inactivityStage}d`
           const sentKeys = sentKeysByUser.get(merchant.id) ?? new Set<string>()
-          if (!sentKeys.has(dedupeKey) && (countByUser.get(merchant.id) ?? 0) < DAILY_GROWTH_CAP) {
+          if (canCreateGrowthCoachNotification(countByUser.get(merchant.id) ?? 0, sentKeys, dedupeKey)) {
             const reminder = inactivityStage === 3
             ? {
                 title: 'It has been a few days since your last post',
