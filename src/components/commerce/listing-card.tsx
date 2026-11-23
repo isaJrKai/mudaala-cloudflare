@@ -4,7 +4,7 @@
 // price in large bold type; area, quantity and time posted sit on one plain
 // meta line ("Nakasero · 20 min ago"). On phones the card is a ROW with a
 // small photo on the side; in desktop grids it stacks into a compact block.
-// Photos: object-fit cover, 8px max radius, 1px border, no shadows. A
+// Photos: object-fit cover, one outer card boundary, no inner photo frame or shadows. A
 // missing photo shows the neutral grey tile (category name + camera icon),
 // never a stock or generated image. Buyers open the product to start a Mudaala enquiry.
 
@@ -21,6 +21,7 @@ import { useSession } from '@/hooks/use-session'
 import { apiFetch } from '@/lib/client'
 import type { Listing, ListingShopOwner } from '@/lib/client'
 import { listingThumbnailUrl } from '@/lib/image'
+import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { cn } from '@/lib/utils'
 
 interface ListingCardProps {
@@ -38,9 +39,8 @@ interface ListingCardProps {
   distanceLabel?: string
 }
 
-// Photo rules for every card: cover fit, no shadows. The wrapper carries the
-// 1px border and the 8px max radius; the image itself is square-cornered
-// inside it.
+// Photo rules for every card: cover fit, no shadows or nested image frame.
+ // The card image wrapper owns the single outer edge.
 function ListingPhoto({ listing, className }: { listing: Listing; className?: string }) {
   if (listing.photos.length > 0) {
     const original = listing.photos[0]
@@ -63,16 +63,6 @@ function ListingPhoto({ listing, className }: { listing: Listing; className?: st
   // PLACEHOLDER RULE - no photo yet: the neutral tile (flat grey, category
   // name, small camera icon), never a stock or illustrated stand-in.
   return <PlaceholderTile category={listing.category} className={className} />
-}
-
-// A real discount exists only when the "was" price beats the current one.
-function isDiscounted(listing: Pick<Listing, 'price' | 'compareAtPrice'>): boolean {
-  return listing.price !== null && listing.compareAtPrice !== null && listing.compareAtPrice > listing.price
-}
-
-function discountPercent(listing: Pick<Listing, 'price' | 'compareAtPrice'>): number | null {
-  if (!isDiscounted(listing) || listing.price === null || listing.compareAtPrice === null) return null
-  return Math.round(((listing.compareAtPrice - listing.price) / listing.compareAtPrice) * 100)
 }
 
 // The heart - "I want to find this again". Stored on this phone like the
@@ -143,26 +133,29 @@ export function HeartButton({
 // The name + price lead. Tabular numbers keep the UGX digits aligned across
 // a feed of cards.
 function PriceLead({ listing, large, compact }: { listing: Listing; large?: boolean; compact?: boolean }) {
-  const discounted = isDiscounted(listing)
-  const percentOff = discountPercent(listing)
   if (listing.type === 'OFFER') {
+    const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
     return (
-      <div className={cn('mt-1.5 inline-flex max-w-full items-baseline gap-x-1.5 overflow-hidden', compact ? 'flex-nowrap' : 'flex-wrap')}>
-        <p className={cn('max-w-full truncate font-extrabold leading-none text-foreground tabular-nums', compact ? 'whitespace-nowrap text-[12px] tracking-tight' : large ? 'text-lg' : 'text-base')}>
+      <div className="mt-1.5 min-w-0 space-y-0.5">
+        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-sm' : large ? 'text-lg' : 'text-base')}>
           {formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
-          {listing.priceNegotiable && listing.price !== null ? (
-            <span className="ml-1 text-xs font-normal text-muted-foreground">{copy.common.negotiableShort}</span>
-          ) : null}
         </p>
-        {discounted ? (
-          <>
-            <span className="text-xs text-muted-foreground line-through tabular-nums">
-              {formatPrice(listing.compareAtPrice, null, listing.currency)}
-            </span>
-            <span className="text-[10px] font-semibold text-emerald-800">
-              −{percentOff}%
-            </span>
-          </>
+        {priceSummary.isDiscounted || listing.priceNegotiable ? (
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px]">
+            {priceSummary.isDiscounted ? (
+              <>
+                <span className="text-muted-foreground line-through tabular-nums">
+                  {formatPrice(listing.compareAtPrice, null, listing.currency)}
+                </span>
+                {priceSummary.discountPercent !== null ? (
+                  <span className="font-semibold text-emerald-800">{priceSummary.discountPercent}% off</span>
+                ) : null}
+              </>
+            ) : null}
+            {listing.priceNegotiable ? (
+              <span className="text-muted-foreground">{copy.common.negotiableShort}</span>
+            ) : null}
+          </div>
         ) : null}
       </div>
     )
@@ -209,10 +202,8 @@ export function ListingCard({ listing, onOpen, actions, showStatus, onOpenShop, 
       <button type="button" onClick={() => onOpen(listing.id)} className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
         <div className="flex gap-3 p-2.5">
           {/* Photo - small, on the side, its own 1px border and 8px radius */}
-          <div className="relative size-24 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-secondary p-1.5 sm:size-28 sm:p-2">
-            <div className="relative size-full overflow-hidden rounded-md border border-border/70 bg-background">
-              <ListingPhoto listing={listing} />
-            </div>
+          <div className="relative size-24 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-secondary sm:size-28">
+            <ListingPhoto listing={listing} />
             <span className="absolute left-1 top-1">
               <TypeBadge type={listing.type} />
             </span>
@@ -295,10 +286,8 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
         {/* Photo: a bordered 96px tile beside the text on phones, the card's
             full-width top on desktop. No zoom-on-hover - the picture sells,
             it does not perform. */}
-        <div className="relative aspect-[4/3] w-full overflow-hidden border-b bg-secondary p-2 sm:p-2.5">
-          <div className="relative size-full overflow-hidden border border-border/80 bg-background">
-            <ListingPhoto listing={listing} />
-          </div>
+        <div className="relative aspect-[4/3] w-full overflow-hidden border-b bg-secondary">
+          <ListingPhoto listing={listing} />
           <button type="button" onClick={() => onOpen(listing.id)} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
             <TypeBadge type={listing.type} />
