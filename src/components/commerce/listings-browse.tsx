@@ -360,20 +360,6 @@ export function ListingsBrowse() {
           No products listed in this category yet.
         </p>
       )}
-      <SpecialOffersSection
-        title={`${group.label} offers`}
-        items={group.items.filter((item) =>
-          item.type === 'OFFER'
-          && item.compareAtPrice !== null
-          && item.price !== null
-          && item.compareAtPrice > item.price,
-        )}
-        shopLabels={shopLabels}
-        distanceLabels={distanceLabels}
-        onOpen={(id) => navigate({ name: 'listing', id })}
-        onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
-        onAdd={addToBasket}
-      />
       {group.shops.length > 0 ? (
         <div className="space-y-3 border-t border-border/60 pt-3">
           <ExploreShopsSection
@@ -807,56 +793,6 @@ function ExploreShowroomsSection({
               </span>
             </span>
           </button>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function SpecialOffersSection({
-  title,
-  items,
-  shopLabels,
-  distanceLabels,
-  onOpen,
-  onOpenShop,
-  onAdd,
-}: {
-  title: string
-  items: ListingsPage['items']
-  shopLabels: Map<string, string>
-  distanceLabels: Map<string, string>
-  onOpen: (id: string) => void
-  onOpenShop: (shopId: string) => void
-  onAdd: (listing: Listing & { user?: ListingShopOwnerT }) => boolean | void
-}) {
-  if (items.length === 0) return null
-  const sortedItems = [...items].sort((a, b) => {
-    const discountA = a.compareAtPrice && a.price !== null
-      ? (a.compareAtPrice - a.price) / a.compareAtPrice
-      : 0
-    const discountB = b.compareAtPrice && b.price !== null
-      ? (b.compareAtPrice - b.price) / b.compareAtPrice
-      : 0
-    return discountB - discountA
-  })
-  return (
-    <section className="min-w-0 space-y-3 py-1" aria-label={title}>
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
-        <span className="text-[11px] text-muted-foreground">Biggest discounts first</span>
-      </div>
-      <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-        {sortedItems.slice(0, 6).map((listing) => (
-          <ListingBlock
-            key={listing.id}
-            listing={listing}
-            shopLabel={shopLabels.get(listing.id)}
-            distanceLabel={distanceLabels.get(listing.id)}
-            onOpen={onOpen}
-            onOpenShop={onOpenShop}
-            onAdd={onAdd}
-          />
         ))}
       </div>
     </section>
