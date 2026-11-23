@@ -1490,7 +1490,7 @@ async function main() {
     // only this run's fixtures will remain in the sample.
     await db.listing.updateMany({ where: { status: 'ACTIVE', type: 'OFFER', category: 'electronics', unit: 'piece', currency: 'UGX' }, data: { status: 'ARCHIVED' } })
     await db.listing.updateMany({ where: { status: 'ACTIVE', type: 'OFFER', category: 'food-groceries', unit: 'kg', currency: 'UGX' }, data: { status: 'ARCHIVED' } })
-    const trendsToday = new Date().toISOString().slice(0, 10)
+    const trendsToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
     await db.priceSnapshot.deleteMany({ where: { date: trendsToday, category: { in: ['electronics', 'food-groceries'] }, unit: { in: ['piece', 'kg'] }, currency: 'UGX' } })
 
     // Transport guards first: every Home endpoint is signed-in only.
