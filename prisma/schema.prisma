@@ -836,6 +836,7 @@ model Sale {
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   status    String     @default("COMPLETED") // COMPLETED | VOIDED
   idempotencyKey String?
+  requestFingerprint String?
   channel   String     @default("OTHER") // MUDAALA | WHATSAPP | PHONE | IN_PERSON | OTHER
   currency  String     @default("UGX")
   soldAt    DateTime   @default(now())
@@ -916,6 +917,7 @@ model StockMovement {
   saleId      String?
   sale        Sale?           @relation(fields: [saleId], references: [id], onDelete: SetNull)
   type        String // OPENING | RESTOCK | SALE | RETURN | ADJUSTMENT | DAMAGE | CORRECTION
+  idempotencyKey String? @unique
   quantityDelta Decimal       @db.Decimal(14, 3) // positive adds stock; negative removes stock
   note        String?
   createdAt   DateTime        @default(now())

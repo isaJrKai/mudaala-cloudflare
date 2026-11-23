@@ -1,6 +1,7 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
-import { saleCreateSchema } from '@/lib/business-records'
+import { saleCreateSchema, saleRequestFingerprint } from '@/lib/business-records'
+import { decodeCursor, encodeCursor } from '@/lib/pagination'
 
 type SaleForResponse = {
   id: string
@@ -73,16 +74,37 @@ export async function GET(request: Request) {
     const takeRaw = Number(url.searchParams.get('limit') || 50)
     const take = Number.isInteger(takeRaw) ? Math.min(100, Math.max(1, takeRaw)) : 50
     const unattributedOnly = url.searchParams.get('unattributed') === 'true'
+    const rawCursor = url.searchParams.get('cursor')
+    const cursor = rawCursor ? decodeCursor(rawCursor, 3) : null
+    if (rawCursor && !cursor) throw new ApiError(400, 'Invalid sales-history cursor')
+    const soldAt = cursor ? new Date(cursor[0]!) : null
+    const createdAt = cursor ? new Date(cursor[1]!) : null
+    if ((soldAt && Number.isNaN(soldAt.getTime())) || (createdAt && Number.isNaN(createdAt.getTime()))) {
+      throw new ApiError(400, 'Invalid sales-history cursor')
+    }
     const sales = await db.sale.findMany({
       where: {
         userId: user.id,
         ...(unattributedOnly ? { status: 'COMPLETED', attribution: 'UNATTRIBUTED' } : {}),
+        ...(cursor && soldAt && createdAt ? {
+          OR: [
+            { soldAt: { lt: soldAt } },
+            { soldAt, createdAt: { lt: createdAt } },
+            { soldAt, createdAt, id: { lt: cursor[2]! } },
+          ],
+        } : {}),
       },
       include: { items: true, confirmations: { orderBy: { createdAt: 'desc' }, take: 1 } },
-      orderBy: [{ soldAt: 'desc' }, { createdAt: 'desc' }],
-      take,
+      orderBy: [{ soldAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
     })
-    return jsonOk({ sales: sales.map((sale) => serializeSale(sale)) })
+    const hasMore = sales.length > take
+    const page = hasMore ? sales.slice(0, take) : sales
+    const last = page[page.length - 1]
+    return jsonOk({
+      sales: page.map((sale) => serializeSale(sale)),
+      nextCursor: hasMore && last ? encodeCursor([last.soldAt.toISOString(), last.createdAt.toISOString(), last.id]) : null,
+    })
   })
 }
 
@@ -90,6 +112,7 @@ export async function POST(request: Request) {
   return route(async () => {
     const user = await requireSeller()
     const data = await parseBody(request, saleCreateSchema)
+    const fingerprint = saleRequestFingerprint(data)
     const productIds = data.items.map((item) => item.productId)
     let result
     try {
@@ -100,8 +123,8 @@ export async function POST(request: Request) {
             include: { items: true },
           })
           if (previous) {
-            if ((previous.enquiryId ?? null) !== (data.enquiryId ?? null)) {
-              throw new ApiError(409, 'This request key has already been used for a sale with different enquiry attribution.')
+            if (!previous.requestFingerprint || previous.requestFingerprint !== fingerprint) {
+              throw new ApiError(409, 'This request key has already been used with different or unverifiable sale details. Create a new key for a new sale.')
             }
             return { sale: previous, replayed: true }
           }
@@ -152,6 +175,7 @@ export async function POST(request: Request) {
           data: {
             userId: user.id,
             idempotencyKey: data.idempotencyKey ?? null,
+            requestFingerprint: data.idempotencyKey ? fingerprint : null,
             channel: data.channel,
             currency: products[0]!.currency,
             soldAt: data.soldAt ? new Date(data.soldAt) : new Date(),
@@ -201,8 +225,8 @@ export async function POST(request: Request) {
           include: { items: true },
         })
         if (previous) {
-          if ((previous.enquiryId ?? null) !== (data.enquiryId ?? null)) {
-            throw new ApiError(409, 'This request key has already been used for a sale with different enquiry attribution.')
+          if (!previous.requestFingerprint || previous.requestFingerprint !== fingerprint) {
+            throw new ApiError(409, 'This request key has already been used with different or unverifiable sale details. Create a new key for a new sale.')
           }
           return jsonOk({ sale: serializeSale(previous), replayed: true })
         }

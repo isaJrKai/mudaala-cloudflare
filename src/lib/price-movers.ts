@@ -66,6 +66,10 @@ export function pickMovers(rows: MoverRow[], categoryLabel: (key: string) => str
     const last = sorted[sorted.length - 1]
     if (first.date === last.date) continue
     if (first.sampleSize < MOVER_MIN_SAMPLE || last.sampleSize < MOVER_MIN_SAMPLE) continue
+    // Zero-price listings are valid inputs elsewhere, but a percentage move
+    // from a zero baseline is undefined and must never become market evidence.
+    if (!Number.isFinite(first.medianPrice) || !Number.isFinite(last.medianPrice)
+      || first.medianPrice <= 0 || last.medianPrice < 0) continue
 
     const pct = Math.round(((last.medianPrice - first.medianPrice) / first.medianPrice) * 100)
     if (Math.abs(pct) < MOVER_MIN_PCT) continue
