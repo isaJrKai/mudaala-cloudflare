@@ -16,6 +16,7 @@ function sameStockOperation(
     && movement.type === input.type
     && Number(movement.quantityDelta).toFixed(3) === Number(input.quantityDelta).toFixed(3)
     && movement.note === input.note
+    && movement.sourceChannel === input.sourceChannel
 }
 
 function stockKeyConflict(): never {
