@@ -674,6 +674,9 @@ model SupplierCatalogueItem {
   photos              String   @default("[]") // JSON array of photo URLs
   unit                String?  // supplier's natural selling unit, e.g. carton, bale, sack
   availabilityStatus  String   @default("AVAILABLE_ON_ORDER") // IN_STOCK | AVAILABLE_ON_ORDER | OUT_OF_STOCK
+  availableQuantity    Decimal? @db.Decimal(14, 3)
+  availabilityConfirmedAt DateTime?
+  availabilityExpiresAt DateTime?
   isPublicPreview     Boolean  @default(true) // Only a teaser; price and terms are always private.
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
@@ -845,7 +848,7 @@ model Sale {
   status    String     @default("COMPLETED") // COMPLETED | VOIDED
   idempotencyKey String?
   requestFingerprint String?
-  channel   String     @default("OTHER") // MUDAALA | WHATSAPP | PHONE | IN_PERSON | OTHER
+  channel   String     @default("OTHER") // MUDAALA | WHATSAPP | TELEGRAM | PHONE | IN_PERSON | OTHER
   currency  String     @default("UGX")
   soldAt    DateTime   @default(now())
   notes     String?
@@ -925,6 +928,7 @@ model StockMovement {
   saleId      String?
   sale        Sale?           @relation(fields: [saleId], references: [id], onDelete: SetNull)
   type        String // OPENING | RESTOCK | SALE | RETURN | ADJUSTMENT | DAMAGE | CORRECTION
+  sourceChannel String @default("APP") // APP | TELEGRAM | WHATSAPP | PHONE | IN_PERSON | OTHER
   idempotencyKey String? @unique
   quantityDelta Decimal       @db.Decimal(14, 3) // positive adds stock; negative removes stock
   note        String?
