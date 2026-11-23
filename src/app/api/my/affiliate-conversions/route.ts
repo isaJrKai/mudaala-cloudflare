@@ -115,7 +115,7 @@ export async function POST(request: Request) {
         },
       })
       await tx.affiliateConversionEvent.create({
-        data: { conversionId: conversion.id, actorId: merchant.id, eventType: 'CONFIRMED', reason: 'Merchant reported a completed sale and confirmed the partner referral.' },
+        data: { conversionId: conversion.id, actorId: merchant.id, eventType: 'SALE_RECORDED', reason: 'Merchant reported a completed sale from the partner referral; buyer confirmation is a separate step.' },
       })
       await tx.notification.create({
         data: {

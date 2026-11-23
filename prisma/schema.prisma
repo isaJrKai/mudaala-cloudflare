@@ -604,7 +604,7 @@ model AffiliateConversionEvent {
   conversion   AffiliateConversion @relation(fields: [conversionId], references: [id], onDelete: Cascade)
   actorId      String?
   actor        User?    @relation("AffiliateConversionActor", fields: [actorId], references: [id], onDelete: SetNull)
-  eventType    String // CONFIRMED | CLEARED | PAID | DISPUTED | REVERSED
+  eventType    String // SALE_RECORDED | BUYER_CONFIRMED | CLEARED | PAID | DISPUTED | REVERSED
   reason       String?
   metadata     Json?
   createdAt    DateTime @default(now())
