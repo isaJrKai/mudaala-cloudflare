@@ -1583,15 +1583,19 @@ async function main() {
     ok('freshness tip disappears after renewal', renewedHome.json?.staleCount === 0)
 
     // ---- Price trends ----
-    // Median needs sampleSize >= 5: nico adds 3 more electronics pieces.
+    // A sample of five listings from two sellers is NOT five independent
+    // sellers. Each median fixture must be published by a distinct shop.
     for (const price of [2000, 3000, 4000]) {
+      const priceSeller: Jar = { cookie: '' }
+      const priceSellerReg = await register(priceSeller, ugPhone(), `Price Trend Seller ${price}`, 'demo1234', 'UG')
+      ok(`price seller @${price} registers (precondition)`, priceSellerReg.status === 201 || priceSellerReg.status === 200)
       const made = await call(
         'POST',
         '/api/listings',
-        { ...validListing, type: 'OFFER', title: `Home test combo ${price}`, description: 'Test combo listing for price medians.', category: 'electronics', price, currency: 'UGX', unit: 'piece', quantity: 10, country: 'UG', county: 'Kampala', area: 'Test Area', contactPhone: '+256777123456' },
-        nico,
+        { ...validListing, type: 'OFFER', title: `Home test combo ${price}`, description: 'Independent seller fixture for price medians.', category: 'electronics', price, currency: 'UGX', unit: 'piece', quantity: 10, country: 'UG', county: 'Kampala', area: 'Test Area', contactPhone: '+256777123456' },
+        priceSeller,
       )
-      ok(`combo listing @${price} published (precondition)`, made.status === 201)
+      ok(`combo listing @${price} published by an independent seller (precondition)`, made.status === 201)
     }
     // A second combo with only 2 listings must NOT produce a snapshot.
     for (const price of [5000, 6000]) {
@@ -1617,7 +1621,7 @@ async function main() {
       ok('sweep with valid secret → 200 and reports snapshots', sweep.status === 200 && typeof sweep.json?.priceSnapshots === 'number')
       ok('sweep recorded the qualifying combo (>=1 snapshot)', (sweep.json?.priceSnapshots ?? 0) >= 1)
 
-      const today = new Date().toISOString().slice(0, 10)
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
       const comboRow = await db.priceSnapshot.findUnique({
         where: { date_category_unit_currency: { date: today, category: 'electronics', unit: 'piece', currency: 'UGX' } },
       })
@@ -1632,12 +1636,15 @@ async function main() {
       const rowsAfter = await db.priceSnapshot.count({ where: { date: today, category: 'electronics', unit: 'piece', currency: 'UGX' } })
       ok('re-running the sweep stays idempotent (still 1 row)', resweep.status === 200 && rowsAfter === 1)
 
-      // Even-count median: a 6th listing re-computes in place.
+      // Even-count median: a 6th independent shop re-computes the sample in place.
+      const sixthPriceSeller: Jar = { cookie: '' }
+      const sixthSellerReg = await register(sixthPriceSeller, ugPhone(), 'Price Trend Seller 5000', 'demo1234', 'UG')
+      ok('sixth independent price seller registers (precondition)', sixthSellerReg.status === 201 || sixthSellerReg.status === 200)
       await call(
         'POST',
         '/api/listings',
-        { ...validListing, type: 'OFFER', title: 'Home test combo 5000', description: 'Test listing for the even-count median.', category: 'electronics', price: 5000, currency: 'UGX', unit: 'piece', quantity: 10, country: 'UG', county: 'Kampala', area: 'Test Area', contactPhone: '+256777123456' },
-        nico,
+        { ...validListing, type: 'OFFER', title: 'Home test combo 5000', description: 'Sixth independent seller fixture for the even-count median.', category: 'electronics', price: 5000, currency: 'UGX', unit: 'piece', quantity: 10, country: 'UG', county: 'Kampala', area: 'Test Area', contactPhone: '+256777123456' },
+        sixthPriceSeller,
       )
       await call('POST', '/api/cron/sweep', undefined, undefined, { 'x-cron-secret': cronSecret })
       const evenRow = await db.priceSnapshot.findUnique({
@@ -1648,7 +1655,7 @@ async function main() {
       // Trends endpoint: hana's top category (posts + saves) carries the line.
       const trends = await call('GET', '/api/price-trends', undefined, hana)
       ok('GET /api/price-trends signed in → 200', trends.status === 200)
-      ok('trends are labeled "Based on Mudaala listings"', trends.json?.source === 'Based on Mudaala listings')
+      ok('trends are labeled as eligible public offers', trends.json?.source === 'Based on eligible public Mudaala offers')
       const hanaSeries = (trends.json?.series ?? []).find((s: { category: string }) => s.category === 'electronics')
       ok('hana gets a series for electronics/piece/UGX', hanaSeries?.unit === 'piece' && hanaSeries?.currency === 'UGX')
       const todayPoint = hanaSeries?.points?.find((p: { date: string }) => p.date === today)
