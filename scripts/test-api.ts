@@ -1597,8 +1597,8 @@ async function main() {
       )
       ok(`combo listing @${price} published by an independent seller (precondition)`, made.status === 201)
     }
-    // A second combo with only 2 listings must NOT produce a snapshot.
-    for (const price of [5000, 6000]) {
+    // Five offers from one seller still count as one independent seller.
+    for (const price of [5000, 5500, 6000, 6500, 7000]) {
       await call(
         'POST',
         '/api/listings',
@@ -1629,7 +1629,7 @@ async function main() {
       const thinRow = await db.priceSnapshot.findUnique({
         where: { date_category_unit_currency: { date: today, category: 'food-groceries', unit: 'kg', currency: 'UGX' } },
       })
-      ok('combo with sampleSize < 5 recorded NO snapshot', thinRow === null)
+      ok('five offers from one seller recorded NO independent-seller snapshot', thinRow === null)
 
       // Idempotency: rerunning the sweep never duplicates rows.
       const resweep = await call('POST', '/api/cron/sweep', undefined, undefined, { 'x-cron-secret': cronSecret })
