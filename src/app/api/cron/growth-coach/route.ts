@@ -364,6 +364,7 @@ export async function POST() {
             countByUser.set(merchant.id, (countByUser.get(merchant.id) ?? 0) + 1)
           }
         }
+        }
       } catch (error) {
         merchantFailures++
         console.warn('[growth-coach] merchant processing failed', error instanceof Error ? error.name : 'unknown error')
