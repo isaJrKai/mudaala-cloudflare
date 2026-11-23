@@ -35,6 +35,7 @@ import { ErrorState } from './listings-browse'
 import { EmptyState } from './empty-state'
 import { copy } from '@/lib/copy'
 import { cn } from '@/lib/utils'
+import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
 
@@ -182,6 +183,9 @@ export function ListingDetail({ id }: { id: string }) {
 
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const sharePriceLabel = listing.price !== null ? formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency) : null
+  const priceSummary = listing.type === 'OFFER' && !selectedVariant
+    ? getListingPriceSummary(listing.price, listing.compareAtPrice)
+    : null
   const shopDisplayName = listing.user.profile?.businessName?.trim() || listing.user.name
   const shopPhoto = listing.user.profile?.photoUrl ?? null
   const directionsUrl = mapsSearchUrl({
@@ -253,17 +257,18 @@ export function ListingDetail({ id }: { id: string }) {
             <p className="text-2xl font-bold text-primary tabular-nums">
               {formatPrice(displayedPrice, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
             </p>
-            {/* A real discount: the struck-through "was" price says exactly what
-                it is - no fake crossed-out prices can render here, because the
-                API rejects old prices that are not higher than the current one. */}
-            {!selectedVariant && listing.price !== null && listing.compareAtPrice !== null && listing.compareAtPrice > listing.price ? (
+            {/* The reference price is seller-entered; validation checks the
+                arithmetic but does not independently verify historical pricing. */}
+            {priceSummary?.isDiscounted ? (
               <>
                 <span className="text-sm text-muted-foreground line-through tabular-nums">
                   {copy.common.was} {formatPrice(listing.compareAtPrice, null, listing.currency)}
                 </span>
-                <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-600/20 tabular-nums">
-                  −{Math.round(((listing.compareAtPrice - listing.price) / listing.compareAtPrice) * 100)}%
-                </span>
+                {priceSummary.discountPercent !== null ? (
+                  <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20 tabular-nums">
+                    {priceSummary.discountPercent}% off
+                  </span>
+                ) : null}
               </>
             ) : null}
             {listing.priceNegotiable ? <span className="text-sm text-muted-foreground">{copy.common.negotiable}</span> : null}
