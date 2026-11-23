@@ -109,6 +109,7 @@ export async function POST() {
     })
     const dueSnoozes = await db.notification.updateMany({
       where: {
+        id: { in: dueNotifications.map((item) => item.id) },
         category: 'GROWTH',
         snoozedUntil: { lte: now },
         archivedAt: null,
@@ -123,6 +124,25 @@ export async function POST() {
           console.warn('[growth-coach] snooze push delivery failed', error instanceof Error ? error.message : 'unknown error'),
         )
       }
+    }
+
+    const retryCandidates = await db.notification.findMany({
+      where: {
+        category: 'GROWTH',
+        id: { notIn: dueNotifications.map((item) => item.id) },
+        pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
+        pushDeliveryAttempts: { lt: PUSH_MAX_ATTEMPTS },
+        pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_RETRY_DELAY_MS) },
+        createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
+      },
+      orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],
+      take: PUSH_RETRY_BATCH_SIZE,
+      select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+    })
+    for (const notification of retryCandidates) {
+      await deliverPushNotification(notification.userId, notification).catch((error) =>
+        console.warn('[growth-coach] push retry failed', error instanceof Error ? error.name : 'unknown error'),
+      )
     }
 
     // Rotate through fixed-size merchant pages rather than loading the entire
@@ -221,7 +241,8 @@ export async function POST() {
         const posterShareInitiated = latestEvent(events, 'POSTER_SHARE_INITIATED')
         const latestPhotoAdded = latestEvent(events, 'PRODUCT_PHOTO_ADDED')
         const latestPhotoShare = latestEvent(events, 'PRODUCT_PHOTOS_SHARE_INITIATED')
-        const photoShareAt = latestPhotoShare?.entityId === latestPhotoAdded?.entityId
+        const photoShareAt = latestPhotoShare && latestPhotoAdded
+          && latestPhotoShare.entityId === latestPhotoAdded.entityId
           && latestPhotoShare.createdAt >= latestPhotoAdded.createdAt
           ? latestPhotoShare.createdAt : null
         const photoListing = merchant.listings.find((listing) => listing.id === latestPhotoAdded?.entityId)
@@ -289,22 +310,22 @@ export async function POST() {
       // Re-engage around meaningful product-post gaps, not merely days the
       // merchant did not open the dashboard. A shop can be active in Mudaala
       // and still need a prompt to publish something fresh.
-      const latestProductPost = [
-        merchant.growthEvents.find((event) => event.eventType === 'PRODUCT_CREATED')?.createdAt ?? null,
-        merchant.listings[0]?.publishedAt ?? null,
-      ].filter((date): date is Date => date !== null)
+        const latestProductPost = [
+          latestEvent(events, 'PRODUCT_CREATED')?.createdAt ?? null,
+          merchant.listings[0]?.publishedAt ?? null,
+        ].filter((date): date is Date => date !== null)
         .sort((a, b) => b.getTime() - a.getTime())[0] ?? null
-      const postAgeDays = latestProductPost
-        ? Math.max(0, localDayOrdinal(now, timezone) - localDayOrdinal(latestProductPost, timezone))
-        : 0
-      const inactivityStage = productPostGapStage(postAgeDays)
+        const postAgeDays = latestProductPost
+          ? Math.max(0, localDayOrdinal(now, timezone) - localDayOrdinal(latestProductPost, timezone))
+          : 0
+        const inactivityStage = productPostGapStage(postAgeDays)
 
-      if (inactivityStage !== null && local.hour === inactivityHour(merchant.id, local.day)) {
-        const postAnchor = latestProductPost!.toISOString()
-        const dedupeKey = `growth:post-gap:${postAnchor}:${inactivityStage}d`
-        const sentKeys = sentKeysByUser.get(merchant.id) ?? new Set<string>()
-        if (!sentKeys.has(dedupeKey) && (countByUser.get(merchant.id) ?? 0) < DAILY_GROWTH_CAP) {
-          const reminder = inactivityStage === 3
+        if (inactivityStage !== null && local.hour === inactivityHour(merchant.id, local.day)) {
+          const postAnchor = latestProductPost!.toISOString()
+          const dedupeKey = `growth:post-gap:${postAnchor}:${inactivityStage}d`
+          const sentKeys = sentKeysByUser.get(merchant.id) ?? new Set<string>()
+          if (!sentKeys.has(dedupeKey) && (countByUser.get(merchant.id) ?? 0) < DAILY_GROWTH_CAP) {
+            const reminder = inactivityStage === 3
             ? {
                 title: 'It has been a few days since your last post',
                 body: 'Your last product post was 3 days ago. Add a fresh item or update its photos so nearby customers have something new to discover.',
@@ -345,9 +366,6 @@ export async function POST() {
             countByUser.set(merchant.id, (countByUser.get(merchant.id) ?? 0) + 1)
           }
         }
-      }
-    }
-
       } catch (error) {
         merchantFailures++
         console.warn('[growth-coach] merchant processing failed', error instanceof Error ? error.name : 'unknown error')
@@ -355,14 +373,7 @@ export async function POST() {
     }
 
     const nextCursor = merchants.length === MERCHANT_BATCH_SIZE ? merchants[merchants.length - 1]!.id : ''
-    const cursorAdvanced = previousCursor !== null
-      ? (await db.appSetting.updateMany({
-          where: { key: GROWTH_CURSOR_KEY, value: previousCursor },
-          data: { value: nextCursor },
-        })).count === 1
-      : await db.appSetting.create({ data: { key: GROWTH_CURSOR_KEY, value: nextCursor } })
-        .then(() => true)
-        .catch((error) => (error as { code?: string })?.code === 'P2002' ? false : Promise.reject(error))
+    const cursorAdvanced = await persistGrowthCursor(previousCursor, nextCursor)
 
     return jsonOk({
       merchantsChecked: merchants.length,
@@ -370,6 +381,7 @@ export async function POST() {
       snoozesReactivated: dueSnoozes.count,
       merchantsAtDailyCap: skipped,
       merchantFailures,
+      pushRetriesConsidered: retryCandidates.length,
       cursorAdvanced,
     })
   })
