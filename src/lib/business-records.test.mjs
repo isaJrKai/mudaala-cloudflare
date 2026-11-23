@@ -23,7 +23,7 @@ describe('sale request fingerprints', () => {
 
   it('changes when a quantity or explicit price changes', () => {
     const base = {
-      channel: 'OTHER' as const,
+      channel: 'OTHER',
       items: [{ productId: 'product_a', quantity: 1 }],
     }
     expect(saleRequestFingerprint(base)).not.toBe(saleRequestFingerprint({
