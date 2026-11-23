@@ -162,6 +162,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { randomInt, randomUUID } from 'node:crypto';
+          import { deflateSync } from 'node:zlib';
           const base = process.env.APP_URL;
           const password = `mudaala-release-${randomUUID()}-P9!`;
           const phone = `+2567${String(randomInt(10000000, 99999999))}`;
@@ -198,7 +199,6 @@ jobs:
             }
             if (!cookie) throw new Error('No session cookie was issued; cannot safely clean up the disposable account');
 
-            const { deflateSync } = require('node:zlib');
             const crc32 = (buffer) => {
               let crc = 0xffffffff;
               for (const byte of buffer) {
