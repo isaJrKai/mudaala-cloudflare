@@ -149,8 +149,12 @@ function pickUnitCurrency(
     const key = `${combo.unit}|${combo.currency}`
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
+  const availableSnapshotKeys = new Set(snapshotCombos.map((combo) => `${combo.unit}|${combo.currency}`))
   let best: { key: string; count: number } | null = null
   for (const [key, count] of counts) {
+    // Prefer the merchant's active offer unit only when the same pair has
+    // enough independent-seller snapshots to show an actual series.
+    if (!availableSnapshotKeys.has(key)) continue
     if (!best || count > best.count) best = { key, count }
   }
   if (best) {
