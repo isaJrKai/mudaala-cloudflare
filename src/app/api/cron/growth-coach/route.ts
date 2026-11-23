@@ -209,16 +209,13 @@ export async function POST() {
       })
     }
     const merchantIds = merchants.map((merchant) => merchant.id)
-    const [recentGrowth, recentGrowthCounts, supplierCounts, activeProgrammes, milestoneEvents] = merchantIds.length
+    const [recentGrowth, supplierCounts, activeProgrammes, milestoneEvents] = merchantIds.length
       ? await Promise.all([
+          // Pull the maximum local-day boundary across common timezone offsets;
+          // the merchant-specific calendar day is selected below.
           db.notification.findMany({
-            where: { category: 'GROWTH', userId: { in: merchantIds }, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) } },
-            select: { userId: true, dedupeKey: true },
-          }),
-          db.notification.groupBy({
-            by: ['userId'],
-            where: { category: 'GROWTH', userId: { in: merchantIds }, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) } },
-            _count: { _all: true },
+            where: { category: 'GROWTH', userId: { in: merchantIds }, createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) } },
+            select: { userId: true, dedupeKey: true, createdAt: true },
           }),
           db.supplierCatalogueItem.groupBy({
             by: ['supplierId'],
@@ -229,7 +226,7 @@ export async function POST() {
             where: { wholesalerId: { in: merchantIds }, status: 'ACTIVE' },
             select: { wholesalerId: true },
           }),
-          db.$queryRaw<GrowthMilestone[]>`
+          db.$queryRaw<GrowthMilestone[]> `
             SELECT DISTINCT ON ("userId", "eventType")
               "userId", "eventType", "entityId", "createdAt"
             FROM "MerchantGrowthEvent"
@@ -238,7 +235,7 @@ export async function POST() {
             ORDER BY "userId", "eventType", "createdAt" DESC, "id" DESC
           `,
         ])
-      : [[], [], [], [], [] as GrowthMilestone[]]
+      : [[], [], [], [] as GrowthMilestone[]]
 
     const milestonesByUser = new Map<string, GrowthMilestone[]>()
     for (const event of milestoneEvents) {
@@ -246,14 +243,25 @@ export async function POST() {
       userEvents.push(event)
       milestonesByUser.set(event.userId, userEvents)
     }
+    const timezoneByUser = new Map(merchants.map((merchant) => [
+      merchant.id,
+      merchant.timezone || 'Africa/Kampala',
+    ]))
+    const localDayByUser = new Map(merchants.map((merchant) => [
+      merchant.id,
+      localParts(now, merchant.timezone || 'Africa/Kampala').day,
+    ]))
     const sentKeysByUser = new Map<string, Set<string>>()
+    const countByUser = new Map<string, number>()
     for (const item of recentGrowth) {
+      const timezone = timezoneByUser.get(item.userId) ?? 'Africa/Kampala'
+      if (localParts(item.createdAt, timezone).day !== localDayByUser.get(item.userId)) continue
+      countByUser.set(item.userId, (countByUser.get(item.userId) ?? 0) + 1)
       if (!item.dedupeKey) continue
       const keys = sentKeysByUser.get(item.userId) ?? new Set<string>()
       keys.add(item.dedupeKey)
       sentKeysByUser.set(item.userId, keys)
     }
-    const countByUser = new Map(recentGrowthCounts.map((item) => [item.userId, item._count._all]))
     const supplierCountByUser = new Map(supplierCounts.map((item) => [item.supplierId, item._count._all]))
     const activeProgrammeIds = new Set(activeProgrammes.map((item) => item.wholesalerId))
 
