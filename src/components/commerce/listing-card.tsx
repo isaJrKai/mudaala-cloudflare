@@ -40,7 +40,7 @@ interface ListingCardProps {
 }
 
 // Photo rules for every card: cover fit, no shadows or nested image frame.
- // The card image wrapper owns the single outer edge.
+// The photo wrapper owns the single visible image edge.
 function ListingPhoto({ listing, className }: { listing: Listing; className?: string }) {
   if (listing.photos.length > 0) {
     const original = listing.photos[0]
