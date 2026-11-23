@@ -224,6 +224,10 @@ export async function POST(request: Request) {
         console.error('[upload] image moderation unavailable', {
           status: moderation.status,
           providerStatus: moderation.status === 'unavailable' ? moderation.providerStatus : undefined,
+          providerErrorCode: moderation.status === 'unavailable' ? moderation.providerErrorCode : undefined,
+          providerErrorType: moderation.status === 'unavailable' ? moderation.providerErrorType : undefined,
+          providerErrorParam: moderation.status === 'unavailable' ? moderation.providerErrorParam : undefined,
+          providerRequestId: moderation.status === 'unavailable' ? moderation.providerRequestId : undefined,
         })
         throw new ApiError(503, 'Photo safety checks are temporarily unavailable. Please try again later.')
       }
