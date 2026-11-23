@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from './enquiry-delivery-policy'
+import { ENQUIRY_DELIVERY_MAX_ATTEMPTS, ENQUIRY_DELIVERY_CONCURRENCY, enquiryDeliveryRetryAt, mapWithConcurrency } from './enquiry-delivery-policy'
 
 describe('Telegram enquiry delivery retry policy', () => {
   const now = new Date('2026-11-23T00:00:00.000Z')
@@ -14,5 +14,21 @@ describe('Telegram enquiry delivery retry policy', () => {
   it('stops retrying at the bounded attempt limit', () => {
     expect(enquiryDeliveryRetryAt(now, ENQUIRY_DELIVERY_MAX_ATTEMPTS)).toBeNull()
     expect(enquiryDeliveryRetryAt(now, 0)).toBeNull()
+  })
+
+  
+  it('preserves result order while keeping retry workers within the concurrency bound', async () => {
+    const items = Array.from({ length: 12 }, (_, index) => index)
+    let active = 0
+    let peak = 0
+    const results = await mapWithConcurrency(items, ENQUIRY_DELIVERY_CONCURRENCY, async (item) => {
+      active += 1
+      peak = Math.max(peak, active)
+      await Promise.resolve()
+      active -= 1
+      return item * 2
+    })
+    expect(peak).toBeLessThanOrEqual(ENQUIRY_DELIVERY_CONCURRENCY)
+    expect(results).toEqual(items.map((item) => item * 2))
   })
 })
