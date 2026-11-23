@@ -596,6 +596,17 @@ jobs:
             exit 1
           fi
           echo "Telegram commerce migration passed: ownership, availability, data constraints, RLS, deny policies and restricted runtime grants verified."
+          # The Telegram foundation migration recreates EnquiryMessage after
+          # the general schema test above. Reapply the additive retry migration
+          # to the final table shape used by the API integration suite.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123160000_enquiry_delivery_retry_queue/migration.sql
+          enquiry_retry_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name IN ('deliveryAttempts','nextDeliveryAt','deliveryLeaseUntil','deliveredAt','deliveryLastError')")
+          enquiry_retry_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_delivery_retry_idx'")
+          if [ "$enquiry_retry_columns" != "5" ] || [ "$enquiry_retry_index" != "1" ]; then
+            echo "Post-Telegram enquiry retry migration failed: columns=$enquiry_retry_columns index=$enquiry_retry_index"
+            exit 1
+          fi
+          echo "Enquiry retry migration passed against the final Telegram table."
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
