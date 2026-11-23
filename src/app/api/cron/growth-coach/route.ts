@@ -5,7 +5,7 @@ import { route, jsonError, jsonOk } from '@/lib/api'
 import { db } from '@/lib/db'
 import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { productPostGapStage, recommendMerchantActions } from '@/lib/merchant-growth'
-import { deliverPushNotification } from '@/lib/push-delivery'
+import { deliverPushNotification, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS } from '@/lib/push-delivery'
 
 const SCHEDULED_HOURS = new Set([8, 11, 15])
 const DAILY_GROWTH_CAP = 4
@@ -13,8 +13,6 @@ const INACTIVITY_HOURS = [9, 10, 12, 13, 14, 16, 17, 18]
 const MERCHANT_BATCH_SIZE = 50
 const SNOOZE_BATCH_SIZE = 100
 const PUSH_RETRY_BATCH_SIZE = 100
-const PUSH_MAX_ATTEMPTS = 4
-const PUSH_RETRY_DELAY_MS = 15 * 60_000
 const GROWTH_CURSOR_KEY = 'growth-coach:merchant-cursor:v1'
 
 function secretMatches(presented: string | null, configured: string | undefined): boolean {
@@ -116,7 +114,7 @@ export async function POST() {
         dismissedAt: null,
         completedAt: null,
       },
-      data: { snoozedUntil: null, read: false },
+      data: { snoozedUntil: null, read: false, pushDeliveryStatus: 'NOT_ATTEMPTED', pushDeliveryLeaseUntil: null },
     })
     if (dueSnoozes.count === dueNotifications.length && dueNotifications.length > 0) {
       for (const notification of dueNotifications) {
@@ -131,8 +129,8 @@ export async function POST() {
         category: 'GROWTH',
         id: { notIn: dueNotifications.map((item) => item.id) },
         pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
-        pushDeliveryAttempts: { lt: PUSH_MAX_ATTEMPTS },
-        pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_RETRY_DELAY_MS) },
+        pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
+        pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
         createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
       },
       orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],

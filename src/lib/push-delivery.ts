@@ -10,15 +10,46 @@ type NotificationForPush = {
   priority: string
 }
 
+export const PUSH_DELIVERY_MAX_ATTEMPTS = 4
+export const PUSH_DELIVERY_RETRY_DELAY_MS = 15 * 60_000
+
 export type PushDeliveryResult = {
   subscriptions: number
   accepted: number
   rejected: number
   removed: number
-  status: 'DELIVERED' | 'PARTIAL' | 'FAILED' | 'NO_SUBSCRIPTIONS'
+  status: 'DELIVERED' | 'PARTIAL' | 'FAILED' | 'NO_SUBSCRIPTIONS' | 'NOT_CLAIMED'
 }
 
 export async function deliverPushNotification(userId: string, notification: NotificationForPush): Promise<PushDeliveryResult> {
+  const now = new Date()
+  const leaseUntil = new Date(now.getTime() + 30_000)
+  // Claim before contacting any provider. A competing cron invocation cannot
+  // send the same notification while this lease is active.
+  const claim = await db.notification.updateMany({
+    where: {
+      id: notification.id,
+      userId,
+      OR: [
+        { pushDeliveryStatus: 'NOT_ATTEMPTED' },
+        {
+          pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
+          pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
+          pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
+        },
+      ],
+      AND: [{ OR: [{ pushDeliveryLeaseUntil: null }, { pushDeliveryLeaseUntil: { lt: now } }] }],
+    },
+    data: {
+      pushDeliveryAttempts: { increment: 1 },
+      pushLastAttemptAt: now,
+      pushDeliveryLeaseUntil: leaseUntil,
+    },
+  })
+  if (claim.count !== 1) {
+    return { subscriptions: 0, accepted: 0, rejected: 0, removed: 0, status: 'NOT_CLAIMED' }
+  }
+
   const subscriptions = await db.pushSubscription.findMany({
     where: { userId },
     select: { id: true, userId: true, endpoint: true, p256dh: true, auth: true },
@@ -67,14 +98,13 @@ export async function deliverPushNotification(userId: string, notification: Noti
       : accepted > 0
         ? 'PARTIAL'
         : 'FAILED'
-  const now = new Date()
+  const completedAt = new Date()
   await db.notification.updateMany({
-    where: { id: notification.id, userId },
+    where: { id: notification.id, userId, pushDeliveryLeaseUntil: leaseUntil },
     data: {
       pushDeliveryStatus: status,
-      pushDeliveryAttempts: { increment: 1 },
-      pushLastAttemptAt: now,
-      ...(accepted > 0 ? { pushDeliveredAt: now } : {}),
+      pushDeliveryLeaseUntil: null,
+      ...(accepted > 0 ? { pushDeliveredAt: completedAt } : {}),
       pushLastError: status === 'PARTIAL' || status === 'FAILED'
         ? 'One or more push destinations did not accept delivery.'
         : null,

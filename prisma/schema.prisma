@@ -356,6 +356,7 @@ model Notification {
   pushDeliveryStatus String @default("NOT_ATTEMPTED") // NOT_ATTEMPTED | DELIVERED | PARTIAL | FAILED | NO_SUBSCRIPTIONS
   pushDeliveryAttempts Int @default(0)
   pushLastAttemptAt DateTime?
+  pushDeliveryLeaseUntil DateTime?
   pushDeliveredAt DateTime?
   pushLastError String?
   createdAt    DateTime @default(now())
