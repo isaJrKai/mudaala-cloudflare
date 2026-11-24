@@ -85,7 +85,17 @@ interface ShopPageData {
     complete: boolean
   }
   listings: ReturnType<typeof serializeListing<ListingWithShop>>[]
+  listingPagination: {
+    page: number
+    pageSize: number
+    pageCount: number
+    total: number
+  }
 }
+
+// The shop workspace should never download hundreds of full listing records at once.
+// Buyers still see the complete catalogue through explicit pagination.
+export const SHOP_LISTING_PAGE_SIZE = 24
 
 // A shop's public identity code: "MD-" + 4 digits, like a mobile-money till
 // number. Assigned once (on profile creation or by the backfill script) and
@@ -150,7 +160,9 @@ export async function lookupShopByCode(raw: string): Promise<ShopLookupResult | 
 
 // Load a shop page by the owner's user id. Public - buyers never sign in.
 // Overdue listings are expired first so the catalogue only shows real stock.
-export async function getShopPage(userId: string): Promise<ShopPageData | null> {
+export async function getShopPage(userId: string, page = 1): Promise<ShopPageData | null> {
+  const safePage = Math.max(1, Math.min(10_000, Math.trunc(page) || 1))
+  const skip = (safePage - 1) * SHOP_LISTING_PAGE_SIZE
   const user = await db.user.findUnique({
     where: { id: userId },
     select: {
@@ -166,13 +178,16 @@ export async function getShopPage(userId: string): Promise<ShopPageData | null> 
   if (!user || user.suspendedAt || (user.profile && (user.profile.moderationStatus !== 'ACTIVE' || !user.profile.retailStorefrontEnabled))) return null
 
   const now = new Date()
-  const [listings, showroomItems, standaloneShowrooms] = await Promise.all([
+  const activeListingsWhere = { userId, status: 'ACTIVE' as const, ...activeListingExpiryFilter(now) }
+  const [listings, activeCount, showroomItems, standaloneShowrooms] = await Promise.all([
     db.listing.findMany({
-      where: { userId, status: 'ACTIVE', ...activeListingExpiryFilter(now) },
-      orderBy: [{ refreshedAt: 'desc' }],
+      where: activeListingsWhere,
+      orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
+      skip,
+      take: SHOP_LISTING_PAGE_SIZE,
       include: SHOP_OWNER_INCLUDE,
-      take: 200,
     }),
+    db.listing.count({ where: activeListingsWhere }),
     db.showroomItem.findMany({
       where: { userId },
       orderBy: [{ createdAt: 'desc' }],
@@ -233,11 +248,17 @@ export async function getShopPage(userId: string): Promise<ShopPageData | null> 
       momoNetwork: profile?.momoNetwork ?? null,
       momoMerchantName: profile?.momoMerchantName ?? null,
       memberSince: user.createdAt.toISOString(),
-      activeCount: listings.length,
+      activeCount,
       checklist,
       complete: shopChecklistComplete(checklist),
     },
     listings: listings.map(serializeListing),
+    listingPagination: {
+      page: safePage,
+      pageSize: SHOP_LISTING_PAGE_SIZE,
+      pageCount: Math.max(1, Math.ceil(activeCount / SHOP_LISTING_PAGE_SIZE)),
+      total: activeCount,
+    },
   }
 }
 
