@@ -904,6 +904,28 @@ async function verifyProductCollections(browser) {
     const userId = registered.user?.id;
     if (!userId) throw new Error('Registration response did not include the test account id');
 
+    // The follow endpoint is intentionally shop-scoped and only exists once
+    // the seller has created a real BusinessProfile. Create that profile here
+    // so this journey verifies the actual owner state, not a profile-less user.
+    const profileResponse = await context.request.put(base + '/api/profile', {
+      data: {
+        businessName: 'Browser Collection Shop ' + Date.now(),
+        photoUrl: null,
+        category: null,
+        description: 'Disposable browser-test shop profile.',
+        county: 'Kampala',
+        area: 'Test Area',
+        phone,
+        whatsapp: null,
+        hours: null,
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (profileResponse.status() !== 200) {
+      throw new Error('Could not create collection-test shop profile: HTTP ' + profileResponse.status() + ' ' + (await profileResponse.text()).slice(0, 300));
+    }
+
     const listingTitle = 'Browser collection item ' + Date.now();
     const listingResponse = await context.request.post(base + '/api/listings', {
       data: { type: 'OFFER', title: listingTitle, description: 'A real test offer for the collection UI.', category: 'scrap-recyclables', price: 500, currency: 'UGX', priceNegotiable: false, unit: 'piece', quantity: 3, country: 'UG', county: 'Kampala', area: 'Test Area', contactPhone: phone, contactWhatsapp: null },
