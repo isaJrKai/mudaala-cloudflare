@@ -60,9 +60,11 @@ async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv
   }
 }
 
-export default {
+const worker = {
   fetch: handler.fetch,
   scheduled(event: ScheduledEventLike, env: MudaalaWorkerEnv, ctx: ScheduledContextLike) {
     ctx.waitUntil(runScheduledJobs(event, env))
   },
 }
+
+export default worker
