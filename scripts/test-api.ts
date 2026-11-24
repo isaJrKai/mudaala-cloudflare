@@ -834,6 +834,47 @@ async function main() {
       shopAfterFulfil.status === 200 && !shopAfterFulfil.json.listings.some((l: any) => l.id === discount.json.listing.id))
 
     await call('DELETE', `/api/listings/${bobListing.json.listing.id}`, undefined, bob)
+
+    // Shop catalogue pagination must return every eligible listing without
+    // sending the entire catalogue in one response.
+    const shopOwnerId = alice.user?.id
+    const shopTemplate = await db.listing.findUnique({ where: { id: discount.json.listing.id } })
+    if (!shopOwnerId || !shopTemplate) throw new Error('Shop pagination fixture template is unavailable')
+    const paginationFixturePrefix = `Shop pagination ${RUN_TAG}`
+    const { id: _templateId, createdAt: _templateCreatedAt, updatedAt: _templateUpdatedAt, ...templateData } = shopTemplate
+    const paginationFixtureCount = 25
+    try {
+      await db.listing.createMany({
+        data: Array.from({ length: paginationFixtureCount }, (_, index) => ({
+          ...templateData,
+          title: `${paginationFixturePrefix} ${String(index + 1).padStart(2, '0')}`,
+          refreshedAt: new Date(Date.now() + index),
+          expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          status: 'ACTIVE',
+        })),
+      })
+      const expectedTotal = await db.listing.count({
+        where: { userId: shopOwnerId, status: 'ACTIVE', expiresAt: { gt: new Date() } },
+      })
+      const pageOne = await call('GET', `/api/shops/${shopOwnerId}?page=1`)
+      const pageTwo = await call('GET', `/api/shops/${shopOwnerId}?page=2`)
+      ok('shop catalogue page 1 returns at most 24 listings', pageOne.status === 200 && pageOne.json?.listings?.length === 24)
+      ok('shop catalogue page 2 returns remaining listings', pageTwo.status === 200 && pageTwo.json?.listings?.length === expectedTotal - 24)
+      ok('shop catalogue reports the complete active listing count', pageOne.json?.shop?.activeCount === expectedTotal && pageOne.json?.listingPagination?.total === expectedTotal)
+      ok('shop catalogue pagination reports correct page metadata',
+        pageOne.json?.listingPagination?.page === 1
+        && pageOne.json?.listingPagination?.pageSize === 24
+        && pageOne.json?.listingPagination?.pageCount === Math.ceil(expectedTotal / 24)
+        && pageTwo.json?.listingPagination?.page === 2)
+      const firstPageIds = new Set((pageOne.json?.listings ?? []).map((listing: any) => listing.id))
+      ok('shop catalogue pages contain distinct listings',
+        (pageTwo.json?.listings ?? []).every((listing: any) => !firstPageIds.has(listing.id)))
+      const badPage = await call('GET', `/api/shops/${shopOwnerId}?page=0`)
+      const textPage = await call('GET', `/api/shops/${shopOwnerId}?page=abc`)
+      ok('shop catalogue rejects zero and non-numeric pages (400)', badPage.status === 400 && textPage.status === 400)
+    } finally {
+      await db.listing.deleteMany({ where: { userId: shopOwnerId, title: { startsWith: paginationFixturePrefix } } })
+    }
   }
 
   console.log('\n== 3d. Shop identity codes & same-name guard ==')
