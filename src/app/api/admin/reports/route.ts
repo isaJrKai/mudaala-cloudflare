@@ -4,7 +4,7 @@
 // note and when it came in. Defaults to the OPEN queue; pass ?status=…
 // for reviewed history.
 
-import { route, jsonOk, parseBody, ApiError } from '@/lib/api'
+import { route, jsonOk, ApiError } from '@/lib/api'
 import { requireAdmin } from '@/lib/admin'
 import { adminReportsQuerySchema } from '@/lib/validation'
 import { db } from '@/lib/db'
