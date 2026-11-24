@@ -26,5 +26,8 @@
     "pg",
     "cloudflare"
   ],
-  "next": true
+  "next": true,
+  "ignoreUnresolved": [
+    "./.open-next/worker.js"
+  ]
 }
