@@ -335,4 +335,3 @@ export function MyListings() {
   )
 }
 
-export { timeAgo }

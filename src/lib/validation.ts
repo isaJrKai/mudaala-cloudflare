@@ -280,13 +280,13 @@ export const savedSearchCreateSchema = z.object({
 // code brings on the telco's confirmation screen - the seller states it so
 // buyers compare screen to sheet instead of guessing against the shop name.
 export const MOMO_NETWORKS = ['MTN', 'AIRTEL'] as const
-export const momoMerchantCodeSchema = z
+const momoMerchantCodeSchema = z
   .string()
   .trim()
   .regex(/^\d{3,15}$/, 'A merchant code is 3 to 15 digits, with no letters')
   .nullable()
 
-export const momoMerchantNameSchema = z
+const momoMerchantNameSchema = z
   .string()
   .trim()
   .min(2, 'Write the name exactly as it shows on the confirmation screen')

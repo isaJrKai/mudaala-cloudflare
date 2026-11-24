@@ -48,7 +48,7 @@ export const SHOWROOM_TEMPLATES: readonly ShowroomTemplate[] = [
   { id: 'open-shelf', version: 1, name: 'Open Shelf', vertical: 'general', promise: 'A welcoming, easy-to-browse shopfront.', artDirection: 'Open shelf-like groupings, generous product photography, friendly hierarchy and simple paths to contact the seller.', hero: 'catalogue', productLayout: 'category-index', navigation: 'category', imageTreatment: 'clean', surface: 'chalk', accent: 'mango', bestFor: 'General retail and first-time showroom owners' },
 ] as const
 
-export const SHOWROOM_TEMPLATE_VERSION = 1
+const SHOWROOM_TEMPLATE_VERSION = 1
 export const SHOWROOM_TEMPLATE_IDS = SHOWROOM_TEMPLATES.map((template) => template.id)
 
 export function getShowroomTemplate(id: string, version = SHOWROOM_TEMPLATE_VERSION): ShowroomTemplate | undefined {

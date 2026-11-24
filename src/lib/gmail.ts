@@ -89,7 +89,7 @@ function runtimeGmailEnvironment(): GmailEnvironment {
   }
 }
 
-export function gmailSenderAddress(env: GmailEnvironment = runtimeGmailEnvironment()): string {
+function gmailSenderAddress(env: GmailEnvironment = runtimeGmailEnvironment()): string {
   const sender = env.GOOGLE_GMAIL_SENDER?.trim() || 'mudaalakatale@gmail.com'
   if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(sender)) {
     throw new Error('Gmail sender address is invalid')
@@ -140,7 +140,3 @@ export async function sendGmailMessage(
   }
 }
 
-/** Test-only cache reset; not used by application routes. */
-export function resetGmailTokenCacheForTests(): void {
-  cachedAccessToken = null
-}

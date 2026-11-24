@@ -2,7 +2,7 @@ import { generateResetCode, hashResetCode, resetCodeMatches } from '@/lib/sms'
 import { db } from '@/lib/db'
 import { sendGmailMessage } from '@/lib/gmail'
 
-export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000
+const EMAIL_CODE_TTL_MS = 10 * 60 * 1000
 export const EMAIL_CODE_MAX_ATTEMPTS = 5
 
 export function normalizeAccountEmail(value: string): string {

@@ -8,7 +8,7 @@ import { buildTagUrl, generateTagCode, MAX_TAGS_PER_SHOP, type OwnerTag, type Ow
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-export async function ownerShopCode(userId: string): Promise<string> {
+async function ownerShopCode(userId: string): Promise<string> {
   const profile = await db.businessProfile.findUnique({ where: { userId }, select: { shopCode: true } })
   if (!profile?.shopCode) throw new ApiError(409, 'Open your shop first, then you can add tap-to-shop tags')
   return profile.shopCode
