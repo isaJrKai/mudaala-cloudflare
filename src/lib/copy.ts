@@ -558,4 +558,3 @@ function listingTitle(title: string): string {
   return title
 }
 
-export default copy
