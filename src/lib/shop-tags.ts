@@ -49,7 +49,7 @@ export function buildTagUrl(origin: string, shopCode: string, tagCode: string, v
   return via === 'qr' ? `${base}&v=qr` : base
 }
 
-export const tagLabelSchema = z.string().trim().min(2, 'Give the tag a short name').max(40, 'Keep the name under 40 characters')
+const tagLabelSchema = z.string().trim().min(2, 'Give the tag a short name').max(40, 'Keep the name under 40 characters')
 
 export const createTagSchema = z.object({ label: tagLabelSchema })
 
