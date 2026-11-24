@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BadgeCheck, Check, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, LayoutDashboard } from 'lucide-react'
@@ -132,6 +133,7 @@ function useDebounced<T>(value: T, delayMs: number): T {
 
 // Account: sign-in state, optional business profile, links to settings.
 export function AccountView() {
+  const router = useRouter()
   const { user, isLoading } = useSession()
   const { navigate, setAuthOpen } = useAppStore()
   const signOut = useSignOut()
@@ -186,7 +188,7 @@ export function AccountView() {
           <Settings className="size-4" aria-hidden /> Settings
         </Button>
         {user.isAdmin ? (
-          <Button variant="outline" className="gap-1.5" onClick={() => { window.location.href = '/admin' }}>
+          <Button variant="outline" className="gap-1.5" onClick={() => router.push('/admin')}>
             <LayoutDashboard className="size-4" aria-hidden /> Admin dashboard
           </Button>
         ) : null}
