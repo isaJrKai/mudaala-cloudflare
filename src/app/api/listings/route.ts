@@ -2,7 +2,6 @@ import { NextRequest } from 'next/server'
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { getClientIp } from '@/lib/client-ip'
 import { listingCreateSchema, listingQuerySchema } from '@/lib/validation'
-import { db } from '@/lib/db'
 import { searchListings, serializeListing } from '@/lib/listings'
 import { publishListingForSeller } from '@/lib/listing-publisher'
 
