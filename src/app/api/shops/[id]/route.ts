@@ -14,7 +14,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     const { id } = await params
     const rawPage = request.nextUrl.searchParams.get('page')
     const page = rawPage === null ? 1 : Number(rawPage)
-    if (!Number.isSafeInteger(page) || page < 1 || page > 10_000 || (rawPage !== null && !/^[1-9]\\d*$/.test(rawPage))) {
+    if (!Number.isSafeInteger(page) || page < 1 || page > 10_000 || (rawPage !== null && !/^[1-9]\d*$/.test(rawPage))) {
       throw new ApiError(400, 'Page must be a positive whole number.')
     }
     const data = await getShopPage(id, page)
