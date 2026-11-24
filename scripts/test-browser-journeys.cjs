@@ -937,10 +937,10 @@ async function verifyProductCollections(browser) {
     const listingsResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/listings' && response.request().method() === 'GET', { timeout });
     const profileResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/profile' && response.request().method() === 'GET', { timeout });
     await page.goto(base + '/#/business', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    const [sessionResponse, listingsResponse, profileResponse] = await Promise.all([sessionResponsePromise, listingsResponsePromise, profileResponsePromise]);
+    const [sessionResponse, listingsResponse, profileFetchResponse] = await Promise.all([sessionResponsePromise, listingsResponsePromise, profileResponsePromise]);
     if (!sessionResponse.ok()) throw new Error('Collection UI session request failed: HTTP ' + sessionResponse.status());
     if (!listingsResponse.ok()) throw new Error('Collection UI listing request failed: HTTP ' + listingsResponse.status());
-    if (!profileResponse.ok()) throw new Error('Collection UI profile request failed: HTTP ' + profileResponse.status());
+    if (!profileFetchResponse.ok()) throw new Error('Collection UI profile request failed: HTTP ' + profileFetchResponse.status());
     const sessionPayload = await sessionResponse.json();
     if (sessionPayload.user?.id !== userId) throw new Error('Collection UI browser session did not resolve to the registered seller');
 
