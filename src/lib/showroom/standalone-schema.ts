@@ -8,7 +8,7 @@ const photo = z.string().trim().min(1).max(1000).refine(
 const copy = (max: number) => z.string().trim().max(max)
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional()
 
-export const showroomSectionSchema = z.object({
+const showroomSectionSchema = z.object({
   heading: copy(100).optional(),
   body: copy(1200).optional(),
   photoUrl: photo.nullable().optional(),
