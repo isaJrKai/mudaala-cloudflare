@@ -209,7 +209,7 @@ export function AppHeader() {
                   <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
                     {user.name.charAt(0).toUpperCase()}
                   </span>
-                  <span className="max-w-28 truncate">{user.name}</span>
+                  <span className="hidden max-w-28 truncate sm:inline">{user.name}</span>
                   {user.isAdmin ? <BadgeCheck className="size-4 shrink-0 text-emerald-600" aria-label="Verified Mudaala administrator" /> : null}
                 </Button>
               </DropdownMenuTrigger>
