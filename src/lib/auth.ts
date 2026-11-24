@@ -14,7 +14,7 @@
 // cookie ONLY - a stolen-URL token cannot ride an Authorization header there,
 // and logout revokes exactly the cookie session.
 
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { bearerAuthEnabled } from '@/lib/env-flags'
@@ -23,16 +23,27 @@ import type { User } from '@prisma/client'
 const SESSION_COOKIE = 'mudaala_session'
 const SESSION_DAYS = 30
 
-export function hashPassword(password: string): string {
-  const salt = randomBytes(16).toString('hex')
-  const hash = scryptSync(password, salt, 64).toString('hex')
-  return `${salt}:${hash}`
+function derivePasswordKey(password: string, salt: string): Promise<Buffer> {
+  // Use the asynchronous scrypt API so password work yields to the Worker
+  // event loop instead of monopolising the isolate's synchronous CPU budget.
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, 64, (error, key) => {
+      if (error) reject(error)
+      else resolve(key as Buffer)
+    })
+  })
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString('hex')
+  const hash = await derivePasswordKey(password, salt)
+  return `${salt}:${hash.toString('hex')}`
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [salt, hash] = stored.split(':')
-  if (!salt || !hash) return false
-  const candidate = scryptSync(password, salt, 64)
+  if (!salt || !hash || !/^[a-f0-9]{128}$/i.test(hash)) return false
+  const candidate = await derivePasswordKey(password, salt)
   const expected = Buffer.from(hash, 'hex')
   if (candidate.length !== expected.length) return false
   return timingSafeEqual(candidate, expected)
