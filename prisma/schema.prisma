@@ -604,6 +604,9 @@ model AffiliateConversion {
   @@index([mvpId, status, createdAt])
   @@index([referralId, createdAt])
   @@index([enquiryId])
+  @@index([listingId])
+  @@index([offerId])
+  @@index([partnershipId])
 }
 
 model AffiliateConversionEvent {
@@ -1244,6 +1247,7 @@ model EnquiryMessage {
 
   @@index([enquiryId, createdAt])
   @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil], map: "EnquiryMessage_delivery_retry_idx")
+  @@index([senderUserId])
 }
 
 // Opaque, single-use Telegram deep-link capability, bound to one listing.
