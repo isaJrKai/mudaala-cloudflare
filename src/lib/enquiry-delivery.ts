@@ -3,7 +3,6 @@ import { db } from '@/lib/db'
 import { telegramApiUrl } from '@/lib/telegram-api'
 import { ENQUIRY_DELIVERY_BATCH_SIZE, ENQUIRY_DELIVERY_CONCURRENCY, ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt, mapWithConcurrency } from '@/lib/enquiry-delivery-policy'
 
-export { ENQUIRY_DELIVERY_BATCH_SIZE, ENQUIRY_DELIVERY_CONCURRENCY, ENQUIRY_DELIVERY_MAX_ATTEMPTS, enquiryDeliveryRetryAt } from '@/lib/enquiry-delivery-policy'
 
 type DeliveryOutcome = {
   status: 'SENT' | 'PENDING' | 'FAILED' | 'NOT_CLAIMED'
