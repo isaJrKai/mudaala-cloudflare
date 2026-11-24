@@ -92,7 +92,14 @@ jobs:
 
       - name: Audit unused files, exports, and dependencies (Knip)
         run: npx --yes knip@5 --reporter compact
-        continue-on-error: true # Audit findings are triaged before removal; don't hide build/security test results.
+        continue-on-error: true # Full export/type audit remains advisory while intentional public contracts are documented.
+
+      # Keep the two high-confidence residue categories release-blocking.
+      # The full report above remains visible for export/type review, while this
+      # focused check ensures abandoned source files and installed packages do
+      # not quietly accumulate again.
+      - name: Enforce no unused source files or dependencies
+        run: npx --yes knip@5 --include files,dependencies --reporter compact
 
       - name: Validate Prisma schema and generate client
         run: |
