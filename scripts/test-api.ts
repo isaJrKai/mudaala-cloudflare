@@ -841,7 +841,7 @@ async function main() {
     const shopTemplate = await db.listing.findUnique({ where: { id: discount.json.listing.id } })
     if (!shopOwnerId || !shopTemplate) throw new Error('Shop pagination fixture template is unavailable')
     const paginationFixturePrefix = `Shop pagination ${RUN_TAG}`
-    const { id: _templateId, createdAt: _templateCreatedAt, updatedAt: _templateUpdatedAt, ...templateData } = shopTemplate
+    const { id: _templateId, createdAt: _templateCreatedAt, updatedAt: _templateUpdatedAt, attributes: _templateAttributes, ...templateData } = shopTemplate
     const paginationFixtureCount = 25
     try {
       await db.listing.createMany({
