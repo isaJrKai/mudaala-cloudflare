@@ -18,5 +18,5 @@ export const ALL_ENTRIES: FaqEntry[] = [
   ...discovery, ...analytics, ...enquiries, ...salesStock, ...growth, ...account,
 ];
 export const merchantKb = (opts?: MatcherOptions) => createMatcher(ALL_ENTRIES, opts);
-export { createMatcher, renderReply, gapReport } from './matcher';
+export { renderReply, gapReport } from './matcher';
 export type * from './types';
