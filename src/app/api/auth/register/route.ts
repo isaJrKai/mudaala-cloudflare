@@ -61,7 +61,7 @@ export async function POST(request: Request) {
         name: data.name,
         phone,
         country: data.country,
-        passwordHash: hashPassword(data.password),
+        passwordHash: await hashPassword(data.password),
         termsAcceptedAt: new Date(),
         termsVersion: TERMS_VERSION,
       },
