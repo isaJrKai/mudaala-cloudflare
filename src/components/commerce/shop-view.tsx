@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BadgeCheck, Clock, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
@@ -111,6 +111,7 @@ export function ShopView({ id }: { id: string }) {
   const { user, isLoading: sessionLoading } = useSession()
   const isOwner = !sessionLoading && user?.id === id
   const addToBasket = useAddToBasket()
+  const [listingPage, setListingPage] = useState(1)
   const [posterOpen, setPosterOpen] = useState(false)
   const posterRef = useRef<HTMLDivElement>(null)
   const [posterSharing, setPosterSharing] = useState(false)
@@ -132,8 +133,8 @@ export function ShopView({ id }: { id: string }) {
   )
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['shop', id],
-    queryFn: () => apiGet<ShopPageT>(`/api/shops/${id}`),
+    queryKey: ['shop', id, listingPage],
+    queryFn: () => apiGet<ShopPageT>(`/api/shops/${encodeURIComponent(id)}?page=${listingPage}`),
   })
 
   useEffect(() => {
@@ -195,7 +196,7 @@ export function ShopView({ id }: { id: string }) {
     )
   }
 
-  const { shop, listings, showroomItems } = data
+  const { shop, listings, showroomItems, listingPagination } = data
   const trackShopEngagement = (event: 'CALL_CLICK' | 'WHATSAPP_CLICK' | 'SHARE_CLICK') => {
     void apiFetch(`/api/shops/${encodeURIComponent(shop.id)}/engagement`, {
       method: 'POST',
@@ -326,6 +327,31 @@ export function ShopView({ id }: { id: string }) {
             ))}
           </div>
         )}
+        {listingPagination.pageCount > 1 ? (
+          <nav aria-label="Shop catalogue pages" className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={listingPagination.page <= 1 || isLoading}
+              onClick={() => setListingPage((current) => Math.max(1, current - 1))}
+            >
+              <ChevronLeft className="size-4" aria-hidden /> Previous
+            </Button>
+            <span className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+              Page {listingPagination.page} of {listingPagination.pageCount}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={listingPagination.page >= listingPagination.pageCount || isLoading}
+              onClick={() => setListingPage((current) => Math.min(listingPagination.pageCount, current + 1))}
+            >
+              Next <ChevronRight className="size-4" aria-hidden />
+            </Button>
+          </nav>
+        ) : null}
       </section>
 
       {/* Owner tool: the printable QR poster. Buyers never see this - they are
