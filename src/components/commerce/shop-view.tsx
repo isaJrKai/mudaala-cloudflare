@@ -1,7 +1,7 @@
 'use client'
 
 // The shop - a seller's own space on Mudaala. Everything a buyer needs to trust
-// them and browse their whole catalogue: who they are, where they are, when
+// them and browse their catalogue: who they are, where they are, when
 // they are open, a call/WhatsApp button, and every active listing they run.
 // Buyers never sign in to see any of this.
 // The shop's identity code (MD-XXXX) and its printable QR poster live here
@@ -132,9 +132,10 @@ export function ShopView({ id }: { id: string }) {
     [origin, id],
   )
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['shop', id, listingPage],
     queryFn: () => apiGet<ShopPageT>(`/api/shops/${encodeURIComponent(id)}?page=${listingPage}`),
+    placeholderData: (previousData) => previousData,
   })
 
   useEffect(() => {
@@ -333,7 +334,7 @@ export function ShopView({ id }: { id: string }) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={listingPagination.page <= 1 || isLoading}
+              disabled={listingPagination.page <= 1 || isFetching}
               onClick={() => setListingPage((current) => Math.max(1, current - 1))}
             >
               <ChevronLeft className="size-4" aria-hidden /> Previous
@@ -345,7 +346,7 @@ export function ShopView({ id }: { id: string }) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={listingPagination.page >= listingPagination.pageCount || isLoading}
+              disabled={listingPagination.page >= listingPagination.pageCount || isFetching}
               onClick={() => setListingPage((current) => Math.min(listingPagination.pageCount, current + 1))}
             >
               Next <ChevronRight className="size-4" aria-hidden />
