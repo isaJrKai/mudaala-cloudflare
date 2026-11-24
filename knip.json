@@ -6,10 +6,25 @@
     "src/app/layout.tsx",
     "src/app/api/route.ts",
     "scripts/*.ts",
-    "scripts/*.mjs"
+    "scripts/*.mjs",
+    "src/**/*.test.{ts,tsx,mjs}"
   ],
-  "project": ["src/**/*.{ts,tsx}"],
-  "ignore": ["examples/**", "mini-services/**", "tests/**", ".zscripts/**"],
-  "ignoreDependencies": ["@tailwindcss/postcss", "tw-animate-css", "@types/bun", "bun-types"],
+  "project": [
+    "src/**/*.{ts,tsx}"
+  ],
+  "ignore": [
+    "examples/**",
+    "mini-services/**",
+    "tests/**",
+    ".zscripts/**"
+  ],
+  "ignoreDependencies": [
+    "@tailwindcss/postcss",
+    "tw-animate-css",
+    "@types/bun",
+    "bun-types",
+    "pg",
+    "cloudflare"
+  ],
   "next": true
 }
