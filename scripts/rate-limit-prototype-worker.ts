@@ -25,7 +25,7 @@ function json(value: unknown, status = 200): Response {
 
 // CI/local-only harness. This Worker is configured by a separate wrangler file
 // and is never the production Mudaala Worker.
-export default {
+const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     // The harness is intentionally local-only. Even if someone accidentally
@@ -57,3 +57,5 @@ export default {
     }
   },
 }
+
+export default worker
