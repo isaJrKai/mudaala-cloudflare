@@ -90,14 +90,17 @@ async function verifySavedSearch(browser) {
     }
     // A fresh account can open the first-run Shop Setup modal as soon as the
     // profile query resolves. An aria-modal dialog removes the header from the
-    // accessibility tree, so dismiss it before querying the account button.
-    await page.waitForTimeout(100); // allow the profile query and setup effect to settle
+    // accessibility tree, so wait for either the dialog or account control,
+    // then dismiss the dialog before querying controls behind it. A fixed
+    // sleep races the profile query on slower CI workers.
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    const accountButton = page.getByRole('button', { name: /Browser Saved Search Tester/ });
+    await shopSetupDialog.or(accountButton).first().waitFor({ state: 'visible', timeout });
     if (await shopSetupDialog.isVisible().catch(() => false)) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    await page.getByRole('button', { name: /Browser Saved Search Tester/ }).waitFor({ state: 'visible', timeout });
+    await accountButton.waitFor({ state: 'visible', timeout });
 
     // Give the saved search meaningful filters so Apply is verified as a
     // state-restoring action, not merely a navigation to Browse.
