@@ -89,7 +89,7 @@ function hmac(key: Buffer | string, data: string): Buffer {
 }
 
 /** AWS SigV4 canonical signature for one request - exported for unit tests. */
-export function signS3Request(
+function signS3Request(
   env: S3Env,
   method: 'PUT' | 'DELETE',
   objectKey: string,
