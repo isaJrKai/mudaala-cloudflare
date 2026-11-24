@@ -54,7 +54,7 @@ import {
   type BasketLineInfo,
   type StoredBasket,
 } from '@/lib/basket'
-import { useLineStatuses, useRemoveLine } from '@/components/commerce/basket-view'
+import { useLineStatuses, useRemoveLine } from '@/components/commerce/basket-hooks'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
 
