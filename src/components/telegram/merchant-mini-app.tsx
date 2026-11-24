@@ -79,12 +79,8 @@ export function TelegramMerchantMiniApp() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [onboarding, setOnboarding] = useState(false)
-  const [onboardingStep, setOnboardingStep] = useState<'account' | 'shop'>('account')
+  const [, setOnboardingStep] = useState<'account' | 'shop'>('account')
   const [authMode, setAuthMode] = useState<'register' | 'login'>('register')
-  const [shopNameInput, setShopNameInput] = useState('')
-  const [shopCountyInput, setShopCountyInput] = useState('')
-  const [shopAreaInput, setShopAreaInput] = useState('')
-  const [shopDescriptionInput, setShopDescriptionInput] = useState('')
   const [registering, setRegistering] = useState(false)
   const [registerError, setRegisterError] = useState('')
   const [registerName, setRegisterName] = useState('')
@@ -145,7 +141,6 @@ export function TelegramMerchantMiniApp() {
       if (!profileData.profile) {
         setOnboarding(true)
         setOnboardingStep('shop')
-        setShopNameInput((current) => current || ((authenticatedUser ?? user)?.name ? (authenticatedUser ?? user)!.name + "'s Shop" : ''))
         setRegisterPhone((current) => current || (authenticatedUser ?? user)?.phone || '')
       }
       setError('')
@@ -240,7 +235,6 @@ export function TelegramMerchantMiniApp() {
       setUser(registration.user)
       window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success')
       setOnboardingStep('shop')
-      setShopNameInput(registerName.trim() ? registerName.trim() + "'s Shop" : '')
     } catch (cause) {
       setRegisterError(cause instanceof Error ? cause.message : 'We could not finish setting up your account.')
       window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error')
@@ -274,38 +268,6 @@ export function TelegramMerchantMiniApp() {
       else await loadShop(session.user)
     } catch (cause) {
       setRegisterError(cause instanceof Error ? cause.message : 'We could not sign you in.')
-    } finally {
-      setRegistering(false)
-    }
-  }
-
-  async function createShopInsideTelegram(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setRegistering(true)
-    setRegisterError('')
-    try {
-      await requestJson('/api/profile', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          businessName: shopNameInput,
-          photoUrl: null,
-          category: null,
-          description: shopDescriptionInput.trim() || null,
-          county: shopCountyInput.trim(),
-          area: shopAreaInput.trim() || null,
-          phone: registerPhone,
-          whatsapp: null,
-          hours: null,
-        }),
-      })
-      const initData = window.Telegram?.WebApp?.initData
-      setOnboarding(false)
-      setLoading(true)
-      if (initData) await authenticate(initData)
-      else await loadShop()
-    } catch (cause) {
-      setRegisterError(cause instanceof Error ? cause.message : 'We could not create your shop.')
     } finally {
       setRegistering(false)
     }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Bookmark, RefreshCw, Trash2, ArrowRight } from 'lucide-react'
+import { RefreshCw, Trash2, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
 import { apiGet, apiPost, apiDelete } from '@/lib/client'

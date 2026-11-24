@@ -133,8 +133,6 @@ function signS3Request(
   return { authorization, amzDate, payloadHash, host, path }
 }
 
-const EMPTY_PAYLOAD_HASH = createHash('sha256').update('').digest('hex')
-
 /** AWS SigV4 canonical signature for one PUT - exported for unit tests. */
 export function signS3Put(
   env: S3Env,

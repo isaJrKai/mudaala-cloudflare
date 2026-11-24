@@ -1,6 +1,6 @@
 // Mudaala - display formatting helpers (client-safe).
 
-import { currencyDef, LISTING_ACTIVE_DAYS } from './constants'
+import { currencyDef } from './constants'
 
 // Price in the listing's currency. UGX is zero-decimal in everyday trade -
 // never render "USh 1,500.00"; the shape keeps decimals possible for any

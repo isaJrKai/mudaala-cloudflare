@@ -185,9 +185,6 @@ export function MvpsView() {
   )
   const merchantOffers = merchantOffersQuery.data?.offers ?? []
   const merchantConversions = merchantConversionsQuery.data?.conversions ?? []
-  const pendingPartners = merchantOffers.flatMap((offer) => offer.partnerships
-    .filter((partnership) => partnership.status === 'PENDING')
-    .map((partnership) => ({ ...partnership, productTitle: offer.listing.title })))
 
   if (isLoading) return <div className="space-y-3"><Skeleton className="h-9 w-56"/><Skeleton className="h-36"/><Skeleton className="h-36"/></div>
   if (!user) return <div className="mx-auto max-w-lg rounded-xl border bg-card p-6 text-center"><h1 className="text-xl font-semibold">Become a Most Valuable Partner</h1><p className="mt-2 text-sm text-muted-foreground">Share products from Mudaala shops and earn a reward when a customer buys. You do not need to own stock or open a shop.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in or create account</Button></div>

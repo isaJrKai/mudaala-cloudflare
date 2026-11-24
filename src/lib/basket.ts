@@ -20,7 +20,6 @@
 // no mismatch warning, no hydration flash logic needed).
 
 import { useSyncExternalStore } from 'react'
-import { formatPrice, formatQuantity } from './format'
 
 const STORAGE_KEY = 'mudaala.basket.v1'
 const MAX_LINES_PER_SHOP = 20

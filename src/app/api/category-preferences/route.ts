@@ -2,7 +2,6 @@ import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { CATEGORY_KEYS } from '@/lib/constants'
 import { hit } from '@/lib/rate-limit'
-import { getClientIp } from '@/lib/client-ip'
 import { z } from 'zod'
 
 const interestSchema = z.object({

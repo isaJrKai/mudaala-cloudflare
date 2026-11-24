@@ -1,4 +1,4 @@
-import { app, cmd, faq } from '../helpers';
+import { cmd, faq } from '../helpers';
 const E = 'docs/TELEGRAM_COMMERCE_ASSISTANT_IMPLEMENTATION.md (section 2) + webhook route.ts';
 export const enquiries = [
   faq('enquiries.reply', 'enquiries', 'live',

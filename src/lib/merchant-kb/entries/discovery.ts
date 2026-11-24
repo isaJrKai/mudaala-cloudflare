@@ -1,4 +1,4 @@
-import { app, cmd, faq } from '../helpers';
+import { cmd, faq } from '../helpers';
 export const discovery = [
   faq('discovery.find', 'discovery', 'live',
     ['How do customers find my products?', 'How will people see my shop?', 'Where do my products show up?'],
