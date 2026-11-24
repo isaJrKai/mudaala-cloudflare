@@ -7,7 +7,7 @@ const money = z.number().finite().min(0).max(100_000_000)
 const quantity = z.number().finite().positive().max(1_000_000)
   .refine((value) => Math.round(value * 1000) === value * 1000, 'Use no more than three decimal places')
 
-export const wholesaleCriterionSchema = z.object({
+const wholesaleCriterionSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
   title: z.string().trim().min(3).max(100),
   description: z.string().trim().max(500).default(''),
