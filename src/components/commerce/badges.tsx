@@ -1,6 +1,5 @@
 'use client'
 
-import { Badge } from '@/components/ui/badge'
 import { LISTING_TYPES_UI, STATUS_UI, type ListingStatus, type ListingType } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
