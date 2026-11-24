@@ -90,14 +90,17 @@ async function verifySavedSearch(browser) {
     }
     // A fresh account can open the first-run Shop Setup modal as soon as the
     // profile query resolves. An aria-modal dialog removes the header from the
-    // accessibility tree, so dismiss it before querying the account button.
-    await page.waitForTimeout(100); // allow the profile query and setup effect to settle
+    // accessibility tree, so wait for either the dialog or account control,
+    // then dismiss the dialog before querying controls behind it. A fixed
+    // sleep races the profile query on slower CI workers.
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    const accountButton = page.getByRole('button', { name: /Browser Saved Search Tester/ });
+    await shopSetupDialog.or(accountButton).first().waitFor({ state: 'visible', timeout });
     if (await shopSetupDialog.isVisible().catch(() => false)) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    await page.getByRole('button', { name: /Browser Saved Search Tester/ }).waitFor({ state: 'visible', timeout });
+    await accountButton.waitFor({ state: 'visible', timeout });
 
     // Give the saved search meaningful filters so Apply is verified as a
     // state-restoring action, not merely a navigation to Browse.
@@ -904,6 +907,28 @@ async function verifyProductCollections(browser) {
     const userId = registered.user?.id;
     if (!userId) throw new Error('Registration response did not include the test account id');
 
+    // The follow endpoint is intentionally shop-scoped and only exists once
+    // the seller has created a real BusinessProfile. Create that profile here
+    // so this journey verifies the actual owner state, not a profile-less user.
+    const profileResponse = await context.request.put(base + '/api/profile', {
+      data: {
+        businessName: 'Browser Collection Shop ' + Date.now(),
+        photoUrl: null,
+        category: null,
+        description: 'Disposable browser-test shop profile.',
+        county: 'Kampala',
+        area: 'Test Area',
+        phone,
+        whatsapp: null,
+        hours: null,
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (profileResponse.status() !== 200) {
+      throw new Error('Could not create collection-test shop profile: HTTP ' + profileResponse.status() + ' ' + (await profileResponse.text()).slice(0, 300));
+    }
+
     const listingTitle = 'Browser collection item ' + Date.now();
     const listingResponse = await context.request.post(base + '/api/listings', {
       data: { type: 'OFFER', title: listingTitle, description: 'A real test offer for the collection UI.', category: 'scrap-recyclables', price: 500, currency: 'UGX', priceNegotiable: false, unit: 'piece', quantity: 3, country: 'UG', county: 'Kampala', area: 'Test Area', contactPhone: phone, contactWhatsapp: null },
@@ -915,10 +940,10 @@ async function verifyProductCollections(browser) {
     const listingsResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/listings' && response.request().method() === 'GET', { timeout });
     const profileResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/profile' && response.request().method() === 'GET', { timeout });
     await page.goto(base + '/#/business', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    const [sessionResponse, listingsResponse, profileResponse] = await Promise.all([sessionResponsePromise, listingsResponsePromise, profileResponsePromise]);
+    const [sessionResponse, listingsResponse, profileFetchResponse] = await Promise.all([sessionResponsePromise, listingsResponsePromise, profileResponsePromise]);
     if (!sessionResponse.ok()) throw new Error('Collection UI session request failed: HTTP ' + sessionResponse.status());
     if (!listingsResponse.ok()) throw new Error('Collection UI listing request failed: HTTP ' + listingsResponse.status());
-    if (!profileResponse.ok()) throw new Error('Collection UI profile request failed: HTTP ' + profileResponse.status());
+    if (!profileFetchResponse.ok()) throw new Error('Collection UI profile request failed: HTTP ' + profileFetchResponse.status());
     const sessionPayload = await sessionResponse.json();
     if (sessionPayload.user?.id !== userId) throw new Error('Collection UI browser session did not resolve to the registered seller');
 
@@ -971,18 +996,89 @@ async function verifyProductCollections(browser) {
     const collectionCard = page.locator('[data-slot="card"]').filter({ hasText: collectionTitle });
     await collectionCard.locator('ul.divide-y.rounded-md.border').getByText(listingTitle, { exact: true }).waitFor({ state: 'visible', timeout });
 
+    const shopResponsePromise = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === '/api/shops/' + encodeURIComponent(userId), { timeout });
+    const followResponsePromise = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === '/api/shops/' + encodeURIComponent(userId) + '/follow', { timeout });
     await page.goto(base + '/#/shop/' + userId, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const [shopResponse, followResponse] = await Promise.all([shopResponsePromise, followResponsePromise]);
+    if (!shopResponse.ok()) throw new Error('Owner shop data failed to load: HTTP ' + shopResponse.status());
+    if (!followResponse.ok()) throw new Error('Owner follow state failed to load: HTTP ' + followResponse.status());
+    await page.getByText('Your shop', { exact: true }).waitFor({ state: 'visible', timeout });
+
     const publicCollection = page.getByRole('region', { name: 'Shop product collections' }).getByRole('button', { name: new RegExp(collectionTitle) });
     await publicCollection.waitFor({ state: 'visible', timeout });
     await publicCollection.click();
     const collectionRegion = page.getByRole('region', { name: 'Shop product collections' });
     await collectionRegion.getByText(listingTitle, { exact: true }).waitFor({ state: 'visible', timeout });
-    const viewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
-    if (viewport.scrollWidth > viewport.width + 1) throw new Error('Collections UI overflows the 390px mobile viewport: ' + JSON.stringify(viewport));
+
+    // The owner-facing shop and follow bar must fit on the narrowest phones,
+    // tablets and desktop widths. Check both page bounds and clipped controls:
+    // a child can be cut off without increasing document.scrollWidth.
+    const shopViewportWidths = [320, 360, 375, 390, 414, 430, 640, 768, 1024, 1280, 1536];
+    for (const width of shopViewportWidths) {
+      await page.setViewportSize({ width, height: 844 });
+      const layout = await page.evaluate(() => {
+        const viewportWidth = document.documentElement.clientWidth;
+        const isVisible = (element) => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return rect.width > 0 && rect.height > 0 &&
+            style.display !== 'none' && style.visibility !== 'hidden' &&
+            style.position !== 'fixed' && style.position !== 'absolute';
+        };
+        const inHorizontalScroller = (element) => {
+          let parent = element.parentElement;
+          while (parent && parent !== document.body && parent !== document.documentElement) {
+            const style = getComputedStyle(parent);
+            if (/(auto|scroll)/.test(style.overflowX) && parent.scrollWidth > parent.clientWidth + 1) return true;
+            parent = parent.parentElement;
+          }
+          return false;
+        };
+        const offenders = Array.from(document.querySelectorAll('body *'))
+          .filter(isVisible)
+          .filter((element) => {
+            if (inHorizontalScroller(element)) return false;
+            const rect = element.getBoundingClientRect();
+            const interactive = element.matches('button, a, input, select, textarea, [role="button"]');
+            const clippedControl = interactive && element.scrollWidth > element.clientWidth + 1;
+            return rect.left < -1 || rect.right > viewportWidth + 1 || clippedControl;
+          })
+          .slice(0, 25)
+          .map((element) => {
+            const rect = element.getBoundingClientRect();
+            return {
+              tag: element.tagName.toLowerCase(),
+              text: (element.innerText || element.getAttribute('aria-label') || '').trim().slice(0, 80),
+              left: Math.round(rect.left),
+              right: Math.round(rect.right),
+              width: element.clientWidth,
+              scrollWidth: element.scrollWidth,
+            };
+          });
+        const main = document.querySelector('main');
+        return {
+          viewportWidth,
+          documentScrollWidth: document.documentElement.scrollWidth,
+          mainWidth: main?.clientWidth ?? null,
+          mainScrollWidth: main?.scrollWidth ?? null,
+          hasOwnerShopLabel: Array.from(document.querySelectorAll('body *')).some((element) =>
+            element.textContent?.trim() === 'Your shop' && isVisible(element)),
+          offenders,
+        };
+      });
+      if (layout.documentScrollWidth > width + 1 ||
+          (layout.mainWidth !== null && layout.mainScrollWidth > layout.mainWidth + 1) ||
+          layout.offenders.length > 0 ||
+          !layout.hasOwnerShopLabel) {
+        throw new Error('Owner shop layout failed at ' + width + 'px: ' + JSON.stringify(layout));
+      }
+    }
 
     console.log(JSON.stringify({
       productCollections: 'pass (create, add own active offer, public shop visibility)',
-      mobile: 'pass (390px viewport, no horizontal overflow)',
+      ownerShopResponsive: 'pass (owner follow state and interactive controls fit at 11 widths from 320px to 1536px)',
     }, null, 2));
   } finally {
     if (accountCreated) {
