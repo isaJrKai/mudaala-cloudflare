@@ -2,30 +2,36 @@
 
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { AppHeader } from './app-header'
-import { BottomNav } from './bottom-nav'
-import { AuthDialog } from './auth-dialog'
-import { HomeDashboard } from './home-view'
 import { ListingsBrowse } from './listings-browse'
-import { ListingDetail } from './listing-detail'
-import { ShopView } from './shop-view'
-import { BasketView } from './basket-view'
-import { PublishForm, EditListingForm } from './publish-form'
-import { MyListings } from './my-listings'
-import { SavedSearches } from './saved-searches'
-import { NotificationsView } from './notifications-view'
-import { AccountView } from './account-view'
-import { SettingsView } from './settings-view'
-import { EnquiriesView } from './enquiries-view'
-import { ShopFollowBar, FollowingView } from './shop-follow'
 import { useAppStore, hashToView, viewToHash } from '@/lib/store'
 
-// Keep the business-management surface out of the initial public marketplace
-// render. It is loaded only when the user opens My Business.
+// Keep Browse as the eager entry point. Other screens are loaded only when
+// navigation reaches them, so shoppers do not download seller/workspace UI
+// (or the dashboard charting library) during the first marketplace render.
+const HomeDashboard = lazy(() => import('./home-view').then((module) => ({ default: module.HomeDashboard })))
+const ListingDetail = lazy(() => import('./listing-detail').then((module) => ({ default: module.ListingDetail })))
+const ShopView = lazy(() => import('./shop-view').then((module) => ({ default: module.ShopView })))
+const BasketView = lazy(() => import('./basket-view').then((module) => ({ default: module.BasketView })))
+const PublishForm = lazy(() => import('./publish-form').then((module) => ({ default: module.PublishForm })))
+const EditListingForm = lazy(() => import('./publish-form').then((module) => ({ default: module.EditListingForm })))
+const MyListings = lazy(() => import('./my-listings').then((module) => ({ default: module.MyListings })))
+const SavedSearches = lazy(() => import('./saved-searches').then((module) => ({ default: module.SavedSearches })))
+const NotificationsView = lazy(() => import('./notifications-view').then((module) => ({ default: module.NotificationsView })))
+const AccountView = lazy(() => import('./account-view').then((module) => ({ default: module.AccountView })))
+const SettingsView = lazy(() => import('./settings-view').then((module) => ({ default: module.SettingsView })))
+const EnquiriesView = lazy(() => import('./enquiries-view').then((module) => ({ default: module.EnquiriesView })))
+const ShopFollowBar = lazy(() => import('./shop-follow').then((module) => ({ default: module.ShopFollowBar })))
+const FollowingView = lazy(() => import('./shop-follow').then((module) => ({ default: module.FollowingView })))
+
+// Business and programme screens were already split; keep those bundles isolated too.
 const BusinessDashboard = lazy(() => import('./business-dashboard').then((module) => ({ default: module.BusinessDashboard })))
 const MvpsView = lazy(() => import('./mvps-view').then((module) => ({ default: module.MvpsView })))
 const PartnershipsView = lazy(() => import('./partnerships-view').then((module) => ({ default: module.PartnershipsView })))
 const RetailerProgrammeView = lazy(() => import('./retailer-programme-view').then((module) => ({ default: module.RetailerProgrammeView })))
+
+function ViewLoading({ label = 'Loading...' }: { label?: string }) {
+  return <div className="p-4 text-sm text-muted-foreground" role="status">{label}</div>
+}
 
 function makeQueryClient() {
   return new QueryClient({
@@ -48,7 +54,7 @@ function CurrentViewContent() {
   const { view } = useAppStore()
   switch (view.name) {
     case 'home':
-      return <HomeDashboard />
+      return <Suspense fallback={<ViewLoading label="Loading your dashboard..." />}><HomeDashboard /></Suspense>
     case 'mvps':
       return <Suspense fallback={<div className="p-4 text-sm text-muted-foreground" role="status">Loading your MVP activity...</div>}><MvpsView /></Suspense>
     case 'partnerships':
@@ -62,36 +68,36 @@ function CurrentViewContent() {
         </Suspense>
       )
     case 'listing':
-      return view.id ? <ListingDetail id={view.id} /> : <ListingsBrowse />
+      return view.id ? <Suspense fallback={<ViewLoading label="Loading product..." />}><ListingDetail id={view.id} /></Suspense> : <ListingsBrowse />
     case 'shop':
       return view.id ? (
         <div className="w-full min-w-0 max-w-full space-y-4">
-          <ShopView id={view.id} />
-          <ShopFollowBar shopId={view.id} />
+          <Suspense fallback={<ViewLoading label="Loading shop..." />}><ShopView id={view.id} /></Suspense>
+          <Suspense fallback={<ViewLoading />}><ShopFollowBar shopId={view.id} /></Suspense>
         </div>
       ) : <ListingsBrowse />
     case 'basket':
-      return <BasketView />
+      return <Suspense fallback={<ViewLoading label="Loading basket..." />}><BasketView /></Suspense>
     case 'publish':
-      return <PublishForm />
+      return <Suspense fallback={<ViewLoading label="Opening post form..." />}><PublishForm /></Suspense>
     case 'edit':
-      return view.id ? <EditListingForm id={view.id} /> : <MyListings />
+      return view.id ? <Suspense fallback={<ViewLoading label="Loading editor..." />}><EditListingForm id={view.id} /></Suspense> : <Suspense fallback={<ViewLoading />}><MyListings /></Suspense>
     case 'my-listings':
-      return <MyListings />
+      return <Suspense fallback={<ViewLoading label="Loading your products..." />}><MyListings /></Suspense>
     case 'saved':
-      return <SavedSearches />
+      return <Suspense fallback={<ViewLoading label="Loading saved searches..." />}><SavedSearches /></Suspense>
     case 'notifications':
-      return <NotificationsView />
+      return <Suspense fallback={<ViewLoading label="Loading notifications..." />}><NotificationsView /></Suspense>
     case 'account':
-      return <AccountView />
+      return <Suspense fallback={<ViewLoading label="Loading account..." />}><AccountView /></Suspense>
     case 'settings':
-      return <SettingsView />
+      return <Suspense fallback={<ViewLoading label="Loading settings..." />}><SettingsView /></Suspense>
     case 'enquiries':
-      return <EnquiriesView />
+      return <Suspense fallback={<ViewLoading label="Loading enquiries..." />}><EnquiriesView /></Suspense>
     case 'messages':
-      return <EnquiriesView shopperOnly />
+      return <Suspense fallback={<ViewLoading label="Loading messages..." />}><EnquiriesView shopperOnly /></Suspense>
     case 'following':
-      return <FollowingView />
+      return <Suspense fallback={<ViewLoading label="Loading followed shops..." />}><FollowingView /></Suspense>
     case 'browse':
     default:
       return <ListingsBrowse />
