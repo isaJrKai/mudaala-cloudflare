@@ -501,4 +501,3 @@ export function ListingDetail({ id }: { id: string }) {
   )
 }
 
-export { EmptyState }
