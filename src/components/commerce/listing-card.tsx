@@ -13,7 +13,7 @@ import { formatPrice, formatQuantity, timeAgo } from '@/lib/format'
 import { unitLabel } from '@/lib/constants'
 import { copy } from '@/lib/copy'
 import { PlaceholderTile } from './placeholder-tile'
-import { TypeBadge, StatusBadge, FreshnessDot } from './badges'
+import { TypeBadge, FreshnessDot } from './badges'
 import { useAddedFlash } from './basket-hooks'
 import { LOVED_CAP, isLoved, toggleLoved, useLovedIds } from '@/lib/loved'
 import { useToast } from '@/hooks/use-toast'
@@ -23,21 +23,6 @@ import type { Listing, ListingShopOwner } from '@/lib/client'
 import { listingThumbnailUrl } from '@/lib/image'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { cn } from '@/lib/utils'
-
-interface ListingCardProps {
-  listing: Listing & { user?: ListingShopOwner }
-  onOpen: (id: string) => void
-  /** Owner actions strip (My Listings). Replaces the buyer shop bar. */
-  actions?: React.ReactNode
-  showStatus?: boolean
-  /** When provided (and the listing knows its owner), the buyer bar links to the shop. */
-  onOpenShop?: (shopId: string) => void
-  /** Overrides the shop display name - the browse feed uses it to tell
-   *  same-name shops apart ("Nakato Fresh Produce · Jinja"). */
-  shopLabel?: string
-  /** Buyer-facing distance ("850 m", "2.3 km") shown while "Near me" is on. */
-  distanceLabel?: string
-}
 
 // Photo rules for every card: cover fit, no shadows or nested image frame.
 // The photo wrapper owns the single visible image edge.
@@ -132,12 +117,12 @@ export function HeartButton({
 
 // The name + price lead. Tabular numbers keep the UGX digits aligned across
 // a feed of cards.
-function PriceLead({ listing, large, compact }: { listing: Listing; large?: boolean; compact?: boolean }) {
+function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }) {
   if (listing.type === 'OFFER') {
     const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
     return (
       <div className="mt-1.5 min-w-0 space-y-0.5">
-        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-sm' : large ? 'text-lg' : 'text-base')}>
+        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-sm' : 'text-base')}>
           {formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
         </p>
         {priceSummary.isDiscounted || listing.priceNegotiable ? (
@@ -161,7 +146,7 @@ function PriceLead({ listing, large, compact }: { listing: Listing; large?: bool
     )
   }
   return (
-    <p className={cn('mt-1 max-w-full truncate font-semibold leading-none text-foreground tabular-nums', compact ? 'whitespace-nowrap text-[12px] tracking-tight' : large ? 'text-base' : 'text-sm')}>
+    <p className={cn('mt-1 max-w-full truncate font-semibold leading-none text-foreground tabular-nums', compact ? 'whitespace-nowrap text-[12px] tracking-tight' : 'text-sm')}>
       {listing.price !== null
         ? `${copy.common.budget}: ${formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}`
         : copy.common.askPrice}
@@ -187,68 +172,6 @@ function MetaLine({
       <FreshnessDot refreshedAt={listing.refreshedAt} />
       <span className="truncate">{parts.join(' · ')}</span>
     </p>
-  )
-}
-
-export function ListingCard({ listing, onOpen, actions, showStatus, onOpenShop, shopLabel, distanceLabel }: ListingCardProps) {
-  const quantity = formatQuantity(listing.quantity, listing.unit)
-  const shop = listing.user
-  const baseShopName = shop?.profile?.businessName?.trim() || shop?.name
-  const shopDisplayName = shopLabel ?? baseShopName
-  const shopPhoto = shop?.profile?.photoUrl ?? null
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card transition-[border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-primary/[0.03] hover:shadow-md">
-      <button type="button" onClick={() => onOpen(listing.id)} className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
-        <div className="flex gap-3 p-2.5">
-          {/* Photo - small, on the side, its own 1px border and 8px radius */}
-          <div className="relative size-24 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-secondary sm:size-28">
-            <ListingPhoto listing={listing} />
-            <span className="absolute left-1 top-1">
-              <TypeBadge type={listing.type} />
-            </span>
-            {listing.photos.length > 1 ? (
-              <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums">
-                {copy.card.photoCount(listing.photos.length - 1)}
-              </span>
-            ) : null}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="line-clamp-2 min-w-0 text-[15px] font-bold leading-snug">{listing.title}</h3>
-              {showStatus ? <StatusBadge status={listing.status} /> : null}
-            </div>
-            <PriceLead listing={listing} large />
-            <MetaLine listing={listing} quantity={quantity} distanceLabel={distanceLabel} />
-          </div>
-        </div>
-      </button>
-
-      {actions ? (
-        <div className="border-t px-3 py-2.5">{actions}</div>
-      ) : onOpenShop && shop && shopDisplayName ? (
-        // Buyer bar: identify the seller and let the product page handle enquiries.
-        <div className="flex items-center gap-2 border-t px-2.5 py-2">
-          <button
-            type="button"
-            onClick={() => onOpenShop(shop.id)}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:bg-secondary/60"
-            aria-label={copy.card.visitShopAria(shopDisplayName)}
-          >
-            {shopPhoto ? (
-              <img src={shopPhoto} alt="" className="size-6 shrink-0 rounded-md border object-cover" />
-            ) : (
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-[10px] font-bold text-accent-foreground">
-                {shopDisplayName.charAt(0).toUpperCase()}
-              </span>
-            )}
-            <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground/80">{shopDisplayName}</span>
-            <Store className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          </button>
-        </div>
-      ) : null}
-    </div>
   )
 }
 
