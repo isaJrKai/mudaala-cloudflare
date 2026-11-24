@@ -95,7 +95,7 @@ interface ShopPageData {
 
 // The shop workspace should never download hundreds of full listing records at once.
 // Buyers still see the complete catalogue through explicit pagination.
-export const SHOP_LISTING_PAGE_SIZE = 24
+const SHOP_LISTING_PAGE_SIZE = 24
 
 // A shop's public identity code: "MD-" + 4 digits, like a mobile-money till
 // number. Assigned once (on profile creation or by the backfill script) and
