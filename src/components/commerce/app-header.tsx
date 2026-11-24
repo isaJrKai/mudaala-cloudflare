@@ -151,52 +151,57 @@ export function AppHeader() {
 
         <div className="ml-auto flex items-center gap-2">
           {user ? (
-            <button
-              type="button"
-              onClick={() => navigate({ name: 'notifications' })}
-              aria-label={unread > 0 ? `Alerts, ${unread} unread` : 'Alerts'}
-              aria-current={view.name === 'notifications' ? 'page' : undefined}
-              className={cn(
-                'press relative hidden size-10 items-center justify-center rounded-lg lg:inline-flex',
-                view.name === 'notifications' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
-              )}
-            >
-              <span ref={bellRef} className="inline-flex" style={{ transformOrigin: '50% 18%' }}>
-                <Bell className="size-[18px]" aria-hidden />
-              </span>
+            <span className="relative hidden shrink-0 lg:inline-flex">
+              <button
+                type="button"
+                onClick={() => navigate({ name: 'notifications' })}
+                aria-label={unread > 0 ? `Alerts, ${unread} unread` : 'Alerts'}
+                aria-current={view.name === 'notifications' ? 'page' : undefined}
+                className={cn(
+                  'press inline-flex size-10 items-center justify-center rounded-lg',
+                  view.name === 'notifications' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                )}
+              >
+                <span ref={bellRef} className="inline-flex" style={{ transformOrigin: '50% 18%' }}>
+                  <Bell className="size-[18px]" aria-hidden />
+                </span>
+              </button>
               {unread > 0 ? (
-                <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white ring-2 ring-background">
+                <span aria-hidden="true" className="pointer-events-none absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white ring-2 ring-background">
                   {unread > 9 ? '9+' : unread}
                 </span>
               ) : null}
-            </button>
+            </span>
           ) : null}
           {/* The basket - buyer-side, always visible, signed in or not, and
               the way in to paying: the basket icon opens the basket, and the
               basket is where a seller gets paid. Green badge: items waiting,
               not an alarm like unread alerts. */}
-          <button
-            type="button"
-            onClick={() => navigate({ name: 'basket' })}
-            aria-label={copy.basket.iconAria(basketItems)}
-            aria-current={view.name === 'basket' ? 'page' : undefined}
-            className={cn(
-              'press relative inline-flex size-9 items-center justify-center rounded-md',
-              view.name === 'basket' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-            )}
-          >
-            <span ref={iconRef} className="inline-flex">
-              <BasketGlyph fill={basketFillLevel(units)} />
-            </span>
+          <span className="relative inline-flex shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate({ name: 'basket' })}
+              aria-label={copy.basket.iconAria(basketItems)}
+              aria-current={view.name === 'basket' ? 'page' : undefined}
+              className={cn(
+                'press inline-flex size-9 items-center justify-center rounded-md',
+                view.name === 'basket' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <span ref={iconRef} className="inline-flex">
+                <BasketGlyph fill={basketFillLevel(units)} />
+              </span>
+            </button>
             {basketItems > 0 ? (
               <span
                 ref={badgeRef}
-                className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
               >
                 {basketItems > 9 ? '9+' : basketItems}
               </span>
             ) : null}
-          </button>
+          </span>
           {sessionLoading ? (
             // Skeleton - never flash "Sign in" while the session is still
             // being checked; that fake-logged-out blink is what made refresh
