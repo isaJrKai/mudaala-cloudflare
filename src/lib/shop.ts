@@ -5,11 +5,10 @@
 // actually filled in, and the badge says exactly that.
 
 import { db } from '@/lib/db'
-import type { BusinessProfile, User } from '@prisma/client'
+import type { BusinessProfile } from '@prisma/client'
 import { SHOP_OWNER_INCLUDE, serializeListing } from '@/lib/listings'
 import { activeListingExpiryFilter } from '@/lib/listing-visibility'
 import type { ListingWithShop } from '@/lib/listings'
-import { countryDef, categoryLabel } from '@/lib/constants'
 import { normalizeShopCode } from '@/lib/format'
 import { isAdminUser } from '@/lib/admin'
 import { publicShopOwnerWhere } from '@/lib/shop-visibility'
