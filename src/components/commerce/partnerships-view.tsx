@@ -86,7 +86,7 @@ const defaultCriteria: Criterion[] = [
 
 export function PartnershipsView() {
   const { user } = useSession()
-  const { setAuthOpen, navigate } = useAppStore()
+  const { navigate } = useAppStore()
   const qc = useQueryClient()
   const [tab, setTab] = useState<'programme' | 'applications' | 'retailer' | 'discover'>('programme')
   const [programmeDraft, setProgrammeDraft] = useState<ProgrammeDraft | null>(null)
