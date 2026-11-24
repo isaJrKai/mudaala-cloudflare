@@ -72,7 +72,7 @@ function CurrentViewContent() {
     case 'shop':
       return view.id ? (
         <div className="w-full min-w-0 max-w-full space-y-4">
-          <Suspense fallback={<ViewLoading label="Loading shop..." />}><ShopView id={view.id} /></Suspense>
+          <Suspense fallback={<ViewLoading label="Loading shop..." />}><ShopView key={view.id} id={view.id} /></Suspense>
           <Suspense fallback={<ViewLoading />}><ShopFollowBar shopId={view.id} /></Suspense>
         </div>
       ) : <ListingsBrowse />

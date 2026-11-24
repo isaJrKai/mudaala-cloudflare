@@ -290,9 +290,17 @@ export interface ShopShowroomItemT {
   createdAt: string
 }
 
+export interface ShopListingPagination {
+  page: number
+  pageSize: number
+  pageCount: number
+  total: number
+}
+
 export interface ShopPage {
   shop: ShopInfo
   listings: Listing[]
+  listingPagination: ShopListingPagination
   showroomItems: ShopShowroomItemT[]
   standaloneShowrooms: { slug: string; title: string; headline: string | null; coverPhotoUrl: string | null }[]
 }
