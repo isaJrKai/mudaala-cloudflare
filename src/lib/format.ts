@@ -65,17 +65,6 @@ export function expiryLabel(expiresAt: string | Date): string {
   return `${left} days left`
 }
 
-export { LISTING_ACTIVE_DAYS }
-
-// WhatsApp deep link - digits only, international format, no "+".
-export function whatsappLink(phone: string, listingTitle: string, listingType: 'OFFER' | 'REQUEST'): string {
-  const digits = phone.replace(/\D/g, '')
-  const intro = listingType === 'OFFER'
-    ? `Hi, I saw your listing "${listingTitle}" on Mudaala. Is it still available?`
-    : `Hi, about your request "${listingTitle}" on Mudaala. Can we talk?`
-  return `https://wa.me/${digits}?text=${encodeURIComponent(intro)}`
-}
-
 export function telLink(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, '')}`
 }
