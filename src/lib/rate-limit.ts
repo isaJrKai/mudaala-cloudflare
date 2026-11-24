@@ -133,7 +133,7 @@ async function loadRedis(): Promise<RedisCtor> {
   return redisCtor
 }
 
-export async function createRedisClient(url: string): Promise<RedisZSetClient> {
+async function createRedisClient(url: string): Promise<RedisZSetClient> {
   const Redis = await loadRedis()
   const client = new Redis(url, {
     lazyConnect: true,
@@ -263,7 +263,7 @@ function resolveActiveStore(): RateLimiterStore {
 // Store choice + the module-level API call sites use
 // ---------------------------------------------------------------------------
 
-export function chooseRateLimiter(
+function chooseRateLimiter(
   env: Record<string, string | undefined> = process.env,
   deps: { createRedisClient?: (url: string) => Promise<RedisZSetClient> } = {},
 ): RateLimiterStore {
