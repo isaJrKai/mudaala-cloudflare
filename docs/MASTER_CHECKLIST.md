@@ -1,6 +1,19 @@
 # Mudaala — Master Project Checklist
 
-**Last reconciled:** 2026-11-23 (Africa/Kampala; the production database and Storage backup plus isolated restore gate is now closed. Remaining device, feedback-delivery, dependency and extended telemetry gates remain separately open.)
+**Last reconciled:** 2026-11-24 (Africa/Kampala; the 2026-11-24 cleanup/responsive release is merged and deployed. Production backup/restore remains closed; remaining QR/call/WhatsApp, feedback-delivery and extended telemetry checks stay separately open.)
+
+## Deployment reconciliation — 2026-11-24 (Africa/Kampala)
+
+- [x] **PR #407 — owner-shop responsiveness and browser regression:** merged by squash as `039ee4f16ce35fc9ae769f9a9b1c68d5c7ef8540`. Exact-head full validation [run #45363159526](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/45363159526) passed **71/71 steps**, including saved-search persistence, cart interactions, and owner-shop overflow checks at 11 viewport widths from 320px to 1536px. The change keeps the account name hidden until the large-screen breakpoint and places header count badges outside the interactive controls.
+- [x] **PR #408 — TypeScript unused-local cleanup:** merged by squash as `b172332f2bb03aaeb6c957cc7bbf435a17fce420`. Exact-head full validation [run #45359329827](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/45359329827) passed **71/71 steps**, including `noUnusedLocals`, Knip, Prisma validation and Worker build.
+- [x] **Final combined production deployment:** main commit `b172332f2bb03aaeb6c957cc7bbf435a17fce420`; guarded deployment [run #45364615017](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/45364615017) completed successfully. Cloudflare's latest deployment record is `5c0da899-f2ff-4d4f-b5ce-b941b6f577d4`, with Worker version `cb8fc790-0719-49bf-a647-f2d8b6b17d39) receiving **100% traffic**.
+- [x] Production smoke checks passed for live app/database health, cookie-bearing authentication, authenticated photo upload/moderation/public retrieval, Browse and shop-name search, public shop/showroom/collections response shapes, and shared rate-limit binding reachability. The automatic rollback guard did not need to run.
+- [x] **Physical-phone mobile-layout check:** founder confirmed this item verified on 2026-11-24. This confirmation covers the mobile layout only; it does not claim the QR scan or live contact handoffs were tested.
+- [ ] Remaining physical-phone checks: scan a real shop QR and verify live `tel:` and WhatsApp actions.
+- [ ] Confirm delivery of the separate feedback notification to the authorised admin inbox.
+- [ ] Continue version-scoped Worker monitoring beyond the deployment smoke window and investigate any new CPU-limit exits or 5xx events. No before/after field-performance improvement is claimed; representative performance measurements remain a separate task.
+
+This reconciliation records the successful deployment of this batch. It does not authorise unrelated production migrations or feature releases, and the open operational follow-ups above remain open.
 
 ## Production backup and isolated recovery — 2026-11-23 (Africa/Kampala)
 
