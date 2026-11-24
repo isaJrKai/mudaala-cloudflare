@@ -14,7 +14,7 @@ import type { SessionUser } from '@/lib/client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAppStore } from '@/lib/store'
 import { registerSchema, loginSchema } from '@/lib/validation'
-import { DEFAULT_COUNTRY, countryDef, type CountryDef } from '@/lib/constants'
+import { DEFAULT_COUNTRY } from '@/lib/constants'
 
 export function AuthDialog() {
   const open = useAppStore((s) => s.authOpen)
@@ -211,8 +211,6 @@ function RegisterForm({ onDone, onSwitch }: { onDone: () => void; onSwitch: () =
   const [acceptTerms, setAcceptTerms] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-
-  const country: CountryDef = countryDef(countryKey)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
