@@ -9,7 +9,8 @@ import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
 import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent } from '@/lib/search'
-import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
+import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
+import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingPosition, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 
@@ -152,6 +153,108 @@ function searchWhereGroups(query: string): Prisma.ListingWhereInput[] {
   })
 }
 
+/**
+ * CPU-bounded, chronological public offer stream for the Browse shelf and
+ * Recently Added page. When a district is selected, its offers are exhausted
+ * first; the same cursor then continues through the rest of Uganda.
+ */
+export async function getRecentlyAddedListings(options: {
+  county?: string
+  limit: number
+  cursor?: RecentListingsCursor | null
+}): Promise<{ items: Serialized<ListingWithShop>[]; nextCursor: string | null }> {
+  const now = new Date()
+  const county = options.county?.trim() || undefined
+  const limit = Math.max(1, Math.min(24, Math.trunc(options.limit)))
+  const current = options.cursor ?? null
+  const baseWhere: Prisma.ListingWhereInput = {
+    ...activePublicOfferWhere(now),
+    country: 'UG',
+  }
+  const orderBy: Prisma.ListingOrderByWithRelationInput[] = [
+    { publishedAt: 'desc' },
+    { id: 'desc' },
+  ]
+  const items: ListingWithShop[] = []
+  let localPosition = current?.local ?? null
+  let nationwidePosition = current?.nationwide ?? null
+  let localDone = !county || current?.localDone === true
+
+  if (county && !localDone) {
+    const localWhere: Prisma.ListingWhereInput = {
+      AND: [
+        baseWhere,
+        { county },
+        ...(localPosition ? [afterRecentListingCursor(localPosition)] : []),
+      ],
+    }
+    const localRows = await db.listing.findMany({
+      where: localWhere,
+      orderBy,
+      take: limit + 1,
+      include: SHOP_OWNER_INCLUDE,
+    })
+    const localHasMore = localRows.length > limit
+    const selectedLocal = localRows.slice(0, limit)
+    items.push(...selectedLocal)
+    if (selectedLocal.length > 0) {
+      const last = selectedLocal[selectedLocal.length - 1]
+      localPosition = { publishedAt: last.publishedAt.toISOString(), id: last.id }
+    }
+    if (localHasMore) {
+      return {
+        items: items.map(serializeListing),
+        nextCursor: encodeRecentListingsCursor({
+          local: localPosition,
+          nationwide: nationwidePosition,
+          localDone: false,
+        }),
+      }
+    }
+    // The district stream is exhausted; subsequent results can come from the
+    // rest of Uganda without repeating the district's listings.
+    localDone = true
+  }
+
+  const remaining = limit - items.length
+  const nationwideWhere: Prisma.ListingWhereInput = {
+    AND: [
+      baseWhere,
+      ...(county ? [{ county: { not: county } }] : []),
+      ...(nationwidePosition ? [afterRecentListingCursor(nationwidePosition)] : []),
+    ],
+  }
+  // When local items exactly fill the page, probe one national row to decide
+  // whether a next page exists without advancing the national cursor early.
+  const nationalTake = remaining > 0 ? remaining + 1 : 1
+  const nationwideRows = await db.listing.findMany({
+    where: nationwideWhere,
+    orderBy,
+    take: nationalTake,
+    include: SHOP_OWNER_INCLUDE,
+  })
+  const nationalHasMore = remaining === 0
+    ? nationwideRows.length > 0
+    : nationwideRows.length > remaining
+  const selectedNationwide = remaining > 0 ? nationwideRows.slice(0, remaining) : []
+  items.push(...selectedNationwide)
+  if (selectedNationwide.length > 0) {
+    const last = selectedNationwide[selectedNationwide.length - 1]
+    nationwidePosition = { publishedAt: last.publishedAt.toISOString(), id: last.id }
+  }
+
+  return {
+    items: items.map(serializeListing),
+    nextCursor: nationalHasMore
+      ? encodeRecentListingsCursor({
+          local: localPosition,
+          nationwide: nationwidePosition,
+          localDone: true,
+        })
+      : null,
+  }
+}
+
 export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: SearchOptions): Promise<{
   items: Serialized<ListingWithShop>[]
   total: number
@@ -213,11 +316,16 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // to rank an ordinary feed page; that adds database work and can stall Worker
   // requests as the catalogue grows.
   if (effectiveSort === 'discovery' && !searchText) {
-    // Rank a bounded field projection using measured buyer actions from the
-    // last seven Uganda calendar days, then fetch full rows only for this page.
+    // Rank only this page's candidate window. The previous implementation
+    // loaded every eligible listing and its analytics into Worker memory on
+    // each Browse request, even though it returned only pageSize rows.
+    const pageStart = (page - 1) * pageSize
     const [candidates, total] = await Promise.all([
       db.listing.findMany({
         where,
+        orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
+        skip: pageStart,
+        take: pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true,
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
@@ -234,9 +342,8 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const sinceDay = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(since)
-    // Aggregate recent daily events in Postgres. The ranker still sees the
-    // full candidate set (no unfair newest-only cap), while the Worker receives
-    // at most one analytics row per listing instead of one row per day.
+
+    // Analytics aggregation is now bounded to at most this page's listing IDs.
     const analytics = candidates.length
       ? await db.listingDailyAnalytics.groupBy({
           by: ['listingId'],
@@ -266,11 +373,10 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     }), {
       now,
       category: query.category,
-      limit: Math.max(1, candidates.length),
+      limit: pageSize,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
     })
-    const pageStart = (page - 1) * pageSize
-    const visibleIds = ranked.slice(pageStart, pageStart + pageSize).map((entry) => entry.candidate.id)
+    const visibleIds = ranked.map((entry) => entry.candidate.id)
     const fullRows = visibleIds.length
       ? await db.listing.findMany({ where: { AND: [where, { id: { in: visibleIds } }] }, include: SHOP_OWNER_INCLUDE })
       : []
