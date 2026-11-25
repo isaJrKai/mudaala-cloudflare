@@ -61,8 +61,8 @@ export function RecentlyAddedView({ county: initialCounty }: { county?: string }
           <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Recently added</h1>
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
             {county
-              ? `New offers in ${county} appear first, followed by new offers from the rest of Uganda.`
-              : 'Browse newly published products from shops across Uganda.'}
+              ? `Offers published in the last 7 days in ${county} appear first, followed by the rest of Uganda.`
+              : 'Browse offers originally published in the last 7 days across Uganda.'}
           </p>
         </div>
         <RecentLocationSelect county={county} onChange={changeCounty} />
