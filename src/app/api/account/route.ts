@@ -30,7 +30,7 @@ export async function DELETE(request: Request) {
     const user = await requireUser('Sign in to delete your account')
     const data = await parseBody(request, accountDeleteSchema)
 
-    if (!verifyPassword(data.password, user.passwordHash)) {
+    if (!await verifyPassword(data.password, user.passwordHash)) {
       // 403 on purpose: the session is valid, the action is denied. A 401
       // here would read as a dead session to the client's self-heal and
       // silently clear the token of someone who merely mistyped.
