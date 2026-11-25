@@ -36,13 +36,14 @@ export async function POST(request: Request) {
     }
     const problem = passwordProblem(data.newPassword, user.phone)
     if (problem) return jsonError(400, problem, { newPassword: problem })
+    const passwordHash = await hashPassword(data.newPassword)
     const changed = await db.$transaction(async (tx) => {
       const consumed = await tx.emailAuthChallenge.updateMany({
         where: { id: challenge.id, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: EMAIL_CODE_MAX_ATTEMPTS } },
         data: { consumedAt: new Date() },
       })
       if (consumed.count !== 1) return false
-      await tx.user.update({ where: { id: user.id }, data: { passwordHash: hashPassword(data.newPassword) } })
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } })
       await tx.session.deleteMany({ where: { userId: user.id } })
       await tx.passwordReset.deleteMany({ where: { userId: user.id, usedAt: null } })
       await tx.emailAuthChallenge.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: new Date() } })
