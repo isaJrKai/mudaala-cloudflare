@@ -192,7 +192,7 @@ export async function sendWebPush(
   payload: PushPayload,
 ): Promise<{ status: number; ok: boolean } | { skipped: true }> {
   const privateJwkText = process.env.VAPID_PRIVATE_JWK
-  const publicKey = process.env.VAPID_PUBLIC_KEY
+  const publicKey = (process.env.VAPID_PUBLIC_KEY_SECRET || process.env.VAPID_PUBLIC_KEY)
   if (!privateJwkText || !publicKey) return { skipped: true }
 
   const privateJwk = JSON.parse(privateJwkText) as JsonWebKey
