@@ -454,7 +454,15 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
 
       <ShopChecklist form={form} />
 
-      <section className="space-y-3" aria-labelledby="shop-identity-heading">
+      <nav aria-label="Shop profile sections" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <a href="#shop-identity-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Identity</a>
+        <a href="#shop-appearance-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Appearance</a>
+        <a href="#shop-location-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Location & hours</a>
+        <a href="#shop-contact-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Contact</a>
+        <a href="#shop-payment-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Payment</a>
+      </nav>
+
+      <section className="scroll-mt-24 space-y-3" aria-labelledby="shop-identity-heading">
         <div>
           <h3 id="shop-identity-heading" className="text-sm font-semibold">Shop identity</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">The name, trade and description customers use to recognise your business.</p>
@@ -492,7 +500,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         </div>
       </section>
 
-      <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-appearance-heading">
+      <section className="scroll-mt-24 space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-appearance-heading">
         <div>
           <h3 id="shop-appearance-heading" className="text-sm font-semibold">Appearance</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">Use a recognisable shop image and a wider cover photo.</p>
@@ -511,7 +519,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         </div>
       </section>
 
-      <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-location-heading">
+      <section className="scroll-mt-24 space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-location-heading">
         <div>
           <h3 id="shop-location-heading" className="text-sm font-semibold">Location & opening hours</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">Help nearby customers recognise where and when to find your shop.</p>
@@ -573,7 +581,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         </div>
       </section>
 
-      <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-contact-heading">
+      <section className="scroll-mt-24 space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-contact-heading">
         <div>
           <h3 id="shop-contact-heading" className="text-sm font-semibold">Customer contact</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">The public ways customers can reach your business.</p>
@@ -598,7 +606,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         </div>
       </section>
 
-      <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-payment-heading">
+      <section className="scroll-mt-24 space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-payment-heading">
         <div>
           <h3 id="shop-payment-heading" className="text-sm font-semibold">Payment details</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">Optional mobile-money details shown to customers. They remain self-reported.</p>

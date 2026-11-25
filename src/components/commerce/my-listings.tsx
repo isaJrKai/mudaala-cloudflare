@@ -43,6 +43,7 @@ export function MyListings() {
   // The expiry label of the just-refreshed listing flashes green (remounted
   // via key so the CSS animation replays on every refresh).
   const [expiryFlash, setExpiryFlash] = useState<{ id: string; tick: number } | null>(null)
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['my-listings'],
@@ -106,6 +107,9 @@ export function MyListings() {
   if (isError) return <ErrorState message={error instanceof Error ? error.message : 'Could not load your listings'} onRetry={() => refetch()} />
 
   const listings = data?.listings ?? []
+  const activeCount = listings.filter((listing) => listing.status === 'ACTIVE').length
+  const inactiveCount = listings.length - activeCount
+  const visibleListings = statusFilter === 'ALL' ? listings : listings.filter((listing) => statusFilter === 'ACTIVE' ? listing.status === 'ACTIVE' : listing.status !== 'ACTIVE')
   if (listings.length === 0) {
     return (
       <EmptyState
@@ -125,8 +129,15 @@ export function MyListings() {
         </p>
       </div>
 
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter your products">
+        <Button type="button" size="sm" variant={statusFilter === 'ALL' ? 'default' : 'outline'} aria-pressed={statusFilter === 'ALL'} onClick={() => setStatusFilter('ALL')}>All <span className="ml-1 tabular-nums">{listings.length}</span></Button>
+        <Button type="button" size="sm" variant={statusFilter === 'ACTIVE' ? 'default' : 'outline'} aria-pressed={statusFilter === 'ACTIVE'} onClick={() => setStatusFilter('ACTIVE')}>Active <span className="ml-1 tabular-nums">{activeCount}</span></Button>
+        <Button type="button" size="sm" variant={statusFilter === 'INACTIVE' ? 'default' : 'outline'} aria-pressed={statusFilter === 'INACTIVE'} onClick={() => setStatusFilter('INACTIVE')}>Not active <span className="ml-1 tabular-nums">{inactiveCount}</span></Button>
+      </div>
+
+      {visibleListings.length === 0 ? <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">There are no {statusFilter === 'ACTIVE' ? 'active' : 'inactive'} products in this list.</p> : null}
       <div className="divide-y divide-border/70" aria-label="Your product listings">
-        {listings.map((listing) => {
+        {visibleListings.map((listing) => {
           const cooldownEnds = new Date(new Date(listing.refreshedAt).getTime() + REFRESH_COOLDOWN_HOURS * 3_600_000)
           const canRefresh = listing.status === 'ACTIVE' && cooldownEnds.getTime() <= Date.now()
           const nextRefreshIn = cooldownEnds.getTime() - Date.now()

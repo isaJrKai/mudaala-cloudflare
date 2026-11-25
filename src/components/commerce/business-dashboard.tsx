@@ -182,14 +182,6 @@ export function BusinessDashboard() {
         </div>
       ) : null}
 
-      <section aria-label="Business overview" className="overflow-hidden rounded-2xl border border-border/80 bg-card">
-        <div className="grid divide-y divide-border/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          <MetricCard label="Active listings" value={String(stats.active)} note="Products and services currently live" icon={<Package className="size-4" aria-hidden />} />
-          <MetricCard label="Listing views" value={stats.views.toLocaleString()} note="Views recorded across your listings" icon={<Eye className="size-4" aria-hidden />} />
-          <MetricCard label="Marked fulfilled" value={String(stats.fulfilled)} note="Marked by you, not verified sales" icon={<TrendingUp className="size-4" aria-hidden />} />
-        </div>
-      </section>
-
       {stats.expiring > 0 ? (
         <section className="flex flex-col gap-3 rounded-xl border border-amber-300/60 bg-amber-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:bg-amber-950/20" aria-label="Listings needing attention">
           <div>
@@ -203,6 +195,16 @@ export function BusinessDashboard() {
           </Button>
         </section>
       ) : null}
+
+      <section aria-label="Business overview" className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+        <div className="grid divide-y divide-border/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <MetricCard label="Active listings" value={String(stats.active)} note="Products and services currently live" icon={<Package className="size-4" aria-hidden />} />
+          <MetricCard label="Listing views" value={stats.views.toLocaleString()} note="Views recorded across your listings" icon={<Eye className="size-4" aria-hidden />} />
+          <MetricCard label="Marked fulfilled" value={String(stats.fulfilled)} note="Marked by you, not verified sales" icon={<TrendingUp className="size-4" aria-hidden />} />
+        </div>
+      </section>
+
+
 
       <section className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.8fr)]">
         <div className="min-w-0 rounded-2xl border border-border/80 bg-card">
