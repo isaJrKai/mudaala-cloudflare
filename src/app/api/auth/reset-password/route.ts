@@ -98,6 +98,7 @@ export async function POST(request: Request) {
       return jsonError(400, pwProblem, { newPassword: pwProblem })
     }
 
+    const passwordHash = await hashPassword(data.newPassword)
     const resetCompleted = await db.$transaction(async (tx) => {
       // Claim the code with a compare-and-set transition. Only one concurrent
       // valid submission can consume it; expiry, lockout and prior use are
@@ -114,7 +115,7 @@ export async function POST(request: Request) {
       })
       if (consumed.count !== 1) return false
 
-      await tx.user.update({ where: { id: user.id }, data: { passwordHash: hashPassword(data.newPassword) } })
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } })
       // A password change revokes EVERYWHERE - every device, every channel.
       await tx.session.deleteMany({ where: { userId: user.id } })
       await tx.passwordReset.deleteMany({ where: { userId: user.id, usedAt: null } })

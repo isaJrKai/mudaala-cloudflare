@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     const user = candidates.length
       ? await db.user.findFirst({ where: { phone: { in: candidates } } })
       : null
-    if (!user || !verifyPassword(data.password, user.passwordHash)) {
+    if (!user || !await verifyPassword(data.password, user.passwordHash)) {
       // Same message for unknown phone and wrong password - no account enumeration.
       return jsonError(401, 'Phone number or password is incorrect')
     }
