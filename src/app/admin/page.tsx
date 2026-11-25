@@ -71,13 +71,21 @@ export default async function AdminPage() {
       </p>
       <AdminAnalytics />
 
-      <section aria-labelledby="directory-heading" className="mt-10 border-t pt-6">
+      <nav aria-label="Admin work areas" className="sticky top-0 z-20 -mx-4 mt-5 flex gap-2 overflow-x-auto border-y bg-background/95 px-4 py-2 backdrop-blur">
+        <a href="#directory-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Directory</a>
+        <a href="#moderation-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Moderation</a>
+        <a href="#appeals-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Appeals</a>
+        <a href="#feedback-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Feedback</a>
+        <a href="#audit-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">History</a>
+      </nav>
+
+      <section aria-labelledby="directory-heading" className="mt-8 scroll-mt-20 border-t pt-6">
         <h2 id="directory-heading" className="text-base font-semibold">People, shops & listings</h2>
         <p className="mt-1 text-sm text-muted-foreground">Search genuine platform records to investigate account, shop and listing issues. Private conversations and full contact numbers are not exposed here.</p>
         <AdminDirectory />
       </section>
 
-      <section aria-labelledby="moderation-heading" className="mt-10 border-t pt-6">
+      <section aria-labelledby="moderation-heading" className="mt-10 scroll-mt-20 border-t pt-6">
         <h2 id="moderation-heading" className="text-base font-semibold">Moderation</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Reports from buyers across Mudaala. Hide what breaks the rules, restore what was flagged by mistake, dismiss the rest.
@@ -85,13 +93,13 @@ export default async function AdminPage() {
         <ReportsDashboard />
       </section>
 
-      <section aria-labelledby="audit-heading" className="mt-10 border-t pt-6">
+      <section aria-labelledby="audit-heading" className="mt-10 scroll-mt-20 border-t pt-6">
         <h2 id="audit-heading" className="text-base font-semibold">Administrative history</h2>
         <p className="mt-1 text-sm text-muted-foreground">A timestamped record of moderation and admin actions. Automated actions are identified as System.</p>
         <AuditDashboard />
       </section>
 
-      <section aria-labelledby="appeals-heading" className="mt-10 border-t pt-6">
+      <section aria-labelledby="appeals-heading" className="mt-10 scroll-mt-20 border-t pt-6">
         <h2 id="appeals-heading" className="text-base font-semibold">Restriction appeals</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Dedicated case queue for account, shop and listing appeals. Review the case timeline, assign a moderator, request evidence, communicate with the owner and record a reasoned decision.
@@ -99,7 +107,7 @@ export default async function AdminPage() {
         <AppealsDashboard />
       </section>
 
-      <section aria-labelledby="feedback-heading" className="mt-10 border-t pt-6">
+      <section aria-labelledby="feedback-heading" className="mt-10 scroll-mt-20 border-t pt-6">
         <h2 id="feedback-heading" className="text-base font-semibold">General feedback & support</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Bug reports, complaints, ideas and general support messages. Formal restriction appeals are handled in the separate case queue above.

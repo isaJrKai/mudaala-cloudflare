@@ -260,7 +260,9 @@ export function MvpsView() {
         </div>
       </section>
 
-      <section className="space-y-3 rounded-xl border bg-card p-4" aria-labelledby="mvp-merchant-title">
+      <details className="group rounded-xl border bg-card">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"><span><span className="block text-sm font-semibold">Shop-owner tools</span><span className="mt-0.5 block text-xs text-muted-foreground">Create reward offers, manage partners and record completed sales</span></span><span className="shrink-0 text-xs font-medium text-primary group-open:hidden">Show tools</span><span className="hidden shrink-0 text-xs font-medium text-primary group-open:inline">Hide tools</span></summary>
+        <section className="space-y-3 border-t p-4" aria-labelledby="mvp-merchant-title">
         <div className="flex items-start gap-3"><Store className="mt-0.5 size-5 text-primary" aria-hidden/><div><h2 id="mvp-merchant-title" className="font-semibold">For shop owners</h2><p className="text-sm text-muted-foreground">Invite people to recommend your products. You keep your stock, set the reward and fulfil every sale.</p></div></div>
         {listingsQuery.isError || merchantOffersQuery.isError ? <div className="rounded-lg bg-secondary/45 p-3"><p className="text-sm">To invite MVP partners, first open your shop and add an active product.</p><Button className="mt-2" size="sm" variant="outline" onClick={() => navigate({ name: 'business' })}>Open My Business</Button></div> : null}
         {!listingsQuery.isError && !merchantOffersQuery.isError && eligibleListings.length === 0 && !listingsQuery.isLoading ? <div className="rounded-lg bg-secondary/45 p-3"><p className="text-sm">Add an active product to offer a reward to MVP partners.</p><Button className="mt-2" size="sm" variant="outline" onClick={() => navigate({ name: 'publish' })}>Add a product</Button></div> : null}
@@ -330,6 +332,7 @@ export function MvpsView() {
           </div>
         </section>
       ) : null}
+      </details>
 
       <p className="text-xs leading-relaxed text-muted-foreground">MVPs earn from genuine completed sales, not sign-ups or clicks. Shops keep ownership of their products and pay partners directly. A payment marked here is recorded by the shop, not independently verified by Mudaala.</p>
     </div>

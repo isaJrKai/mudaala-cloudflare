@@ -12,6 +12,10 @@ interface Block {
   text?: string // paragraph text (raw inline markdown)
 }
 
+export function markdownHeadingId(value: string): string {
+  return 'section-' + value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
 function parseBlocks(source: string): Block[] {
   const blocks: Block[] = []
   const lines = source.replace(/\r\n/g, '\n').split('\n')
@@ -126,19 +130,19 @@ export function renderMarkdown(source: string): ReactNode[] {
     switch (block.kind) {
       case 'h1':
         return (
-          <h1 key={key} className="font-display mt-10 mb-4 text-3xl font-semibold tracking-tight first:mt-0">
+          <h1 key={key} id={markdownHeadingId(block.text ?? '')} className="font-display mt-10 mb-4 text-3xl font-semibold tracking-tight first:mt-0">
             {block.text}
           </h1>
         )
       case 'h2':
         return (
-          <h2 key={key} className="font-display mt-8 mb-3 text-2xl font-semibold tracking-tight">
+          <h2 key={key} id={markdownHeadingId(block.text ?? '')} className="font-display mt-8 mb-3 scroll-mt-24 text-2xl font-semibold tracking-tight">
             {block.text}
           </h2>
         )
       case 'h3':
         return (
-          <h3 key={key} className="mt-6 mb-2 text-lg font-semibold">
+          <h3 key={key} id={markdownHeadingId(block.text ?? '')} className="mt-6 mb-2 scroll-mt-24 text-lg font-semibold">
             {block.text}
           </h3>
         )

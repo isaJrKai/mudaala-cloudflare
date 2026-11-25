@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, Package, MessageSquare, Handshake, LifeBuoy } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
+import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession, useSignOut } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
 import {
@@ -135,7 +136,7 @@ export function AppHeader() {
         </button>
 
         <nav aria-label="Main navigation" className="ml-5 hidden items-center gap-1 md:flex">
-          {['business', 'my-listings', 'edit', 'account', 'settings', 'partnerships'].includes(view.name) ? (
+          {isMerchantWorkspaceView(view.name) ? (
             <button type="button" onClick={() => navigate({ name: "browse" })} className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
               Explore marketplace
             </button>
@@ -223,6 +224,7 @@ export function AppHeader() {
                 <DropdownMenuLabel className="text-xs text-muted-foreground">{user.phone}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate({ name: "business" })}><Store className="size-4" aria-hidden /> My Business</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate({ name: "partnerships" })}><Handshake className="size-4" aria-hidden /> Partnerships</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "mvps" })}><Handshake className="size-4" aria-hidden /> Become an MVP</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "my-listings" })}><Package className="size-4" aria-hidden /> My products</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "messages" })}><MessageSquare className="size-4" aria-hidden /> Messages</DropdownMenuItem>

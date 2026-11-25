@@ -42,6 +42,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [items, setItems] = useState<Enquiry[]>([])
   const [loadedForUserId, setLoadedForUserId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [mobilePane, setMobilePane] = useState<'inbox' | 'conversation'>('inbox')
   const [messages, setMessages] = useState<EnquiryMessage[]>([])
   const [messagesFor, setMessagesFor] = useState<{ userId: string; enquiryId: string } | null>(null)
   const [messageError, setMessageError] = useState('')
@@ -189,13 +190,13 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       {loadedForUserId === userId && error ? <p role="alert" className="rounded-md border border-destructive/30 px-3 py-2 text-sm text-destructive">{error}</p> : null}
 
       <div className="grid min-h-[460px] overflow-hidden rounded-lg border bg-card md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.6fr)]">
-        <aside className="border-b md:border-b-0 md:border-r">
+        <aside className={`min-w-0 border-b md:border-b-0 md:border-r ${mobilePane === 'conversation' ? 'hidden md:block' : 'block'}`}>
           <div className="border-b px-4 py-3"><p className="text-sm font-semibold">Inbox <span className="ml-1 text-muted-foreground">({visibleItems.length})</span></p></div>
           {loading && visibleItems.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Loading enquiries…</p> : null}
           {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No enquiries yet</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'When you message a shop, your conversations will appear here.' : 'When a shopper contacts your shop, the conversation will appear here.'}</p></div> : null}
           <div className="max-h-[520px] overflow-y-auto">
             {visibleItems.map((item) => (
-              <button key={item.id} type="button" onClick={() => setSelectedId(item.id)} className={`block w-full border-b px-4 py-3 text-left transition-colors hover:bg-secondary/60 ${selectedId === item.id ? 'bg-secondary' : ''}`}>
+              <button key={item.id} type="button" onClick={() => { setSelectedId(item.id); setMobilePane('conversation') }} className={`block w-full border-b px-4 py-3 text-left transition-colors hover:bg-secondary/60 ${selectedId === item.id ? 'bg-secondary' : ''}`}>
                 <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{item.listing.title}</span><span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span></span>
                 <span className="mt-1 block truncate text-xs text-muted-foreground">{item.role === 'MERCHANT' ? 'Customer' : item.shopName} · {item.lastMessage?.body ?? 'New enquiry'}</span>
                 {item.role === 'SHOPPER' ? <span className="mt-1 block text-[11px] text-muted-foreground">Seller follow-up: {item.followUpConsentAt ? 'Allowed' : 'Not allowed'}</span> : null}
@@ -204,9 +205,12 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
           </div>
         </aside>
 
-        <div className="flex min-h-[460px] flex-col">
+        <div className={`min-w-0 flex min-h-[460px] flex-col ${mobilePane === 'inbox' ? 'hidden md:flex' : 'flex'}`}>
           {selected ? <>
             <header className="border-b px-4 py-3">
+              <div className="mb-2 flex items-center gap-2 md:hidden">
+                <Button type="button" size="sm" variant="ghost" className="-ml-2 h-8 px-2" onClick={() => setMobilePane('inbox')}>← Back to inbox</Button>
+              </div>
               <p className="text-sm font-semibold">{selected.listing.title}</p>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{selected.role === 'MERCHANT' ? 'Customer enquiry' : 'Chat with ' + selected.shopName} · {selected.status.toLowerCase()}</p>{selected.role === 'SHOPPER' && selected.sellerPhone ? <Button asChild size="sm" variant="outline" className="h-8 gap-1.5"><a href={telLink(selected.sellerPhone)} aria-label={`Call ${selected.shopName} at ${formatPhonePretty(selected.sellerPhone)}`}><Phone className="size-3.5" aria-hidden /> Call shop</a></Button> : null}</div>
               {selected.role === 'SHOPPER' ? <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">Allow seller to send a later follow-up?</span><Button size="sm" variant={selected.followUpConsentAt ? 'outline' : 'secondary'} onClick={async () => { try { const result = await apiFetch<{ followUpConsentAt: string | null }>(`/api/enquiries/${encodeURIComponent(selected.id)}/follow-up-consent`, { method: 'PATCH', body: JSON.stringify({ consent: !selected.followUpConsentAt }) }); setItems((current) => current.map((item) => item.id === selected.id ? { ...item, followUpConsentAt: result.followUpConsentAt } : item)) } catch (err) { setError(err instanceof Error ? err.message : 'Could not update consent.') } }}>{selected.followUpConsentAt ? 'Turn off follow-ups' : 'Allow follow-up'}</Button></div> : null}
