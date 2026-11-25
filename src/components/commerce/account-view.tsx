@@ -22,6 +22,7 @@ import { formatPhonePretty } from '@/lib/format'
 import { PhotoPicker } from './photo-picker'
 import { ListingListSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
+import { PushNotificationControl } from './push-notification-control'
 
 const WEEK_DAYS = [
   { value: 'Mon', label: 'Monday' },
@@ -260,6 +261,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const [closingTime, setClosingTime] = useState('17:00')
   const [hoursScheduleError, setHoursScheduleError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showNewShopAlerts, setShowNewShopAlerts] = useState(false)
   const [hydrated, setHydrated] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
   const codeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -415,6 +417,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
       return
     }
 
+    const isFirstShopSetup = !data?.profile
     setBusy(true)
     try {
       await apiPut('/api/profile', parsed.data)
@@ -424,7 +427,8 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
       // again when the owner opens their public shop in the same session.
       await queryClient.invalidateQueries({ queryKey: ['shop', user.id] })
       await queryClient.invalidateQueries({ queryKey: ['featured-shop'] })
-      toast({ title: 'Shop saved', description: 'Your listings now show this name and information.' })
+      toast({ title: isFirstShopSetup ? 'Your shop is ready' : 'Shop saved', description: 'Your listings now show this name and information.' })
+      if (isFirstShopSetup) setShowNewShopAlerts(true)
     } catch (err) {
       const withFields = err as Error & { fields?: Record<string, string> }
       if (withFields.fields) setErrors(withFields.fields)
@@ -635,6 +639,37 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
       <div className="border-t border-border/70 pt-5">
         <Button type="submit" disabled={busy} className="press">{busy ? 'Saving…' : 'Save shop'}</Button>
       </div>
+      {showNewShopAlerts ? (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4" role="presentation">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-shop-alerts-title"
+            aria-describedby="new-shop-alerts-description"
+            className="w-full max-w-md rounded-2xl border border-[#dfcfaa] bg-background p-5 shadow-2xl"
+          >
+            <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-[#e6efe9] text-[#174a35]">
+              <Store className="size-5" aria-hidden />
+            </div>
+            <h2 id="new-shop-alerts-title" className="text-lg font-semibold text-[#174a35]">Your shop is ready!</h2>
+            <p id="new-shop-alerts-description" className="mt-1 mb-4 text-sm leading-relaxed text-muted-foreground">
+              Don’t miss a customer. Turn on phone alerts so Mudaala can let you know about new enquiries, customer activity and useful shop reminders — even when you’re not on the app.
+            </p>
+            <PushNotificationControl variant="prominent" />
+            <Button
+              type="button"
+              variant="ghost"
+              className="mt-3 w-full text-muted-foreground"
+              onClick={() => {
+                try { window.localStorage.setItem(`mudaala:new-shop-alerts-dismissed:${user.id}`, '1') } catch {}
+                setShowNewShopAlerts(false)
+              }}
+            >
+              Maybe later
+            </Button>
+          </section>
+        </div>
+      ) : null}
     </form>
   )
 }
