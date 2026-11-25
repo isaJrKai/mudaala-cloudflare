@@ -24,6 +24,14 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
             {copy.app.footerLine}.
           </p>
           <p className="mt-0.5 text-xs">{copy.app.footerNote}</p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <a href="mailto:info@mudaala.store" className="hover:text-foreground hover:underline">
+              info@mudaala.store
+            </a>
+            <a href="mailto:support@mudaala.store" className="hover:text-foreground hover:underline">
+              support@mudaala.store
+            </a>
+          </p>
         </div>
         <nav aria-label="Site links" className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Link href="/contact" className="font-medium text-foreground/80 hover:text-foreground hover:underline">
