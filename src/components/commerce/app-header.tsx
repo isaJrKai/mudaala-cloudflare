@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, Package, MessageSquare, Handshake, LifeBuoy } from 'lucide-react'
@@ -232,8 +233,10 @@ export function AppHeader() {
                 <DropdownMenuItem onClick={() => navigate({ name: "account" })}>
                   <User className="size-4" aria-hidden /> Account & profile
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.location.assign('/contact')}>
-                  <LifeBuoy className="size-4" aria-hidden /> Help & support
+                <DropdownMenuItem asChild>
+                  <Link href="/contact">
+                    <LifeBuoy className="size-4" aria-hidden /> Help & support
+                  </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: 'settings' })}>
                   <Settings className="size-4" aria-hidden /> Settings
