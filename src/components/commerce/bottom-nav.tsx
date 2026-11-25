@@ -1,7 +1,8 @@
 'use client'
 
-import { Bell, Bookmark, Compass, LayoutDashboard, Package, Plus, Settings, Store } from 'lucide-react'
+import { Bell, Bookmark, Compass, LayoutDashboard, MessageSquare, Package, Plus, Settings } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
+import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession } from '@/hooks/use-session'
 import { useBellShake } from '@/hooks/use-bell-shake'
 import { apiGet } from '@/lib/client'
@@ -29,7 +30,7 @@ export function BottomNav() {
   const unread = user ? (notificationsQuery.data?.unreadCount ?? 0) : 0
   const bellRef = useBellShake(unread)
 
-  const workspace = ['business', 'my-listings', 'edit', 'account', 'settings'].includes(view.name)
+  const workspace = isMerchantWorkspaceView(view.name)
 
   const publicItems: NavItem[] = [
     { name: 'browse', label: 'Explore', icon: <Compass aria-hidden /> },
@@ -43,7 +44,7 @@ export function BottomNav() {
     { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
     { name: 'publish', label: 'Add', icon: <Plus aria-hidden /> },
-    { name: 'account', label: 'Shop profile', icon: <Store aria-hidden /> },
+    { name: 'enquiries', label: 'Enquiries', icon: <MessageSquare aria-hidden /> },
     { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
   ]
 
