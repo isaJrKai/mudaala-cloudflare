@@ -1,4 +1,4 @@
-import { decodeCursor, encodeCursor } from '@/lib/pagination'
+import { decodeCursor, encodeCursor } from './pagination'
 
 export interface RecentListingPosition {
   publishedAt: string
