@@ -169,18 +169,22 @@ interface PhotoPickerProps {
 export function PhotoPicker({ value, onChange, max = 4, single = false, cover = false, label }: PhotoPickerProps) {
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
+  const [failedPhoto, setFailedPhoto] = useState<File | null>(null)
+  const [uploadError, setUploadError] = useState('')
   const inputId = useId().replace(/:/g, '')
   const cameraId = `${inputId}-camera`
   const galleryId = `${inputId}-gallery`
 
   const full = value.length >= max
 
-  async function upload(files: FileList | null) {
-    const file = files?.[0]
-    if (!file) return
+  async function uploadFile(file: File) {
     setBusy(true)
+    setFailedPhoto(null)
+    setUploadError('')
+    let retryFile = file
     try {
       const prepared = await preparePhoto(file)
+      retryFile = prepared
       const thumbnail = await prepareThumbnail(prepared)
       // Send photo bytes to our authenticated Worker. This avoids a
       // cross-origin browser PUT to Supabase, which can fail at CORS/preflight.
@@ -192,15 +196,25 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
         body: form,
       })
       onChange(single ? [uploaded.url] : [...value, uploaded.url].slice(0, max))
+      setFailedPhoto(null)
+      setUploadError('')
     } catch (err) {
+      const message = err instanceof Error ? err.message : 'Choose a JPG, PNG or WebP photo under 8 MB.'
+      setFailedPhoto(retryFile)
+      setUploadError(message)
       toast({
         title: 'Photo could not be uploaded',
-        description: err instanceof Error ? err.message : 'Choose a JPG, PNG or WebP photo under 8 MB.',
+        description: message,
         variant: 'destructive',
       })
     } finally {
       setBusy(false)
     }
+  }
+
+  async function upload(files: FileList | null) {
+    const file = files?.[0]
+    if (file) await uploadFile(file)
   }
 
   function remove(url: string) {
@@ -369,6 +383,28 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
           </div>
         </div>
       )}
+      {uploadError && failedPhoto ? (
+        <div className="mt-3 rounded-lg border border-destructive/25 bg-destructive/5 p-3" role="group" aria-label="Photo upload help">
+          <p className="text-sm font-medium text-foreground" role="alert">{uploadError}</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            Your photo is kept here. Retry the upload before leaving this form. If it keeps failing, <a href="mailto:support@mudaala.store?subject=Mudaala%20photo%20upload%20problem" className="font-semibold text-primary underline underline-offset-4">contact Mudaala support</a>.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void uploadFile(failedPhoto)}
+              disabled={busy}
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+              {busy ? 'Retrying…' : 'Retry upload'}
+            </button>
+            <button type="button" onClick={() => { setFailedPhoto(null); setUploadError('') }} disabled={busy} className="min-h-9 rounded-md border px-3 py-2 text-xs font-medium disabled:opacity-60">
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
