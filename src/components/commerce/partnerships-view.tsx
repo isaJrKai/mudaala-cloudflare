@@ -305,7 +305,7 @@ export function PartnershipsView() {
         </div> : null}
       </header>
 
-      <nav aria-label="Partnership sections" className="flex flex-wrap gap-2">
+      <nav aria-label="Partnership work areas" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {([
           ...(!programmeAccessDenied ? [
             ['programme', 'Supply to retailers'],
@@ -319,8 +319,8 @@ export function PartnershipsView() {
               if (key === 'retailer') void retailerQuery.refetch()
               if (key === 'applications') void applicationsQuery.refetch()
             }}
-            aria-current={activeTab === key ? 'page' : undefined}
-            className={'rounded-full border px-3.5 py-2 text-sm font-medium transition-colors ' + (activeTab === key ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground/75 hover:bg-secondary')}>
+            aria-pressed={activeTab === key}
+            className={'min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ' + (activeTab === key ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground/75 hover:bg-secondary')}>
             {label}
           </button>
         ))}
