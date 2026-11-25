@@ -28,7 +28,7 @@ const subscriptionSchema = z.object({
 export async function GET() {
   return route(async () => {
     await requireUser('Sign in to enable device notifications')
-    const publicKey = process.env.VAPID_PUBLIC_KEY
+    const publicKey = (process.env.VAPID_PUBLIC_KEY_SECRET || process.env.VAPID_PUBLIC_KEY)
     const privateJwkText = process.env.VAPID_PRIVATE_JWK
     if (!publicKey || !privateJwkText) {
       throw new ApiError(503, 'Device alerts are not configured on the server: a VAPID key is missing.')
@@ -51,7 +51,7 @@ export async function GET() {
 export async function POST(request: Request) {
   return route(async () => {
     const user = await requireUser('Sign in to enable device notifications')
-    const publicKey = process.env.VAPID_PUBLIC_KEY
+    const publicKey = (process.env.VAPID_PUBLIC_KEY_SECRET || process.env.VAPID_PUBLIC_KEY)
     const privateJwkText = process.env.VAPID_PRIVATE_JWK
     if (!publicKey || !privateJwkText) {
       throw new ApiError(503, 'Device notifications are not configured yet')
