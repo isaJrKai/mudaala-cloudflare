@@ -235,6 +235,22 @@ export interface ListingsPage {
   pageCount: number
 }
 
+export interface RecentListingsCursorPosition {
+  publishedAt: string
+  id: string
+}
+
+export interface RecentListingsCursor {
+  local: RecentListingsCursorPosition | null
+  nationwide: RecentListingsCursorPosition | null
+  localDone: boolean
+}
+
+export interface RecentListingsResponse {
+  items: (Listing & { user?: ListingShopOwner })[]
+  nextCursor: string | null
+}
+
 // ---- Shop page (public catalogue) ----
 export interface ShopChecklistT {
   photo: boolean
