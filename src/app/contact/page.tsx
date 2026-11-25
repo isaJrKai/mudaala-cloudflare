@@ -68,23 +68,12 @@ export default function ContactPage() {
           </div>
         </section>
 
-        <section aria-labelledby="shop-contact-title" className="mt-9 grid gap-4 sm:grid-cols-2">
-          <article className="rounded-xl border bg-card p-5">
-            <h2 id="shop-contact-title" className="text-base font-semibold">Question about a product or shop?</h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              For availability, product details, prices, collection or delivery questions, contact the seller directly from their listing or shop page using the call, WhatsApp or message options shown there.
-            </p>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">The seller is responsible for their products and customer arrangements. Mudaala support is for help with the platform, not a substitute for contacting the shop.</p>
-          </article>
-          <article className="rounded-xl border bg-card p-5">
-            <h2 className="text-base font-semibold">Need help using Mudaala?</h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Account access, managing your shop, editing listings, photo uploads and problems with Mudaala belong with our support team.
-            </p>
-            <a href="mailto:support@mudaala.store?subject=Mudaala%20support%20request" className="mt-3 inline-flex text-sm font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary">
-              support@mudaala.store
-            </a>
-          </article>
+        <section aria-labelledby="shop-contact-title" className="mt-9 rounded-xl border bg-card p-5 sm:p-6">
+          <h2 id="shop-contact-title" className="text-base font-semibold">Question about a product or shop?</h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+            For availability, product details, prices, collection or delivery questions, contact the seller directly from their listing or shop page using the call, WhatsApp or message options shown there. For account access, shop setup, listing management or technical problems with Mudaala, use the Customer Support contact above.
+          </p>
+          <p className="mt-3 text-xs leading-5 text-muted-foreground">The seller is responsible for their products and customer arrangements. Mudaala support helps with the platform, not with negotiations or fulfilment between a buyer and a shop.</p>
         </section>
 
         <section aria-labelledby="enquiries-title" className="mt-10">
