@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, Package, MessageSquare, Handshake } from 'lucide-react'
+import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, Package, MessageSquare, Handshake, LifeBuoy } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { useSession, useSignOut } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
@@ -231,6 +231,9 @@ export function AppHeader() {
                 <DropdownMenuItem onClick={() => navigate({ name: "saved" })}><Bookmark className="size-4" aria-hidden /> Saved</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "account" })}>
                   <User className="size-4" aria-hidden /> Account & profile
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => window.location.assign('/contact')}>
+                  <LifeBuoy className="size-4" aria-hidden /> Help & support
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: 'settings' })}>
                   <Settings className="size-4" aria-hidden /> Settings
