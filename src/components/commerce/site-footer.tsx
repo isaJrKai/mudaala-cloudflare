@@ -8,6 +8,7 @@
 import Link from 'next/link'
 import { copy } from '@/lib/copy'
 import { cn } from '@/lib/utils'
+import { SUPPORT_EMAIL } from '@/lib/constants'
 
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
   return (
@@ -28,8 +29,8 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
             <a href="mailto:info@mudaala.store" className="hover:text-foreground hover:underline">
               info@mudaala.store
             </a>
-            <a href="mailto:support@mudaala.store" className="hover:text-foreground hover:underline">
-              support@mudaala.store
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-foreground hover:underline">
+              {SUPPORT_EMAIL}
             </a>
           </p>
         </div>
