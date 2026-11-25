@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 // Listing detail - everything needed to act: what it looks like (photos),
 // who is selling (the named shop), how much, where (with directions for
 // pickup), and direct contact. No login needed for any of it.
@@ -421,8 +422,11 @@ export function ListingDetail({ id }: { id: string }) {
               <span className="text-xs font-normal text-muted-foreground">{copy.listing.directionsHint}</span>
             </a>
           </Button>
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <ReportButton targetType="LISTING" targetId={listing.id} noun="ad" />
+            <Link href="/contact" className="text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">
+              Get help from Mudaala
+            </Link>
           </div>
         </div>
       </article>
