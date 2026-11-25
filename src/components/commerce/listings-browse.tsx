@@ -1320,6 +1320,9 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
           Try again
         </Button>
       ) : null}
+      <p className="mt-3 text-xs text-muted-foreground">
+        Still having trouble? <a href="/contact" className="font-semibold text-primary underline underline-offset-4 hover:no-underline">Get help from Mudaala</a>.
+      </p>
     </div>
   )
 }

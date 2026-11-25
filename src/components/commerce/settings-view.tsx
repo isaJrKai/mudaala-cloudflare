@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bell, Download, ExternalLink, FileText, Globe2, Link2, LockKeyhole, Search, ShieldCheck, Store, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bell, Download, ExternalLink, FileText, Globe2, LifeBuoy, Link2, LockKeyhole, Search, ShieldCheck, Store, Trash2 } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -188,7 +188,16 @@ export function SettingsView() {
           <AccountDataSection user={signedInUser} />
         </div>
       </Section>}
-      {normalizedSearch && !['account security password sign in sms phone change reset','google identity seller account connect unlink sign in','shop profile business name photos location public contacts','telegram bot merchant assistant connect enquiries messages','notifications alerts saved search device push phone desktop sound reminders likes','language english translation app language','privacy data export delete account policy security'].some(matches) ? <p className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">No settings found for “{settingsSearch}”. Try another word.</p> : null}
+      {matches('help support contact customer service technical problem report') && <Section icon={<LifeBuoy className="size-4" aria-hidden />} title="Help & support" description="Find the right way to get help with your account, shop or a problem on Mudaala.">
+        <a href="/contact" className="flex items-center justify-between gap-3 rounded-lg border bg-card p-4 transition-colors hover:bg-accent/45">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">Contact & Help</span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">Customer support, quick answers and other contact details.</span>
+          </span>
+          <ExternalLink className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </a>
+      </Section>}
+      {normalizedSearch && !['account security password sign in sms phone change reset','google identity seller account connect unlink sign in','shop profile business name photos location public contacts','telegram bot merchant assistant connect enquiries messages','notifications alerts saved search device push phone desktop sound reminders likes','language english translation app language','privacy data export delete account policy security','help support contact customer service technical problem report'].some(matches) ? <p className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">No settings found for “{settingsSearch}”. Try another word.</p> : null}
     </div>
   )
 }

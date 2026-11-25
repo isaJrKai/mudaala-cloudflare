@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
+import { ReportButton } from './report-button'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
 import { apiFetch, apiGet } from '@/lib/client'
@@ -272,10 +273,18 @@ export function ShopView({ id }: { id: string }) {
               <p className="mt-2 text-xs text-muted-foreground">{copy.shop.writeAboutPrompt} <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => navigate({ name: 'account' })}>{copy.shop.writeAbout}</button></p>
             ) : null}
             {!isOwner ? (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold text-foreground hover:bg-secondary"><Phone className="size-3.5" aria-hidden />Call</a>
-                <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#176b45] px-3 text-xs font-semibold text-white hover:bg-[#125638]"><WhatsAppIcon className="size-4" />WhatsApp</a>
-                {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
+              <div className="mt-3 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold text-foreground hover:bg-secondary"><Phone className="size-3.5" aria-hidden />Call</a>
+                  <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#176b45] px-3 text-xs font-semibold text-white hover:bg-[#125638]"><WhatsAppIcon className="size-4" />WhatsApp</a>
+                  {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                  <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
+                  <a href="/contact" className="text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">
+                    Get help from Mudaala
+                  </a>
+                </div>
               </div>
             ) : null}
           </div>

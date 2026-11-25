@@ -275,7 +275,12 @@ export default async function ShopPage({ params, searchParams }: PageProps) {
         <section className="rounded-lg border bg-card p-4 sm:p-5" aria-label="Share this shop">
           <ShareAdRow title={name} url={shareUrl} priceLabel={null} noun="shop" label="Share this shop" />
           <div className="mt-3 border-t pt-3">
-            <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
+              <Link href="/contact" className="text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">
+                Get help from Mudaala
+              </Link>
+            </div>
           </div>
         </section>
       </main>

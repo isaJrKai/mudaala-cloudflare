@@ -268,6 +268,9 @@ export function BusinessDashboard() {
               <Button variant="ghost" className="w-full" onClick={() => navigate({ name: 'shop', id: user.id })}>
                 View public shop <ArrowRight className="ml-2 size-4" aria-hidden />
               </Button>
+              <a href="/contact" className="inline-flex min-h-9 items-center gap-2 px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
+                Need help with your shop?
+              </a>
             </div>
           </section>
 

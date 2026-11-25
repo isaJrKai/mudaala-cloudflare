@@ -14,6 +14,7 @@
 // permanently redirect here, so nothing that was ever shared breaks.
 
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { cache } from 'react'
 import { cookies } from 'next/headers'
@@ -462,8 +463,11 @@ export default async function AdPage({ params }: Params) {
               <span className="text-xs font-normal text-muted-foreground">{copy.listing.directionsHint}</span>
             </a>
           </Button>
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <ReportButton targetType="LISTING" targetId={listing.id} noun="ad" />
+            <Link href="/contact" className="text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">
+              Get help from Mudaala
+            </Link>
           </div>
         </section>
 

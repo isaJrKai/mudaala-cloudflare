@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, PanelsTopLeft, Handshake } from 'lucide-react'
+import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, PanelsTopLeft, Handshake, LifeBuoy } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
@@ -90,6 +90,13 @@ export function AppSidebar() {
             View public shop
           </Button>
         ) : null}
+        <a
+          href="/contact"
+          className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        >
+          <LifeBuoy className="size-4" aria-hidden />
+          Need help with your shop?
+        </a>
         <button
           type="button"
           onClick={() => navigate({ name: 'browse' })}
