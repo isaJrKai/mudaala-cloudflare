@@ -331,8 +331,8 @@ export function MvpsView() {
             ))}
           </div>
         </section>
-      </details>
       ) : null}
+      </details>
 
       <p className="text-xs leading-relaxed text-muted-foreground">MVPs earn from genuine completed sales, not sign-ups or clicks. Shops keep ownership of their products and pay partners directly. A payment marked here is recorded by the shop, not independently verified by Mudaala.</p>
     </div>
