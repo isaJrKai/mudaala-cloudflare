@@ -208,6 +208,18 @@ export function PublishForm() {
         <p className="mt-0.5 text-sm text-muted-foreground">{copy.publish.sub}</p>
       </div>
 
+      <nav aria-label="Post in three steps" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <a href="#publish-product" className="shrink-0 rounded-full border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary">1. Product</a>
+        <a href="#publish-details" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary">2. Details & price</a>
+        <a href="#publish-contact" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary">3. Customer contact</a>
+      </nav>
+
+      <section id="publish-product" className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="publish-product-heading">
+        <header>
+          <h2 id="publish-product-heading" className="text-base font-semibold">What are you posting?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Start with the product or service. Choose whether you are offering it or looking for it.</p>
+        </header>
+
       <div className="space-y-1.5" role="group" aria-label="Listing type">
         <Label>{copy.publish.iWantTo}</Label>
         <div className="grid grid-cols-2 gap-2">
@@ -366,6 +378,14 @@ export function PublishForm() {
         </div>
       ) : null}
 
+      </section>
+
+      <section id="publish-details" className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="publish-details-heading">
+        <header>
+          <h2 id="publish-details-heading" className="text-base font-semibold">Add useful details</h2>
+          <p className="mt-1 text-sm text-muted-foreground">A clear description, real photos and an honest price help customers decide whether to contact you.</p>
+        </header>
+
       {form.category === 'services' ? (
         <p className="rounded-md border border-primary/20 bg-accent/40 px-3 py-2.5 text-sm text-muted-foreground">Describe the service, the area you cover and what customers should expect. Leave the price empty if customers need to request a quote.</p>
       ) : null}
@@ -498,6 +518,13 @@ export function PublishForm() {
         <Input id="p-area" value={form.area} onChange={(e) => set('area', e.target.value)} maxLength={80} placeholder="e.g. Kisenyi" />
       </Field>
 
+      </section>
+
+      <section id="publish-contact" className="scroll-mt-24 space-y-3 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="publish-contact-heading">
+        <header>
+          <h2 id="publish-contact-heading" className="text-base font-semibold">How can customers reach you?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Use the number where you can respond to genuine customer enquiries.</p>
+        </header>
       <div className="rounded-lg border bg-secondary/30 p-3.5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={copy.publish.contactPhone} htmlFor="p-phone" error={errors.contactPhone}>
@@ -523,6 +550,7 @@ export function PublishForm() {
           </Field>
         </div>
       </div>
+      </section>
 
       {errors._ ? (
         <p role="alert" className="text-sm text-destructive">
@@ -731,6 +759,15 @@ export function EditListingForm({ id }: { id: string }) {
       </Button>
       <h1 className="text-xl font-semibold tracking-tight">{copy.publish.editTitle}</h1>
 
+      <nav aria-label="Edit in three steps" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <a href="#edit-product" className="shrink-0 rounded-full border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary">1. Product</a>
+        <a href="#edit-content" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary">2. Description & photos</a>
+        <a href="#edit-details" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary">3. Price & location</a>
+      </nav>
+
+      <section id="edit-product" className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="edit-product-heading">
+        <header><h2 id="edit-product-heading" className="text-base font-semibold">Product information</h2><p className="mt-1 text-sm text-muted-foreground">Keep the title and category accurate so customers can find the right item.</p></header>
+
       <Field label="Title" htmlFor="e-title" error={errors.title} hint={`${form.title.length}/120`}>
         <Input id="e-title" value={form.title} onChange={(e) => set('title', e.target.value)} maxLength={120} required />
       </Field>
@@ -840,6 +877,11 @@ export function EditListingForm({ id }: { id: string }) {
         </div>
       ) : null}
 
+      </section>
+
+      <section id="edit-content" className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="edit-content-heading">
+        <header><h2 id="edit-content-heading" className="text-base font-semibold">Description and photos</h2><p className="mt-1 text-sm text-muted-foreground">Explain the condition and what is included. Use current, real photos.</p></header>
+
       {form.category === 'services' ? (
         <p className="rounded-md border border-primary/20 bg-accent/40 px-3 py-2.5 text-sm text-muted-foreground">Describe the service, the area you cover and what customers should expect. Leave the price empty if customers need to request a quote.</p>
       ) : null}
@@ -909,6 +951,11 @@ export function EditListingForm({ id }: { id: string }) {
       <Field label="Photos" htmlFor="e-photos" hint="Real photos get more calls">
         <PhotoPicker value={form.photos} onChange={(photos) => set('photos', photos)} max={4} />
       </Field>
+
+      </section>
+
+      <section id="edit-details" className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="edit-details-heading">
+        <header><h2 id="edit-details-heading" className="text-base font-semibold">Price, availability and location</h2><p className="mt-1 text-sm text-muted-foreground">Confirm your current price, stock and the area where customers can find you.</p></header>
 
       <div className={cn('grid grid-cols-1 gap-4', form.category === 'services' ? 'sm:grid-cols-1' : 'sm:grid-cols-3')}>
         <Field label={form.category === 'services' ? (loaded.type === 'OFFER' ? 'Price / starting price' : 'Budget / maximum budget') : 'Price'} htmlFor="e-price" error={errors.price}>
@@ -1006,6 +1053,8 @@ export function EditListingForm({ id }: { id: string }) {
       <Field label="Area / town (optional)" htmlFor="e-area" error={errors.area}>
         <Input id="e-area" value={form.area} onChange={(e) => set('area', e.target.value)} maxLength={80} />
       </Field>
+
+      </section>
 
       {errors._ ? (
         <p role="alert" className="text-sm text-destructive">
