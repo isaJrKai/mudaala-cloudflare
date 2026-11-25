@@ -21,6 +21,7 @@ import { useCategoryPreferences } from '@/hooks/use-category-preferences'
 import { unlove, useLovedIds } from '@/lib/loved'
 import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
+import { RecentlyAddedShelf } from './recently-added-shelf'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
 import { PlaceholderTile } from './placeholder-tile'
@@ -81,6 +82,7 @@ export function ListingsBrowse() {
   const [lovedOnly, setLovedOnly] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [searchInput, setSearchInput] = useState(filters.q)
+  const [recentCounty, setRecentCounty] = useState('')
   const [nearMe, setNearMe] = useState<NearMeState>(NEARME_IDLE)
   const nearOn = nearMe.status === 'on' && nearMe.lat !== null && nearMe.lng !== null
 
@@ -593,6 +595,14 @@ export function ListingsBrowse() {
             {showDiscoverySections ? (
               <>
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
+                <RecentlyAddedShelf
+                  county={recentCounty}
+                  onCountyChange={setRecentCounty}
+                  onSeeAll={() => navigate({ name: 'recently-added', id: recentCounty || undefined })}
+                  onOpen={(id) => navigate({ name: 'listing', id })}
+                  onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
+                  onAdd={addToBasket}
+                />
                 {marketplaceCategoryGroups.map((group, index) => renderCategoryShelf(group, index))}
               </>
             ) : (
