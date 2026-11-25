@@ -1,7 +1,6 @@
-// Site footer - the quiet bottom rail with the legal links: Safety, Privacy
-// and Terms. NOT rendered by the root layout; every surface declares its own
-// footer explicitly, so the app shell, the public ad and shop pages and the
-// legal pages each carry exactly ONE footer.
+// Site footer - the quiet bottom rail with the legal links and contact routes.
+// NOT rendered by the root layout; every surface declares its own footer explicitly,
+// so the app shell, public ad/shop pages and legal pages each carry exactly ONE footer.
 //
 // padded: inside the app shell (desktop sidebar offset + mobile bottom-nav
 // clearance + sticky bottom via mt-auto). Default: full-width pages.
@@ -18,7 +17,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
         padded && 'pb-16 lg:pb-0',
       )}
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 py-5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 py-5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p>
             <span className="font-display font-bold lowercase tracking-tight text-foreground">mudaala</span>{' '}
@@ -26,7 +25,10 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
           </p>
           <p className="mt-0.5 text-xs">{copy.app.footerNote}</p>
         </div>
-        <nav aria-label="Legal" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <nav aria-label="Site links" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link href="/contact" className="font-medium text-foreground/80 hover:text-foreground hover:underline">
+            Contact & help
+          </Link>
           <Link href="/safety" className="hover:text-foreground hover:underline">
             Safety
           </Link>
