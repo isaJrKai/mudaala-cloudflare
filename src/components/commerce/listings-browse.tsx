@@ -421,6 +421,7 @@ export function ListingsBrowse() {
 
       {/* Active filter chips + sort */}
       <div className="browse-filter-scroller flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-0.5">
+        <div role="group" aria-label="Sort results" className="flex shrink-0 items-center gap-2">
         <Select value={filters.sort} onValueChange={(v) => setFilters({ sort: v as typeof filters.sort })}>
           <SelectTrigger size="sm" className="shrink-0 border-dashed text-muted-foreground" aria-label={copy.browse.sortLabel}>
             <SelectValue />
@@ -433,6 +434,9 @@ export function ListingsBrowse() {
             <SelectItem value="price_desc">{copy.browse.sortPriceDesc}</SelectItem>
           </SelectContent>
         </Select>
+        </div>
+        <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border" />
+        <div role="group" aria-label="Discovery preferences" className="flex shrink-0 items-center gap-2">
         <Button
           type="button"
           size="sm"
@@ -470,6 +474,7 @@ export function ListingsBrowse() {
             </span>
           ) : null}
         </Button>
+        </div>
         {activeFilterCount > 0 ? (
           <Button type="button" variant="ghost" size="sm" className="shrink-0 gap-1 text-muted-foreground" onClick={resetFilters}>
             <X className="size-3.5" aria-hidden /> {copy.common.clearAll}
