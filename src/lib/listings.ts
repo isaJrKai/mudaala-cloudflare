@@ -167,9 +167,11 @@ export async function getRecentlyAddedListings(options: {
   const county = options.county?.trim() || undefined
   const limit = Math.max(1, Math.min(24, Math.trunc(options.limit)))
   const current = options.cursor ?? null
+  const recentSince = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
   const baseWhere: Prisma.ListingWhereInput = {
     ...activePublicOfferWhere(now),
     country: 'UG',
+    publishedAt: { gte: recentSince },
   }
   const orderBy: Prisma.ListingOrderByWithRelationInput[] = [
     { publishedAt: 'desc' },
