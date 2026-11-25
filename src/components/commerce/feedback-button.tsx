@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { MessageSquareWarning, X, Loader2, CheckCircle2 } from 'lucide-react'
 import { AppealCasePortal } from './appeal-case-portal'
 
@@ -13,7 +14,8 @@ const CATEGORIES = [
   { value: 'APPEAL', label: 'Appeal an account, shop or listing restriction' },
 ] as const
 
-export function FeedbackButton({ floating = false }: { floating?: boolean }) {
+export function FeedbackButton({ floating = false, className }: { floating?: boolean; className?: string }) {
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]['value']>('BUG')
   const [title, setTitle] = useState('')
@@ -108,12 +110,14 @@ export function FeedbackButton({ floating = false }: { floating?: boolean }) {
 
   return (
     <>
-      <button type="button" aria-label={floating ? 'Report a bug' : undefined} onClick={() => { setOpen(true); setSent(false); setError('') }} className={floating
-        ? 'fixed bottom-[calc(5.25rem_+_env(safe-area-inset-bottom))] right-3 z-[70] flex size-10 items-center justify-center rounded-full border bg-background/95 shadow-md hover:bg-accent sm:bottom-5 sm:right-5'
-        : 'inline-flex items-center gap-1.5 hover:text-foreground hover:underline'}>
-        <MessageSquareWarning className="size-4" aria-hidden />
-        {floating ? null : 'Report a bug / Send feedback'}
-      </button>
+      {!(floating && pathname === '/contact') ? (
+        <button type="button" aria-label={floating ? 'Report a bug or send feedback' : undefined} title={floating ? 'Report a bug or send feedback' : undefined} onClick={() => { setOpen(true); setSent(false); setError('') }} className={floating
+          ? 'fixed bottom-[calc(5.25rem_+_env(safe-area-inset-bottom))] right-3 z-[70] flex size-10 items-center justify-center rounded-full border bg-background/95 shadow-md hover:bg-accent sm:bottom-5 sm:right-5'
+          : className ?? 'inline-flex items-center gap-1.5 hover:text-foreground hover:underline'}>
+          <MessageSquareWarning className="size-4" aria-hidden />
+          {floating ? null : 'Report a bug / Send feedback'}
+        </button>
+      ) : null}
       {open ? (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
           <section role="dialog" aria-modal="true" aria-labelledby="feedback-title" className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border bg-background p-5 shadow-xl sm:rounded-2xl">
