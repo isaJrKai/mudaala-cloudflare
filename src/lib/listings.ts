@@ -10,7 +10,7 @@ import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
 import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
-import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingPosition, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
+import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 
