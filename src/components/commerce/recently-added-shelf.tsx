@@ -41,7 +41,7 @@ export function RecentlyAddedShelf({
         <div className="min-w-0">
           <h2 id="recently-added-shelf-heading" className="text-base font-semibold tracking-tight">Just added on Mudaala</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {county ? `New offers in ${county} first, then across Uganda` : 'Newly published offers from shops across Uganda'}
+            {county ? `Offers published in the last 7 days in ${county} first, then across Uganda` : 'Offers published in the last 7 days across Uganda'}
           </p>
         </div>
         <Button type="button" variant="ghost" size="sm" className="h-8 shrink-0 gap-1 px-2 text-xs" onClick={onSeeAll}>
