@@ -40,10 +40,9 @@ export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
   OTHER: 'Something else',
 }
 
-// Where buyers and hidden sellers should write for appeals. Set a real
-// inbox in the environment before launch - the placeholder below is NOT a
-// deliverable address.
-export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL ?? 'support@mudaala.app'
+// Canonical support inbox used on the public contact page, footer and appeals.
+// Override with SUPPORT_EMAIL when the monitored mailbox changes.
+export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL ?? 'support@mudaala.store'
 
 // ---- Prohibited items (publish-time filter) ----
 //
