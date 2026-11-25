@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -16,12 +16,8 @@ const RECENT_PAGE_SIZE = 24
 
 export function RecentlyAddedView({ county: initialCounty }: { county?: string }) {
   const navigate = useAppStore((state) => state.navigate)
-  const [county, setCounty] = useState(initialCounty ?? '')
+  const county = initialCounty ?? ''
   const addToBasket = useAddToBasket()
-
-  useEffect(() => {
-    setCounty(initialCounty ?? '')
-  }, [initialCounty])
 
   const query = useInfiniteQuery({
     queryKey: ['recent-listings-page', county],
@@ -43,7 +39,6 @@ export function RecentlyAddedView({ county: initialCounty }: { county?: string }
   )
 
   function changeCounty(nextCounty: string) {
-    setCounty(nextCounty)
     navigate({ name: 'recently-added', id: nextCounty || undefined })
   }
 
