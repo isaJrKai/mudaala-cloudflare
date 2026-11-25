@@ -110,11 +110,24 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
           setEnabled(true)
           if (syncExisting) setMessage('')
         }
-      } catch {
+      } catch (error) {
         if (!cancelled) {
-          if (!configurationReady) setConfigured(false)
+          const status = error && typeof error === 'object' && 'status' in error
+            ? (error as { status?: number }).status
+            : undefined
+          // Only the endpoint's explicit 503 means the server-side VAPID
+          // configuration failed. Auth, transient API and network failures
+          // must not be mislabeled as a broken secure-push setup.
+          if (status === 503) {
+            setConfigured(false)
+            setMessage(error instanceof Error ? error.message : 'Device alerts are not configured on the server.')
+          } else {
+            setConfigured(true)
+            setMessage(status === 401
+              ? 'Please sign in again to check device alerts. Your in-app notification centre remains available.'
+              : 'Mudaala could not reach the device-alert service. Please try again; your in-app alerts remain available.')
+          }
           setEnabled(false)
-          setMessage('Mudaala could not check device alerts right now. Your in-app alerts are still available.')
         }
       }
     }

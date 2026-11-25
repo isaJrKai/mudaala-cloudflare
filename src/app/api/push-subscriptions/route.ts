@@ -30,12 +30,19 @@ export async function GET() {
     await requireUser('Sign in to enable device notifications')
     const publicKey = process.env.VAPID_PUBLIC_KEY
     const privateJwkText = process.env.VAPID_PRIVATE_JWK
-    if (!publicKey || !privateJwkText) throw new ApiError(503, 'Device notifications are not configured yet')
+    if (!publicKey || !privateJwkText) {
+      throw new ApiError(503, 'Device alerts are not configured on the server: a VAPID key is missing.')
+    }
+    let privateJwk: JsonWebKey
     try {
-      const privateJwk = JSON.parse(privateJwkText) as JsonWebKey
+      privateJwk = JSON.parse(privateJwkText) as JsonWebKey
+    } catch {
+      throw new ApiError(503, 'Device alerts are not configured on the server: the private VAPID key is invalid.')
+    }
+    try {
       await assertVapidKeyPair(privateJwk, publicKey)
     } catch {
-      throw new ApiError(503, 'Device notifications are not configured yet')
+      throw new ApiError(503, 'Device alerts are not configured on the server: the VAPID key pair failed validation.')
     }
     return jsonOk({ publicKey })
   })
