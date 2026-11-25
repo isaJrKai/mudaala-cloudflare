@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Bookmark, Compass, LayoutDashboard, MessageSquare, Package, Plus, Settings } from 'lucide-react'
+import { Bell, Bookmark, Compass, LayoutDashboard, MessageSquare, Package, Plus, Settings, Store } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession } from '@/hooks/use-session'
@@ -44,7 +44,7 @@ export function BottomNav() {
     { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
     { name: 'publish', label: 'Add', icon: <Plus aria-hidden /> },
-    { name: 'enquiries', label: 'Enquiries', icon: <MessageSquare aria-hidden /> },
+    { name: view.name === 'enquiries' ? 'enquiries' : 'account', label: view.name === 'enquiries' ? 'Enquiries' : 'Shop profile', icon: view.name === 'enquiries' ? <MessageSquare aria-hidden /> : <Store aria-hidden /> },
     { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
   ]
 
