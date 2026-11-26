@@ -177,6 +177,65 @@ async function run() {
   const applicationId = submitted.body.application?.id
   assert.ok(applicationId, 'application id returned')
 
+  // The same application thread is visible to exactly the two parties. Neither
+  // public supplier discovery nor another retailer's account grants access.
+  const retailerInbox = await requestJson('/api/conversations?limit=40', {}, retailer.token)
+  assertStatus(retailerInbox.status, 200, 'retailer can view their unified Conversations inbox')
+  const retailerThread = retailerInbox.body.conversations.find((item: { id: string; kind: string }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
+  assert.ok(retailerThread, 'retailer sees their own wholesale application thread')
+  assert.equal(retailerThread.contextRole, 'RETAILER', 'retailer is identified as the retailer side')
+  assert.equal(retailerThread.shopName, 'Wholesale test wholesaler shop ' + suffix, 'retailer sees only the supplier business identity')
+  const retailerInboxText = JSON.stringify(retailerInbox.body)
+  assert.equal(retailerInboxText.includes('wholesalePrice'), false, 'inbox never exposes negotiated wholesale prices')
+  assert.equal(retailerInboxText.includes(wholesaler.phone), false, 'inbox never exposes supplier private phone details')
+  assert.equal(retailerInboxText.includes('retailer-only'), false, 'inbox never exposes private answers or catalogue details')
+
+  const wholesalerInbox = await requestJson('/api/conversations?limit=40', {}, wholesaler.token)
+  assertStatus(wholesalerInbox.status, 200, 'wholesaler can view their unified Conversations inbox')
+  const wholesalerThread = wholesalerInbox.body.conversations.find((item: { id: string; kind: string }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
+  assert.ok(wholesalerThread, 'wholesaler sees an application under their own programme')
+  assert.equal(wholesalerThread.contextRole, 'WHOLESALER', 'wholesaler is identified as the supplier side')
+  assert.equal(wholesalerThread.shopName, 'Wholesale test retailer shop ' + suffix, 'wholesaler sees the applying retailer business identity')
+  const outsiderInbox = await requestJson('/api/conversations?limit=40', {}, outsider.token)
+  assertStatus(outsiderInbox.status, 200, 'unrelated account can view its own inbox')
+  assert.equal(outsiderInbox.body.conversations.some((item: { id: string }) => item.id === applicationId), false, 'unrelated account cannot discover another parties thread')
+
+  const retailerThreadHistory = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, retailer.token)
+  assertStatus(retailerThreadHistory.status, 200, 'retailer can read their own supplier conversation')
+  assert.ok(retailerThreadHistory.body.messages.some((item: { senderType: string; body: string }) => item.senderType === 'SYSTEM' && item.body === 'Application submitted for review.'), 'public application workflow activity is visible in the thread')
+  const outsiderThreadHistory = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, outsider.token)
+  assertStatus(outsiderThreadHistory.status, 404, 'unrelated user cannot read the application thread')
+
+  const firstWholesaleMessage = {
+    message: 'Please confirm the first-order collection arrangement.',
+    clientMessageId: randomUUID(),
+  }
+  const firstMessage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST', body: JSON.stringify(firstWholesaleMessage),
+  }, retailer.token)
+  assertStatus(firstMessage.status, 201, 'retailer can send a private application message')
+  const retriedMessage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST', body: JSON.stringify(firstWholesaleMessage),
+  }, retailer.token)
+  assertStatus(retriedMessage.status, 200, 'retries with the same message idempotency key are accepted')
+  assert.equal(retriedMessage.body.message.id, firstMessage.body.message.id, 'message retry returns the original durable row without duplicating it')
+  const conflictingRetry = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST', body: JSON.stringify({ ...firstWholesaleMessage, message: 'Different text with the same idempotency key.' }),
+  }, retailer.token)
+  assertStatus(conflictingRetry.status, 409, 'a reused idempotency key cannot change message content')
+
+  const supplierReply = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'We will confirm collection details in the agreed offer.', clientMessageId: randomUUID() }),
+  }, wholesaler.token)
+  assertStatus(supplierReply.status, 201, 'owning wholesaler can reply to their retailer application')
+  const updatedThreadHistory = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, retailer.token)
+  assert.ok(updatedThreadHistory.body.messages.some((item: { senderType: string; body: string }) => item.senderType === 'MERCHANT' && item.body === 'We will confirm collection details in the agreed offer.'), 'retailer can read the supplier reply')
+  const outsiderSend = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST', body: JSON.stringify({ message: 'Unauthorised message', clientMessageId: randomUUID() }),
+  }, outsider.token)
+  assertStatus(outsiderSend.status, 404, 'unrelated user cannot send to the application thread')
+
   const duplicate = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id) + '/applications', {
     method: 'POST',
     body: JSON.stringify({ answers: [{ criterionId: applicationCriterion.id, response: 'We run an active retail shop.' }] }),
@@ -202,11 +261,17 @@ async function run() {
     body: JSON.stringify({
       action: 'APPROVE_WITH_CONDITIONS',
       conditionText: 'Complete the collection plan before placing your first order.',
+      internalNote: 'PRIVATE INTERNAL REVIEW NOTE — NEVER SHOW IN CONVERSATIONS',
       allowedProductIds: [listing.id, privateItem.id],
     }),
   }, wholesaler.token)
   assertStatus(conditionalApproval.status, 200, 'wholesaler can conditionally approve selected products')
   assert.equal(conditionalApproval.body.application.status, 'CONDITIONAL', 'application status records conditional approval')
+
+  const threadAfterDecision = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, retailer.token)
+  const threadTextAfterDecision = JSON.stringify(threadAfterDecision.body)
+  assert.equal(threadTextAfterDecision.includes('PRIVATE INTERNAL REVIEW NOTE'), false, 'internal reviewer notes never enter the retailer conversation')
+  assert.ok(threadAfterDecision.body.messages.some((item: { senderType: string; body: string }) => item.senderType === 'SYSTEM' && item.body.includes('approved with conditions')), 'public supplier decisions are visible in the conversation timeline')
 
   const retailerHome = await requestJson('/api/my/retailer-applications', {}, retailer.token)
   assertStatus(retailerHome.status, 200, 'retailer can view their own application status')
