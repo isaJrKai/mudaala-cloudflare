@@ -1,5 +1,6 @@
 import { ApiError, jsonOk, route, requireUser } from '@/lib/api'
 import { getCurrentSessionToken } from '@/lib/auth'
+import { hashSessionToken } from '@/lib/session-token'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
     // Linking an external identity changes account ownership/recovery options.
     // Require a session created by a fresh password sign-in, not just an old tab.
     const session = await db.session.findUnique({
-      where: { id: token },
+      where: { tokenHash: hashSessionToken(token) },
       select: { userId: true, authMethod: true, createdAt: true, expiresAt: true },
     })
     const now = new Date()
