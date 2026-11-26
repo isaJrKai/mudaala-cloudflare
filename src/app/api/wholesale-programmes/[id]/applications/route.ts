@@ -64,6 +64,22 @@ export async function POST(request: Request, context: Context) {
           status: 'SUBMITTED',
         },
       })
+      const conversation = await tx.conversation.create({
+        data: {
+          kind: 'WHOLESALE_APPLICATION',
+          status: 'OPEN',
+          createdById: retailer.id,
+          retailerApplicationId: created.id,
+        },
+        select: { id: true },
+      })
+      await tx.conversationParticipant.createMany({
+        data: [
+          { conversationId: conversation.id, userId: retailer.id, role: 'RETAILER' },
+          { conversationId: conversation.id, userId: programme.wholesalerId, role: 'WHOLESALER' },
+        ],
+        skipDuplicates: true,
+      })
       await tx.retailerApplicationEvent.create({
         data: { applicationId: created.id, actorId: retailer.id, eventType: 'SUBMITTED', message: 'Application submitted for review.' },
       })
@@ -79,6 +95,6 @@ export async function POST(request: Request, context: Context) {
       })
       return created
     })
-    return jsonOk({ application: { id: application.id, status: application.status, submittedAt: application.submittedAt } }, 201)
+    return jsonOk({ application: { id: application.id, status: application.status, submittedAt: application.submittedAt }, conversationId: (await db.conversation.findUnique({ where: { retailerApplicationId: application.id }, select: { id: true } }))?.id ?? null }, 201)
   })
 }
