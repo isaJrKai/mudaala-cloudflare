@@ -9,6 +9,46 @@ export const dynamic = 'force-dynamic'
 
 type Context = { params: Promise<{ applicationId: string }> }
 
+type MessageCursor = { at: Date; key: string }
+const MESSAGE_PAGE_SIZE = 50
+
+function readMessageCursor(value: string | null): MessageCursor | null {
+  if (!value) return null
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { at?: unknown; key?: unknown }
+    if (typeof parsed.at !== 'string' || typeof parsed.key !== 'string' || !/^[EM]:[A-Za-z0-9_-]{2,128}$/.test(parsed.key)) {
+      throw new Error('invalid cursor')
+    }
+    const at = new Date(parsed.at)
+    if (!Number.isFinite(at.getTime())) throw new Error('invalid cursor date')
+    return { at, key: parsed.key }
+  } catch {
+    throw new ApiError(400, 'This conversation history link is invalid. Refresh the thread.')
+  }
+}
+
+function encodeMessageCursor(item: { createdAt: Date; cursorKey: string }): string {
+  return Buffer.from(JSON.stringify({
+    at: item.createdAt.toISOString(),
+    key: item.cursorKey,
+  }), 'utf8').toString('base64url')
+}
+
+// Events sort before messages at the same timestamp in the ascending UI.
+// The cursor source prefix keeps pagination stable across the two tables.
+function olderTimelineFilter(prefix: 'E:' | 'M:', cursor: MessageCursor | null) {
+  if (!cursor) return {}
+  const cursorPrefix = cursor.key.slice(0, 2)
+  if (prefix < cursorPrefix) return { createdAt: { lte: cursor.at } }
+  if (prefix > cursorPrefix) return { createdAt: { lt: cursor.at } }
+  return {
+    OR: [
+      { createdAt: { lt: cursor.at } },
+      { createdAt: cursor.at, id: { lt: cursor.key.slice(2) } },
+    ],
+  }
+}
+
 const messageSchema = z.object({
   message: z.string().trim().min(1).max(1200),
   clientMessageId: z.string().uuid(),
@@ -71,7 +111,7 @@ function toThreadEntries(
   })
 }
 
-export async function GET(_request: Request, context: Context) {
+export async function GET(request: Request, context: Context) {
   return route(async () => {
     const user = await requireUser()
     const { applicationId } = await context.params
@@ -83,30 +123,60 @@ export async function GET(_request: Request, context: Context) {
     if (!role) throw new ApiError(404, 'This supplier conversation was not found.')
     if (role === 'WHOLESALER') await requireSeller()
 
+    const url = new URL(request.url)
+    const rawLimit = Number(url.searchParams.get('limit') ?? MESSAGE_PAGE_SIZE)
+    const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(MESSAGE_PAGE_SIZE, rawLimit)) : MESSAGE_PAGE_SIZE
+    const cursor = readMessageCursor(url.searchParams.get('cursor'))
+
     const [messages, events] = await Promise.all([
       db.wholesaleConversationMessage.findMany({
-        where: { conversationId: conversation.id },
+        where: { conversationId: conversation.id, ...olderTimelineFilter('M:', cursor) },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 100,
+        take: limit + 1,
         select: { id: true, body: true, senderUserId: true, createdAt: true },
       }),
       db.retailerApplicationEvent.findMany({
-        where: { applicationId, visibility: 'PUBLIC' },
+        where: { applicationId, visibility: 'PUBLIC', ...olderTimelineFilter('E:', cursor) },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 100,
-        select: { id: true, eventType: true, message: true, actorId: true, createdAt: true },
+        take: limit + 1,
+        select: { id: true, eventType: true, message: true, createdAt: true },
       }),
     ])
 
-    const entries = toThreadEntries(
-      messages.reverse(),
-      events.reverse(),
-      application.retailerId,
-    )
+    const entries = [
+      ...messages.map((message) => ({
+        id: message.id,
+        cursorKey: 'M:' + message.id,
+        senderType: message.senderUserId === application.retailerId ? 'SHOPPER' as const : 'MERCHANT' as const,
+        body: message.body,
+        deliveryStatus: 'SENT',
+        createdAt: message.createdAt,
+        kind: 'MESSAGE' as const,
+      })),
+      ...events.map((event) => ({
+        id: 'event:' + event.id,
+        cursorKey: 'E:' + event.id,
+        senderType: 'SYSTEM' as const,
+        body: event.message || event.eventType.replace(/_/g, ' ').toLowerCase(),
+        deliveryStatus: 'SENT',
+        createdAt: event.createdAt,
+        kind: 'EVENT' as const,
+      })),
+    ].sort((a, b) => {
+      const time = b.createdAt.getTime() - a.createdAt.getTime()
+      return time || b.cursorKey.localeCompare(a.cursorKey)
+    })
+
+    const hasMore = entries.length > limit
+    const page = entries.slice(0, limit)
+    const oldest = page[page.length - 1]
+    const nextCursor = hasMore && oldest ? encodeMessageCursor(oldest) : null
+    const canSend = canSendWholesaleConversation(application.status, application.partnership?.status ?? null)
     return jsonOk({
-      messages: entries,
-      canSend: canSendWholesaleConversation(application.status, application.partnership?.status ?? null),
-      readOnly: !canSendWholesaleConversation(application.status, application.partnership?.status ?? null),
+      messages: page.reverse().map(({ cursorKey: _cursorKey, ...item }) => item),
+      nextCursor,
+      canSend,
+      readOnly: !canSend,
     })
   })
 }
