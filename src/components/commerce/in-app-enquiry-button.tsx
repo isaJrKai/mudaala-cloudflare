@@ -60,7 +60,7 @@ export function InAppEnquiryButton({
     setSending(true)
     setError('')
     try {
-      await apiFetch('/api/enquiries', {
+      const result = await apiFetch<{ conversationId: string }>('/api/enquiries', {
         method: 'POST',
         body: JSON.stringify({ listingId, ...(variantId ? { variantId } : {}), message }),
       })
@@ -69,7 +69,7 @@ export function InAppEnquiryButton({
         title: 'Enquiry sent',
         description: shopName + ' can reply in your Mudaala messages.',
       })
-      navigate({ name: 'messages' })
+      navigate({ name: 'messages', id: result.conversationId })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Your message could not be sent. Please try again.')
     } finally {
