@@ -42,9 +42,12 @@ export async function ensureEnquiryConversation(tx: Transaction, enquiry: Enquir
     },
     update: {
       status: conversationStatus(enquiry.status),
-      lastMessageAt,
     },
     select: { id: true },
+  })
+  await tx.conversation.updateMany({
+    where: { id: conversation.id, lastMessageAt: { lt: lastMessageAt } },
+    data: { lastMessageAt },
   })
 
   await tx.conversationParticipant.createMany({
@@ -81,9 +84,50 @@ export async function mirrorEnquiryMessage(tx: Transaction, message: LegacyEnqui
     update: {},
     select: { id: true, conversationId: true },
   })
-  await tx.conversation.update({
-    where: { id: conversation.id },
+  await tx.conversation.updateMany({
+    where: { id: conversation.id, lastMessageAt: { lt: message.createdAt } },
     data: { lastMessageAt: message.createdAt },
+  })
+  return mirrored
+}
+
+/** Mirror only public wholesale application events as read-only system history. */
+export async function appendPublicRetailerApplicationEvent(
+  tx: Transaction,
+  event: {
+    id: string
+    applicationId: string
+    actorId: string | null
+    eventType: string
+    message: string | null
+    visibility: string
+    createdAt: Date
+  },
+) {
+  if (event.visibility !== 'PUBLIC') return null
+  const conversation = await tx.conversation.findUnique({
+    where: { retailerApplicationId: event.applicationId },
+    select: { id: true },
+  })
+  if (!conversation) return null
+
+  const mirrored = await tx.conversationMessage.upsert({
+    where: { legacyRetailerApplicationEventId: event.id },
+    create: {
+      conversationId: conversation.id,
+      senderUserId: event.actorId,
+      senderType: 'SYSTEM',
+      messageType: 'SYSTEM',
+      body: event.message?.trim() || event.eventType,
+      legacyRetailerApplicationEventId: event.id,
+      createdAt: event.createdAt,
+    },
+    update: {},
+    select: { id: true, conversationId: true },
+  })
+  await tx.conversation.updateMany({
+    where: { id: conversation.id, lastMessageAt: { lt: event.createdAt } },
+    data: { lastMessageAt: event.createdAt },
   })
   return mirrored
 }
