@@ -1,5 +1,6 @@
 import { route, jsonOk } from '@/lib/api'
 import { clearSessionCookie, getCurrentSessionToken } from '@/lib/auth'
+import { hashSessionToken } from '@/lib/session-token'
 import { db } from '@/lib/db'
 
 export async function POST() {
@@ -8,7 +9,9 @@ export async function POST() {
     // Works for both channels: cookie-based and Bearer-based clients.
     const token = await getCurrentSessionToken()
     if (token) {
-      await db.session.deleteMany({ where: { id: token } })
+      await db.session.deleteMany({
+        where: { OR: [{ tokenHash: hashSessionToken(token) }, { id: token }] },
+      })
     }
     await clearSessionCookie()
     return jsonOk({ ok: true })
