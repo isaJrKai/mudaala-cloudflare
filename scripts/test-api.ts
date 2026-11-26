@@ -1149,6 +1149,14 @@ async function main() {
 
     const ownerEdit = await call('PATCH', `/api/listings/${createdListingId}`, { price: 510 }, alice)
     ok('owner edit works (200)', ownerEdit.status === 200 && ownerEdit.json.listing.price === 510)
+
+    const foreignEdit = await call('PATCH', `/api/listings/${createdListingId}`, { price: 777 }, bob)
+    ok('another merchant cannot edit this listing (404)', foreignEdit.status === 404)
+    const foreignDelete = await call('DELETE', `/api/listings/${createdListingId}`, undefined, bob)
+    ok('another merchant cannot delete this listing (404)', foreignDelete.status === 404)
+    const listingAfterForeignWrites = await call('GET', `/api/listings/${createdListingId}`)
+    ok('foreign write attempts leave the owner listing unchanged',
+      listingAfterForeignWrites.status === 200 && listingAfterForeignWrites.json.listing.price === 510)
   }
 
   console.log('\n== 5. Status transitions ==')
