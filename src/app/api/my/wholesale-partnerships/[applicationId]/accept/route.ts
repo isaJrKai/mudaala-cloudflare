@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
+import { touchWholesaleConversation } from '@/lib/wholesale-conversations'
 import { WHOLESALE_TERMS_VERSION } from '@/lib/wholesale-partnerships'
 
 type Context = { params: Promise<{ applicationId: string }> }
@@ -50,10 +51,7 @@ export async function POST(request: Request, context: Context) {
         },
         select: { createdAt: true },
       })
-      await tx.wholesaleConversation.update({
-        where: { applicationId },
-        data: { lastMessageAt: publicEvent.createdAt },
-      })
+      await touchWholesaleConversation(tx, applicationId, publicEvent.createdAt)
       await tx.notification.create({
         data: {
           userId: partnership.programme.wholesalerId,
