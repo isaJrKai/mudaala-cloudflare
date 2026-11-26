@@ -483,6 +483,18 @@ These are recorded requirements discovered in founder/customer conversations. Fo
 - Supabase recheck at 2026-11-04 06:01Z: Security Advisor returned 0 findings; Performance Advisor returned 11 INFO unused-index notices (no index changes). Unified logs for the preceding 24 hours contained 810 Supavisor, 699 PgBouncer, 318 Storage, 318 Edge, 109 PostgreSQL and 15 PostgREST entries. These counts do not establish that every application path works.
 - Release gates remain open: approved production off-site backup and isolated restore; physical-device QR/call/WhatsApp checks; verified feedback delivery; legacy thumbnail/backfill decision; and dependency advisory #132. Do not start the next product slice until the P0 release gates are closed.
 
+
+## Historical release record — 2026-11-11 Browse rollback and verifier recovery
+
+This entry preserves the completed rollback and release-verifier history from the November 11 reconciliation. It is historical evidence only; current production status and open gates are recorded in the newer dated sections above.
+
+- [x] **Browse rollback:** PR [#244](https://github.com/isaJrKai/mudaala-cloudflare/pull/244) fully reversed PR #242, restoring all eight affected files byte-for-byte to pre-#242 snapshot `f64b91002d868dbbf57dff2c3dec7458dceb1c54`. Rollback commit: `bc3880b96185b87a24838fd65de85c4a07197ee9`.
+- [x] **Browser-runner remediation:** PR [#245](https://github.com/isaJrKai/mudaala-cloudflare/pull/245) merged as `0b59d2182378e2b2e39ed0cae50be923c133bd0b` after exact-head validation [#43029006845](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/43029006845) passed. It pinned the affected browser workflows to `ubuntu-24.04` and restored Chromium installation.
+- [x] **Canonical-domain verifier correction:** PR [#247](https://github.com/isaJrKai/mudaala-cloudflare/pull/247) merged as `fccb910c411b17a750f7bfab64e26ab5934c4d68`. Exact-head full validation [#43031258520](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/43031258520), targeted photo/auth [#43031258339](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/43031258339), category/mobile [#43031258653](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/43031258653), and search [#43031258388](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/43031258388) passed.
+- [x] **Canonical-domain production release:** deployment [#43041981278](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/43041981278) succeeded on `main`; Cloudflare reported Worker version **206** (`07993b57-713c-415d-8746-c3c20d52ee0c`) serving 100% traffic. The post-deploy shop/product search check [#43042356202](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/43042356202) passed.
+
+No current reliability, recovery, or founder/device gate is closed by this historical note.
+
 ## Service-provider readiness and late-table RLS repair — 2026-11-21 (Africa/Kampala)
 
 - [x] PR [#365](https://github.com/isaJrKai/mudaala-cloudflare/pull/365) merged to `main` as `85ce9fa1216b5743dc8239813c608ac2a7720198`. It adds the runtime RLS repair for `EmailAuthChallenge` and `ListingVariant`, plus disposable-PostgreSQL regression coverage.
