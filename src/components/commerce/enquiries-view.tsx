@@ -222,7 +222,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     }
   }
 
-  if (isLoading) return <div className="py-12 text-center text-sm text-muted-foreground">Loading your enquiries…</div>
+  if (isLoading) return <div className="py-12 text-center text-sm text-muted-foreground">Loading your conversations…</div>
   if (!user) return <div className="rounded-lg border bg-card p-6 text-center"><h1 className="font-semibold">Sign in to view enquiries</h1><p className="mt-1 text-sm text-muted-foreground">Messages about your products and enquiries you have sent appear here.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button></div>
 
   return (
