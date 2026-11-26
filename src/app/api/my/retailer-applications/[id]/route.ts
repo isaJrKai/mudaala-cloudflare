@@ -1,6 +1,7 @@
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
+import { touchWholesaleConversation } from '@/lib/wholesale-conversations'
 import { retailerApplicationResponseSchema, missingRequiredAnswers } from '@/lib/wholesale-partnerships'
 
 type Context = { params: Promise<{ id: string }> }
@@ -69,10 +70,7 @@ export async function PATCH(request: Request, context: Context) {
         },
         select: { createdAt: true },
       })
-      await tx.wholesaleConversation.update({
-        where: { applicationId: id },
-        data: { lastMessageAt: publicEvent.createdAt },
-      })
+      await touchWholesaleConversation(tx, id, publicEvent.createdAt)
       await tx.notification.create({
         data: {
           userId: application.programme.wholesalerId,
