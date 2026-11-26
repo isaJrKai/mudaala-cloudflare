@@ -378,6 +378,37 @@ async function run() {
   assert.equal(wholesalerProgramme.body.programme.products[0].wholesalePrice, 9500, 'future programme rate reflects the wholesaler edit')
   assert.equal(wholesalerProgramme.body.programme.products[0].minimumQuantity, 24, 'future programme minimum reflects the wholesaler edit')
 
+  // Long-running supplier threads are paged oldest-first without losing
+  // or repeating records. Seed historical messages directly so this test
+  // stays within the shared production rate limit.
+  const conversation = await db.wholesaleConversation.findUnique({
+    where: { applicationId },
+    select: { id: true },
+  })
+  assert.ok(conversation, 'application conversation exists')
+  const historyMessages = Array.from({ length: 55 }, (_, index) => ({
+    id: randomUUID(),
+    conversationId: conversation.id,
+    senderUserId: retailer.id,
+    clientMessageId: randomUUID(),
+    body: 'Historical pagination record ' + index,
+    createdAt: new Date(Date.UTC(2026, 9, 1, 0, 0, index)),
+  }))
+  await db.wholesaleConversationMessage.createMany({ data: historyMessages })
+  const historyFirstPage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages?limit=50', {}, retailer.token)
+  assertStatus(historyFirstPage.status, 200, 'retailer can load the first bounded history page')
+  assert.equal(historyFirstPage.body.messages.length, 50, 'thread history page is capped at fifty entries')
+  assert.ok(historyFirstPage.body.nextCursor, 'long thread returns an opaque older-history cursor')
+  assert.ok(historyFirstPage.body.messages.some((item: { body: string }) => item.body === firstWholesaleMessage.message), 'latest page retains recent messages')
+  const historySecondPage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages?limit=50&cursor=' + encodeURIComponent(historyFirstPage.body.nextCursor), {}, retailer.token)
+  assertStatus(historySecondPage.status, 200, 'retailer can request earlier history with the cursor')
+  assert.ok(historySecondPage.body.messages.length > 0, 'earlier history page contains older records')
+  const firstPageIds = new Set(historyFirstPage.body.messages.map((item: { id: string }) => item.id))
+  assert.equal(historySecondPage.body.messages.some((item: { id: string }) => firstPageIds.has(item.id)), false, 'history pagination does not repeat entries across pages')
+  assert.equal(historySecondPage.body.nextCursor, null, 'final history page closes its cursor')
+  const invalidHistoryCursor = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages?cursor=invalid', {}, retailer.token)
+  assertStatus(invalidHistoryCursor.status, 400, 'malformed history cursors are rejected')
+
   // A suspended relationship remains auditable by its original parties,
   // but neither party can continue sending messages into the frozen agreement.
   await db.wholesalePartnership.update({
