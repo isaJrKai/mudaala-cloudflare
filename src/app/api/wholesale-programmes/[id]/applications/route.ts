@@ -93,8 +93,8 @@ export async function POST(request: Request, context: Context) {
           dedupeKey: 'retailer-application:' + created.id,
         },
       })
-      return created
+      return { application: created, conversationId: conversation.id }
     })
-    return jsonOk({ application: { id: application.id, status: application.status, submittedAt: application.submittedAt }, conversationId: (await db.conversation.findUnique({ where: { retailerApplicationId: application.id }, select: { id: true } }))?.id ?? null }, 201)
+    return jsonOk({ application: { id: application.application.id, status: application.application.status, submittedAt: application.application.submittedAt }, conversationId: application.conversationId }, 201)
   })
 }
