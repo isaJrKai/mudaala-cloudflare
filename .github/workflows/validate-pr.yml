@@ -69,6 +69,9 @@ jobs:
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
+      - name: Test session token digest storage
+        run: npm run test:session-token
+
       - name: Test wholesale programme and retailer requirement rules
         run: bun test src/lib/wholesale-partnerships.test.mjs
 
