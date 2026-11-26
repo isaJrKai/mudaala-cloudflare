@@ -153,7 +153,7 @@ const quantitySchema = z
   .max(10_000_000, 'Quantity is too large')
 
 const unitSchema = z.string().trim().min(1, 'Enter a unit name').max(20, 'Unit names must be 20 characters or fewer')
-  .regex(/^[\\p{L}\\p{N}][\\p{L}\\p{N} .\\/-]*$/u, 'Use letters, numbers, spaces or hyphens for the unit name')
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N} .\/-]*$/u, 'Use letters, numbers, spaces or hyphens for the unit name')
 
 // Base object schema (no refinements) so .partial()/.omit() remain available.
 // NOTE: country/currency are deliberately OPTIONAL without defaults - in zod 4
