@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test'
 import { hashSessionToken } from './session-token.ts'
 
 describe('session token digest', () => {
-  it('stores a stable SHA-256 digest instead of the raw bearer token', () => {
+  it('returns a stable SHA-256 digest for an opaque token', () => {
     const token = 'opaque-session-token-for-test'
     const digest = hashSessionToken(token)
     expect(digest).toBe(createHash('sha256').update(token, 'utf8').digest('hex'))
