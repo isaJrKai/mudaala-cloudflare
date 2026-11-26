@@ -10,7 +10,31 @@ export const dynamic = 'force-dynamic'
 type Params = { params: Promise<{ id: string }> }
 
 
-export async function GET(_request: Request, { params }: Params) {
+type MessageCursor = { at: Date; id: string }
+
+function readMessageCursor(value: string | null): MessageCursor | null {
+  if (!value) return null
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { at?: unknown; id?: unknown }
+    if (typeof parsed.at !== 'string' || typeof parsed.id !== 'string' || !/^[A-Za-z0-9_-]{2,128}$/.test(parsed.id)) {
+      throw new Error('invalid cursor')
+    }
+    const at = new Date(parsed.at)
+    if (!Number.isFinite(at.getTime())) throw new Error('invalid cursor date')
+    return { at, id: parsed.id }
+  } catch {
+    throw new ApiError(400, 'This conversation history link is invalid. Refresh the thread.')
+  }
+}
+
+function encodeMessageCursor(item: { createdAt: Date; id: string }): string {
+  return Buffer.from(JSON.stringify({
+    at: item.createdAt.toISOString(),
+    id: item.id,
+  }), 'utf8').toString('base64url')
+}
+
+export async function GET(request: Request, { params }: Params) {
   return route(async () => {
     const user = await requireUser()
     const { id } = await params
@@ -19,13 +43,44 @@ export async function GET(_request: Request, { params }: Params) {
       select: { id: true },
     })
     if (!enquiry) throw new ApiError(404, 'Enquiry not found.')
-    const messages = await db.enquiryMessage.findMany({
-      where: { enquiryId: id },
-      orderBy: { createdAt: 'asc' },
-      take: 200,
+
+    const url = new URL(request.url)
+    const cursor = readMessageCursor(url.searchParams.get('cursor'))
+    // Keep the old unpaged response contract for existing callers. The unified
+    // Conversations UI opts into bounded keyset pages explicitly.
+    if (!url.searchParams.has('limit') && !cursor) {
+      const messages = await db.enquiryMessage.findMany({
+        where: { enquiryId: id },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 200,
+        select: { id: true, senderType: true, body: true, deliveryStatus: true, createdAt: true },
+      })
+      return jsonOk({ messages })
+    }
+
+    const rawLimit = Number(url.searchParams.get('limit') ?? 50)
+    const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(50, rawLimit)) : 50
+    const records = await db.enquiryMessage.findMany({
+      where: {
+        enquiryId: id,
+        ...(cursor ? {
+          OR: [
+            { createdAt: { lt: cursor.at } },
+            { createdAt: cursor.at, id: { lt: cursor.id } },
+          ],
+        } : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
       select: { id: true, senderType: true, body: true, deliveryStatus: true, createdAt: true },
     })
-    return jsonOk({ messages })
+    const hasMore = records.length > limit
+    const page = records.slice(0, limit)
+    const oldest = page[page.length - 1]
+    return jsonOk({
+      messages: page.reverse(),
+      nextCursor: hasMore && oldest ? encodeMessageCursor(oldest) : null,
+    })
   })
 }
 
