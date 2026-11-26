@@ -257,14 +257,25 @@ export class S3Storage implements PhotoStorage {
   }
 
   /** Strip embedded identifying metadata from a private quarantine object before moderation or publication. */
+  /**
+   * Create a server-only, sanitized snapshot of a pending upload.
+   * The browser's signed PUT URL can still be live, so never sanitize/publish
+   * the client-writable pending key in place. Only this processing key is
+   * used for moderation and publication.
+   */
   async sanitizeQuarantineObject(
-    objectKey: string,
+    sourceKey: string,
+    destinationKey: string,
     extension: 'jpg' | 'png' | 'webp',
     maxBytes: number,
   ): Promise<void> {
+    if (!sourceKey.startsWith('pending/') || sourceKey.startsWith('/') || sourceKey.includes('..') ||
+        !destinationKey.startsWith('processing/') || destinationKey.startsWith('/') || destinationKey.includes('..')) {
+      throw new Error('Invalid quarantine processing path')
+    }
     const bucket = this.env.quarantineBucket ?? 'mudaala-photo-quarantine'
     const expectedContentType = extension === 'jpg' ? 'image/jpeg' : extension === 'png' ? 'image/png' : 'image/webp'
-    const result = await this.client.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey }))
+    const result = await this.client.send(new GetObjectCommand({ Bucket: bucket, Key: sourceKey }))
     if (!result.Body || !Number.isFinite(result.ContentLength) || result.ContentLength! < 1 ||
         result.ContentLength! > maxBytes || result.ContentType !== expectedContentType) {
       throw new Error('Quarantine image does not meet sanitization limits')
@@ -274,11 +285,14 @@ export class S3Storage implements PhotoStorage {
     const sanitized = stripImageMetadata(raw, extension)
     await this.client.send(new PutObjectCommand({
       Bucket: bucket,
-      Key: objectKey,
+      Key: destinationKey,
       Body: Buffer.from(sanitized),
       ContentType: expectedContentType,
       CacheControl: 'no-store',
     }))
+    // The pending object may still be writable until its presigned URL expires.
+    // It is no longer trusted or used; keep processing only the private snapshot.
+    await this.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: sourceKey }))
   }
 
   async promoteQuarantineObject(objectKey: string, destinationKey: string, contentType: string): Promise<string> {
