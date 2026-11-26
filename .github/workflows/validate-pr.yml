@@ -742,6 +742,7 @@ jobs:
           VALUES ('wholesale-conv-backfill-internal-only-event','wholesale-conv-backfill-internal-only','wholesale-conv-backfill-owner','INTERNAL_NOTE','Private reviewer note is newer than the submitted timestamp.','INTERNAL',CURRENT_TIMESTAMP - INTERVAL '10 minutes');
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261126130000_wholesale_conversations/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261126140000_conversation_history_indexes/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $backfill$
           DECLARE conversation_count INTEGER; actual_activity TIMESTAMP(3); expected_public TIMESTAMP(3); submitted_at TIMESTAMP(3);
@@ -770,11 +771,13 @@ jobs:
           conversation_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='WholesaleConversation' AND indexname='WholesaleConversation_applicationId_key'")
           message_idempotency_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='WholesaleConversationMessage' AND indexname='WholesaleConversationMessage_conversationId_senderUserId_clientMessageId_key'")
           message_body_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='WholesaleConversationMessage_body_check'")
+          enquiry_history_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_createdAt_id_idx'")
+          application_event_history_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='RetailerApplicationEvent' AND indexname='RetailerApplicationEvent_applicationId_createdAt_id_idx'")
           pending_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='RetailerApplication' AND indexname='RetailerApplication_one_pending_per_programme_retailer_key'")
           storefront_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='BusinessProfile' AND column_name='retailStorefrontEnabled'")
           product_source_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='WholesaleProgrammeProduct_one_source_check'")
-          if [ "$table_count" != "9" ] || [ "$rls_count" != "9" ] || [ "$policy_count" != "18" ] || [ "$grant_count" != "36" ] || [ "$pending_index" != "1" ] || [ "$storefront_column" != "1" ] || [ "$product_source_check" != "1" ] || [ "$conversation_index" != "1" ] || [ "$message_idempotency_index" != "1" ] || [ "$message_body_check" != "1" ]; then
-            echo "Wholesale/conversations migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count pending_index=$pending_index conversation_index=$conversation_index message_idempotency_index=$message_idempotency_index body_check=$message_body_check"
+          if [ "$table_count" != "9" ] || [ "$rls_count" != "9" ] || [ "$policy_count" != "18" ] || [ "$grant_count" != "36" ] || [ "$pending_index" != "1" ] || [ "$storefront_column" != "1" ] || [ "$product_source_check" != "1" ] || [ "$conversation_index" != "1" ] || [ "$message_idempotency_index" != "1" ] || [ "$message_body_check" != "1" ] || [ "$enquiry_history_index" != "1" ] || [ "$application_event_history_index" != "1" ]; then
+            echo "Wholesale/conversations migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count pending_index=$pending_index conversation_index=$conversation_index message_idempotency_index=$message_idempotency_index body_check=$message_body_check enquiry_history_index=$enquiry_history_index application_event_history_index=$application_event_history_index"
             exit 1
           fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
