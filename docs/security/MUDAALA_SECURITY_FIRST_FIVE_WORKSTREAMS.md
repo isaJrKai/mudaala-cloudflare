@@ -381,7 +381,19 @@ Do not buy enterprise products before the threat model and operational ownership
 
 These are evidence gates, not invitations to guess.
 
-## 13. References
+## 13. Detailed workstream specifications
+
+Each stream has a dedicated implementation specification:
+
+- [Identity, Session & Tenant Security](./IDENTITY_AND_TENANT_SECURITY_SPEC.md)
+- [Secure Merchant Media Ingestion](./SECURE_MEDIA_INGESTION_SPEC.md)
+- [Uganda Payment Model & Provider Due Diligence](./UGANDA_PAYMENT_PROVIDER_DUE_DILIGENCE.md)
+- [Incident Response, Monitoring & Recovery](./INCIDENT_RESPONSE_AND_RECOVERY_STANDARD.md)
+- [Independent Security Assessment Scope](./INDEPENDENT_SECURITY_ASSESSMENT_SCOPE.md)
+
+These documents are target specifications. They do not assert that the controls have already been implemented or independently verified.
+
+## 14. References
 
 - Uganda National Payment Systems Act, 2020 (ULII): https://ulii.org/en/akn/ug/act/2020/15/eng%402023-12-31
 - Bank of Uganda supervised payment-service-provider and payment-system-operator directory: https://bou.or.ug/financial_infrastructure_innovation
