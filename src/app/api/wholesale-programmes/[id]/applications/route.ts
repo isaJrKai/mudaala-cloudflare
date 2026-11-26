@@ -1,5 +1,6 @@
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
+import { appendPublicRetailerApplicationEvent } from '@/lib/conversation-persistence'
 import { hit } from '@/lib/rate-limit'
 import { missingRequiredAnswers, retailerApplicationSubmitSchema } from '@/lib/wholesale-partnerships'
 
@@ -80,9 +81,10 @@ export async function POST(request: Request, context: Context) {
         ],
         skipDuplicates: true,
       })
-      await tx.retailerApplicationEvent.create({
+      const publicEvent = await tx.retailerApplicationEvent.create({
         data: { applicationId: created.id, actorId: retailer.id, eventType: 'SUBMITTED', message: 'Application submitted for review.' },
       })
+      await appendPublicRetailerApplicationEvent(tx, publicEvent)
       await tx.notification.create({
         data: {
           userId: programme.wholesalerId, type: 'RETAILER_APPLICATION_RECEIVED',
