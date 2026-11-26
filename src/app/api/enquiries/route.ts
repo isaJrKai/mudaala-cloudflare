@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
+import { ensureEnquiryConversation, mirrorEnquiryMessage } from '@/lib/conversation-persistence'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -190,6 +191,12 @@ export async function POST(request: Request) {
         })
       }
 
+      const enquiryRecord = await tx.enquiry.findUnique({
+        where: { id: enquiry.id },
+        select: { id: true, merchantId: true, shopperId: true, status: true, createdAt: true, lastMessageAt: true },
+      })
+      if (!enquiryRecord) throw new ApiError(404, 'This enquiry is no longer available.')
+      const conversation = await ensureEnquiryConversation(tx, enquiryRecord)
       const message = await tx.enquiryMessage.create({
         data: {
           enquiryId: enquiry.id,
@@ -202,8 +209,9 @@ export async function POST(request: Request) {
           // it does not claim that the merchant has read the message.
           deliveryStatus: 'SENT',
         },
-        select: { id: true, createdAt: true },
+        select: { id: true, senderType: true, senderUserId: true, body: true, createdAt: true },
       })
+      await mirrorEnquiryMessage(tx, { ...message, enquiryId: enquiry.id })
       await tx.enquiry.update({
         where: { id: enquiry.id },
         data: {
@@ -222,16 +230,17 @@ export async function POST(request: Request) {
           title: 'New customer enquiry',
           body: shopper.name + ' sent a message about ' + listing.title + '.',
           listingId: listing.id,
-          actionUrl: '/#/enquiries',
+          actionUrl: '/#/enquiries/' + created.conversationId,
           actionLabel: 'Open enquiry',
           dedupeKey: 'enquiry-message:' + message.id,
         },
       })
-      return { enquiryId: enquiry.id, messageId: message.id }
+      return { enquiryId: enquiry.id, messageId: message.id, conversationId: conversation.id }
     }, { isolationLevel: 'Serializable' })
 
     return jsonOk({
       enquiry: { id: created.enquiryId, listingId: listing.id, listingTitle: listing.title },
+      conversationId: created.conversationId,
       messageId: created.messageId,
       shopName: listing.user.profile.businessName || 'Mudaala shop',
     }, 201)
