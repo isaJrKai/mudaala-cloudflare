@@ -141,7 +141,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       })
       if (access.admin) {
         await tx.notification.create({
-          data: { userId: current.ownerId, type: 'APPEAL_MESSAGE', category: 'SYSTEM', priority: 'HIGH', title: 'New appeal case message', body: 'The Mudaala review team has replied to your appeal. Open your private case to respond.', actionUrl: '/notifications', actionLabel: 'View update' },
+          data: { userId: current.ownerId, type: 'APPEAL_MESSAGE', category: 'SYSTEM', priority: 'HIGH', title: 'New reply on your appeal', body: 'The Mudaala review team has replied. To respond, open Report a bug / Send feedback, expand “Already submitted an appeal? Open your case”, and enter your case reference and private access code.', actionUrl: null, actionLabel: null },
         })
       } else {
         const assigned = await tx.appealCase.findUnique({ where: { id }, select: { assignedAdminId: true } })
