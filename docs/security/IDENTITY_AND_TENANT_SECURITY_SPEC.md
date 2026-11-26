@@ -78,6 +78,17 @@ A future employee/multi-branch model should add business membership and scoped c
 - Require re-authentication or step-up for security-sensitive actions.
 - Do not log cookie values, Authorization values, OTPs, reset codes or signed URLs.
 
+### Staged migration from raw IDs to digests
+
+A token-at-rest improvement must not break live sessions or make rollback to a compatible Worker impossible.
+
+1. **Compatibility release:** add a nullable unique `tokenHash`, backfill current rows while retaining their existing IDs, dual-read by digest first and legacy ID second, and dual-write new sessions. This allows the previous Worker to continue reading sessions during rollout.
+2. **Prove the compatibility release:** deploy it, verify all production traffic uses the digest-aware Worker, test logout/recovery/Google-linking and establish the new Worker as the rollback baseline.
+3. **Hash-only cutover:** switch new sessions to unrelated random internal row IDs, keep the digest as the only credential lookup, rotate legacy row IDs after their digests are present, and make `tokenHash` non-null.
+4. **Rollback boundary:** after step 3, rollbacks must target the digest-aware release, never a Worker version that expects the raw token in the primary key. Verify this explicitly in the release runbook.
+
+Do not combine step 1 and step 3 in one deployment. A destructive ID rotation before the compatibility release is fully active can invalidate browser sessions or make a rollback fail.
+
 ### CSRF and origin integrity
 - Check every state-changing browser request.
 - Reject malformed, opaque, null and untrusted Origin values.
