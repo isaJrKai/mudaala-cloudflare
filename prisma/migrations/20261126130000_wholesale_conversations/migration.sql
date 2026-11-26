@@ -17,7 +17,7 @@ CREATE TABLE "WholesaleConversation" (
 CREATE UNIQUE INDEX "WholesaleConversation_applicationId_key"
   ON "WholesaleConversation"("applicationId");
 CREATE INDEX "WholesaleConversation_lastMessageAt_id_idx"
-  ON "WholesaleConversation"("lastMessageAt" DESC, "id" DESC);
+  ON "WholesaleConversation"("lastMessageAt", "id");
 
 CREATE TABLE "WholesaleConversationMessage" (
   "id" TEXT NOT NULL,
@@ -37,7 +37,7 @@ CREATE TABLE "WholesaleConversationMessage" (
     CHECK (char_length(btrim("body")) BETWEEN 1 AND 1200)
 );
 
-CREATE UNIQUE INDEX "WholesaleConversationMessage_idempotency_key"
+CREATE UNIQUE INDEX "WholesaleConversationMessage_conversationId_senderUserId_clientMessageId_key"
   ON "WholesaleConversationMessage"("conversationId", "senderUserId", "clientMessageId");
 CREATE INDEX "WholesaleConversationMessage_conversationId_createdAt_id_idx"
   ON "WholesaleConversationMessage"("conversationId", "createdAt", "id");
