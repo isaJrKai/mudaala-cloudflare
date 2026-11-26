@@ -31,6 +31,19 @@ type EnquiryMessage = {
   body: string
   deliveryStatus: string
   createdAt: string
+  kind?: 'MESSAGE' | 'EVENT'
+}
+
+function mergeMessages(current: EnquiryMessage[], incoming: EnquiryMessage[]): EnquiryMessage[] {
+  const byId = new Map(current.map((message) => [message.id, message]))
+  for (const message of incoming) byId.set(message.id, message)
+  return [...byId.values()].sort((a, b) => {
+    const time = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    if (time !== 0) return time
+    if (a.senderType === 'SYSTEM' && b.senderType !== 'SYSTEM') return -1
+    if (b.senderType === 'SYSTEM' && a.senderType !== 'SYSTEM') return 1
+    return a.id.localeCompare(b.id)
+  })
 }
 
 function timeLabel(value: string): string {
@@ -57,6 +70,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [draftRequestId, setDraftRequestId] = useState<string | null>(null)
+  const [messageCursor, setMessageCursor] = useState<string | null>(null)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
 
   // Load the current account inbox. State updates happen in the asynchronous
   // response callback, and stale responses are discarded after account changes.
@@ -135,13 +150,15 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     if (!selectedId || !userId) return
     let cancelled = false
     const selectedItem = items.find((item) => item.id === selectedId)
+    setMessageCursor(null)
     const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
       ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`
       : `/api/enquiries/${encodeURIComponent(selectedId)}/messages`
-    apiFetch<{ messages: EnquiryMessage[] }>(messageUrl)
+    apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
       .then((result) => {
         if (cancelled) return
         setMessages(result.messages)
+        setMessageCursor(selectedItem?.kind === 'WHOLESALE_APPLICATION' ? result.nextCursor ?? null : null)
         setMessagesFor({ userId, enquiryId: selectedId })
         setMessageError('')
       })
@@ -168,10 +185,12 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
         ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`
         : `/api/enquiries/${encodeURIComponent(selectedId)}/messages`
-      void apiFetch<{ messages: EnquiryMessage[] }>(messageUrl)
+      void apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
         .then((result) => {
           if (cancelled) return
-          setMessages(result.messages)
+          setMessages((current) => messagesFor?.userId === userId && messagesFor.enquiryId === selectedId
+            ? mergeMessages(current, result.messages)
+            : result.messages)
           setMessagesFor({ userId, enquiryId: selectedId })
           setMessageError('')
         })
@@ -181,11 +200,29 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       cancelled = true
       window.clearInterval(interval)
     }
-  }, [selectedId, userId, items])
+  }, [selectedId, userId, items, messagesFor])
 
   const selected = visibleItems.find((item) => item.id === selectedId) ?? null
   const messagesLoading = Boolean(selectedId && (messagesFor?.userId !== userId || messagesFor?.enquiryId !== selectedId))
   const visibleMessages = messagesLoading ? [] : messages
+
+  async function loadEarlierMessages() {
+    if (!selected || selected.kind !== 'WHOLESALE_APPLICATION' || !messageCursor || loadingEarlier) return
+    setLoadingEarlier(true)
+    try {
+      const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor: string | null }>(
+        `/api/conversations/wholesale/${encodeURIComponent(selected.id)}/messages?limit=50&cursor=${encodeURIComponent(messageCursor)}`,
+      )
+      setMessages((current) => mergeMessages(current, result.messages))
+      setMessageCursor(result.nextCursor)
+      setMessagesFor({ userId: userId!, enquiryId: selected.id })
+      setMessageError('')
+    } catch (err) {
+      setMessageError(err instanceof Error ? err.message : 'Could not load earlier messages.')
+    } finally {
+      setLoadingEarlier(false)
+    }
+  }
 
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -210,8 +247,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       const messageUrl = selected?.kind === 'WHOLESALE_APPLICATION'
         ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`
         : `/api/enquiries/${encodeURIComponent(selectedId)}/messages`
-      const result = await apiFetch<{ messages: EnquiryMessage[] }>(messageUrl)
-      setMessages(result.messages)
+      const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
+      setMessages((current) => mergeMessages(current, result.messages))
       setMessagesFor({ userId, enquiryId: selectedId })
       setMessageError('')
       await refresh()
@@ -268,6 +305,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
             </header>
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {messagesLoading ? <p className="text-sm text-muted-foreground">Loading conversation…</p> : null}
+              {!messagesLoading && selected.kind === 'WHOLESALE_APPLICATION' && messageCursor ? <div className="flex justify-center"><Button type="button" variant="ghost" size="sm" onClick={() => void loadEarlierMessages()} disabled={loadingEarlier}>{loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}</Button></div> : null}
               {!messagesLoading && messageError ? <p role="alert" className="text-sm text-destructive">{messageError}</p> : null}
               {!messagesLoading && !messageError ? visibleMessages.map((message) => {
                 if (message.senderType === 'SYSTEM') {
