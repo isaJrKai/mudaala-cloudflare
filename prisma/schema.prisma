@@ -56,6 +56,7 @@ model User {
   shopperEnquiries Enquiry[] @relation("EnquiryShopper")
   merchantEnquiries Enquiry[] @relation("EnquiryMerchant")
   sentEnquiryMessages EnquiryMessage[] @relation("EnquiryMessageSender")
+  sentWholesaleConversationMessages WholesaleConversationMessage[] @relation("WholesaleConversationMessageSender")
   telegramContactTokens EnquiryContactToken[]
   shopperTelegramContactTokens EnquiryContactToken[] @relation("EnquiryContactTokenShopper")
   savedSearches  SavedSearch[]
@@ -730,11 +731,41 @@ model RetailerApplication {
   decidedAt             DateTime?
   events                RetailerApplicationEvent[]
   partnership           WholesalePartnership?
+  conversation          WholesaleConversation?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
   @@index([programmeId, status, submittedAt])
   @@index([retailerId, status, updatedAt])
+}
+
+// One private two-party thread per retailer application. The relationship's
+// identity and permissions remain anchored to RetailerApplication/WholesalePartnership.
+model WholesaleConversation {
+  id            String   @id @default(cuid())
+  applicationId String   @unique
+  application   RetailerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  messages      WholesaleConversationMessage[]
+
+  @@index([lastMessageAt, id])
+}
+
+model WholesaleConversationMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   WholesaleConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderUserId   String
+  sender         User     @relation("WholesaleConversationMessageSender", fields: [senderUserId], references: [id], onDelete: Cascade)
+  clientMessageId String @db.Uuid
+  body           String   @db.VarChar(1200)
+  createdAt      DateTime @default(now())
+
+  @@unique([conversationId, senderUserId, clientMessageId])
+  @@index([conversationId, createdAt, id])
+  @@index([senderUserId, createdAt])
 }
 
 model RetailerApplicationEvent {
