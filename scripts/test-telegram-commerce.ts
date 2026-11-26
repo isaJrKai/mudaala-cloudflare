@@ -41,12 +41,12 @@ async function createUser(label: string): Promise<TestUser> {
   })
   userIds.push(user.id)
   const token = randomBytes(32).toString('hex')
-  const sessionId = randomUUID()
-  await db.session.create({ data: { id: sessionId, tokenHash: hashSessionToken(token), userId: user.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } })
-  sessionIds.push(sessionId)
+  // Phase 1 keeps id=token for rollback compatibility while adding the digest.
+  await db.session.create({ data: { id: token, tokenHash: hashSessionToken(token), userId: user.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } })
+  sessionIds.push(token)
   const storedSession = await db.session.findUnique({ where: { tokenHash: hashSessionToken(token) }, select: { id: true, tokenHash: true } })
   assert.ok(storedSession, 'session can be found by its token digest')
-  assert.notEqual(storedSession.id, token, 'raw bearer token is not used as the database row ID')
+  assert.equal(storedSession.id, token, 'phase 1 retains the legacy row ID until the compatibility cutover')
   return { id: user.id, phone: user.phone, token }
 }
 
