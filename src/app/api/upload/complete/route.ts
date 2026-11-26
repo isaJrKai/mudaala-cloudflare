@@ -63,6 +63,18 @@ export async function POST(request: Request) {
       throw new ApiError(400, 'The photo preview did not pass file checks. Please choose the photo again.')
     }
 
+    // Re-read and sanitize the private objects before moderation or publication.
+    // A metadata-strip failure is fail-closed: the original remains private and is discarded.
+    try {
+      await storage.sanitizeQuarantineObject(key, extension, MAX_BYTES)
+      if (thumbnailKey) await storage.sanitizeQuarantineObject(thumbnailKey, 'webp', THUMBNAIL_MAX_BYTES)
+    } catch (error) {
+      await storage.discardQuarantineObject(key).catch(() => undefined)
+      if (thumbnailKey) await storage.discardQuarantineObject(thumbnailKey).catch(() => undefined)
+      console.error('[upload] image metadata sanitization failed:', error instanceof Error ? error.name : 'unknown')
+      throw new ApiError(503, 'Photo processing is temporarily unavailable. Please choose the photo again later.')
+    }
+
     // Moderation receives a 60-second read URL for a private object. No image
     // bytes are base64-encoded or processed inside the Worker.
     const originalReadUrl = await storage.createSignedObjectUrl(quarantineBucket, key, 'GET', 60)
