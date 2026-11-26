@@ -454,7 +454,9 @@ async function run() {
     message: { text: '/enquiries', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
   })
   assertStatus(merchantEnquiriesCommand.status, 200, 'merchant Telegram inbox command')
-  assert.ok(telegramRequests.some((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes(enquiry.id)), 'merchant inbox command lists their shopper enquiry')
+  const merchantEnquiryListMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Your recent shopper enquiries')).at(-1)
+  const merchantEnquiryButtons = ((merchantEnquiryListMessage?.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string }>> } | undefined)?.inline_keyboard || []).flat()
+  assert.ok(merchantEnquiryButtons.some((button) => button.callback_data === 'menu:enquiry:' + enquiry.id), 'merchant inbox exposes the shopper enquiry as an inline button')
   settingKeys.push('telegram:chat:' + createHash('sha256').update(String(merchantTelegramId)).digest('hex'))
   const merchantStart = await postTelegramUpdate({
     update_id: updateBase + 20,
