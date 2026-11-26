@@ -1,6 +1,6 @@
 // Mudaala - authentication & session management.
 // scrypt (node:crypto) for password hashing - no extra dependencies.
-// Sessions are opaque random tokens stored server-side.
+// Sessions are opaque random tokens; PostgreSQL stores only a SHA-256 digest.
 //
 // DUAL TRANSPORT (why two ways to send the same token):
 // The preview/sandbox UI can run inside a cross-origin iframe. Browsers drop
@@ -18,6 +18,7 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { bearerAuthEnabled } from '@/lib/env-flags'
+import { hashSessionToken } from '@/lib/session-token'
 import type { User } from '@prisma/client'
 
 const SESSION_COOKIE = 'mudaala_session'
@@ -53,8 +54,9 @@ export async function createSession(userId: string, authMethod: 'PASSWORD' | 'GO
   const account = await db.user.findUnique({ where: { id: userId }, select: { suspendedAt: true } })
   if (!account || account.suspendedAt) throw new Error('This Mudaala account is currently restricted')
   const token = randomBytes(32).toString('hex')
+  const id = randomBytes(16).toString('hex')
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
-  await db.session.create({ data: { id: token, userId, authMethod, expiresAt } })
+  await db.session.create({ data: { id, tokenHash: hashSessionToken(token), userId, authMethod, expiresAt } })
   // Opportunistic cleanup of expired sessions.
   await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })
   return { token, expiresAt }
@@ -111,10 +113,11 @@ export async function getCurrentSessionToken(): Promise<string | null> {
 export async function getSessionUser(): Promise<User | null> {
   const token = await getCurrentSessionToken()
   if (!token) return null
-  const session = await db.session.findUnique({ where: { id: token }, include: { user: true } })
+  const tokenHash = hashSessionToken(token)
+  const session = await db.session.findUnique({ where: { tokenHash }, include: { user: true } })
   if (!session) return null
   if (session.expiresAt.getTime() < Date.now() || session.user.suspendedAt) {
-    await db.session.delete({ where: { id: token } }).catch(() => undefined)
+    await db.session.delete({ where: { tokenHash } }).catch(() => undefined)
     return null
   }
   return session.user
