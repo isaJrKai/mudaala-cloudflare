@@ -121,11 +121,16 @@ export async function PATCH(request: Request, context: Context) {
           decidedAt: ['APPROVED', 'CONDITIONAL', 'DECLINED'].includes(status) ? now : null,
         },
       })
-      await tx.retailerApplicationEvent.create({
+      const publicEvent = await tx.retailerApplicationEvent.create({
         data: {
           applicationId: application.id, actorId: wholesaler.id,
           eventType: data.action, message: publicMessage, visibility: 'PUBLIC',
         },
+        select: { createdAt: true },
+      })
+      await tx.wholesaleConversation.update({
+        where: { applicationId: application.id },
+        data: { lastMessageAt: publicEvent.createdAt },
       })
       if ('internalNote' in data && data.internalNote?.trim()) {
         await tx.retailerApplicationEvent.create({
