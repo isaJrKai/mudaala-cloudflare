@@ -14,6 +14,16 @@
 
 **Last reconciled:** 2026-11-26 (Africa/Kampala). Unified Conversations is merged and deployed; the production database foundation is verified. Participant journeys in CI used disposable fixtures because production has no retailer applications or wholesale partnerships yet.
 
+
+## Cloudflare account and Worker observability security recheck — 2026-11-27
+
+- [ ] **Account-level two-factor enforcement remains off:** a fresh Cloudflare account settings read reports `enforce_twofactor=false`. Owner action is still required to enable enforcement and verify that every identity with production access meets the account's MFA requirement. This read does not independently report each member's authenticator state. No account settings were changed during this check.
+- [x] **Worker query-string redaction is enabled:** a fresh read of the `mudaala-cloudflare` Worker script settings reports `observability.enabled=true`, `observability.redact_query_string=true`, and persisted invocation logs enabled. This supersedes the 2026-11-02 report in PR #215 that recorded query-string redaction as disabled.
+- [ ] **Trace capture remains disabled:** `observability.traces.enabled=false`. Do not enable traces solely to clear a checklist item; review whether they are needed, and assess privacy, sampling, and retention first.
+- [x] These checks were read-only. No account policy, Worker settings, secrets, deployment, or production data were changed.
+
+**Security follow-up:** retain the account MFA enforcement action as an owner/security task. The earlier PR #215 snapshot should be closed only after this current-state record is merged; its historical finding is not evidence that MFA enforcement has been enabled.
+
 ## Release reconciliation — 2026-11-26: bounded discovery and Recently Added
 
 - [x] **PR #413 — bounded discovery ranking and Recently Added feed:** merged by squash to `main` as `d6bbac4c202d4c6d09df359e79bd5f94070c86d6`. It bounds Worker-side discovery ranking and analytics aggregation to the selected page and adds a public, seven-day, Uganda-first Recently Added feed with district-first fallback and keyset pagination.
