@@ -107,7 +107,7 @@ describe('image metadata sanitization', () => {
     expect(value).not.toContain('GPS-LOCATION')
     expect(value).not.toContain('PRIVATE-NAME')
     expect(clean[20]).toBe(0)
-    const riffLength = clean[4]! + clean[5]! * 0x100 + clean[6]! * 0x10000 + clean[7]! * 0x1000000
+    const riffLength = clean[4] + clean[5] * 0x100 + clean[6] * 0x10000 + clean[7] * 0x1000000
     expect(riffLength).toBe(clean.length - 8)
   })
 
