@@ -93,9 +93,9 @@ function CurrentViewContent() {
     case 'settings':
       return <Suspense fallback={<ViewLoading label="Loading settings..." />}><SettingsView /></Suspense>
     case 'enquiries':
-      return <Suspense fallback={<ViewLoading label="Loading enquiries..." />}><EnquiriesView /></Suspense>
+      return <Suspense fallback={<ViewLoading label="Loading conversations..." />}><EnquiriesView initialConversationId={view.id} /></Suspense>
     case 'messages':
-      return <Suspense fallback={<ViewLoading label="Loading messages..." />}><EnquiriesView shopperOnly /></Suspense>
+      return <Suspense fallback={<ViewLoading label="Loading conversations..." />}><EnquiriesView shopperOnly initialConversationId={view.id} /></Suspense>
     case 'following':
       return <Suspense fallback={<ViewLoading label="Loading followed shops..." />}><FollowingView /></Suspense>
     case 'browse':
