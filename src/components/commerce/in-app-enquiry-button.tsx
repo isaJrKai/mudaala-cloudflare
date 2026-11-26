@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageCircle } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 
 const QUICK_PROMPTS = [
   'Is this still available?',
@@ -80,7 +80,7 @@ export function InAppEnquiryButton({
   return (
     <>
       <Button type="button" variant={variant} className={className} onClick={startEnquiry} disabled={isLoading}>
-        <MessageCircle className="size-4" aria-hidden />
+        <MessageSquare className="size-4" aria-hidden />
         {label}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
