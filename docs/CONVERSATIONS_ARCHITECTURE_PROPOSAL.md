@@ -1,6 +1,6 @@
-# Mudaala Conversations — Architecture Proposal
+# Mudaala Conversations — Architecture and Access Model
 
-**Status:** Design proposal only. No schema, API, UI, migration, or production change is authorised by this document.
+**Status:** Version 1 is implemented on the isolated `feat/unified-conversations-production-v1` branch and reviewed in draft PR #422. It is not merged, migrated to production, or deployed. The Master Checklist release freeze remains binding.
 
 ## Product principle
 
@@ -29,24 +29,20 @@ This is a commerce communication layer, not a social network or WhatsApp clone.
 ### Telegram identity
 Guest Telegram identities are represented by a protected hash. Raw Telegram IDs must never become public participant identifiers. Telegram remains a transport adapter. Preserve existing deduplication, leases, retries, and delivery semantics.
 
-## Target model (conceptual, not a migration)
+## Version 1 model
 
-Keep the model deliberately small:
-- **Conversation:** stable thread identity, lifecycle, timestamps, and context.
-- **Participant:** authorised user or protected external guest identity, role, and participation state.
-- **Message:** durable authored content, sender, timestamp, and idempotency key.
-- **Delivery:** optional channel-specific attempt/status/retry metadata, separate from message persistence.
-- **Typed context:** a referentially safe link to exactly one originating domain record.
+Keep the model deliberately small and anchored to the existing business records:
 
-Avoid an unconstrained `contextType + contextId` pair. Prefer a context table with typed foreign keys and a database CHECK constraint, or explicit typed relations. Prove the chosen Prisma/Postgres representation in disposable PostgreSQL before proposing production migration.
+- **Product enquiry:** remains on the existing `Enquiry` and `EnquiryMessage` records. No product message copying, dual writes, or second Telegram delivery/outbox system is introduced.
+- **Wholesale thread:** one `WholesaleConversation` per `RetailerApplication`. Its one-to-one foreign key is the typed context; no unconstrained `contextType + contextId` pair is used.
+- **Wholesale message:** `WholesaleConversationMessage` stores participant-authored text, sender, timestamp, and a per-sender UUID idempotency key. Body length is capped at 1,200 characters.
+- **Participants:** are derived from the authoritative application relationship: the applying `retailerId` and the `wholesalerId` that owns the application programme. A separate participant table is deliberately unnecessary for this two-party v1.
+- **Workflow timeline:** `RetailerApplicationEvent` remains authoritative. PUBLIC events are rendered as system timeline entries; INTERNAL events are never queried into the conversation.
+- **Partnership context:** the accepted or suspended `WholesalePartnership` is resolved through its unique application relation. Commercial terms and permitted products remain in the existing partnership workflow, not duplicated into messages.
 
-Initial contexts:
-1. Product enquiry — linked one-to-one to existing `Enquiry`.
-2. Wholesale application — linked to `RetailerApplication`.
-3. Wholesale partnership — linked to `WholesalePartnership`.
-4. General shop conversations — defer until there is a demonstrated need and precise access rules.
+The migration adds these two wholesale tables, indexes, body constraints, RLS policies, and restricted runtime grants. Historical applications are backfilled idempotently. The backfill activity timestamp uses the newest PUBLIC event, then `submittedAt`/creation time; it never falls back to `updatedAt`, because an internal edit could otherwise change the customer-visible activity time.
 
-Do not copy listing or seller fields into a second source of truth when they can be derived from the Enquiry.
+Product enquiries keep their current Telegram guest hash, webhook replay protection, delivery leases, retries, and message IDs. Wholesale messages are durable Mudaala messages and do not silently route through Telegram or WhatsApp.
 
 ## Access rules
 
@@ -61,18 +57,18 @@ Every inbox, thread, message, attachment, notification, and delivery operation m
 | Telegram guest | Only the enquiry proven by protected identity | Not in initial scope | Not in initial scope |
 | Other user | No access | No access | No access |
 
-Re-check current account and relationship state on every request. Revocation, suspension, withdrawal, or partnership end must take effect immediately. Referral attribution never grants message access. Preserve shopper phone privacy and never infer contact consent from participation. Notifications should not expose message bodies or private details on lock screens. Do not log message bodies, tokens, raw Telegram IDs, or private phone numbers.
+Re-check current account and relationship state on every request. Application withdrawal/decline and partnership suspension/end stop new wholesale messages immediately; the original parties retain read access to their historical thread. Referral attribution never grants message access. Preserve shopper phone privacy and never infer contact consent from participation. Notifications should not expose message bodies or private details on lock screens. Do not log message bodies, tokens, raw Telegram IDs, or private phone numbers.
 
 Review the actual Postgres runtime-role/RLS model before designing policies. RLS is defence in depth; application-level per-user authorization remains mandatory.
 
 ## Service boundaries
 
 Keep this as a small modular service, not microservices or a new event platform:
-1. **Query:** authorised inbox summaries and paginated history.
-2. **Commands:** create/reuse, send, mark read, archive, resolve; validate role and state.
-3. **Delivery:** web inbox is durable; Telegram is optional transport. A provider failure never loses the saved message.
-4. **Notifications:** deduplicated, private, and addressed only to the other authorised participant.
-5. **Context resolver:** concise safe summary from the authoritative domain record.
+1. **Query:** an authorised combined inbox with 40-item keyset pagination, and wholesale thread history with 50-entry keyset pagination.
+2. **Commands:** send wholesale text only after resolving the current retailer/owning-wholesaler relationship and application/partnership status.
+3. **Delivery:** product enquiry Telegram delivery remains on its established durable outbox path. Wholesale messages are saved directly to Mudaala.
+4. **Notifications:** transactionally deduplicated, private, and addressed only to the other authorised participant; lock-screen text contains no message body or private terms.
+5. **Context resolver:** a concise safe summary derived from the authoritative application/partnership records.
 
 Reuse the existing Enquiry delivery/outbox pattern where possible. Do not create a second competing retry system.
 
@@ -83,24 +79,23 @@ Reuse the existing Enquiry delivery/outbox pattern where possible. Do not create
 - Map programme ownership/reviewer permissions and every PUBLIC/INTERNAL event surface.
 - Reconcile the Master Checklist release freeze and database gates.
 
-**B. Additive foundation (requires separate approval)**
-- Add minimal conversation/context/participant structures.
-- Add a unique one-to-one Enquiry-to-Conversation mapping.
-- Keep Enquiry and EnquiryMessage authoritative initially. No message copying or dual writes until the compatibility design is tested.
-- Add authorization helpers and tests before new routes.
+**B. Additive v1 foundation (implemented on PR #422; release approval still separate)**
+- Add a unique one-to-one WholesaleConversation-to-RetailerApplication relation and message table.
+- Derive the two parties from the retailer application and owning programme; do not create a generic participant directory.
+- Keep product Enquiry and EnquiryMessage authoritative. No message copying, dual writes, or replacement of Telegram delivery.
+- Add server-side role/status helpers, idempotent send, bounded pagination, and access tests.
 
-**C. Backfill and parity**
-- Create one Conversation per eligible Enquiry and exact participants.
-- Preserve message IDs, order, sender, timestamps, Telegram update IDs, guest linkage, and delivery metadata.
-- Compare counts, ordered IDs, and delivery-state totals.
-- Shadow-read and compare against current enquiry APIs without exposing shadow data to users.
-- If dual-write is later needed, make it transactional and idempotent; never permit split-brain message storage.
+**C. Wholesale backfill and parity (migration included; disposable CI proof required)**
+- Create one wholesale conversation for every existing RetailerApplication, idempotently.
+- Preserve the application and partnership as the source of truth; do not copy INTERNAL notes or private commercial terms into messages.
+- Verify PUBLIC-only activity time, runtime-role access, indexes, checks, RLS policies, and grants in disposable PostgreSQL.
+- Product enquiry rows and their message/delivery lifecycle remain untouched.
 
-**D. Gradual UI rollout**
-- Behind a server-side feature flag, render existing enquiries through the shared inbox/thread UI.
-- Keep current routes as compatibility adapters.
-- Add wholesale contexts only after role boundaries are tested.
-- Keep Telegram as an adapter and retain durable retry/lease behavior.
+**D. Unified UI (implemented on the PR branch)**
+- The existing Enquiries surface is labelled Conversations and combines product threads with wholesale application/partnership threads.
+- Reuse the existing product message routes and keep the wholesale composer/context compact.
+- The inbox and wholesale history are keyset-paginated; application decisions and agreed terms link back to Partnerships.
+- Product follow-up consent, phone visibility, and Telegram delivery remain on their current routes.
 
 **E. Contract later**
 - Keep legacy tables/routes throughout a defined rollback window.
@@ -108,7 +103,7 @@ Reuse the existing Enquiry delivery/outbox pattern where possible. Do not create
 
 ## Default experience
 
-**Inbox:** counterpart, short context, latest message preview, unread state. Start with All and Unread only if those filters are needed. Search can wait until volume justifies it.
+**Inbox:** counterpart, short context, latest activity preview, and status. v1 does not invent unread/read receipts or presence states; add them only after reliable per-participant read semantics are designed.
 
 **Thread:** clear identity, small context strip linking to the originating record, chronological messages, clear sender distinction, timestamps, one composer, one send action. Delivery internals stay hidden unless a user needs to know an action failed.
 
@@ -131,6 +126,4 @@ Group chat, public comments, typing indicators, online presence, pervasive read 
 
 The Master Checklist execution freeze remains in force. Open operational/reliability and database-privilege follow-ups must be reconciled before schema migration or feature release. A successful product deployment does not automatically close those gates.
 
-Before implementation, require explicit approval of the implementation slice, disposition of P0 reliability/database gates, complete usage inventory and access-matrix review, disposable Postgres migration/rollback proof, applicable backup/recovery evidence, and a staged rollout/rollback owner.
-
-**Decision requested:** approve this as the design direction only. This proposal makes no production database changes, migrations, API/UI changes, message copying, dual writes, or deployments.
+Before merge or release, reconcile P0 reliability/database gates, complete the remaining usage/access inventory, require green CI for the current branch, prove the migration and rollback in disposable PostgreSQL, confirm backup/recovery evidence, and name the staged rollout/rollback owner. PR #422 remains draft and no production migration or deployment has been performed.
