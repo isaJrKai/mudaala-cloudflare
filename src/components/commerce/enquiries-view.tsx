@@ -158,7 +158,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       .then((result) => {
         if (cancelled) return
         setMessages(result.messages)
-        setMessageCursor(selectedItem?.kind === 'WHOLESALE_APPLICATION' ? result.nextCursor ?? null : null)
+        setMessageCursor(result.nextCursor ?? null)
         setMessagesFor({ userId, enquiryId: selectedId })
         setMessageError('')
       })
@@ -183,8 +183,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     const interval = window.setInterval(() => {
       const selectedItem = items.find((item) => item.id === selectedId)
       const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
-        ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`
-        : `/api/enquiries/${encodeURIComponent(selectedId)}/messages`
+        ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
+        : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
       void apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
         .then((result) => {
           if (cancelled) return
@@ -235,12 +235,12 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     setError('')
     try {
       if (selected?.kind === 'WHOLESALE_APPLICATION') {
-        await apiFetch(`/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`, {
+        await apiFetch(`/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`, {
           method: 'POST',
           body: JSON.stringify({ message, clientMessageId: draftRequestId ?? window.crypto.randomUUID() }),
         })
       } else {
-        await apiFetch(`/api/enquiries/${encodeURIComponent(selectedId)}/messages`, {
+        await apiFetch(`/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`, {
           method: 'POST',
           body: JSON.stringify({ message }),
         })
@@ -248,8 +248,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       setDraft('')
       setDraftRequestId(null)
       const messageUrl = selected?.kind === 'WHOLESALE_APPLICATION'
-        ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`
-        : `/api/enquiries/${encodeURIComponent(selectedId)}/messages`
+        ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
+        : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
       const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
       setMessages((current) => mergeMessages(current, result.messages))
       setMessagesFor({ userId, enquiryId: selectedId })
