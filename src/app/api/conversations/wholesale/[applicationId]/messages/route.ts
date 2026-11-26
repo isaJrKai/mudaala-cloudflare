@@ -2,8 +2,7 @@ import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireSeller, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
-import { touchWholesaleConversation } from '@/lib/wholesale-conversations'
-import { canSendWholesaleConversation, wholesaleConversationRole } from '@/lib/wholesale-conversations'
+import { canSendWholesaleConversation, touchWholesaleConversation, wholesaleConversationRole } from '@/lib/wholesale-conversations'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -44,9 +43,8 @@ async function loadConversation(applicationId: string, userId: string) {
 
 function toThreadEntries(
   messages: Array<{ id: string; body: string; senderUserId: string; createdAt: Date }>,
-  events: Array<{ id: string; eventType: string; message: string | null; actorId: string | null; createdAt: Date }>,
+  events: Array<{ id: string; eventType: string; message: string | null; createdAt: Date }>,
   retailerId: string,
-  wholesalerId: string,
 ) {
   const entries = [
     ...messages.map((message) => ({
@@ -104,7 +102,6 @@ export async function GET(_request: Request, context: Context) {
       messages.reverse(),
       events.reverse(),
       application.retailerId,
-      application.programme.wholesalerId,
     )
     return jsonOk({
       messages: entries,
