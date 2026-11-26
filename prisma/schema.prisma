@@ -232,6 +232,8 @@ model Listing {
   @@index([category, status])
   @@index([taxonomyId, status])
   @@index([county, status])
+  @@index([country, type, status, publishedAt(sort: Desc), id(sort: Desc)])
+  @@index([country, county, type, status, publishedAt(sort: Desc), id(sort: Desc)])
   @@index([userId, status])
   @@index([expiresAt])
 
