@@ -96,9 +96,9 @@ export function viewToHash(view: View): string {
     case 'settings':
       return '#/settings'
     case 'enquiries':
-      return '#/enquiries'
+      return view.id ? `#/enquiries/${encodeURIComponent(view.id)}` : '#/enquiries'
     case 'messages':
-      return '#/messages'
+      return view.id ? `#/messages/${encodeURIComponent(view.id)}` : '#/messages'
     case 'following':
       return '#/following'
     case 'business':
