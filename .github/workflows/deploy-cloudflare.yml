@@ -162,7 +162,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { randomInt, randomUUID } from 'node:crypto';
-          import { deflateSync } from 'node:zlib';
+          import { deflateSync, inflateSync } from 'node:zlib';
           const base = process.env.APP_URL;
           const password = `mudaala-release-${randomUUID()}-P9!`;
           const phone = `+2567${String(randomInt(10000000, 99999999))}`;
@@ -240,8 +240,18 @@ jobs:
               pngChunk('IDAT', deflateSync(scanlines)),
               pngChunk('IEND', Buffer.alloc(0)),
             ]);
-            if (png.byteLength < 2048 || png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height || png.toString('hex', png.length - 8) !== '49454e44ae426082') {
-              throw new Error(`Generated release PNG failed validation (bytes=${png.byteLength}, width=${png.readUInt32BE(16)}, height=${png.readUInt32BE(20)}, validIend=${png.toString('hex', png.length - 8) === '49454e44ae426082'})`);
+            const idatStart = 8 + 25 + 8;
+            const idatEnd = png.length - 12;
+            const decodedScanlines = inflateSync(png.subarray(idatStart, idatEnd));
+            if (
+              png.byteLength < 2048 ||
+              png.readUInt32BE(16) !== width ||
+              png.readUInt32BE(20) !== height ||
+              png.toString('hex', png.length - 8) !== '49454e44ae426082' ||
+              decodedScanlines.length !== scanlines.length ||
+              !decodedScanlines.equals(scanlines)
+            ) {
+              throw new Error('Generated release PNG failed full decode, dimensions, or IEND validation');
             }
             const form = new FormData();
             form.append('file', new Blob([png], { type: 'image/png' }), 'release-smoke.png');
