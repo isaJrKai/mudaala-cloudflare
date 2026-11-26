@@ -95,7 +95,11 @@ INSERT INTO public."Conversation" (
 SELECT
   'cnv_enquiry_' || e."id",
   'PRODUCT_ENQUIRY',
-  CASE WHEN e."status" IN ('OPEN','RESOLVED','CANCELLED') THEN e."status" ELSE 'OPEN' END,
+  CASE
+    WHEN e."status" = 'OPEN' THEN 'OPEN'
+    WHEN e."status" = 'RESOLVED' THEN 'RESOLVED'
+    ELSE 'CLOSED'
+  END,
   COALESCE(e."shopperId", e."merchantId"),
   e."id",
   e."lastMessageAt",
