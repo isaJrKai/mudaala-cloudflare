@@ -8,6 +8,7 @@
  */
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { hashSessionToken } from '../src/lib/session-token'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 
@@ -28,8 +29,12 @@ async function createUser(label: string): Promise<TestUser> {
   })
   userIds.push(user.id)
   const token = randomBytes(32).toString('hex')
-  await db.session.create({ data: { id: token, userId: user.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } })
-  sessionIds.push(token)
+  const sessionId = randomUUID()
+  await db.session.create({ data: { id: sessionId, tokenHash: hashSessionToken(token), userId: user.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } })
+  sessionIds.push(sessionId)
+  const storedSession = await db.session.findUnique({ where: { tokenHash: hashSessionToken(token) }, select: { id: true, tokenHash: true } })
+  assert.ok(storedSession, 'session can be found by its token digest')
+  assert.notEqual(storedSession.id, token, 'raw bearer token is not used as the database row ID')
   return { id: user.id, phone: user.phone, token }
 }
 
