@@ -1,5 +1,6 @@
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
+import { appendPublicRetailerApplicationEvent } from '@/lib/conversation-persistence'
 import { hit } from '@/lib/rate-limit'
 import { retailerApplicationResponseSchema, missingRequiredAnswers } from '@/lib/wholesale-partnerships'
 
@@ -62,12 +63,13 @@ export async function PATCH(request: Request, context: Context) {
         select: { id: true, status: true, updatedAt: true },
       })
       const eventType = isInformationRequest ? 'INFORMATION_SUBMITTED' : 'PRE_ORDER_REQUIREMENTS_COMPLETED'
-      await tx.retailerApplicationEvent.create({
+      const publicEvent = await tx.retailerApplicationEvent.create({
         data: {
           applicationId: id, actorId: retailer.id, eventType,
           message: isInformationRequest ? 'Updated application information submitted.' : 'Pre-order retailer requirements submitted.',
         },
       })
+      await appendPublicRetailerApplicationEvent(tx, publicEvent)
       await tx.notification.create({
         data: {
           userId: application.programme.wholesalerId,
