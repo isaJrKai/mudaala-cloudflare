@@ -1,5 +1,6 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
+import { appendPublicRetailerApplicationEvent } from '@/lib/conversation-persistence'
 import { hit } from '@/lib/rate-limit'
 import { retailerApplicationDecisionSchema, WHOLESALE_TERMS_VERSION } from '@/lib/wholesale-partnerships'
 
@@ -121,12 +122,19 @@ export async function PATCH(request: Request, context: Context) {
           decidedAt: ['APPROVED', 'CONDITIONAL', 'DECLINED'].includes(status) ? now : null,
         },
       })
-      await tx.retailerApplicationEvent.create({
+      const publicEvent = await tx.retailerApplicationEvent.create({
         data: {
           applicationId: application.id, actorId: wholesaler.id,
           eventType: data.action, message: publicMessage, visibility: 'PUBLIC',
         },
       })
+      await appendPublicRetailerApplicationEvent(tx, publicEvent)
+      if (status === 'DECLINED') {
+        await tx.conversation.updateMany({
+          where: { retailerApplicationId: application.id },
+          data: { status: 'CLOSED' },
+        })
+      }
       if ('internalNote' in data && data.internalNote?.trim()) {
         await tx.retailerApplicationEvent.create({
           data: {
