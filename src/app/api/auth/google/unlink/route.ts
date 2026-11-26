@@ -1,5 +1,6 @@
 import { ApiError, jsonOk, route, requireUser } from '@/lib/api'
 import { getCurrentSessionToken } from '@/lib/auth'
+import { hashSessionToken } from '@/lib/session-token'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
@@ -21,7 +22,7 @@ export async function DELETE(request: Request) {
 
     const token = await getCurrentSessionToken()
     const session = token ? await db.session.findUnique({
-      where: { id: token },
+      where: { tokenHash: hashSessionToken(token) },
       select: { userId: true, authMethod: true, createdAt: true, expiresAt: true },
     }) : null
     const now = new Date()
