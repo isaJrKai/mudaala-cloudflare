@@ -32,12 +32,16 @@ describe('wholesale partnerships', () => {
     expect(wholesaleProgrammeSaveSchema.safeParse(programme).success).toBe(true)
   })
 
-  test('does not allow publishing without a product or a required standard', () => {
+  test('requires a product but does not force wholesalers to invent a mandatory standard', () => {
     expect(wholesaleProgrammeSaveSchema.safeParse({ ...programme, products: [] }).success).toBe(false)
     expect(wholesaleProgrammeSaveSchema.safeParse({
       ...programme,
       criteria: [{ ...programme.criteria[0], importance: 'PREFERRED' }],
-    }).success).toBe(false)
+    }).success).toBe(true)
+    expect(wholesaleProgrammeSaveSchema.safeParse({
+      ...programme,
+      criteria: [{ ...programme.criteria[0], importance: 'ONGOING', timing: 'ONGOING' }],
+    }).success).toBe(true)
   })
 
   test('requires answers to each required application-time criterion', () => {
