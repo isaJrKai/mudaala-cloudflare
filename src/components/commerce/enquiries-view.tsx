@@ -74,8 +74,11 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const selectedIdRef = useRef(selectedId)
   const userIdRef = useRef(userId)
-  selectedIdRef.current = selectedId
-  userIdRef.current = userId
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId
+    userIdRef.current = userId
+  }, [selectedId, userId])
 
   // Load the current account inbox. State updates happen in the asynchronous
   // response callback, and stale responses are discarded after account changes.
