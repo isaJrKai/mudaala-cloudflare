@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { stripImageMetadata } from './image-metadata.ts'
 
-const bytes = (...parts: Uint8Array[]): Uint8Array => {
+const bytes = (...parts) => {
   const length = parts.reduce((sum, part) => sum + part.length, 0)
   const output = new Uint8Array(length)
   let offset = 0
@@ -11,16 +11,16 @@ const bytes = (...parts: Uint8Array[]): Uint8Array => {
   }
   return output
 }
-const text = (value: string) => new TextEncoder().encode(value)
-const asText = (value: Uint8Array) => String.fromCharCode(...value)
-const jpegSegment = (marker: number, payload: Uint8Array) =>
+const text = (value) => new TextEncoder().encode(value)
+const asText = (value) => String.fromCharCode(...value)
+const jpegSegment = (marker, payload) =>
   bytes(new Uint8Array([0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 0xff]), payload)
-const pngChunk = (name: string, payload: Uint8Array) =>
+const pngChunk = (name, payload) =>
   bytes(new Uint8Array([
     (payload.length >>> 24) & 0xff, (payload.length >>> 16) & 0xff,
     (payload.length >>> 8) & 0xff, payload.length & 0xff,
   ]), text(name), payload, new Uint8Array([0, 0, 0, 0]))
-const webpChunk = (name: string, payload: Uint8Array) =>
+const webpChunk = (name, payload) =>
   bytes(text(name), new Uint8Array([
     payload.length & 0xff, (payload.length >>> 8) & 0xff,
     (payload.length >>> 16) & 0xff, (payload.length >>> 24) & 0xff,
