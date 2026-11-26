@@ -260,10 +260,15 @@ async function cleanupTelegramRecords(): Promise<void> {
 const shopKeyboard = {
   inline_keyboard: [
     [{ text: 'Post a product', callback_data: 'menu:post' }, { text: 'My products', callback_data: 'menu:products' }],
-    [{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }, { text: 'My shop link', callback_data: 'menu:shoplink' }],
-    [{ text: 'Open my shop', url: 'https://mudaala.store/telegram' }],
+    [{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }, { text: 'Collections', callback_data: 'menu:collections' }],
+    [{ text: 'My shop link', callback_data: 'menu:shoplink' }, { text: 'Find products', callback_data: 'menu:search' }],
     [{ text: 'Send feedback', callback_data: 'menu:feedback' }, { text: 'Help & instructions', callback_data: 'menu:help' }],
+    [{ text: 'Open my shop', url: 'https://mudaala.store/telegram' }],
   ],
+}
+
+function navigationKeyboard(rows: Array<Array<Record<string, string>>> = []): { inline_keyboard: Array<Array<Record<string, string>>> } {
+  return { inline_keyboard: [...rows, [{ text: 'Main menu', callback_data: 'menu:home' }]] }
 }
 
 async function searchListings(chatId: number, rawQuery: string): Promise<void> {
@@ -321,10 +326,11 @@ async function searchListings(chatId: number, rawQuery: string): Promise<void> {
     const availability = reported ? 'Seller reports ' + reported + updated : 'Availability not confirmed'
     return (index + 1) + '. ' + item.title + '\n' + price + ' · ' + availability + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
   })
-  const inline_keyboard = listings.map((item) => [{
+  const inline_keyboard: Array<Array<Record<string, string>>> = listings.map((item) => [{
     text: 'View ' + item.title.slice(0, 32),
     url: 'https://mudaala.store/l/' + encodeURIComponent(item.id),
   }])
+  inline_keyboard.push([{ text: 'Main menu', callback_data: 'menu:home' }])
   await sendMessage(chatId, 'Active Mudaala listings for “' + query + '”:\n\n' + lines.join('\n\n') + '\n\nOpen a listing to see its details and contact the seller.', { inline_keyboard })
 }
 
@@ -509,10 +515,133 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
   }
   await answerCallbackQuery(callbackId, 'Opening…', false)
   const action = data.slice(5)
-  const feedbackStateKey = 'telegram:feedback-state:' + createHash('sha256').update(String(telegramUserId)).digest('hex')
+  const identitySuffix = createHash('sha256').update(String(telegramUserId)).digest('hex')
+  const feedbackStateKey = 'telegram:feedback-state:' + identitySuffix
+  const replyStateKey = 'telegram:reply-state:' + identitySuffix
+  const searchStateKey = 'telegram:search-state:' + identitySuffix
   if (action === 'home') {
-    await db.appSetting.deleteMany({ where: { key: feedbackStateKey } })
+    await db.appSetting.deleteMany({ where: { key: { in: [feedbackStateKey, replyStateKey, searchStateKey] } } })
     await sendMainMenu(chatId)
+    return
+  }
+
+  if (action.startsWith('enquiry:')) {
+    const linkedUserId = await linkedMudaalaUserId(telegramUserId)
+    if (!linkedUserId) {
+      await sendMessage(chatId, 'Connect your Mudaala account before opening merchant enquiries.', shopKeyboard)
+      return
+    }
+    const enquiryId = action.slice('enquiry:'.length)
+    const enquiry = await db.enquiry.findFirst({
+      where: { id: enquiryId, merchantId: linkedUserId, status: 'OPEN' },
+      include: {
+        listing: { select: { title: true } },
+        messages: { orderBy: { createdAt: 'desc' }, take: 3 },
+      },
+    })
+    if (!enquiry) {
+      await sendMessage(chatId, 'That enquiry is no longer open or is not part of your shop.', navigationKeyboard([[{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }]]))
+      return
+    }
+    const history = [...enquiry.messages].reverse().map((message) => (message.senderType === 'MERCHANT' ? 'You: ' : 'Customer: ') + message.body)
+    const keyboard = navigationKeyboard([
+      [{ text: 'Reply to customer', callback_data: 'menu:reply:' + enquiry.id }],
+      [{ text: 'Back to enquiries', callback_data: 'menu:enquiries' }],
+    ])
+    await sendMessage(chatId, 'Customer enquiry\n' + enquiry.listing.title + '\n\n' + (history.join('\n\n') || 'New enquiry') + '\n\nChoose Reply to customer to send a message.', keyboard)
+    return
+  }
+
+  if (action.startsWith('reply:')) {
+    const linkedUserId = await linkedMudaalaUserId(telegramUserId)
+    if (!linkedUserId) {
+      await sendMessage(chatId, 'Connect your Mudaala account before replying to customer enquiries.', shopKeyboard)
+      return
+    }
+    const enquiryId = action.slice('reply:'.length)
+    const enquiry = await db.enquiry.findFirst({
+      where: { id: enquiryId, merchantId: linkedUserId, status: 'OPEN' },
+      select: { id: true, listing: { select: { title: true } } },
+    })
+    if (!enquiry) {
+      await sendMessage(chatId, 'That enquiry is no longer open.', navigationKeyboard([[{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }]]))
+      return
+    }
+    await db.appSetting.upsert({
+      where: { key: replyStateKey },
+      create: { key: replyStateKey, value: JSON.stringify({ enquiryId, userId: linkedUserId, startedAt: new Date().toISOString() }) },
+      update: { value: JSON.stringify({ enquiryId, userId: linkedUserId, startedAt: new Date().toISOString() }) },
+    })
+    await sendMessage(chatId, 'Replying to the customer about ' + enquiry.listing.title + '.\n\nType your message below. It will be sent to this enquiry only.', {
+      inline_keyboard: [[{ text: 'Cancel reply', callback_data: 'menu:reply-cancel' }, { text: 'Customer enquiries', callback_data: 'menu:enquiries' }], [{ text: 'Main menu', callback_data: 'menu:home' }]],
+    })
+    return
+  }
+
+  if (action === 'reply-cancel') {
+    await db.appSetting.deleteMany({ where: { key: replyStateKey } })
+    await sendMessage(chatId, 'Reply cancelled. No message was sent.', navigationKeyboard([[{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }]]))
+    return
+  }
+
+  if (action === 'search') {
+    await db.appSetting.upsert({
+      where: { key: searchStateKey },
+      create: { key: searchStateKey, value: JSON.stringify({ startedAt: new Date().toISOString() }) },
+      update: { value: JSON.stringify({ startedAt: new Date().toISOString() }) },
+    })
+    await sendMessage(chatId, 'What product or service are you looking for? Type a few words and I will search active Mudaala listings.', {
+      inline_keyboard: [[{ text: 'Cancel search', callback_data: 'menu:search-cancel' }, { text: 'Main menu', callback_data: 'menu:home' }]],
+    })
+    return
+  }
+  if (action === 'search-cancel') {
+    await db.appSetting.deleteMany({ where: { key: searchStateKey } })
+    await sendMainMenu(chatId)
+    return
+  }
+
+  if (action.startsWith('collection:')) {
+    const linkedUserId = await linkedMudaalaUserId(telegramUserId)
+    if (!linkedUserId) {
+      await sendMessage(chatId, 'Connect your Mudaala account before opening shop collections.', shopKeyboard)
+      return
+    }
+    const collectionId = action.slice('collection:'.length)
+    const collection = await db.productCollection.findFirst({
+      where: { id: collectionId, userId: linkedUserId },
+      select: { id: true, title: true },
+    })
+    if (!collection) {
+      await sendMessage(chatId, 'That collection is not available in your shop.', navigationKeyboard([[{ text: 'Collections', callback_data: 'menu:collections' }]]))
+      return
+    }
+    const items = await db.productCollectionItem.findMany({
+      where: {
+        collectionId,
+        listing: { is: { userId: linkedUserId, status: 'ACTIVE', type: 'OFFER', isSeed: false, expiresAt: { gt: new Date() } } },
+      },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      include: { listing: { select: { id: true, title: true, price: true, currency: true } } },
+      take: 20,
+    })
+    const lines = items.map((item, index) => (index + 1) + '. ' + item.listing.title + ' · ' + (item.listing.price === null ? 'Ask seller' : item.listing.currency + ' ' + item.listing.price.toLocaleString('en-UG')))
+    const productButtons = items.map((item) => [{ text: item.listing.title.slice(0, 32), url: 'https://mudaala.store/l/' + encodeURIComponent(item.listing.id) }])
+    const keyboard = navigationKeyboard([[{ text: 'Back to collections', callback_data: 'menu:collections' }], ...productButtons])
+    await sendMessage(chatId, 'Collection: ' + collection.title + '\n\n' + (lines.join('\n') || 'There are no active products in this collection yet.'), keyboard)
+    return
+  }
+  if (action === 'help') {
+    await sendMessage(chatId,
+      'Mudaala Merchant Assistant\n\n' +
+      'Post a product: tap Post a product, send a clear product photo, then enter its name and price\n' +
+      'My products: open your active listings\n' +
+      'Customer enquiries: choose an enquiry, read the conversation and tap Reply to customer\n' +
+      'Collections: open a collection and browse its active products\n' +
+      'Find products: enter a few search words to browse active Mudaala listings\n' +
+      'My shop link: open and share your public shop\n\n' +
+      'You can return to the main menu from any screen. You only need to type information the bot asks you for, such as product details or a customer reply.',
+      shopKeyboard)
     return
   }
   if (action === 'feedback') {
@@ -535,8 +664,8 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     post: '/post',
     products: '/products',
     enquiries: '/enquiries',
+    collections: '/collections',
     shoplink: '/publicshop',
-    help: '/help',
     cancel: '/cancel',
   }
   const command = commands[action]
@@ -553,7 +682,96 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   const text = (message.text || message.caption || '').trim()
   if (!chatId || !telegramUserId || (!text && !message.photo?.length) || message.chat?.type !== 'private') return
 
-  const feedbackStateKey = 'telegram:feedback-state:' + createHash('sha256').update(String(telegramUserId)).digest('hex')
+  const identitySuffix = createHash('sha256').update(String(telegramUserId)).digest('hex')
+  const replyStateKey = 'telegram:reply-state:' + identitySuffix
+  const replyState = await db.appSetting.findUnique({ where: { key: replyStateKey } })
+  if (replyState) {
+    let replyStartedAt = 0
+    try {
+      const parsed = JSON.parse(replyState.value) as { startedAt?: unknown }
+      replyStartedAt = typeof parsed.startedAt === 'string' ? Date.parse(parsed.startedAt) : 0
+    } catch { /* malformed state is expired and removed */ }
+    if (!Number.isFinite(replyStartedAt) || replyStartedAt <= 0 || Date.now() - replyStartedAt > 15 * 60 * 1000) {
+      await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
+      await sendMessage(chatId, 'Your reply session expired for your security. Open Customer enquiries and choose the conversation again.', navigationKeyboard([[{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }]]))
+      return
+    }
+    if (!text || text.startsWith('/')) {
+      if (text.startsWith('/')) await db.appSetting.deleteMany({ where: { key: replyStateKey } })
+      else {
+        await sendMessage(chatId, 'Please type your reply as a text message, or choose Cancel reply.', {
+          inline_keyboard: [[{ text: 'Cancel reply', callback_data: 'menu:reply-cancel' }, { text: 'Main menu', callback_data: 'menu:home' }]],
+        })
+        return
+      }
+    } else {
+      let state: { enquiryId?: unknown; userId?: unknown } = {}
+      try { state = JSON.parse(replyState.value) as typeof state } catch { /* invalid conversation state is discarded below */ }
+      const linkedUserId = await linkedMudaalaUserId(telegramUserId)
+      if (!linkedUserId || state.userId !== linkedUserId || typeof state.enquiryId !== 'string') {
+        await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
+        await sendMessage(chatId, 'Your reply session expired. Open Customer enquiries to choose a conversation again.', shopKeyboard)
+        return
+      }
+      const enquiry = await db.enquiry.findFirst({
+        where: { id: state.enquiryId, merchantId: linkedUserId, status: 'OPEN' },
+        select: { id: true, listing: { select: { title: true } } },
+      })
+      if (!enquiry) {
+        await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
+        await sendMessage(chatId, 'That enquiry is no longer open. Your message was not sent.', navigationKeyboard([[{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }]]))
+        return
+      }
+      const replyText = text.trim().slice(0, 1200)
+      const created = await db.enquiryMessage.create({
+        data: {
+          enquiryId: enquiry.id,
+          senderType: 'MERCHANT',
+          senderUserId: linkedUserId,
+          body: replyText,
+          deliveryStatus: 'PENDING',
+          nextDeliveryAt: new Date(),
+        },
+      })
+      await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
+      const delivery = await processEnquiryMessageDelivery(created.id)
+      await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
+      await sendMessage(chatId, delivery.delivered
+        ? 'Your reply was sent to the customer.'
+        : 'Your reply was saved. Telegram delivery is queued for retry.',
+        navigationKeyboard([[{ text: 'Open this enquiry', callback_data: 'menu:enquiry:' + enquiry.id }], [{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }]]))
+      return
+    }
+  }
+
+  const searchStateKey = 'telegram:search-state:' + identitySuffix
+  const searchState = await db.appSetting.findUnique({ where: { key: searchStateKey } })
+  if (searchState) {
+    let searchStartedAt = 0
+    try {
+      const parsed = JSON.parse(searchState.value) as { startedAt?: unknown }
+      searchStartedAt = typeof parsed.startedAt === 'string' ? Date.parse(parsed.startedAt) : 0
+    } catch { /* malformed state is expired and removed */ }
+    if (!Number.isFinite(searchStartedAt) || searchStartedAt <= 0 || Date.now() - searchStartedAt > 10 * 60 * 1000) {
+      await db.appSetting.deleteMany({ where: { key: searchStateKey, value: searchState.value } })
+      await sendMessage(chatId, 'Your search prompt expired. Start a new search from the menu.', navigationKeyboard([[{ text: 'Find products', callback_data: 'menu:search' }]]))
+      return
+    }
+    if (text.startsWith('/')) {
+      await db.appSetting.deleteMany({ where: { key: searchStateKey } })
+    } else if (text) {
+      await db.appSetting.deleteMany({ where: { key: searchStateKey, value: searchState.value } })
+      await searchListings(chatId, text)
+      return
+    } else {
+      await sendMessage(chatId, 'Type the product or service you want to find, or choose Cancel search.', {
+        inline_keyboard: [[{ text: 'Cancel search', callback_data: 'menu:search-cancel' }, { text: 'Main menu', callback_data: 'menu:home' }]],
+      })
+      return
+    }
+  }
+
+  const feedbackStateKey = 'telegram:feedback-state:' + identitySuffix
   const feedbackState = await db.appSetting.findUnique({ where: { key: feedbackStateKey } })
   if (feedbackState && text.startsWith('/')) {
     if (text === '/cancel' || text === '/menu' || text === '/start') {
@@ -842,7 +1060,9 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
           }
         } catch { /* the new draft is saved; an invalid old draft needs no cleanup */ }
       }
-      await sendMessage(chatId, 'Photo received and passed Mudaala photo safety checks. Send the product name and price first, then optional details separated by |:\n\nProduct name | 85000 | Phones & Electronics > Phones > Smartphones | Apple | iPhone 13 | condition=USED;storage=128GB | Used iPhones\n\nOptional fields are product type path, brand, model, attributes and collection. If the collection name is new, I will create it in your shop. Send /cancel to discard this photo.')
+      await sendMessage(chatId, 'Photo received and passed Mudaala photo safety checks. Send the product name and price first, then optional details separated by |:\n\nProduct name | 85000 | Phones & Electronics > Phones > Smartphones | Apple | iPhone 13 | condition=USED;storage=128GB | Used iPhones\n\nOptional fields are product type path, brand, model, attributes and collection. If the collection name is new, I will create it in your shop.', {
+      inline_keyboard: [[{ text: 'Cancel product', callback_data: 'menu:cancel' }, { text: 'Main menu', callback_data: 'menu:home' }]],
+    })
     } catch (error) {
       await sendMessage(chatId, error instanceof ApiError ? error.message : 'I could not process that photo right now. Please try again later.')
     }
@@ -1170,7 +1390,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
           data: { value: JSON.stringify({ ...claimedDraft, status: 'PUBLISHED', listingId: listing.id }) },
         })
       }
-      await sendMessage(chatId, 'Your product is now published on Mudaala.' + (taxonomyNode ? '\nType: ' + taxonomyAncestors(taxonomyNode.id).map((node) => node.label).join(' > ') : '') + (brand ? '\nBrand: ' + brand : '') + (collectionTitle ? '\nCollection: ' + collectionTitle : '') + '\n' + title + ' · UGX ' + price.toLocaleString('en-UG') + '\n\nView product: https://mudaala.store/l/' + encodeURIComponent(listing.id), shopKeyboard)
+      await sendMessage(chatId, 'Your product is now published on Mudaala.' + (taxonomyNode ? '\nType: ' + taxonomyAncestors(taxonomyNode.id).map((node) => node.label).join(' > ') : '') + (brand ? '\nBrand: ' + brand : '') + (collectionTitle ? '\nCollection: ' + collectionTitle : '') + '\n' + title + ' · UGX ' + price.toLocaleString('en-UG') + '\n\nView product: https://mudaala.store/l/' + encodeURIComponent(listing.id), navigationKeyboard([[{ text: 'Open product', url: 'https://mudaala.store/l/' + encodeURIComponent(listing.id) }], [{ text: 'Post another product', callback_data: 'menu:post' }, { text: 'My products', callback_data: 'menu:products' }]]))
     } catch (error) {
       await db.appSetting.updateMany({
         where: { key: draftKey, value: claimedValue },
@@ -1279,11 +1499,12 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       take: 10,
     })
     if (!enquiries.length) {
-      await sendMessage(chatId, 'You have no open shopper enquiries yet.', shopKeyboard)
+      await sendMessage(chatId, 'You have no open shopper enquiries yet.', navigationKeyboard([[{ text: 'Post a product', callback_data: 'menu:post' }]]))
       return
     }
-    const lines = enquiries.map((item) => item.listing.title + '\nLatest: ' + (item.messages[0]?.body || 'New enquiry') + '\n/reply ' + item.id + ' your message')
-    await sendMessage(chatId, 'Your recent shopper enquiries:\n\n' + lines.join('\n\n'), shopKeyboard)
+    const lines = enquiries.map((item, index) => (index + 1) + '. ' + item.listing.title + '\nLatest: ' + (item.messages[0]?.body || 'New enquiry'))
+    const enquiryButtons = enquiries.map((item) => [{ text: item.listing.title.slice(0, 32), callback_data: 'menu:enquiry:' + item.id }])
+    await sendMessage(chatId, 'Your recent shopper enquiries:\n\n' + lines.join('\n\n') + '\n\nTap an enquiry to read the conversation and reply.', navigationKeyboard(enquiryButtons))
     return
   }
 
@@ -1293,38 +1514,41 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   }
 
   if (command === '/publicshop') {
-    await sendMessage(chatId, 'Your public Mudaala shop link: https://mudaala.store/#/shop/' + encodeURIComponent(user.id))
+    const publicShopUrl = 'https://mudaala.store/#/shop/' + encodeURIComponent(user.id)
+    await sendMessage(chatId, 'Your public Mudaala shop link:\n' + publicShopUrl, navigationKeyboard([[{ text: 'Open public shop', url: publicShopUrl }]]))
     return
   }
   if (command === '/collections') {
     const collections = await db.productCollection.findMany({
       where: { userId: user.id },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      select: { title: true, _count: { select: { items: true } } },
+      select: { id: true, title: true, _count: { select: { items: true } } },
       take: 30,
     })
     if (!collections.length) {
-      await sendMessage(chatId, 'You have no collections yet. When posting a product, add a collection name as the last field and I will create it for your shop.', shopKeyboard)
+      await sendMessage(chatId, 'You have no collections yet. When posting a product, add a collection name as the last field and I will create it for your shop.', navigationKeyboard([[{ text: 'Post a product', callback_data: 'menu:post' }]]))
       return
     }
     const lines = collections.map((item) => '- ' + item.title + ' (' + item._count.items + ' products)')
-    await sendMessage(chatId, 'Your shop collections:\n\n' + lines.join('\n') + '\n\nTo assign a new product, add the collection title as the last field when sending its details. You can reuse a collection or create a new one.', shopKeyboard)
+    const collectionButtons = collections.map((item) => [{ text: item.title.slice(0, 32) + ' · ' + item._count.items, callback_data: 'menu:collection:' + item.id }])
+    await sendMessage(chatId, 'Your shop collections:\n\n' + lines.join('\n') + '\n\nTap a collection to open its active products.', navigationKeyboard(collectionButtons))
     return
   }
 
   if (command === '/products') {
     const listings = await db.listing.findMany({
       where: { userId: user.id, status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
-      select: { title: true, price: true, currency: true, county: true },
+      select: { id: true, title: true, price: true, currency: true, county: true },
       orderBy: { updatedAt: 'desc' },
       take: 10,
     })
     if (!listings.length) {
-      await sendMessage(chatId, 'You have no active products yet. Send a product photo here to start adding one.', shopKeyboard)
+      await sendMessage(chatId, 'You have no active products yet. Send a product photo here to start adding one.', navigationKeyboard([[{ text: 'Post a product', callback_data: 'menu:post' }]]))
       return
     }
     const lines = listings.map((item) => '- ' + item.title + ' - ' + (item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')) + ' (' + item.county + ')')
-    await sendMessage(chatId, 'Your latest active products:\n\n' + lines.join('\n') + '\n\nSend another product photo here to add a listing.', shopKeyboard)
+    const productButtons = listings.map((item) => [{ text: item.title.slice(0, 32), url: 'https://mudaala.store/l/' + encodeURIComponent(item.id) }])
+    await sendMessage(chatId, 'Your latest active products:\n\n' + lines.join('\n') + '\n\nTap a product to open its Mudaala page.', navigationKeyboard(productButtons))
     return
   }
   if (user.profile) {

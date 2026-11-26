@@ -28,6 +28,14 @@ TELEGRAM_BOT_TOKEN='…' TELEGRAM_WEBHOOK_SECRET='…' node scripts/register-tel
 
 The helper sets `https://mudaala.store/api/telegram/webhook`, enables message and callback-query updates and supplies Telegram's `X-Telegram-Bot-Api-Secret-Token` header value. Never place the bot token in source control, logs or chat.
 
+## Inline-keyboard-first merchant interaction
+
+The private bot chat is navigated primarily through Telegram inline keyboards attached to bot messages. The main merchant menu exposes product posting, active products, customer enquiries, collections, the public shop link, product discovery, feedback and the full My Shop workspace. Each list or detail view provides a route back to its parent view or the main menu.
+
+Merchant enquiry handling is button-driven: open Customer enquiries, tap the relevant enquiry, tap Reply to customer, then type the message body. The server verifies that the enquiry belongs to the currently linked Mudaala account before accepting and delivering the reply. Slash commands remain available as compatibility shortcuts and emergency fallbacks; merchants should not need to remember them for normal navigation.
+
+Product posting still requires the merchant to send a product photo and enter the product details because Telegram buttons cannot supply those inputs. Inline Cancel and Main menu actions remain available during the guided flow. Existing listing validation, prohibited-item checks, photo quarantine and moderation, and the shared listing publisher remain authoritative.
+
 ## Merchant flow
 
 1. Sign in to Mudaala and open Account.

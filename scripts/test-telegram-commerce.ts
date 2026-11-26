@@ -454,7 +454,9 @@ async function run() {
     message: { text: '/enquiries', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
   })
   assertStatus(merchantEnquiriesCommand.status, 200, 'merchant Telegram inbox command')
-  assert.ok(telegramRequests.some((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes(enquiry.id)), 'merchant inbox command lists their shopper enquiry')
+  const merchantEnquiryListMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Your recent shopper enquiries')).at(-1)
+  const merchantEnquiryButtons = ((merchantEnquiryListMessage?.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string }>> } | undefined)?.inline_keyboard || []).flat()
+  assert.ok(merchantEnquiryButtons.some((button) => button.callback_data === 'menu:enquiry:' + enquiry.id), 'merchant inbox exposes the shopper enquiry as an inline button')
   settingKeys.push('telegram:chat:' + createHash('sha256').update(String(merchantTelegramId)).digest('hex'))
   const merchantStart = await postTelegramUpdate({
     update_id: updateBase + 20,
@@ -463,7 +465,68 @@ async function run() {
   assertStatus(merchantStart.status, 200, 'linked merchant start command')
   assert.ok(telegramRequests.some((item) => item.method === 'setChatMenuButton' && (item.body.menu_button as { type?: string; text?: string })?.type === 'web_app' && (item.body.menu_button as { type?: string; text?: string })?.text === 'My Shop'), 'linked merchant start configures Telegram menu to show bot commands')
   assert.ok(telegramRequests.some((item) => item.method === 'setMyCommands'), 'linked merchant start registers the human-readable command menu')
+  const merchantStartMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Welcome to Mudaala Merchant Assistant')).at(-1)
+  assert.ok(merchantStartMessage?.body.reply_markup, 'merchant /start presents an inline keyboard')
+  const startKeyboard = (merchantStartMessage!.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string }>> }).inline_keyboard || []
+  const startActions = startKeyboard.flat().map((button) => button.callback_data)
+  assert.ok(startActions.includes('menu:post'), 'main menu includes product posting')
+  assert.ok(startActions.includes('menu:collections'), 'main menu includes collections')
+  assert.ok(startActions.includes('menu:enquiries'), 'main menu includes customer enquiries')
+  assert.ok(startActions.includes('menu:search'), 'main menu includes product discovery')
   assert.ok(await db.appSetting.findUnique({ where: { key: merchantChatKey } }), 'merchant /start creates a private chat route')
+
+  // The merchant inbox is navigated through inline buttons. The merchant
+  // chooses an enquiry, taps Reply, then types only the message body.
+  const inlineInbox = await postTelegramUpdate({
+    update_id: updateBase + 200,
+    callback_query: {
+      id: 'inline-inbox-' + suffix,
+      from: { id: merchantTelegramId },
+      message: { chat: { id: merchantTelegramId, type: 'private' } },
+      data: 'menu:enquiries',
+    },
+  })
+  assertStatus(inlineInbox.status, 200, 'inline merchant enquiries menu')
+  const inlineInboxMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Your recent shopper enquiries')).at(-1)
+  assert.ok(inlineInboxMessage?.body.reply_markup, 'merchant enquiry list includes inline buttons')
+  const inlineEnquiryButton = ((inlineInboxMessage!.body.reply_markup as { inline_keyboard: Array<Array<{ callback_data?: string }>> }).inline_keyboard)
+    .flat().find((button) => button.callback_data === 'menu:enquiry:' + enquiry.id)
+  assert.ok(inlineEnquiryButton?.callback_data, 'each merchant enquiry can be opened using a button')
+
+  const inlineEnquiryOpened = await postTelegramUpdate({
+    update_id: updateBase + 201,
+    callback_query: {
+      id: 'inline-enquiry-' + suffix,
+      from: { id: merchantTelegramId },
+      message: { chat: { id: merchantTelegramId, type: 'private' } },
+      data: inlineEnquiryButton!.callback_data,
+    },
+  })
+  assertStatus(inlineEnquiryOpened.status, 200, 'inline merchant enquiry detail')
+  const inlineDetailMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Customer enquiry')).at(-1)
+  const replyButton = ((inlineDetailMessage?.body.reply_markup as { inline_keyboard?: Array<Array<{ text?: string; callback_data?: string }>> } | undefined)?.inline_keyboard || [])
+    .flat().find((button) => button.text === 'Reply to customer')
+  assert.ok(replyButton?.callback_data, 'enquiry detail includes a Reply to customer button')
+
+  const inlineReplyPrompt = await postTelegramUpdate({
+    update_id: updateBase + 202,
+    callback_query: {
+      id: 'inline-reply-' + suffix,
+      from: { id: merchantTelegramId },
+      message: { chat: { id: merchantTelegramId, type: 'private' } },
+      data: replyButton!.callback_data,
+    },
+  })
+  assertStatus(inlineReplyPrompt.status, 200, 'inline merchant reply prompt')
+  assert.ok(telegramRequests.some((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Replying to the customer')), 'reply button starts a guided message composer')
+
+  const inlineReplyText = 'A reply sent from the inline keyboard conversation.'
+  const inlineReplySent = await postTelegramUpdate({
+    update_id: updateBase + 203,
+    message: { text: inlineReplyText, chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(inlineReplySent.status, 200, 'merchant sends reply from inline composer')
+  assert.ok(telegramRequests.some((item) => item.method === 'sendMessage' && item.body.chat_id === buyerTelegramId && String(item.body.text).includes(inlineReplyText)), 'inline composer reply is delivered to the buyer')
 
   const greeting = await postTelegramUpdate({
     update_id: updateBase + 21,
