@@ -152,8 +152,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     const selectedItem = items.find((item) => item.id === selectedId)
     setMessageCursor(null)
     const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
-      ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`
-      : `/api/enquiries/${encodeURIComponent(selectedId)}/messages`
+      ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
+      : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
     apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
       .then((result) => {
         if (cancelled) return
@@ -207,11 +207,14 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const visibleMessages = messagesLoading ? [] : messages
 
   async function loadEarlierMessages() {
-    if (!selected || selected.kind !== 'WHOLESALE_APPLICATION' || !messageCursor || loadingEarlier) return
+    if (!selected || !messageCursor || loadingEarlier) return
     setLoadingEarlier(true)
     try {
+      const historyUrl = selected.kind === 'WHOLESALE_APPLICATION'
+        ? `/api/conversations/wholesale/${encodeURIComponent(selected.id)}/messages`
+        : `/api/enquiries/${encodeURIComponent(selected.id)}/messages`
       const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor: string | null }>(
-        `/api/conversations/wholesale/${encodeURIComponent(selected.id)}/messages?limit=50&cursor=${encodeURIComponent(messageCursor)}`,
+        `${historyUrl}?limit=50&cursor=${encodeURIComponent(messageCursor)}`,
       )
       setMessages((current) => mergeMessages(current, result.messages))
       setMessageCursor(result.nextCursor)
@@ -305,7 +308,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
             </header>
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {messagesLoading ? <p className="text-sm text-muted-foreground">Loading conversation…</p> : null}
-              {!messagesLoading && selected.kind === 'WHOLESALE_APPLICATION' && messageCursor ? <div className="flex justify-center"><Button type="button" variant="ghost" size="sm" onClick={() => void loadEarlierMessages()} disabled={loadingEarlier}>{loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}</Button></div> : null}
+              {!messagesLoading && messageCursor ? <div className="flex justify-center"><Button type="button" variant="ghost" size="sm" onClick={() => void loadEarlierMessages()} disabled={loadingEarlier}>{loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}</Button></div> : null}
               {!messagesLoading && messageError ? <p role="alert" className="text-sm text-destructive">{messageError}</p> : null}
               {!messagesLoading && !messageError ? visibleMessages.map((message) => {
                 if (message.senderType === 'SYSTEM') {
