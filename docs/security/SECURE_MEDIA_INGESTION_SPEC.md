@@ -64,12 +64,28 @@ The server-controlled processor must:
 - Decode and re-encode the image into a controlled output format/profile.
 - Normalise orientation.
 - Apply maximum width/height/pixel policy.
-- Strip EXIF, GPS, XMP, IPTC and unnecessary textual metadata.
+- Strip EXIF, GPS, XMP, IPTC and unnecessary textual metadata according to a documented provenance policy.
 - Generate thumbnails/derivatives from the canonical image, not trust client-generated previews.
 - Ensure derivatives cannot contain content absent from the approved canonical source.
 - Produce a cryptographic source/output hash and processor version.
 
 Do not run unbounded image decoding or CPU-heavy transforms in a latency-sensitive Worker request. Evaluate a managed image service, dedicated isolated processor or queue-backed processing boundary. Compare cost, region/data transfer, latency, supply-chain trust, failure semantics and vendor lock-in before choosing one.
+
+### Cloudflare Images transformation pilot (leading candidate, not yet adopted)
+
+Cloudflare currently supports metadata controls for re-encoded image transformations. Its `metadata=none` mode discards C2PA, EXIF, XMP and IPTC-IIM; `metadata=copyright` preserves Content Credentials and the EXIF copyright tag while dropping other supported metadata. Cloudflare documents that when a source is returned unchanged, embedded metadata remains intact. Therefore a safe Mudaala design must force a real transformation and must not expose a raw-origin URL as a public fallback.
+
+A low-complexity pilot to evaluate is:
+1. Keep the original quarantined and then approved source object in private storage.
+2. Allow only a controlled Mudaala Worker to read the source using a narrowly scoped server credential.
+3. Serve a fixed set of server-defined transformed variants, using a real format/size transformation and an explicit metadata policy.
+4. Never expose the private origin URL or allow a visitor to vary parameters into an unrestricted full-resolution/original response.
+5. Test JPEG, PNG and WebP inputs, unsupported formats, no-op transformations, oversized dimensions, C2PA handling and metadata absence from the returned bytes.
+6. Confirm that cache purge, deletion and access control work for transformed variants.
+
+For Mudaala, `metadata=copyright` is the initial privacy/provenance candidate because it retains existing Content Credentials while discarding other supported metadata; `metadata=none` is the stricter privacy option if retaining provenance is not a product requirement. This is a deliberate product decision, not a silent vendor default.
+
+Cloudflare Images is not a substitute for upload-intent ownership, quarantine, size/format limits, moderation, abuse quotas or independent testing. The pilot must verify that the transformation service actually re-encodes every accepted source and that the original cannot be fetched directly. Compare transformation cost and storage economics against a dedicated processor and the existing Supabase storage arrangement before adoption.
 
 The upload can remain asynchronous: the merchant sees a clear processing state and can continue using the rest of the app. Retry must be safe and idempotent.
 
@@ -150,5 +166,8 @@ Test:
 
 - OWASP File Upload Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
 - OWASP ImageMagick Security Policy guidance: https://imagemagick.org/security-policy/
-- Cloudflare Images: https://developers.cloudflare.com/images/
+- Cloudflare Images metadata controls: https://developers.cloudflare.com/images/optimization/features/
+- Cloudflare Images origin access controls: https://developers.cloudflare.com/images/optimization/transformations/control-origin-access/
+- Cloudflare Images metadata changelog (2026-11-23): https://developers.cloudflare.com/changelog/post/2026-11-23-expanded-metadata-preservation/
+- Cloudflare Images pricing: https://developers.cloudflare.com/images/pricing/
 - Cloudflare Queues: https://developers.cloudflare.com/queues/
