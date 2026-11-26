@@ -1,4 +1,19 @@
 # Mudaala — Master Project Checklist
+# Mudaala — Master Project Checklist
+
+## Backlog and security documentation reconciliation — 2026-11-27 (Africa/Kampala)
+
+- [x] **Current Cloudflare posture reconciled:** PR [#429](https://github.com/isaJrKai/mudaala-cloudflare/pull/429) merged as `dbdea7d6ec5872fdfee613087ebbf0cc79178a1c`. The current read-only snapshot records Worker observability, query-string redaction and persisted invocation logs enabled; account-wide two-factor enforcement remains an owner action; trace capture remains disabled pending privacy/retention review.
+- [x] **Security and trust architecture recorded:** PR [#432](https://github.com/isaJrKai/mudaala-cloudflare/pull/432) merged as `4b78bc3fcb7370de238b6fb5e28978aadf273788`. This is a target architecture standard, not a certification or claim that every control is already implemented.
+- [x] **Five security workstreams documented:** PR [#433](https://github.com/isaJrKai/mudaala-cloudflare/pull/433) merged as `2d52b957b859b7ced8cc5cd5759293e1040f2b79`. The document preserves identity/tenant security, secure media, Uganda payments due diligence, operational recovery and independent assurance as distinct governed workstreams.
+- [x] **Hermes integration governance documented:** PR [#378](https://github.com/isaJrKai/mudaala-cloudflare/pull/378) merged as `9f1737e69ed6f706c066c67ec5a9fd796c9fe33c`. Mudaala's control plane remains authoritative; the NousResearch runtime is separate and is not represented as deployed or live.
+- [x] **Obsolete security snapshot archived:** PR [#215] (2026-11-02 snapshot) was closed after the current posture record merged in #429. Its historical discussion remains accessible; separate webhook implementation work is not closed by this administrative cleanup.
+- [ ] **Prepared-food category follow-up remains blocked:** PR [#448] is intentionally open. Exact-head validation [run #45906504402](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/45906504402) passed lint, schema/build and the earlier test suites but failed the unrelated browser listing-lifecycle journey: `scripts/test-browser-journeys.cjs`, `verifyListingLifecycle`, line 449 timed out waiting for exact text `2 / 2`. The saved-search journey passed. Do not merge or claim full verification until the browser failure is reconciled or a clean exact-head run passes.
+- [ ] **No application release was performed by this reconciliation:** the four merged PRs above are documentation-only. The latest read-only Cloudflare deployment inspection in this pass showed Worker version 470 receiving 100% traffic; this is an infrastructure observation, not evidence of a new deployment from these documentation merges.
+- [ ] **Release and founder gates remain separate:** preserve the existing production backup/restore, physical-device QR/contact handoff, feedback-delivery, reliability and owner security actions. Do not infer completion from documentation merges or CI-only checks.
+
+This reconciliation deliberately preserves the larger commerce intelligence, discovery network, wholesale and Hermes implementation workstreams. Open or stacked PRs remain open until their dependencies, conflicts and release gates are resolved; reducing the PR count is not itself a delivery objective.
+
 
 
 ## Release reconciliation — 2026-11-26: Unified Conversations
