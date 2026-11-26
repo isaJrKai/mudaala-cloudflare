@@ -82,7 +82,7 @@ export async function GET(request: Request) {
         SELECT m."body", m."senderType", m."createdAt", m."deliveryStatus"
         FROM "EnquiryMessage" m
         WHERE m."enquiryId" = e."id"
-        ORDER BY m."createdAt" DESC
+        ORDER BY m."createdAt" DESC, m."id" DESC
         LIMIT 1
       ) latest ON TRUE
       WHERE (e."merchantId" = ${user.id} OR e."shopperId" = ${user.id})
@@ -137,14 +137,14 @@ export async function GET(request: Request) {
             partnership: { select: { status: true } },
             events: {
               where: { visibility: 'PUBLIC' },
-              orderBy: { createdAt: 'desc' },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
               take: 1,
               select: { eventType: true, message: true, createdAt: true },
             },
           },
         },
         messages: {
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 1,
           select: { body: true, senderUserId: true, createdAt: true },
         },
@@ -189,7 +189,10 @@ export async function GET(request: Request) {
         : application.businessNameSnapshot
       const latestMessage = thread.messages[0]
       const latestEvent = application.events[0]
-      const lastMessage = latestMessage
+      const messageIsLatest = Boolean(
+        latestMessage && (!latestEvent || latestMessage.createdAt.getTime() >= latestEvent.createdAt.getTime()),
+      )
+      const lastMessage = messageIsLatest && latestMessage
         ? {
             body: latestMessage.body,
             senderType: latestMessage.senderUserId === user.id ? (role === 'RETAILER' ? 'SHOPPER' : 'MERCHANT') : (role === 'RETAILER' ? 'MERCHANT' : 'SHOPPER'),
@@ -203,7 +206,14 @@ export async function GET(request: Request) {
               createdAt: latestEvent.createdAt,
               deliveryStatus: 'SENT',
             }
-          : null
+          : latestMessage
+            ? {
+                body: latestMessage.body,
+                senderType: latestMessage.senderUserId === user.id ? (role === 'RETAILER' ? 'SHOPPER' : 'MERCHANT') : (role === 'RETAILER' ? 'MERCHANT' : 'SHOPPER'),
+                createdAt: latestMessage.createdAt,
+                deliveryStatus: 'SENT',
+              }
+            : null
       return {
         cursorKey: 'W:' + thread.id,
         id: application.id,
