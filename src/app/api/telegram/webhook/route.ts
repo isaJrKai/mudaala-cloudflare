@@ -326,7 +326,7 @@ async function searchListings(chatId: number, rawQuery: string): Promise<void> {
     const availability = reported ? 'Seller reports ' + reported + updated : 'Availability not confirmed'
     return (index + 1) + '. ' + item.title + '\n' + price + ' · ' + availability + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
   })
-  const inline_keyboard = listings.map((item) => [{
+  const inline_keyboard: Array<Array<Record<string, string>>> = listings.map((item) => [{
     text: 'View ' + item.title.slice(0, 32),
     url: 'https://mudaala.store/l/' + encodeURIComponent(item.id),
   }])
