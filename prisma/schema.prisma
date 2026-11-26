@@ -753,6 +753,7 @@ model RetailerApplicationEvent {
   message       String?
   visibility    String   @default("PUBLIC") // PUBLIC | INTERNAL
   createdAt     DateTime @default(now())
+  conversationMessage ConversationMessage?
 
   @@index([applicationId, createdAt])
   @@index([actorId, createdAt])
@@ -1342,6 +1343,8 @@ model ConversationMessage {
   body                   String
   legacyEnquiryMessageId String?  @unique
   legacyEnquiryMessage   EnquiryMessage? @relation(fields: [legacyEnquiryMessageId], references: [id], onDelete: SetNull)
+  legacyRetailerApplicationEventId String? @unique
+  legacyRetailerApplicationEvent RetailerApplicationEvent? @relation(fields: [legacyRetailerApplicationEventId], references: [id], onDelete: SetNull)
   createdAt              DateTime @default(now())
 
   @@index([conversationId, createdAt])
