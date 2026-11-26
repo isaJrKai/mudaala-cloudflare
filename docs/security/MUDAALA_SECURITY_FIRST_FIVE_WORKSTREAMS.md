@@ -61,30 +61,20 @@ A verified phone is not proof of legal identity. A verified identity is not proo
 - Design alerts to be actionable, rate-limited and non-shaming; repeated generic warnings train users to ignore them.
 - Do not publicly expose a merchant's private competitor shortlist, customer relationship data or internal trust-review notes.
 
-## 3. Current-state evidence and limitations
+## 3. How current-state evidence is handled
 
-### 3.1 Verified during this review
+This document is the public architectural and delivery standard, not a public disclosure of operational weaknesses. Detailed production findings, endpoint-level gaps, deployment identifiers, access patterns, logs, secret inventory and recovery evidence belong in a restricted audit record with access limited to accountable operators.
 
-- The connected Mudaala Supabase project is active and reports PostgreSQL 17 in eu-west-2.
-- The inspected public schema contains 57 application tables; all 57 had Row Level Security enabled.
-- The `anon` and `authenticated` roles had explicit deny policies on the inspected application tables.
-- The `mudaala_runtime` role is not a superuser, does not have `BYPASSRLS`, and cannot create roles or databases.
-- The runtime role has broad `USING (true)` / `WITH CHECK (true)` application policies on many application tables. This means RLS currently prevents direct client-role access but does not independently enforce per-merchant row ownership for the trusted runtime role. Correct API authorization and tenant-scoped Prisma queries are therefore critical.
-- The Supabase security and health advisors returned no lint findings at inspection time. The performance advisor reported 53 unused-index informational findings; these are not security vulnerabilities and should not be deleted without query evidence.
-- The storage buckets inspected were `mudaala-photo-quarantine` (private) and `mudaala-photos` (public), each with an 8 MiB file limit and JPEG/PNG/WebP MIME allowlist.
-- The inspected storage schema returned no RLS policies. The current upload path uses server-held S3-compatible credentials and short-lived signed object URLs; this must be treated as a separate access-control design and verified against the deployed credentials and object permissions.
-- The upload signing route requires a seller session, applies IP and user limits, accepts only JPEG/PNG/WebP, caps originals at 8 MiB and previews at 250 KiB, and writes to a private quarantine prefix.
-- The upload-completion route checks key ownership/prefix, metadata, size, MIME and file signatures, runs image moderation, and only then promotes the object to the public photos path. Moderation failure is fail-closed.
-- The authentication implementation uses opaque random session tokens, server-side session records, salted scrypt password hashes and timing-safe comparison. Production bearer authentication is intended to be disabled; production should remain cookie-only.
-- The application has a request proxy that checks Origin and Fetch Metadata on state-changing API methods. The exact deployed behavior and all production origins still require automated negative/positive tests.
-- The production Worker configuration in the repository declares a Cloudflare Durable Object rate-limit binding, a shared-rate-limit requirement, Worker observability, and the canonical app origin.
-- The current product model is direct buyer-to-merchant contact. No integrated payment-provider route was found in the inspected API paths.
+The implementation programme must continuously distinguish:
 
-### 3.2 What these checks do not prove
+- **Verified control:** supported by current code/configuration or a completed test.
+- **Configured control:** present in source or service configuration, but not yet demonstrated end-to-end in production.
+- **Assumed control:** believed to exist but lacking current evidence.
+- **Gap:** a required control that is absent, incomplete or not independently verified.
 
-These checks do not establish that every route has correct object-level authorization, every production Worker version has the expected bindings, every secret is correctly scoped, every upload is safe to decode, every backup can be restored, alerts reach an operator, or an attacker cannot exploit a business-logic race. A clean database advisor is not a penetration test.
+Never infer that a control works merely because a configuration field, database policy, CI job, vendor dashboard or security-advisor result exists. Each high-risk control must have a threat model, negative and positive tests, production-safe verification, an operator procedure and evidence with a date and scope.
 
-The repository contains a prior identity-abuse architecture review. Its findings must be reconciled against the latest code and deployed configuration rather than copied forward as current facts. In particular, the latest code contains a Durable Object rate limiter and conditional password-reset updates; production behavior still needs a deployed-runtime and concurrency proof.
+No sensitive operational finding should be added to a public issue, commit, log or checklist. Public documentation may explain the target control and acceptance criterion; restricted findings should be reported through controlled channels.
 
 ## 4. Target architecture and trust boundaries
 
