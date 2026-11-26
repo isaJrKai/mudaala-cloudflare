@@ -246,7 +246,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
           <div className="max-h-[520px] overflow-y-auto">
             {visibleItems.map((item) => (
               <button key={item.id} type="button" onClick={() => { setSelectedId(item.id); setMobilePane('conversation') }} className={`block w-full border-b px-4 py-3 text-left transition-colors hover:bg-secondary/60 ${selectedId === item.id ? 'bg-secondary' : ''}`}>
-                <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{item.shopName || (item.role === 'MERCHANT' ? 'Customer' : 'Shop')}</span><span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span></span>
+                <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{item.kind === 'PRODUCT_ENQUIRY' && item.role === 'MERCHANT' ? 'Customer' : item.shopName || 'Shop'}</span><span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span></span>
                 <span className="mt-1 block truncate text-xs text-muted-foreground">{item.contextLabel} · {item.listing.title}</span>
                 <span className="mt-1 block truncate text-xs text-muted-foreground">{item.lastMessage?.body ?? (item.kind === 'WHOLESALE_APPLICATION' ? 'Application activity' : 'New enquiry')}</span>
               </button>
