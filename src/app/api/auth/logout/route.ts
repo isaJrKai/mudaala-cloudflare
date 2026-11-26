@@ -9,7 +9,9 @@ export async function POST() {
     // Works for both channels: cookie-based and Bearer-based clients.
     const token = await getCurrentSessionToken()
     if (token) {
-      await db.session.deleteMany({ where: { tokenHash: hashSessionToken(token) } })
+      await db.session.deleteMany({
+        where: { OR: [{ tokenHash: hashSessionToken(token) }, { id: token }] },
+      })
     }
     await clearSessionCookie()
     return jsonOk({ ok: true })
