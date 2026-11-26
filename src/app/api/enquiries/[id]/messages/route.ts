@@ -3,6 +3,7 @@ import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
+import { ensureEnquiryConversation, mirrorEnquiryMessage } from '@/lib/conversation-persistence'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -44,26 +45,41 @@ export async function POST(request: Request, { params }: Params) {
         shopperId: true,
         buyerTelegramHash: true,
         contactChannel: true,
+        createdAt: true,
+        lastMessageAt: true,
+        status: true,
         listing: { select: { title: true } },
       },
     })
     if (!enquiry) throw new ApiError(404, 'Open enquiry not found.')
     const senderType = enquiry.merchantId === user.id ? 'MERCHANT' : 'SHOPPER'
     const inApp = enquiry.contactChannel === 'WEB'
-    const created = await db.enquiryMessage.create({
-      data: {
-        enquiryId: id,
-        senderType,
-        senderUserId: user.id,
-        body: body.message,
-        // WEB messages are delivered to the durable Mudaala conversation;
-        // Telegram transport status is relevant only to Telegram enquiries.
-        deliveryStatus: inApp ? 'SENT' : 'PENDING',
-        ...(!inApp ? { nextDeliveryAt: new Date() } : {}),
-      },
-      select: { id: true, senderType: true, body: true, createdAt: true },
+    const created = await db.$transaction(async (tx) => {
+      const conversation = await ensureEnquiryConversation(tx, enquiry)
+      const legacy = await tx.enquiryMessage.create({
+        data: {
+          enquiryId: id,
+          senderType,
+          senderUserId: user.id,
+          body: body.message,
+          // WEB messages are durable in Mudaala. Telegram-origin enquiries
+          // still use the existing retry queue as their external transport.
+          deliveryStatus: inApp ? 'SENT' : 'PENDING',
+          ...(!inApp ? { nextDeliveryAt: new Date() } : {}),
+        },
+        select: { id: true, senderType: true, senderUserId: true, body: true, createdAt: true },
+      })
+      const mirrored = await mirrorEnquiryMessage(tx, { ...legacy, enquiryId: id })
+      await tx.enquiry.update({ where: { id }, data: { lastMessageAt: legacy.createdAt } })
+      return {
+        id: legacy.id,
+        senderType: legacy.senderType,
+        body: legacy.body,
+        createdAt: legacy.createdAt,
+        conversationId: conversation.id,
+        messageId: mirrored?.id ?? legacy.id,
+      }
     })
-    await db.enquiry.update({ where: { id }, data: { lastMessageAt: created.createdAt } })
 
     const recipientId = senderType === 'MERCHANT' ? enquiry.shopperId : enquiry.merchantId
     if (recipientId) {
@@ -75,7 +91,7 @@ export async function POST(request: Request, { params }: Params) {
           priority: 'NORMAL',
           title: senderType === 'MERCHANT' ? 'New seller reply' : 'New customer message',
           body: (senderType === 'MERCHANT' ? 'The seller replied about ' : 'A customer sent a message about ') + enquiry.listing.title + '.',
-          actionUrl: senderType === 'MERCHANT' ? '/#/messages' : '/#/enquiries',
+          actionUrl: (senderType === 'MERCHANT' ? '/#/messages/' : '/#/enquiries/') + created.conversationId,
           actionLabel: 'Open messages',
           dedupeKey: 'enquiry-message:' + created.id,
         },
