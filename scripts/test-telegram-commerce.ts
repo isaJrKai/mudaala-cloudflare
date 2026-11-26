@@ -488,7 +488,7 @@ async function run() {
   const inlineInboxMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Your recent shopper enquiries')).at(-1)
   assert.ok(inlineInboxMessage?.body.reply_markup, 'merchant enquiry list includes inline buttons')
   const inlineEnquiryButton = ((inlineInboxMessage!.body.reply_markup as { inline_keyboard: Array<Array<{ callback_data?: string }>> }).inline_keyboard)
-    .flat().find((button) => button.callback_data?.startsWith('menu:enquiry:'))
+    .flat().find((button) => button.callback_data === 'menu:enquiry:' + enquiry.id)
   assert.ok(inlineEnquiryButton?.callback_data, 'each merchant enquiry can be opened using a button')
 
   const inlineEnquiryOpened = await postTelegramUpdate({
