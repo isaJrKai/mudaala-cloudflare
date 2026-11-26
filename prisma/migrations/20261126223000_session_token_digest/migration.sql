@@ -1,6 +1,6 @@
--- Hash existing bearer credentials before replacing their raw primary-key values.
--- This preserves every unexpired browser session: the client still presents the
--- original token, while the server looks up its SHA-256 digest.
+-- Phase 1 is additive and backward-compatible with the current Worker:
+-- existing "id" values remain unchanged while their digests are backfilled.
+-- A later phase, after the digest-aware Worker is deployed, can rotate raw IDs.
 CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
@@ -28,9 +28,6 @@ BEGIN
 END
 $migration$;
 
--- No table references Session.id; rotate it to an unrelated internal identifier.
-UPDATE "Session"
-SET "id" = gen_random_uuid()::text;
-
-ALTER TABLE "Session" ALTER COLUMN "tokenHash" SET NOT NULL;
+-- Nullable unique values permit old Worker versions to create rows during
+-- rollout. New code dual-writes the digest; a later phase will enforce NOT NULL.
 CREATE UNIQUE INDEX "Session_tokenHash_key" ON "Session"("tokenHash");
