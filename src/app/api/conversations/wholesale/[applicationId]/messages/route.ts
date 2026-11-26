@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireSeller, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
+import { touchWholesaleConversation } from '@/lib/wholesale-conversations'
 import { canSendWholesaleConversation, wholesaleConversationRole } from '@/lib/wholesale-conversations'
 
 export const runtime = 'nodejs'
@@ -47,7 +47,6 @@ function toThreadEntries(
   events: Array<{ id: string; eventType: string; message: string | null; actorId: string | null; createdAt: Date }>,
   retailerId: string,
   wholesalerId: string,
-  userId: string,
 ) {
   const entries = [
     ...messages.map((message) => ({
@@ -106,7 +105,6 @@ export async function GET(_request: Request, context: Context) {
       events.reverse(),
       application.retailerId,
       application.programme.wholesalerId,
-      user.id,
     )
     return jsonOk({
       messages: entries,
@@ -162,10 +160,7 @@ export async function POST(request: Request, context: Context) {
           },
           select: { id: true, body: true, senderUserId: true, createdAt: true },
         })
-        await tx.wholesaleConversation.update({
-          where: { id: conversation.id },
-          data: { lastMessageAt: message.createdAt },
-        })
+        await touchWholesaleConversation(tx, applicationId, message.createdAt)
         await tx.notification.upsert({
           where: { userId_dedupeKey: { userId: recipientId, dedupeKey: 'wholesale-conversation-message:' + message.id } },
           create: {
