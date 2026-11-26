@@ -1,6 +1,6 @@
 # Mudaala Conversations — Architecture and Access Model
 
-**Status:** Version 1 is implemented on the isolated `feat/unified-conversations-production-v1` branch and reviewed in draft PR #422. It is not merged, migrated to production, or deployed. The Master Checklist release freeze remains binding.
+**Status (2026-11-26):** Version 1 merged to `main` as `35e1c8e21860373c48a0a7d70605e45542ae957a` (PR #422) and deployed to production by guarded Worker deployment [#45888568090](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/45888568090). The two additive Supabase migrations are applied and verified. The deployment smoke suite passed. Post-deploy My Business and shop/product-search browser checks passed; the API/privacy/photo browser workflow is still in progress, and a separate category/mobile-controls verifier needs its modal-dismissal sequence reconciled in PR #425. The feature is live; final follow-up verification remains open. Production currently has no retailer applications or wholesale partnerships, so participant journeys were verified using disposable CI fixtures rather than production customer records.
 
 ## Product principle
 
@@ -79,19 +79,19 @@ Reuse the existing Enquiry delivery/outbox pattern where possible. Do not create
 - Map programme ownership/reviewer permissions and every PUBLIC/INTERNAL event surface.
 - Reconcile the Master Checklist release freeze and database gates.
 
-**B. Additive v1 foundation (implemented on PR #422; release approval still separate)**
+**B. Additive v1 foundation (merged and deployed in PR #422)**
 - Add a unique one-to-one WholesaleConversation-to-RetailerApplication relation and message table.
 - Derive the two parties from the retailer application and owning programme; do not create a generic participant directory.
 - Keep product Enquiry and EnquiryMessage authoritative. No message copying, dual writes, or replacement of Telegram delivery.
 - Add server-side role/status helpers, idempotent send, bounded pagination, and access tests.
 
-**C. Wholesale backfill and parity (migration included; disposable CI proof required)**
+**C. Wholesale backfill and parity (migrations applied to production; disposable CI proof passed)**
 - Create one wholesale conversation for every existing RetailerApplication, idempotently.
 - Preserve the application and partnership as the source of truth; do not copy INTERNAL notes or private commercial terms into messages.
 - Verify PUBLIC-only activity time, runtime-role access, indexes, checks, RLS policies, and grants in disposable PostgreSQL.
 - Product enquiry rows and their message/delivery lifecycle remain untouched.
 
-**D. Unified UI (implemented on the PR branch)**
+**D. Unified UI (merged and deployed)**
 - The existing Enquiries surface is labelled Conversations and combines product threads with wholesale application/partnership threads.
 - Reuse the existing product message routes and keep the wholesale composer/context compact.
 - The inbox and wholesale history are keyset-paginated; application decisions and agreed terms link back to Partnerships.
@@ -124,6 +124,12 @@ Group chat, public comments, typing indicators, online presence, pervasive read 
 
 ## Release gates and current decision
 
-The Master Checklist execution freeze remains in force. Open operational/reliability and database-privilege follow-ups must be reconciled before schema migration or feature release. A successful product deployment does not automatically close those gates.
+The P0 Worker CPU/5xx incident (#423) was resolved after the Cloudflare Workers entitlement refresh; production telemetry subsequently showed successful Uganda requests using more than the former 10 ms ceiling and no further 5xx/CPU-exceeded outcomes in the checked windows. PR #422 is merged and the additive migrations are applied.
 
-Before merge or release, reconcile P0 reliability/database gates, complete the remaining usage/access inventory, require green CI for the current branch, prove the migration and rollback in disposable PostgreSQL, confirm backup/recovery evidence, and name the staged rollout/rollback owner. PR #422 remains draft and no production migration or deployment has been performed.
+The guarded deployment [#45888568090](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/45888568090) completed successfully. It passed the health/database, cookie-bearing authentication, authenticated photo upload/moderation/public retrieval, Browse/search, shop/showroom/collections, and shared rate-limit checks. At deployment, Worker version `a33eeb81-c867-48f6-b016-434cb88040ce` (version 447) received 100% traffic. Cloudflare subsequently reports Worker version 449 serving 100%; its later upload has not been tied to a separate GitHub deployment run in the verification record. Current version-449 telemetry includes successful Uganda requests, with no 5xx or CPU-exceeded outcomes in the sampled period.
+
+Post-deploy My Business and shop/product-search verifiers passed. The mobile/tablet viewport audit passed, but the separate category-filter/mobile-controls workflow failed when Playwright could not locate the floating feedback button by accessible role after dismissing a Select nested in a Dialog. The button was present in the DOM with its expected label and fixed layout. PR #425 now closes the nested listbox and parent dialog sequentially and records accessibility-ancestor diagnostics; its CI is still in progress. The API/privacy/photo browser verifier is also still running. Keep these follow-ups open until they complete.
+
+The production database contained zero retailer applications and zero wholesale partnerships at migration time, so there were no existing wholesale conversations to backfill. The schema was checked for RLS, direct-API deny policies, runtime-only grants, UUID idempotency, message bounds, foreign keys, and required indexes; Supabase security and health advisors reported zero lints. The feature's authorization, idempotency, pagination, PUBLIC/INTERNAL separation, and lifecycle tests passed against disposable CI fixtures.
+
+Separate manual gates remain open: physical-phone shop QR scan and live `tel:`/WhatsApp handoffs, and confirmation of admin feedback-notification delivery. Continue version-scoped Worker monitoring. A successful Conversations deployment does not close those unrelated operational checks.
