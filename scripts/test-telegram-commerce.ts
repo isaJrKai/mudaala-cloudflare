@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { hashSessionToken } from '../src/lib/session-token'
 import { createServer, type Server } from 'node:http'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
@@ -40,7 +41,11 @@ async function createUser(label: string): Promise<TestUser> {
   })
   userIds.push(user.id)
   const token = randomBytes(32).toString('hex')
-  await db.session.create({ data: { id: token, userId: user.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } })
+  // Phase 1 keeps id=token for rollback compatibility while adding the digest.
+  await db.session.create({ data: { id: token, tokenHash: hashSessionToken(token), userId: user.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } })
+  const storedSession = await db.session.findUnique({ where: { tokenHash: hashSessionToken(token) }, select: { id: true, tokenHash: true } })
+  assert.ok(storedSession, 'session can be found by its token digest')
+  assert.equal(storedSession.id, token, 'phase 1 retains the legacy row ID until the compatibility cutover')
   sessionIds.push(token)
   return { id: user.id, phone: user.phone, token }
 }
