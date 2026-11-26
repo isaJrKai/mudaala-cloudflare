@@ -95,11 +95,10 @@ export async function POST(request: Request) {
     let url: string
 
     if (storage instanceof S3Storage) {
-      // Cloudflare Workers have a 10 ms default CPU budget. Base64-encoding an
-      // image for moderation inside this request can exhaust it and return a
-      // platform-level 503 (exceededCpu). Keep the upload same-origin, store it
-      // privately first, then let the moderation provider fetch a short-lived
-      // signed URL. The image bytes never need to be base64-encoded by the Worker.
+      // Avoid base64-encoding full image bodies for moderation. Worker CPU
+      // limits depend on the account plan and per-Worker configuration, so keep
+      // moderation on a short-lived private-object URL rather than expanding
+      // images into large in-memory strings.
       const id = randomBytes(8).toString('hex')
       const ext = detectedType
       const originalKey = `pending/${user.id}/${id}.${ext}`
