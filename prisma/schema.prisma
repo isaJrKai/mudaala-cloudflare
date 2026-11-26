@@ -779,7 +779,7 @@ model RetailerApplicationEvent {
   visibility    String   @default("PUBLIC") // PUBLIC | INTERNAL
   createdAt     DateTime @default(now())
 
-  @@index([applicationId, createdAt])
+  @@index([applicationId, createdAt, id])
   @@index([actorId, createdAt])
 }
 
@@ -1276,7 +1276,7 @@ model EnquiryMessage {
   enquiry       Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
   sender        User?    @relation("EnquiryMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
 
-  @@index([enquiryId, createdAt])
+  @@index([enquiryId, createdAt, id])
   @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil], map: "EnquiryMessage_delivery_retry_idx")
   @@index([senderUserId])
 }
