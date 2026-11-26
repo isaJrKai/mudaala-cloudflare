@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
+import { ShopConversationButton } from '@/components/commerce/shop-conversation-button'
 import { ReportButton } from './report-button'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
@@ -274,14 +275,13 @@ export function ShopView({ id }: { id: string }) {
             ) : null}
             {!isOwner ? (
               <div className="mt-3 space-y-3">
+                <ShopConversationButton shopOwnerId={shop.id} shopName={shop.name} />
                 {shop.activeCount > 0 ? (
-                  <>
-                    <a href="#shop-catalogue" className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      Browse products to ask the shop
-                    </a>
-                    <p className="text-xs leading-relaxed text-muted-foreground">Choose a product below to send a private enquiry. Your conversation stays attached to that item in Mudaala Messages.</p>
-                  </>
+                  <a href="#shop-catalogue" className="inline-flex min-h-9 w-full items-center justify-center rounded-md border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    Browse products and ask about an item
+                  </a>
                 ) : null}
+                <p className="text-xs leading-relaxed text-muted-foreground">General questions stay in your shop conversation. Product questions stay attached to the item you ask about.</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`} className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium text-foreground hover:bg-secondary"><WhatsAppIcon className="size-4" />Prefer WhatsApp?</a>
                   <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"><Phone className="size-3.5" aria-hidden />Call</a>
