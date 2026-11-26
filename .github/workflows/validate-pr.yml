@@ -1203,6 +1203,9 @@ jobs:
           SETTINGS_ENCRYPTION_KEY: ci-only-settings-encryption-key-32chars
           CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
 
+      - name: Test wholesale conversation access rules
+        run: bun run test:wholesale-conversations
+
       - name: Test wholesaler retailer programmes, private prices and applications
         run: npx tsx scripts/test-wholesale-partnerships.ts
         env:
