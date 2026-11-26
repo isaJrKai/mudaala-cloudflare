@@ -160,16 +160,19 @@ function MetaLine({
   listing,
   quantity,
   distanceLabel,
+  showPublishedAt,
 }: {
   listing: Listing
   quantity: string | null
   distanceLabel?: string
+  showPublishedAt?: boolean
 }) {
   const place = [listing.area, listing.county].filter(Boolean).join(', ')
-  const parts = [place, quantity, distanceLabel, timeAgo(listing.refreshedAt)].filter(Boolean)
+  const timestamp = showPublishedAt ? listing.publishedAt : listing.refreshedAt
+  const parts = [place, quantity, distanceLabel, timeAgo(timestamp)].filter(Boolean)
   return (
     <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[10px] text-muted-foreground tabular-nums">
-      <FreshnessDot refreshedAt={listing.refreshedAt} />
+      <FreshnessDot refreshedAt={timestamp} />
       <span className="truncate">{parts.join(' · ')}</span>
     </p>
   )
@@ -189,6 +192,8 @@ interface ListingBlockProps {
   shopLabel?: string
   /** Buyer-facing distance ("850 m", "2.3 km") shown while "Near me" is on. */
   distanceLabel?: string
+  /** Use the original publication timestamp for chronological new-arrival feeds. */
+  showPublishedAt?: boolean
 }
 
 // The same listing as a card for grid surfaces (browse feed, shop catalogue,
@@ -196,7 +201,7 @@ interface ListingBlockProps {
 // photo on phones, a compact photo-first BLOCK in desktop grids - the CSS
 // flips at sm. No nested buttons: the open affordance is a click LAYER under
 // the corner overlays.
-export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel }: ListingBlockProps) {
+export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt }: ListingBlockProps) {
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const shop = listing.user
   const shopDisplayName = shopLabel ?? (shop?.profile?.businessName?.trim() || shop?.name)
@@ -257,7 +262,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
                 height - a 1-line title leaves room, a 5-line one gets cut. */}
             <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug sm:text-sm">{listing.title}</h3>
             <PriceLead listing={listing} compact />
-            <MetaLine listing={listing} quantity={quantity} distanceLabel={distanceLabel} />
+            <MetaLine listing={listing} quantity={quantity} distanceLabel={distanceLabel} showPublishedAt={showPublishedAt} />
           </div>
         </button>
       </div>

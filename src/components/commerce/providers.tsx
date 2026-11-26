@@ -10,6 +10,7 @@ import { useAppStore, hashToView, viewToHash } from '@/lib/store'
 // (or the dashboard charting library) during the first marketplace render.
 const HomeDashboard = lazy(() => import('./home-view').then((module) => ({ default: module.HomeDashboard })))
 const ListingDetail = lazy(() => import('./listing-detail').then((module) => ({ default: module.ListingDetail })))
+const RecentlyAddedView = lazy(() => import('./recently-added-view').then((module) => ({ default: module.RecentlyAddedView })))
 const ShopView = lazy(() => import('./shop-view').then((module) => ({ default: module.ShopView })))
 const BasketView = lazy(() => import('./basket-view').then((module) => ({ default: module.BasketView })))
 const PublishForm = lazy(() => import('./publish-form').then((module) => ({ default: module.PublishForm })))
@@ -67,6 +68,8 @@ function CurrentViewContent() {
           <BusinessDashboard />
         </Suspense>
       )
+    case 'recently-added':
+      return <Suspense fallback={<ViewLoading label="Loading recently added products..." />}><RecentlyAddedView county={view.id} /></Suspense>
     case 'listing':
       return view.id ? <Suspense fallback={<ViewLoading label="Loading product..." />}><ListingDetail id={view.id} /></Suspense> : <ListingsBrowse />
     case 'shop':
