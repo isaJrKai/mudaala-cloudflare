@@ -159,6 +159,7 @@ export const CATEGORIES: CategoryDef[] = [
   { key: 'textiles-clothing', label: 'Clothes & Apparel', examples: 'second-hand clothes, shoes, bags, fabric, uniforms' },
   { key: 'electronics', label: 'Phones & Electronics', examples: 'smartphones, feature phones, chargers, radios, solar panels, spare parts' },
   { key: 'beauty-personal-care', label: 'Beauty & Personal Care', examples: 'perfume, cologne, cosmetics, hair products, skincare' },
+  { key: 'prepared-food-drinks', label: 'Prepared Food & Drinks', examples: 'juice, tea, cakes, mandazi, chapati, Rolex, snacks' },
   { key: 'food-groceries', label: 'Food & Groceries', examples: 'flour, cooking oil, sugar, rice' },
   { key: 'services', label: 'Services', examples: 'hair, beauty, photography, plumbing, repairs, tutoring, professional services' },
   { key: 'home-kitchen', label: 'Home & Kitchen', examples: 'cookware, kitchenware, gas cylinders, utensils' },
@@ -193,14 +194,34 @@ export const UNITS: UnitDef[] = [
   { key: 'crate', label: 'crate' },
   { key: 'bale', label: 'bale' },
   { key: 'litre', label: 'litre' },
+  { key: 'bottle', label: 'bottle' },
+  { key: 'cup', label: 'cup' },
   { key: 'piece', label: 'piece' },
+  { key: 'slice', label: 'slice' },
+  { key: 'plate', label: 'plate' },
+  { key: 'pack', label: 'pack' },
   { key: 'dozen', label: 'dozen' },
+  { key: 'batch', label: 'batch' },
   { key: 'roll', label: 'roll' },
   { key: 'bunch', label: 'bunch' },
   { key: 'trip', label: 'trip' },
 ]
 
 export const UNIT_KEYS = UNITS.map((u) => u.key)
+
+// Put common Ugandan prepared-food measures first while retaining every
+// existing measure and allowing merchants to enter a short custom unit.
+const PREPARED_FOOD_UNIT_ORDER = ['bottle', 'cup', 'piece', 'slice', 'plate', 'pack', 'dozen', 'batch']
+
+export function unitOptionsForCategory(category: string): UnitDef[] {
+  if (category !== 'prepared-food-drinks') return UNITS
+  return [
+    ...PREPARED_FOOD_UNIT_ORDER
+      .map((key) => UNITS.find((unit) => unit.key === key))
+      .filter((unit): unit is UnitDef => Boolean(unit)),
+    ...UNITS.filter((unit) => !PREPARED_FOOD_UNIT_ORDER.includes(unit.key)),
+  ]
+}
 
 export function unitLabel(key: string): string {
   return UNITS.find((u) => u.key === key)?.label ?? key
