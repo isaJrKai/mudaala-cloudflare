@@ -378,7 +378,25 @@ async function run() {
   assert.equal(wholesalerProgramme.body.programme.products[0].wholesalePrice, 9500, 'future programme rate reflects the wholesaler edit')
   assert.equal(wholesalerProgramme.body.programme.products[0].minimumQuantity, 24, 'future programme minimum reflects the wholesaler edit')
 
-  console.log('Wholesale retailer workflow passed: programme publishing, private pricing, discovery, applications, ownership, review, explicit retailer acceptance, conditional access, first-order gates and immutable agreed price snapshots.')
+  // A suspended relationship remains auditable by its original parties,
+  // but neither party can continue sending messages into the frozen agreement.
+  await db.wholesalePartnership.update({
+    where: { applicationId },
+    data: { status: 'SUSPENDED' },
+  })
+  const suspendedRetailerThread = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, retailer.token)
+  assertStatus(suspendedRetailerThread.status, 200, 'retailer can read the original conversation after suspension')
+  assert.equal(suspendedRetailerThread.body.canSend, false, 'suspension makes the thread read-only')
+  assert.ok(suspendedRetailerThread.body.messages.some((item: { body: string }) => item.body === firstWholesaleMessage.message), 'suspended conversation history is preserved')
+  const suspendedWholesalerThread = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, wholesaler.token)
+  assertStatus(suspendedWholesalerThread.status, 200, 'owning wholesaler can audit their suspended relationship conversation')
+  const blockedAfterSuspension = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'This should be blocked after suspension.', clientMessageId: randomUUID() }),
+  }, retailer.token)
+  assertStatus(blockedAfterSuspension.status, 409, 'suspended partnership blocks new conversation messages')
+
+  console.log('Wholesale retailer workflow passed: programme privacy, application access, unified conversations, retry-safe messaging, internal-note exclusion, explicit acceptance, immutable terms, suspension and read-only history.')
 }
 
 run().catch((error) => {
