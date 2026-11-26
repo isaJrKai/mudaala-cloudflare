@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { ApiError, route, requireUser } from '@/lib/api'
 import { createSession, getCurrentSessionToken, getSessionUser, setSessionCookie } from '@/lib/auth'
+import { hashSessionToken } from '@/lib/session-token'
 import { db } from '@/lib/db'
 import { parseGoogleRedirectUri, sha256Hex, verifyGoogleIdToken } from '@/lib/google-oidc'
 
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
       }
       const sessionToken = await getCurrentSessionToken()
       const currentSession = sessionToken ? await db.session.findUnique({
-        where: { id: sessionToken },
+        where: { tokenHash: hashSessionToken(sessionToken) },
         select: { userId: true, authMethod: true, createdAt: true, expiresAt: true },
       }) : null
       if (!currentSession || currentSession.userId !== user.id || currentSession.authMethod !== 'PASSWORD' ||
