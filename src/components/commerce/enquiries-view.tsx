@@ -284,7 +284,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               <div className="flex items-end gap-2"><Textarea value={draft} onChange={(event) => { setDraft(event.target.value); setDraftRequestId((current) => current ?? window.crypto.randomUUID()) }} rows={2} maxLength={1200} placeholder={selected.kind === 'WHOLESALE_APPLICATION' ? 'Write about this supplier application…' : 'Write a reply…'} className="min-h-11 resize-y" /><Button type="submit" disabled={!draft.trim() || sending}>{sending ? 'Sending…' : 'Send reply'}</Button></div>
               <p className="mt-1 text-[11px] text-muted-foreground">Private to this retailer and supplier. Application decisions and agreed terms stay in Partnerships.</p>
             </form> : <div className="border-t px-4 py-4 text-center text-xs text-muted-foreground">This conversation is read-only. Its history remains available to both parties.</div>}
-          </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select an enquiry</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'Choose a shop or supplier conversation to read and reply.' : 'Choose a customer message to read and reply.'}</p></div></div>}
+          </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select an enquiry</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'Choose a shop or supplier conversation to read and reply.' : 'Choose a customer or retailer conversation to read and reply.'}</p></div></div>}
         </div>
       </div>
     </section>
