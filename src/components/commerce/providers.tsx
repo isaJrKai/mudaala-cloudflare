@@ -117,7 +117,11 @@ function HashSync() {
     }
 
     const onHashChange = () => {
-      const next = hashToView(window.location.hash)
+      const hash = window.location.hash
+      // In-page anchors (for example, #publish-details) are not app routes.
+      // Only the #/ namespace belongs to the client-side view router.
+      if (hash && !hash.startsWith('#/')) return
+      const next = hashToView(hash)
       const state = useAppStore.getState().view
       if (next.name !== state.name || next.id !== state.id) {
         // Deferred by one task so navigate()'s own hash write settles before

@@ -33,6 +33,14 @@ const WEEK_DAYS = [
   { value: 'Sun', label: 'Sunday' },
 ] as const
 
+function scrollToProfileSection(event: React.MouseEvent<HTMLAnchorElement>, sectionId: string) {
+  event.preventDefault()
+  const section = document.getElementById(sectionId)
+  if (!section) return
+  const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+  section.scrollIntoView({ behavior, block: 'start' })
+}
+
 function formatScheduleTime(value: string): string {
   const [hourText, minuteText] = value.split(':')
   const hour = Number(hourText)
@@ -455,11 +463,11 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
       <ShopChecklist form={form} />
 
       <nav aria-label="Shop profile sections" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        <a href="#shop-identity-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Identity</a>
-        <a href="#shop-appearance-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Appearance</a>
-        <a href="#shop-location-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Location & hours</a>
-        <a href="#shop-contact-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Contact</a>
-        <a href="#shop-payment-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Payment</a>
+        <a href="#shop-identity-heading" onClick={(event) => scrollToProfileSection(event, 'shop-identity-heading')} className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Identity</a>
+        <a href="#shop-appearance-heading" onClick={(event) => scrollToProfileSection(event, 'shop-appearance-heading')} className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Appearance</a>
+        <a href="#shop-location-heading" onClick={(event) => scrollToProfileSection(event, 'shop-location-heading')} className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Location & hours</a>
+        <a href="#shop-contact-heading" onClick={(event) => scrollToProfileSection(event, 'shop-contact-heading')} className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Contact</a>
+        <a href="#shop-payment-heading" onClick={(event) => scrollToProfileSection(event, 'shop-payment-heading')} className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-secondary">Payment</a>
       </nav>
 
       <section className="scroll-mt-24 space-y-3" aria-labelledby="shop-identity-heading">

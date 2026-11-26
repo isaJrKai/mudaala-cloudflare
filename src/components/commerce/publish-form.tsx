@@ -79,6 +79,14 @@ const EMPTY_FORM: FormState = {
   photos: [],
 }
 
+function scrollToPublishSection(event: React.MouseEvent<HTMLAnchorElement>, sectionId: string) {
+  event.preventDefault()
+  const section = document.getElementById(sectionId)
+  if (!section) return
+  const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+  section.scrollIntoView({ behavior, block: 'start' })
+}
+
 // Publish (and edit) a listing. Required fields are validated with the SAME
 // shared schema the API uses; failed submissions preserve everything typed.
 export function PublishForm() {
@@ -209,9 +217,9 @@ export function PublishForm() {
       </div>
 
       <nav aria-label="Post in three steps" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        <a href="#publish-product" className="shrink-0 rounded-full border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary">1. Product</a>
-        <a href="#publish-details" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary">2. Details & price</a>
-        <a href="#publish-contact" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary">3. Customer contact</a>
+        <a href="#publish-product" onClick={(event) => scrollToPublishSection(event, 'publish-product')} className="shrink-0 rounded-full border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary">1. Product</a>
+        <a href="#publish-details" onClick={(event) => scrollToPublishSection(event, 'publish-details')} className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary">2. Details & price</a>
+        <a href="#publish-contact" onClick={(event) => scrollToPublishSection(event, 'publish-contact')} className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary">3. Customer contact</a>
       </nav>
 
       <section id="publish-product" className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="publish-product-heading">
