@@ -62,11 +62,16 @@ export async function PATCH(request: Request, context: Context) {
         select: { id: true, status: true, updatedAt: true },
       })
       const eventType = isInformationRequest ? 'INFORMATION_SUBMITTED' : 'PRE_ORDER_REQUIREMENTS_COMPLETED'
-      await tx.retailerApplicationEvent.create({
+      const publicEvent = await tx.retailerApplicationEvent.create({
         data: {
           applicationId: id, actorId: retailer.id, eventType,
           message: isInformationRequest ? 'Updated application information submitted.' : 'Pre-order retailer requirements submitted.',
         },
+        select: { createdAt: true },
+      })
+      await tx.wholesaleConversation.update({
+        where: { applicationId: id },
+        data: { lastMessageAt: publicEvent.createdAt },
       })
       await tx.notification.create({
         data: {
