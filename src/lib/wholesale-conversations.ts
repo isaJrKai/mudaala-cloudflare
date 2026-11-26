@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client'
+
 export type WholesaleConversationRole = 'RETAILER' | 'WHOLESALER'
 
 export function wholesaleConversationRole(
@@ -28,4 +30,22 @@ export function canSendWholesaleConversation(
     'APPROVED',
     'CONDITIONAL',
   ].includes(applicationStatus)
+}
+
+/**
+ * Keep activity ordering monotonic when two messages or workflow events land
+ * concurrently. PostgreSQL serialises the row update and GREATEST prevents an
+ * older transaction timestamp from moving the inbox backwards.
+ */
+export async function touchWholesaleConversation(
+  tx: Prisma.TransactionClient,
+  applicationId: string,
+  activityAt: Date,
+): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE "WholesaleConversation"
+    SET "lastMessageAt" = GREATEST("lastMessageAt", ${activityAt}),
+        "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "applicationId" = ${applicationId}
+  `
 }
