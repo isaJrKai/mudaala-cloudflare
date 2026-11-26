@@ -212,7 +212,9 @@ Mudaala's current model is buyer discovery and direct merchant contact. Preserve
 
 ### Legal and provider gate
 
-Uganda's National Payment Systems Act, 2020 regulates payment systems, payment services, payment instruments and providers; it defines an aggregator as a provider facilitating electronic receipt and payment for goods and services. The Act restricts offering payment services or operating a payment system without the required Bank of Uganda licence. Before designing any flow where Mudaala receives, aggregates, routes, holds, settles or controls money, obtain Uganda-qualified legal advice and a written regulatory classification. A licensed PSP integration does not automatically remove every regulatory or contractual obligation from Mudaala.
+Uganda's National Payment Systems Act, 2020 regulates payment systems, payment services, payment instruments and providers; it defines an aggregator as a provider facilitating electronic receipt and payment for goods and services. Section 6 prohibits offering a payment service, operating a payment system or issuing a payment instrument without the required Bank of Uganda licence. The 2021 Regulations also define licence categories and include third-party systems such as aggregators, integrators and gateways in the payment-system-operator framework. Before designing any flow where Mudaala receives, aggregates, routes, holds, settles or controls money, obtain Uganda-qualified legal advice and a written regulatory classification. A licensed PSP integration does not automatically remove every regulatory or contractual obligation from Mudaala.
+
+The Bank of Uganda's supervised-provider directory currently lists Airtel Mobile Commerce Uganda Limited, MTN Mobile Money Uganda Limited and Micropay Uganda Limited among supervised payment providers/operators. This is a due-diligence starting point, not confirmation that a particular product, API, merchant arrangement or settlement model is suitable for Mudaala. Verify the exact licence class, approved services, contractual route and merchant onboarding before selecting a partner. MTN's public Open API information describes collections and disbursement capabilities and states that service providers/integrators/aggregators must complete its contracting/KYC requirements and comply with applicable regulatory requirements.
 
 ### Safer staged model
 
@@ -382,8 +384,11 @@ These are evidence gates, not invitations to guess.
 ## 13. References
 
 - Uganda National Payment Systems Act, 2020 (ULII): https://ulii.org/en/akn/ug/act/2020/15/eng%402023-12-31
-- Bank of Uganda payment systems oversight and licensing framework: https://bou.or.ug/financial_infrastructure_innovation
+- Bank of Uganda supervised payment-service-provider and payment-system-operator directory: https://bou.or.ug/financial_infrastructure_innovation
+- National Payment Systems Regulations, 2021 (ULII): https://ulii.org/en/akn/ug/act/si/2021/18/eng%402021-03-05
 - Bank of Uganda NPS Act and Regulations licensing FAQs: https://bou.or.ug/uploads/Frequently_asked_Questions_on_the_NPS_ACT_2020_and_the_NPS_Regulations_2021_5818aec7f5.pdf
+- MTN Uganda Open API overview: https://www.mtn.co.ug/helppersonal/mtn-open-api/
+- MTN Mobile Money system rules: https://www.mtn.co.ug/mtn-mobile-money-payment-system-rules/
 - OWASP ASVS 5.0.0: https://asvs.owasp.org/
 - NIST Cybersecurity Framework: https://www.nist.gov/cyberframework
 - NIST Secure Software Development Framework: https://csrc.nist.gov/projects/ssdf
