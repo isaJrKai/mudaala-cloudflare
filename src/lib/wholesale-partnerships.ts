@@ -37,9 +37,6 @@ export const wholesaleProgrammeSaveSchema = z.object({
   if (value.status === 'ACTIVE' && value.products.length === 0) {
     ctx.addIssue({ code: 'custom', path: ['products'], message: 'Add at least one product before publishing.' })
   }
-  if (value.status === 'ACTIVE' && !value.criteria.some((item) => item.importance === 'REQUIRED')) {
-    ctx.addIssue({ code: 'custom', path: ['criteria'], message: 'Add at least one required retailer standard before publishing.' })
-  }
 })
 
 const supplierPhotoUrlSchema = z.string().trim().min(1).max(500).refine(

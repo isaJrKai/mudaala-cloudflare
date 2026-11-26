@@ -36,6 +36,18 @@ function assertStatus(actual: number, expected: number, label: string) {
   assert.equal(actual, expected, label + ': expected HTTP ' + expected + ', got ' + actual)
 }
 
+function containsKeyDeep(value: unknown, key: string): boolean {
+  if (Array.isArray(value)) return value.some((item) => containsKeyDeep(item, key))
+  if (!value || typeof value !== 'object') return false
+  return Object.entries(value).some(([entryKey, child]) => entryKey === key || containsKeyDeep(child, key))
+}
+
+function containsExactValueDeep(value: unknown, expected: number): boolean {
+  if (Array.isArray(value)) return value.some((item) => containsExactValueDeep(item, expected))
+  if (value && typeof value === 'object') return Object.values(value).some((child) => containsExactValueDeep(child, expected))
+  return value === expected || value === String(expected)
+}
+
 async function requestJson(path: string, options: RequestInit = {}, token?: string) {
   const headers = new Headers(options.headers)
   headers.set('content-type', 'application/json')
@@ -138,6 +150,21 @@ async function run() {
   }, wholesaler.token)
   assertStatus(invalidProduct.status, 400, 'wholesaler cannot add another shop product to their programme')
 
+  // Open-access programmes may use preferred or ongoing standards without
+  // inventing a mandatory qualification question for every retailer.
+  const noMandatoryCriteria = await requestJson('/api/my/wholesale-programme', {
+    method: 'PUT',
+    body: JSON.stringify({
+      ...programmeBody,
+      criteria: [{
+        title: 'Relevant product experience',
+        description: 'Experience serving customers in this product category.',
+        importance: 'PREFERRED', timing: 'APPLICATION', evidenceType: 'TEXT', sortOrder: 0,
+      }],
+    }),
+  }, wholesaler.token)
+  assertStatus(noMandatoryCriteria.status, 200, 'active programme can publish with preferred standards only')
+
   const savedProgramme = await requestJson('/api/my/wholesale-programme', {
     method: 'PUT', body: JSON.stringify(programmeBody),
   }, wholesaler.token)
@@ -152,8 +179,8 @@ async function run() {
   const publicProgramme = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id))
   assertStatus(publicProgramme.status, 200, 'public programme is viewable without a session')
   const publicText = JSON.stringify(publicProgramme.body)
-  assert.equal(publicText.includes('wholesalePrice'), false, 'public programme never exposes wholesale prices')
-  assert.equal(publicText.includes('7000'), false, 'public programme never exposes agreed wholesale amounts')
+  assert.equal(containsKeyDeep(publicProgramme.body, 'wholesalePrice'), false, 'public programme never exposes wholesale price fields')
+  assert.equal(containsExactValueDeep(publicProgramme.body, 7000), false, 'public programme never exposes the agreed wholesale amount')
   assert.equal(publicProgramme.body.programme.products.length, 1, 'public programme shows the retail product and hides the private supplier item')
   assert.equal(publicProgramme.body.programme.products[0].listedPrice, 12000, 'public programme shows the ordinary listed price as a reference')
   assert.equal(publicProgramme.body.programme.supplier.phone, undefined, 'public supplier discovery does not expose direct phone contact')
@@ -162,7 +189,7 @@ async function run() {
   const discovery = await requestJson('/api/wholesale-programmes')
   assertStatus(discovery.status, 200, 'public retailer programme directory is available')
   assert.ok(discovery.body.programmes.some((item: { id: string }) => item.id === programme.id), 'active programme appears in discovery')
-  assert.equal(JSON.stringify(discovery.body).includes('wholesalePrice'), false, 'discovery never exposes wholesale pricing')
+  assert.equal(containsKeyDeep(discovery.body, 'wholesalePrice'), false, 'discovery never exposes wholesale pricing')
 
   const missingRequired = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id) + '/applications', {
     method: 'POST', body: JSON.stringify({ answers: [] }),
