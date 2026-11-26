@@ -1,6 +1,7 @@
 // Mudaala - authentication & session management.
 // scrypt (node:crypto) for password hashing - no extra dependencies.
-// Sessions are opaque random tokens; PostgreSQL stores only a SHA-256 digest.
+// Phase 1 adds digests while retaining token-valued row IDs for safe rollback.
+// A later cutover can remove the legacy ID after the hash-aware Worker is live.
 //
 // DUAL TRANSPORT (why two ways to send the same token):
 // The preview/sandbox UI can run inside a cross-origin iframe. Browsers drop
@@ -19,7 +20,7 @@ import { cookies, headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { bearerAuthEnabled } from '@/lib/env-flags'
 import { hashSessionToken } from '@/lib/session-token'
-import type { User } from '@prisma/client'
+import type { Prisma, Session, User } from '@prisma/client'
 
 const SESSION_COOKIE = 'mudaala_session'
 const SESSION_DAYS = 30
@@ -54,9 +55,10 @@ export async function createSession(userId: string, authMethod: 'PASSWORD' | 'GO
   const account = await db.user.findUnique({ where: { id: userId }, select: { suspendedAt: true } })
   if (!account || account.suspendedAt) throw new Error('This Mudaala account is currently restricted')
   const token = randomBytes(32).toString('hex')
-  const id = randomBytes(16).toString('hex')
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
-  await db.session.create({ data: { id, tokenHash: hashSessionToken(token), userId, authMethod, expiresAt } })
+  // Keep the legacy id during phase 1 so a controlled rollback to the previous
+  // Worker remains able to authenticate newly created sessions.
+  await db.session.create({ data: { id: token, tokenHash: hashSessionToken(token), userId, authMethod, expiresAt } })
   // Opportunistic cleanup of expired sessions.
   await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })
   return { token, expiresAt }
@@ -110,14 +112,43 @@ export async function getCurrentSessionToken(): Promise<string | null> {
   )
 }
 
+type SessionWithUser = Prisma.SessionGetPayload<{ include: { user: true } }>
+
+export function findSessionByToken(token: string): Promise<Session | null>
+export function findSessionByToken(token: string, includeUser: true): Promise<SessionWithUser | null>
+export async function findSessionByToken(
+  token: string,
+  includeUser = false,
+): Promise<Session | SessionWithUser | null> {
+  const tokenHash = hashSessionToken(token)
+  let session: Session | SessionWithUser | null
+
+  if (includeUser) {
+    session = await db.session.findUnique({ where: { tokenHash }, include: { user: true } })
+    if (!session) session = await db.session.findUnique({ where: { id: token }, include: { user: true } })
+  } else {
+    session = await db.session.findUnique({ where: { tokenHash } })
+    if (!session) session = await db.session.findUnique({ where: { id: token } })
+  }
+
+  // A previous Worker may have created a row before tokenHash was available.
+  // Backfill it on first successful use without interrupting that session.
+  if (session && !session.tokenHash) {
+    await db.session.updateMany({
+      where: { id: session.id, tokenHash: null },
+      data: { tokenHash },
+    })
+  }
+  return session
+}
+
 export async function getSessionUser(): Promise<User | null> {
   const token = await getCurrentSessionToken()
   if (!token) return null
-  const tokenHash = hashSessionToken(token)
-  const session = await db.session.findUnique({ where: { tokenHash }, include: { user: true } })
+  const session = await findSessionByToken(token, true)
   if (!session) return null
   if (session.expiresAt.getTime() < Date.now() || session.user.suspendedAt) {
-    await db.session.delete({ where: { tokenHash } }).catch(() => undefined)
+    await db.session.delete({ where: { id: session.id } }).catch(() => undefined)
     return null
   }
   return session.user
