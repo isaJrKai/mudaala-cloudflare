@@ -44,6 +44,7 @@ Do not add a stepper, accordion, badge, card or highlight merely to demonstrate 
 | My Products | Let sellers quickly isolate active from inactive records. Keep the main row action obvious and move housekeeping actions out of the primary visual path. |
 | Shop Profile | Keep identity, appearance, location/hours, contact and payment details in separate sections. Keep optional schedule controls disclosed until needed. |
 | Messages / Enquiries | Desktop may use a split pane. On mobile, show either the inbox or the selected conversation with a clear back path. Keep consent and delivery context near the conversation they govern. |
+| Customer contact | Lead product questions with product-linked Mudaala Enquiries and useful suggested prompts. On shop pages, guide buyers to choose a product first. Keep WhatsApp available but visually secondary; do not disguise or break external contact options. |
 | Notifications | Keep the notification's useful action visible. Put snooze, archive and dismiss controls behind a secondary disclosure. |
 | MVP programme | Distinguish the partner journey from shop-owner administration. Do not make a partner process merchant reward-management tools to find an opportunity. |
 | Supplier Partnerships | Keep the work areas easy to switch between on mobile. Group programme details, retailer standards, products and publication decisions as related work. |
@@ -60,6 +61,7 @@ Every changed page should be reviewed for:
 - Related explanations, fields and actions grouped together.
 - Optional complexity disclosed rather than deleted.
 - Consistent labels, active states and navigation across desktop and mobile.
+- Distinct programmes use distinct semantic marks, repeated consistently across the sidebar, account menu and page heading.
 - Visible keyboard focus, usable touch targets and meaningful accessible names.
 - Honest loading, empty, error, success and permission states.
 - No fake urgency, verification claims, ratings, analytics or progress indicators.
