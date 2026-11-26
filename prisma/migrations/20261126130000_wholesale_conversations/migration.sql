@@ -45,7 +45,8 @@ CREATE INDEX "WholesaleConversationMessage_senderUserId_createdAt_idx"
   ON "WholesaleConversationMessage"("senderUserId", "createdAt");
 
 -- Backfill every historical application once. Only PUBLIC workflow activity
--- contributes to the conversation's visible activity timestamp.
+-- contributes to the conversation's visible activity timestamp. The fallback is
+-- submittedAt, never updatedAt: an internal note can update the application row.
 INSERT INTO "WholesaleConversation" ("id", "applicationId", "lastMessageAt", "createdAt", "updatedAt")
 SELECT
   'wholesale-conv-' || md5(a."id"),
@@ -54,7 +55,7 @@ SELECT
     (SELECT MAX(e."createdAt")
      FROM "RetailerApplicationEvent" e
      WHERE e."applicationId" = a."id" AND e."visibility" = 'PUBLIC'),
-    a."updatedAt",
+    a."submittedAt",
     a."createdAt"
   ),
   a."createdAt",
