@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { supplierCatalogueItemCreateSchema } from '@/lib/wholesale-partnerships'
 import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
+import { effectiveSupplierAvailability } from '@/lib/merchant-operations'
 
 // Supplier products belong to a business account, not a public consumer shop.
 // This endpoint only returns the signed-in supplier's own catalogue.
@@ -14,11 +15,16 @@ export async function GET() {
       orderBy: { updatedAt: 'desc' },
       select: {
         id: true, title: true, description: true, category: true, photos: true,
-        unit: true, availabilityStatus: true, isPublicPreview: true,
+        unit: true, availabilityStatus: true, availableQuantity: true,
+        availabilityConfirmedAt: true, availabilityExpiresAt: true, isPublicPreview: true,
         createdAt: true, updatedAt: true,
       },
     })
-    return jsonOk({ items })
+    return jsonOk({ items: items.map((item) => ({
+      ...item,
+      availableQuantity: item.availableQuantity === null ? null : Number(item.availableQuantity),
+      effectiveAvailabilityStatus: effectiveSupplierAvailability(item),
+    })) })
   })
 }
 
@@ -51,7 +57,7 @@ export async function POST(request: Request) {
         },
         select: {
           id: true, title: true, description: true, category: true, photos: true,
-          unit: true, availabilityStatus: true, isPublicPreview: true,
+          unit: true, availabilityStatus: true, availableQuantity: true, availabilityConfirmedAt: true, availabilityExpiresAt: true, isPublicPreview: true,
           createdAt: true, updatedAt: true,
         },
       })
@@ -67,6 +73,10 @@ export async function POST(request: Request) {
       }
       return created
     }, { isolationLevel: 'Serializable' })
-    return jsonOk({ item }, 201)
+    return jsonOk({ item: {
+      ...item,
+      availableQuantity: item.availableQuantity === null ? null : Number(item.availableQuantity),
+      effectiveAvailabilityStatus: effectiveSupplierAvailability(item),
+    } }, 201)
   })
 }

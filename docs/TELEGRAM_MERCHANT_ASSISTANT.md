@@ -2,9 +2,23 @@
 
 ## Scope
 
-This opt-in channel reuses Mudaala's existing user, shop and listing records. It does not create a second inventory database or replace in-app chat, phone or WhatsApp contact.
+This opt-in channel reuses Mudaala's existing user, shop, listing, business-product, stock-movement and sales records. It does not create a second inventory database or replace in-app chat, phone or WhatsApp contact.
 
-Current bot commands include `/start`, `/help`, `/link CODE`, `/unlink`, `/shop`, `/products`, `/post`, `/collections`, `/enquiries`, `/publicshop`, `/search` and `/feedback`. The `/post` flow supports new product creation from a Telegram photo: it collects product details, then uses Mudaala's existing listing validation, prohibited-item checks, upload quarantine and image moderation pipeline before publishing. It does not create a separate catalogue or bypass the normal listing publisher. Richer catalogue editing and shop-profile management remain in the secure Mudaala workspace.
+Current bot commands include `/start`, `/help`, `/link CODE`, `/unlink`, `/shop`, `/products`, `/post`, `/collections`, `/enquiries`, `/publicshop`, `/search`, `/stock`, `/restock`, `/sale`, `/supply`, `/supplystatus` and `/feedback`. The `/post` flow supports new product creation from a Telegram photo: it collects product details, then uses Mudaala's existing listing validation, prohibited-item checks, upload quarantine and image moderation pipeline before publishing. It does not create a separate catalogue or bypass the normal listing publisher. Richer catalogue editing and shop-profile management remain in the secure Mudaala workspace.
+
+## Shared inventory and supplier availability
+
+Telegram's merchant inventory commands use the same backend operations as the Mudaala app. They do not create channel-specific stock balances.
+
+- `/stock` reads the merchant's existing BusinessProduct balances.
+- `/restock PRODUCT NAME QUANTITY` starts a restock confirmation. Stock changes only after the merchant confirms. The resulting StockMovement records `sourceChannel=TELEGRAM`.
+- `/sale PRODUCT NAME QUANTITY` starts a completed-sale confirmation. The Sale is recorded with `channel=TELEGRAM`; tracked inventory is decremented through the same sale transaction as the app. A sale report is not proof of payment.
+- `/supply` reads the merchant's private SupplierCatalogueItem records.
+- `/supplystatus PRODUCT NAME IN_STOCK QUANTITY`, `AVAILABLE_ON_ORDER` or `OUT_OF_STOCK` records a supplier confirmation for 24 hours. When the confirmation expires, Mudaala returns `NEEDS_CONFIRMATION` rather than continuing to claim the earlier availability is current.
+
+The Partnerships UI and retailer connection API read the same live supplier availability fields while agreed prices and commercial terms remain in the immutable accepted-terms snapshot. Supplier availability is a time-limited supplier report, not a guaranteed reservation. Mudaala does not yet reserve supplier inventory, place wholesale orders or track supplier fulfilment.
+
+The shared operations in `src/lib/merchant-operations.ts` are channel-neutral and are intended to be called by the future WhatsApp adapter as well. The WhatsApp webhook and Meta business-number onboarding are not part of this Telegram implementation.
 
 ## Product-quality guardrails
 

@@ -89,6 +89,32 @@ async function run() {
   assert.equal(privateItem.isPublicPreview, false, 'supplier can keep a product out of public supplier previews')
   assert.deepEqual(JSON.parse(privateItem.photos), ['https://example.com/supplier-carton.jpg'], 'supplier catalogue photos are stored for approved retailer previews')
 
+  const stockConfirmation = await requestJson('/api/my/supplier-catalogue/' + encodeURIComponent(privateItem.id) + '/availability', {
+    method: 'POST',
+    body: JSON.stringify({ availabilityStatus: 'IN_STOCK', availableQuantity: 18, validHours: 24 }),
+  }, wholesaler.token)
+  assertStatus(stockConfirmation.status, 200, 'supplier can confirm current stock')
+  assert.equal(stockConfirmation.body.item.availabilityStatus, 'IN_STOCK', 'supplier stock status is saved')
+  assert.equal(stockConfirmation.body.item.availableQuantity, 18, 'supplier quantity is saved with its natural supply unit')
+  assert.ok(Date.parse(stockConfirmation.body.item.availabilityExpiresAt) > Date.now(), 'supplier availability confirmation has an expiry')
+
+  const outsiderStockUpdate = await requestJson('/api/my/supplier-catalogue/' + encodeURIComponent(privateItem.id) + '/availability', {
+    method: 'POST',
+    body: JSON.stringify({ availabilityStatus: 'OUT_OF_STOCK' }),
+  }, outsider.token)
+  assertStatus(outsiderStockUpdate.status, 404, 'another merchant cannot update supplier availability')
+
+  const expiredAt = new Date(Date.now() - 60_000)
+  await db.supplierCatalogueItem.update({ where: { id: privateItem.id }, data: { availabilityExpiresAt: expiredAt } })
+  const staleCatalogue = await requestJson('/api/my/supplier-catalogue', {}, wholesaler.token)
+  assert.equal(staleCatalogue.body.items.find((item: { id: string }) => item.id === privateItem.id).effectiveAvailabilityStatus, 'NEEDS_CONFIRMATION', 'expired in-stock confirmation stops being presented as current stock')
+
+  const refreshedStock = await requestJson('/api/my/supplier-catalogue/' + encodeURIComponent(privateItem.id) + '/availability', {
+    method: 'POST',
+    body: JSON.stringify({ availabilityStatus: 'IN_STOCK', availableQuantity: 18, validHours: 24 }),
+  }, wholesaler.token)
+  assertStatus(refreshedStock.status, 200, 'supplier can reconfirm availability after expiry')
+
   const ownCatalogue = await requestJson('/api/my/supplier-catalogue', {}, wholesaler.token)
   assertStatus(ownCatalogue.status, 200, 'supplier can view their own product catalogue')
   assert.ok(ownCatalogue.body.items.some((item: { id: string }) => item.id === privateItem.id), 'supplier sees the private catalogue item')
@@ -153,7 +179,13 @@ async function run() {
   assertStatus(publicProgramme.status, 200, 'public programme is viewable without a session')
   const publicText = JSON.stringify(publicProgramme.body)
   assert.equal(publicText.includes('wholesalePrice'), false, 'public programme never exposes wholesale prices')
-  assert.equal(publicText.includes('7000'), false, 'public programme never exposes agreed wholesale amounts')
+  // Exclude opaque generated identifiers before looking for private amount literals;
+  // cuid IDs are random strings and can coincidentally contain the digits "7000".
+  const publicTextWithoutIdentifiers = JSON.stringify(publicProgramme.body, (key, value) =>
+    key === 'id' || key === 'listingId' ? undefined : value,
+  )
+  assert.equal(publicTextWithoutIdentifiers.includes('7000'), false, 'public programme never exposes the agreed retail-listing wholesale amount')
+  assert.equal(publicTextWithoutIdentifiers.includes('48000'), false, 'public programme never exposes the agreed private-catalogue wholesale amount')
   assert.equal(publicProgramme.body.programme.products.length, 1, 'public programme shows the retail product and hides the private supplier item')
   assert.equal(publicProgramme.body.programme.products[0].listedPrice, 12000, 'public programme shows the ordinary listed price as a reference')
   assert.equal(publicProgramme.body.programme.supplier.phone, undefined, 'public supplier discovery does not expose direct phone contact')
@@ -281,6 +313,9 @@ async function run() {
   assert.equal(ownApplication.supplier.phone, null, 'supplier phone remains hidden before retailer accepts the offer')
   assert.equal(ownApplication.supplier.whatsapp, null, 'supplier WhatsApp remains hidden before retailer accepts the offer')
   assert.equal(ownApplication.partnership.offeredProducts.length, 2, 'retailer can review both public and private supplier product terms')
+  const retailerPrivateOffer = ownApplication.partnership.offeredProducts.find((item: { listingId: string }) => item.listingId === privateItem.id)
+  assert.equal(retailerPrivateOffer.availabilityStatus, 'IN_STOCK', 'retailer sees supplier live availability rather than only the accepted terms snapshot')
+  assert.equal(retailerPrivateOffer.availableQuantity, 18, 'retailer sees the currently confirmed supplier quantity')
   assert.equal(ownApplication.partnership.offeredProducts[0].listedPrice, 12000, 'retailer can compare the public listed price with the wholesale offer')
   assert.equal(ownApplication.partnership.offeredProducts[0].potentialPriceGap, 5000, 'retailer can see the indicative retail reference difference before operating costs')
   const privateOffer = ownApplication.partnership.offeredProducts.find((item: { listingId: string }) => item.listingId === privateItem.id)

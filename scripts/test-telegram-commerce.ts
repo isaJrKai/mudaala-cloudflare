@@ -123,6 +123,29 @@ async function run() {
   await db.businessProfile.create({
     data: { userId: merchant.id, businessName: 'Telegram boundary test shop ' + suffix, phone: merchant.phone },
   })
+  const telegramInventoryProduct = await db.businessProduct.create({
+    data: {
+      userId: merchant.id,
+      name: 'Telegram maize bag ' + suffix,
+      unit: 'bag',
+      currency: 'UGX',
+      sellingPrice: 12000,
+      costPrice: 8000,
+      stockOnHand: '5.000',
+      reorderLevel: '1.000',
+      trackInventory: true,
+    },
+  })
+  const telegramSupplierProduct = await db.supplierCatalogueItem.create({
+    data: {
+      supplierId: merchant.id,
+      title: 'Telegram private flour ' + suffix,
+      description: 'Private test supplier product.',
+      category: 'food',
+      unit: 'bag',
+      isPublicPreview: false,
+    },
+  })
   const merchantListing = await createListing(merchant.id, merchant.phone, 0)
 
   // Use a separate listing fixture so the Telegram token test can count its own enquiries independently.
@@ -464,6 +487,74 @@ async function run() {
   assert.ok(telegramRequests.some((item) => item.method === 'setChatMenuButton' && (item.body.menu_button as { type?: string; text?: string })?.type === 'web_app' && (item.body.menu_button as { type?: string; text?: string })?.text === 'My Shop'), 'linked merchant start configures Telegram menu to show bot commands')
   assert.ok(telegramRequests.some((item) => item.method === 'setMyCommands'), 'linked merchant start registers the human-readable command menu')
   assert.ok(await db.appSetting.findUnique({ where: { key: merchantChatKey } }), 'merchant /start creates a private chat route')
+
+  const stockCommand = await postTelegramUpdate({
+    update_id: updateBase + 101,
+    message: { message_id: 101, text: '/stock', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(stockCommand.status, 200, 'Telegram merchant stock command')
+  assert.ok(telegramRequests.some((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes(telegramInventoryProduct.name) && String(item.body.text).includes('5 bag')), 'Telegram stock command reads the existing Mudaala inventory balance')
+
+  const restockCommand = await postTelegramUpdate({
+    update_id: updateBase + 102,
+    message: { message_id: 102, text: '/restock ' + telegramInventoryProduct.name + ' 10', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(restockCommand.status, 200, 'Telegram restock command')
+  const restockPrompt = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && item.body.reply_markup).at(-1)
+  assert.ok(restockPrompt && String(restockPrompt.body.text).includes('Confirm adding'), 'Telegram asks before recording a restock')
+  assert.equal(Number((await db.businessProduct.findUnique({ where: { id: telegramInventoryProduct.id } }))?.stockOnHand), 5, 'stock does not change before restock confirmation')
+  const restockMarkup = restockPrompt!.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string }>> }
+  const restockConfirmData = restockMarkup.inline_keyboard?.[0]?.[0]?.callback_data
+  assert.ok(restockConfirmData?.startsWith('merchant-op:confirm:'), 'restock confirmation uses a private action token')
+  const confirmedRestock = await postTelegramUpdate({
+    update_id: updateBase + 105,
+    callback_query: {
+      id: 'restock-confirm-' + suffix,
+      from: { id: merchantTelegramId },
+      message: { chat: { id: merchantTelegramId, type: 'private' } },
+      data: restockConfirmData,
+    },
+  })
+  assertStatus(confirmedRestock.status, 200, 'merchant confirms Telegram restock')
+  const afterTelegramRestock = await db.businessProduct.findUnique({ where: { id: telegramInventoryProduct.id } })
+  assert.equal(Number(afterTelegramRestock?.stockOnHand), 15, 'confirmed Telegram restock updates the shared business product balance')
+  const telegramRestockMovement = await db.stockMovement.findFirst({ where: { productId: telegramInventoryProduct.id, type: 'RESTOCK' } })
+  assert.equal(telegramRestockMovement?.sourceChannel, 'TELEGRAM', 'stock ledger records Telegram as the source channel')
+
+  const saleCommand = await postTelegramUpdate({
+    update_id: updateBase + 103,
+    message: { message_id: 103, text: '/sale ' + telegramInventoryProduct.name + ' 2', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(saleCommand.status, 200, 'Telegram completed-sale command')
+  const salePrompt = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && item.body.reply_markup).at(-1)
+  assert.ok(salePrompt && String(salePrompt.body.text).includes('Confirm that you have completed a sale'), 'Telegram asks before recording a sale')
+  assert.equal(await db.sale.count({ where: { userId: merchant.id, channel: 'TELEGRAM' } }), 0, 'sale is not recorded before merchant confirmation')
+  const saleMarkup = salePrompt!.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string }>> }
+  const saleConfirmData = saleMarkup.inline_keyboard?.[0]?.[0]?.callback_data
+  assert.ok(saleConfirmData?.startsWith('merchant-op:confirm:'), 'sale confirmation uses a private action token')
+  const confirmedSale = await postTelegramUpdate({
+    update_id: updateBase + 106,
+    callback_query: {
+      id: 'sale-confirm-' + suffix,
+      from: { id: merchantTelegramId },
+      message: { chat: { id: merchantTelegramId, type: 'private' } },
+      data: saleConfirmData,
+    },
+  })
+  assertStatus(confirmedSale.status, 200, 'merchant confirms completed Telegram sale')
+  const telegramSale = await db.sale.findFirst({ where: { userId: merchant.id, channel: 'TELEGRAM' }, include: { items: true }, orderBy: { createdAt: 'desc' } })
+  assert.ok(telegramSale, 'confirmed Telegram sale is recorded in the existing sales ledger')
+  assert.equal(telegramSale.items[0]?.productId, telegramInventoryProduct.id, 'Telegram sale references the same business inventory product')
+  assert.equal(Number((await db.businessProduct.findUnique({ where: { id: telegramInventoryProduct.id } }))?.stockOnHand), 13, 'confirmed Telegram sale deducts from shared stock')
+  const supplierStatusCommand = await postTelegramUpdate({
+    update_id: updateBase + 104,
+    message: { message_id: 104, text: '/supplystatus ' + telegramSupplierProduct.title + ' IN_STOCK 12', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(supplierStatusCommand.status, 200, 'Telegram supplier availability command')
+  const telegramSupplierAfter = await db.supplierCatalogueItem.findUnique({ where: { id: telegramSupplierProduct.id } })
+  assert.equal(telegramSupplierAfter?.availabilityStatus, 'IN_STOCK', 'Telegram confirms availability on the private supplier catalogue')
+  assert.equal(Number(telegramSupplierAfter?.availableQuantity), 12, 'Telegram records the supplier quantity in the same catalogue')
+  assert.ok(telegramSupplierAfter?.availabilityExpiresAt && telegramSupplierAfter.availabilityExpiresAt > new Date(), 'Telegram supplier confirmation receives an expiry')
 
   const greeting = await postTelegramUpdate({
     update_id: updateBase + 21,

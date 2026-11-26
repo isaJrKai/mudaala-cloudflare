@@ -21,8 +21,8 @@ type Criterion = {
   evidenceType: 'TEXT' | 'ACKNOWLEDGEMENT'; sortOrder: number
 }
 type ProgrammeProduct = { listingId: string; wholesalePrice: number; minimumQuantity: number; packIncrement: number; unit?: string | null }
-type SupplierCatalogueItem = { id: string; title: string; description: string; category: string; photos: string; unit: string | null; availabilityStatus: string; isPublicPreview: boolean }
-type SupplyProductOption = { id: string; title: string; category: string; price: number | null; unit: string | null; source: 'RETAIL' | 'SUPPLIER' }
+type SupplierCatalogueItem = { id: string; title: string; description: string; category: string; photos: string; unit: string | null; availabilityStatus: string; availableQuantity: number | null; availabilityConfirmedAt: string | null; availabilityExpiresAt: string | null; effectiveAvailabilityStatus: string; isPublicPreview: boolean }
+type SupplyProductOption = { id: string; title: string; category: string; price: number | null; unit: string | null; source: 'RETAIL' | 'SUPPLIER'; availabilityStatus?: string; availableQuantity?: number | null; availabilityConfirmedAt?: string | null; availabilityExpiresAt?: string | null; effectiveAvailabilityStatus?: string }
 type Programme = {
   id: string; title: string; description: string; serviceArea: string | null; updatedAt?: string; status: 'DRAFT' | 'ACTIVE' | 'PAUSED'
   openingOrderMinimum: number | null; reorderOrderMinimum: number | null
@@ -50,7 +50,7 @@ type PublicProgramme = {
   id: string; title: string; description: string; serviceArea: string | null
   openingOrderMinimum: number | null
   supplier: { id: string; name: string; photoUrl: string | null; county: string | null; area: string | null }
-  products: Array<{ listingId: string; title: string; category: string; photo: string | null }>
+  products: Array<{ listingId: string; title: string; category: string; photo: string | null; availabilityStatus: string | null }>
 }
 type RetailerApplication = {
   id: string; status: string; submittedAt: string; answers: Array<{ criterionId: string; response: string }>
@@ -66,12 +66,13 @@ type RetailerApplication = {
   partnership: null | {
     id: string; status: string; paymentMethod: string; conditionText: string | null;
     termsVersion: string | null; proposedStatus: string | null; acceptedTermsAt: string | null;
-    offeredProducts: Array<{ listingId: string; title: string; category: string; description: string; photos: string[]; listedPrice: number | null; unit: string | null; wholesalePrice: number; potentialPriceGap: number | null; minimumQuantity: number; packIncrement: number }>
-    products: Array<{ listingId: string; title: string; category: string; description: string; photos: string[]; listedPrice: number | null; unit: string | null; wholesalePrice: number; potentialPriceGap: number | null; minimumQuantity: number; packIncrement: number }>
+    offeredProducts: Array<{ listingId: string; title: string; category: string; description: string; photos: string[]; listedPrice: number | null; unit: string | null; wholesalePrice: number; potentialPriceGap: number | null; minimumQuantity: number; packIncrement: number; availabilityStatus: string | null; availableQuantity: number | null; availabilityConfirmedAt: string | null; availabilityExpiresAt: string | null }>
+    products: Array<{ listingId: string; title: string; category: string; description: string; photos: string[]; listedPrice: number | null; unit: string | null; wholesalePrice: number; potentialPriceGap: number | null; minimumQuantity: number; packIncrement: number; availabilityStatus: string | null; availableQuantity: number | null; availabilityConfirmedAt: string | null; availabilityExpiresAt: string | null }>
   }
 }
 
 const ugx = (value: number | null) => value === null ? 'Not set' : new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX', maximumFractionDigits: 0 }).format(value)
+const availabilityText = (status: string) => status === 'NEEDS_CONFIRMATION' ? 'Needs confirmation' : status.replaceAll('_', ' ').toLowerCase()
 const statusLabel: Record<string, string> = {
   SUBMITTED: 'Submitted', UNDER_REVIEW: 'Under review', NEEDS_INFORMATION: 'More information needed',
   PENDING_ACCEPTANCE: 'Offer awaiting your acceptance',
@@ -104,6 +105,7 @@ export function PartnershipsView() {
   const [newProductUnit, setNewProductUnit] = useState('')
   const [newProductPhotos, setNewProductPhotos] = useState<string[]>([])
   const [newProductPreview, setNewProductPreview] = useState(true)
+  const [supplierAvailabilityDrafts, setSupplierAvailabilityDrafts] = useState<Record<string, { availabilityStatus: string; availableQuantity: string }>>({})
   const [supplierSearch, setSupplierSearch] = useState('')
 
   const discoverQuery = useQuery({
@@ -137,7 +139,7 @@ export function PartnershipsView() {
   const availableListings = useMemo(() => listings.filter((item) => item.type === 'OFFER' && item.status === 'ACTIVE'), [listings])
   const availableProducts = useMemo<SupplyProductOption[]>(() => [
     ...availableListings.map((item) => ({ id: item.id, title: item.title, category: item.category, price: item.price, unit: item.unit ?? null, source: 'RETAIL' as const })),
-    ...(supplierCatalogueQuery.data?.items ?? []).map((item) => ({ id: item.id, title: item.title, category: item.category, price: null, unit: item.unit, source: 'SUPPLIER' as const })),
+    ...(supplierCatalogueQuery.data?.items ?? []).map((item) => ({ id: item.id, title: item.title, category: item.category, price: null, unit: item.unit, source: 'SUPPLIER' as const, availabilityStatus: item.availabilityStatus, availableQuantity: item.availableQuantity, availabilityConfirmedAt: item.availabilityConfirmedAt, availabilityExpiresAt: item.availabilityExpiresAt, effectiveAvailabilityStatus: item.effectiveAvailabilityStatus })),
   ], [availableListings, supplierCatalogueQuery.data?.items])
   const incoming = applicationsQuery.data?.applications ?? []
   const outgoing = retailerQuery.data?.applications ?? []
@@ -248,6 +250,25 @@ export function PartnershipsView() {
       await qc.invalidateQueries({ queryKey: ['my-supplier-catalogue', user?.id] })
     },
     onError: (error) => setFeedback(error instanceof Error ? error.message : 'Could not add this supplier product.'),
+  })
+  const updateSupplierAvailabilityMutation = useMutation({
+    mutationFn: ({ id, availabilityStatus, availableQuantity }: { id: string; availabilityStatus: string; availableQuantity: string }) =>
+      apiPost<{ item: SupplierCatalogueItem }>('/api/my/supplier-catalogue/' + encodeURIComponent(id) + '/availability', {
+        availabilityStatus,
+        ...(availabilityStatus === 'IN_STOCK' ? { availableQuantity: Number(availableQuantity) } : {}),
+        validHours: 24,
+      }),
+    onSuccess: async ({ item }) => {
+      setFeedback('Availability confirmed for ' + item.title + '. The confirmation is valid for 24 hours.')
+      setSupplierAvailabilityDrafts((current) => {
+        const next = { ...current }
+        delete next[item.id]
+        return next
+      })
+      await qc.invalidateQueries({ queryKey: ['my-supplier-catalogue', user?.id] })
+      await qc.invalidateQueries({ queryKey: ['wholesale-programme', user?.id] })
+    },
+    onError: (error) => setFeedback(error instanceof Error ? error.message : 'Could not update supplier availability.'),
   })
   const decision = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => apiPatch<{ application: { id: string; status: string } }>('/api/my/wholesale-applications/' + id, body),
@@ -401,6 +422,38 @@ export function PartnershipsView() {
                         }} />
                         <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}</span></span>
                       </label>
+                      {listing.source === 'SUPPLIER' ? (() => {
+                        const supplierItem = supplierCatalogueQuery.data?.items.find((item) => item.id === listing.id)
+                        const draft = supplierAvailabilityDrafts[listing.id] ?? {
+                          availabilityStatus: supplierItem?.availabilityStatus ?? 'AVAILABLE_ON_ORDER',
+                          availableQuantity: supplierItem?.availableQuantity?.toString() ?? '',
+                        }
+                        const effectiveStatus = supplierItem?.effectiveAvailabilityStatus ?? 'NEEDS_CONFIRMATION'
+                        return (
+                          <div className="w-full rounded-xl bg-secondary/30 p-3 sm:w-[430px]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs font-semibold">Current supplier availability</p>
+                              <span className="text-xs text-muted-foreground">{effectiveStatus === 'NEEDS_CONFIRMATION' ? 'Needs confirmation' : effectiveStatus.replaceAll('_', ' ').toLowerCase()}</span>
+                            </div>
+                            {supplierItem?.availabilityConfirmedAt ? <p className="mt-1 text-[11px] text-muted-foreground">Last confirmed {new Date(supplierItem.availabilityConfirmedAt).toLocaleString()}</p> : <p className="mt-1 text-[11px] text-muted-foreground">No current stock confirmation yet.</p>}
+                            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+                              <div className="space-y-1">
+                                <Label className="text-[11px]" htmlFor={'availability-' + listing.id}>Availability</Label>
+                                <select id={'availability-' + listing.id} className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={draft.availabilityStatus} onChange={(event) => setSupplierAvailabilityDrafts((current) => ({ ...current, [listing.id]: { ...draft, availabilityStatus: event.target.value } }))}>
+                                  <option value="IN_STOCK">In stock</option>
+                                  <option value="AVAILABLE_ON_ORDER">Available on order</option>
+                                  <option value="OUT_OF_STOCK">Out of stock</option>
+                                </select>
+                              </div>
+                              {draft.availabilityStatus === 'IN_STOCK' ? <div className="space-y-1">
+                                <Label className="text-[11px]" htmlFor={'availability-quantity-' + listing.id}>Quantity ({listing.unit || 'units'})</Label>
+                                <Input id={'availability-quantity-' + listing.id} type="number" min="0.001" step="0.001" value={draft.availableQuantity} onChange={(event) => setSupplierAvailabilityDrafts((current) => ({ ...current, [listing.id]: { ...draft, availableQuantity: event.target.value } }))} />
+                              </div> : <div className="flex items-end text-[11px] text-muted-foreground">Confirmation refreshes for 24 hours.</div>}
+                            </div>
+                            <Button className="mt-2" size="sm" variant="outline" disabled={updateSupplierAvailabilityMutation.isPending || (draft.availabilityStatus === 'IN_STOCK' && (!draft.availableQuantity.trim() || Number(draft.availableQuantity) <= 0))} onClick={() => updateSupplierAvailabilityMutation.mutate({ id: listing.id, availabilityStatus: draft.availabilityStatus, availableQuantity: draft.availableQuantity })}>Confirm for 24 hours</Button>
+                          </div>
+                        )
+                      })() : null}
                       {product ? <div className="space-y-2 sm:w-[430px]"><div className="grid grid-cols-4 gap-2">
                         <div><Label className="text-[11px]" htmlFor={'unit-' + listing.id}>Supply unit</Label><Input id={'unit-' + listing.id} value={product.unit ?? ''} maxLength={40} onChange={(e) => updateProduct(listing, 'unit', e.target.value)} placeholder="piece, carton…" /></div>
                         <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Price (UGX)</Label><Input id={'price-' + listing.id} type="number" min="0.01" step="0.01" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
@@ -505,7 +558,7 @@ export function PartnershipsView() {
                 <Button size="sm" onClick={() => navigate({ name: 'retailer-programme', id: item.id })} >View supplier</Button>
               </div>
               {item.description ? <p className="mt-3 line-clamp-2 text-sm text-muted-foreground">{item.description}</p> : null}
-              <div className="mt-3 flex flex-wrap gap-2">{item.products.map((product) => <span key={product.listingId} className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs">{product.photo ? <img src={product.photo} alt="" className="size-5 rounded-full object-cover" /> : null}{product.title}</span>)}</div>
+              <div className="mt-3 flex flex-wrap gap-2">{item.products.map((product) => <span key={product.listingId} className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs">{product.photo ? <img src={product.photo} alt="" className="size-5 rounded-full object-cover" /> : null}{product.title}{product.availabilityStatus ? <span className="text-muted-foreground">· {availabilityText(product.availabilityStatus)}</span> : null}</span>)}</div>
               <p className="mt-3 text-xs text-muted-foreground">Opening minimum: {ugx(item.openingOrderMinimum)} · Supplier prices are shared privately.</p>
             </article>
           ))}
@@ -613,7 +666,7 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
             <div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Reorder minimum</p><p className="mt-1 font-semibold">{ugx(application.programme.reorderOrderMinimum)}</p></div>
           </div>
           <div className="divide-y divide-border/70">
-            {application.partnership.offeredProducts.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="flex min-w-0 items-center gap-3"><span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary">{product.photos[0] ? <img src={product.photos[0]} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p>{product.description ? <p className="line-clamp-2 text-xs text-muted-foreground">{product.description}</p> : null}<p className="text-xs text-muted-foreground">{product.unit ? product.unit + ' · ' : ''}Minimum {product.minimumQuantity} · pack increment {product.packIncrement}</p></div></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}
+            {application.partnership.offeredProducts.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="flex min-w-0 items-center gap-3"><span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary">{product.photos[0] ? <img src={product.photos[0]} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p>{product.description ? <p className="line-clamp-2 text-xs text-muted-foreground">{product.description}</p> : null}<p className="text-xs text-muted-foreground">{product.unit ? product.unit + ' · ' : ''}Minimum {product.minimumQuantity} · pack increment {product.packIncrement}</p>{product.availabilityStatus ? <p className="text-xs text-muted-foreground">Supplier availability: {availabilityText(product.availabilityStatus)}{product.availabilityStatus === 'IN_STOCK' && product.availableQuantity !== null ? ' · ' + product.availableQuantity + ' available' : ''}{product.availabilityConfirmedAt ? ' · confirmed ' + new Date(product.availabilityConfirmedAt).toLocaleString() : ''}</p> : null}</div></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}
           </div>
           <p className="text-xs text-muted-foreground">The supplier price and supply unit form part of the accepted terms. Payment is prepaid and arranged directly with the supplier. Mudaala does not collect or verify payment or arrange delivery. Your approved status: {application.partnership.proposedStatus === 'CONDITIONAL' ? 'conditional approval' : 'standard approval'}.</p>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I have reviewed and accept the listed supplier prices, minimum quantities, order minimums, any stated conditions and prepaid arrangement.</span></label>
@@ -627,7 +680,7 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
           <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Opening order</p><p className="mt-1 font-semibold">{ugx(application.programme.openingOrderMinimum)}</p></div><div className="rounded-lg bg-secondary/35 p-3"><p className="text-xs text-muted-foreground">Reorders</p><p className="mt-1 font-semibold">{ugx(application.programme.reorderOrderMinimum)}</p></div></div>
           {application.programme.criteria.some((item) => item.timing === 'ONGOING') ? <div className="rounded-xl bg-secondary/30 p-3"><p className="text-xs font-semibold">Ongoing retailer standards</p><ul className="mt-2 space-y-1">{application.programme.criteria.filter((item) => item.timing === 'ONGOING').map((item) => <li key={item.id} className="text-xs text-muted-foreground">{item.title}{item.description ? ' - ' + item.description : ''}</li>)}</ul></div> : null}
           {application.partnership.products.length > 0 ? (
-            <div className="divide-y divide-border/70">{application.partnership.products.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="flex min-w-0 items-center gap-3"><span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary">{product.photos[0] ? <img src={product.photos[0]} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p>{product.description ? <p className="line-clamp-2 text-xs text-muted-foreground">{product.description}</p> : null}<p className="text-xs text-muted-foreground">{product.unit ? product.unit + ' · ' : ''}Minimum {product.minimumQuantity} · pack increment {product.packIncrement}</p></div></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}</div>
+            <div className="divide-y divide-border/70">{application.partnership.products.map((product) => <div key={product.listingId} className="flex items-center justify-between gap-3 py-3"><div className="flex min-w-0 items-center gap-3"><span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary">{product.photos[0] ? <img src={product.photos[0]} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span><div className="min-w-0"><p className="truncate text-sm font-medium">{product.title}</p>{product.description ? <p className="line-clamp-2 text-xs text-muted-foreground">{product.description}</p> : null}<p className="text-xs text-muted-foreground">{product.unit ? product.unit + ' · ' : ''}Minimum {product.minimumQuantity} · pack increment {product.packIncrement}</p>{product.availabilityStatus ? <p className="text-xs text-muted-foreground">Supplier availability: {availabilityText(product.availabilityStatus)}{product.availabilityStatus === 'IN_STOCK' && product.availableQuantity !== null ? ' · ' + product.availableQuantity + ' available' : ''}{product.availabilityConfirmedAt ? ' · confirmed ' + new Date(product.availabilityConfirmedAt).toLocaleString() : ''}</p> : null}</div></div><p className="shrink-0 font-semibold tabular-nums">{ugx(product.wholesalePrice)}</p></div>)}</div>
           ) : <p className="rounded-lg bg-secondary/35 p-3 text-sm text-muted-foreground">{pendingAcceptance ? 'Review and accept the supplier offer above to activate your partnership.' : application.programme.preOrderReady ? 'Your supplier product list is currently unavailable. Contact the supplier.' : 'Your supplier prices are locked until required first-order standards are completed.'}</p>}
           <p className="text-xs text-muted-foreground">Payment is arranged directly with the supplier. Mudaala does not process this supply order.</p>
           <div className="flex flex-wrap gap-2">{application.supplier.phone ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'tel:' + application.supplier.phone}>Call supplier</a> : null}{application.supplier.whatsapp ? <a className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-secondary" href={'https://wa.me/' + application.supplier.whatsapp.replace(/[^0-9]/g, '')} target="_blank" rel="noreferrer">Arrange first order on WhatsApp</a> : null}</div>

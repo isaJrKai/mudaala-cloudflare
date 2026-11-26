@@ -1,5 +1,19 @@
 # Mudaala Telegram Commerce Assistant — Operating & Implementation Specification
 
+## Current shared-inventory implementation (2026-11-23)
+
+The shared inventory foundation now has a concrete implementation in `src/lib/merchant-operations.ts`. The Mudaala app's existing sale and stock endpoints call these services, and the Telegram webhook uses the same services. This is not a second Telegram inventory database.
+
+- Merchant stock is read from `BusinessProduct`; stock changes write `StockMovement` with an explicit `sourceChannel` and an idempotency key where the source supports one.
+- A completed sale is recorded in the existing `Sale` / `SaleItem` ledger. The `channel` distinguishes `MUDAALA`, `TELEGRAM`, `WHATSAPP`, `PHONE`, `IN_PERSON` and `OTHER`. Tracked stock deductions occur in the same transaction.
+- Telegram `/restock` and `/sale` require an explicit inline-button confirmation before writing.
+- Supplier catalogue availability has quantity, confirmed-at and expires-at fields. Current status is derived from the confirmation window; an expired confirmation is `NEEDS_CONFIRMATION`.
+- Supplier availability is visible to retailers through supplier discovery and their connected supplier products. It is not a stock reservation or wholesale order.
+- The future WhatsApp adapter should call these same service functions. The WhatsApp webhook and Meta onboarding remain a separate integration task.
+
+This implementation records merchant-reported stock and sales. It does not independently observe physical stock, verify payment, reserve stock for a buyer, process wholesale payments, or track fulfilment.
+
+
 **Status:** Product decisions finalized; implementation specification  
 **Repository:** `isaJrKai/mudaala-cloudflare`  
 **Canonical product:** Mudaala — buy and sell near you  

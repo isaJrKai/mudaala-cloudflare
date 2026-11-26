@@ -14,11 +14,13 @@ import { importTelegramProductPhoto } from '@/lib/telegram-product-photo'
 import { chooseStorage } from '@/lib/storage'
 import { taxonomyAncestors } from '@/lib/product-taxonomy'
 import { parseTelegramAttributes, resolveTelegramTaxonomyPath } from '@/lib/telegram-product-details'
+import { adjustMerchantStock, recordMerchantSale, updateSupplierAvailability, effectiveSupplierAvailability } from '@/lib/merchant-operations'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 type TelegramMessage = {
+  message_id?: number
   text?: string
   caption?: string
   photo?: Array<{ file_id?: string; file_size?: number; width?: number; height?: number }>
@@ -144,6 +146,11 @@ async function setBotCommands(): Promise<void> {
         { command: 'menu', description: 'Show merchant actions and help' },
         { command: 'post', description: 'Post a product using a photo' },
         { command: 'products', description: 'View your active products' },
+        { command: 'stock', description: 'View your recorded inventory' },
+        { command: 'restock', description: 'Record stock coming in' },
+        { command: 'sale', description: 'Record a completed sale' },
+        { command: 'supply', description: 'View supplier catalogue availability' },
+        { command: 'supplystatus', description: 'Confirm supplier product availability' },
         { command: 'collections', description: 'View your shop collections' },
         { command: 'enquiries', description: 'View customer enquiries' },
         { command: 'publicshop', description: 'Get your public shop link' },
@@ -252,6 +259,13 @@ async function cleanupTelegramRecords(): Promise<void> {
   if (staleConversations.length) {
     await db.appSetting.deleteMany({ where: { key: { in: staleConversations.map((item) => item.key) } } })
   }
+  const staleMerchantOperations = await db.appSetting.findMany({
+    where: { key: { startsWith: 'telegram:merchant-operation:' }, updatedAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } },
+    select: { key: true }, take: 100,
+  })
+  if (staleMerchantOperations.length) {
+    await db.appSetting.deleteMany({ where: { key: { in: staleMerchantOperations.map((item) => item.key) } } })
+  }
   // Keep short-lived contact capabilities bounded without deleting recent
   // records needed to explain an expired or already-used enquiry link.
   await db.enquiryContactToken.deleteMany({ where: { expiresAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } } })
@@ -261,6 +275,7 @@ const shopKeyboard = {
   inline_keyboard: [
     [{ text: 'Post a product', callback_data: 'menu:post' }, { text: 'My products', callback_data: 'menu:products' }],
     [{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }, { text: 'My shop link', callback_data: 'menu:shoplink' }],
+    [{ text: 'My stock', callback_data: 'menu:stock' }, { text: 'Supplier catalogue', callback_data: 'menu:supply' }],
     [{ text: 'Open my shop', url: 'https://mudaala.store/telegram' }],
     [{ text: 'Send feedback', callback_data: 'menu:feedback' }, { text: 'Help & instructions', callback_data: 'menu:help' }],
   ],
@@ -503,6 +518,10 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     await answerCallbackQuery(callbackId, 'Open Mudaala in your own private chat.', false)
     return
   }
+  if (data.startsWith('merchant-op:')) {
+    await handleMerchantOperationCallback(query)
+    return
+  }
   if (!data.startsWith('menu:')) {
     await answerCallbackQuery(callbackId, 'This menu action is not available.', false)
     return
@@ -537,6 +556,8 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     enquiries: '/enquiries',
     shoplink: '/publicshop',
     help: '/help',
+    stock: '/stock',
+    supply: '/supply',
     cancel: '/cancel',
   }
   const command = commands[action]
@@ -545,6 +566,255 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     return
   }
   await handleMessage({ text: command, chat: query.message?.chat, from: { id: telegramUserId } })
+}
+
+function deterministicTelegramUuid(seed: string): string {
+  const chars = createHash('sha256').update(seed).digest('hex').slice(0, 32).split('')
+  chars[12] = '5'
+  chars[16] = ((parseInt(chars[16]!, 16) & 0x3) | 0x8).toString(16)
+  const hex = chars.join('')
+  return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20)
+}
+
+function parseMerchantProductQuantity(value: string): { name: string; quantity: number } | null {
+  const match = value.trim().match(/^(.+?)\s+([0-9]+(?:\.[0-9]{1,3})?)$/)
+  if (!match) return null
+  const name = match[1]!.trim()
+  const quantity = Number(match[2])
+  if (!name || !Number.isFinite(quantity) || quantity <= 0) return null
+  return { name, quantity }
+}
+
+async function handleMerchantCommerceCommand(input: {
+  chatId: number
+  telegramUserId: number
+  userId: string
+  command: string
+  args: string
+  messageId?: number
+}): Promise<void> {
+  const { chatId, telegramUserId, userId, command, args } = input
+  if (command === '/stock') {
+    const inventory = await db.businessProduct.findMany({
+      where: { userId, archived: false },
+      select: { name: true, unit: true, stockOnHand: true, trackInventory: true },
+      orderBy: [{ updatedAt: 'desc' }, { name: 'asc' }],
+      take: 50,
+    })
+    if (!inventory.length) {
+      await sendMessage(chatId, 'You have no business inventory records yet. Add products and opening stock in My Business first.', shopKeyboard)
+      return
+    }
+    const rows = inventory.slice(0, 25).map((item) => {
+      const quantity = item.trackInventory ? Number(item.stockOnHand).toLocaleString('en-UG') + ' ' + item.unit : 'Not tracked'
+      return '- ' + item.name + ': ' + quantity
+    })
+    await sendMessage(chatId, 'Your recorded stock:\n\n' + rows.join('\n') + '\n\nTo add stock, use /restock PRODUCT NAME QUANTITY. To record a completed sale, use /sale PRODUCT NAME QUANTITY.', shopKeyboard)
+    return
+  }
+
+  if (command === '/restock' || command === '/sale') {
+    const parsed = parseMerchantProductQuantity(args)
+    if (!parsed) {
+      await sendMessage(chatId, command === '/restock'
+        ? 'Use /restock PRODUCT NAME QUANTITY. Example: /restock Cooking oil 12'
+        : 'Use /sale PRODUCT NAME QUANTITY. Example: /sale Cooking oil 3. Only record a sale after it has actually happened.', shopKeyboard)
+      return
+    }
+    const matches = await db.businessProduct.findMany({
+      where: { userId, archived: false, name: { equals: parsed.name, mode: 'insensitive' } },
+      select: { id: true, name: true, unit: true, stockOnHand: true, trackInventory: true },
+      take: 3,
+    })
+    if (matches.length !== 1) {
+      await sendMessage(chatId, matches.length > 1
+        ? 'I found more than one product with that exact name. Rename them in My Business so each inventory item has a distinct name.'
+        : 'I could not find an active business product named “' + parsed.name + '”. Check its name in My Business.', shopKeyboard)
+      return
+    }
+    const product = matches[0]!
+    if (!product.trackInventory) {
+      await sendMessage(chatId, product.name + ' does not currently have inventory tracking enabled. Turn it on in My Business before recording stock movements or sales.')
+      return
+    }
+
+    const stateKey = 'telegram:merchant-operation:' + createHash('sha256').update(String(telegramUserId)).digest('hex')
+    const token = randomBytes(8).toString('hex')
+    const state = {
+      token,
+      userId,
+      action: command === '/restock' ? 'RESTOCK' : 'SALE',
+      productId: product.id,
+      productName: product.name,
+      unit: product.unit,
+      quantity: parsed.quantity,
+      idempotencyKey: deterministicTelegramUuid('mudaala:telegram:' + command.slice(1) + ':' + telegramUserId + ':' + String(input.messageId ?? token)),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    }
+    await db.appSetting.upsert({
+      where: { key: stateKey },
+      create: { key: stateKey, value: JSON.stringify(state) },
+      update: { value: JSON.stringify(state) },
+    })
+    const currentQuantity = Number(product.stockOnHand).toLocaleString('en-UG') + ' ' + product.unit
+    const prompt = state.action === 'RESTOCK'
+      ? 'Confirm adding ' + parsed.quantity + ' ' + product.unit + ' of ' + product.name + '? Your current recorded balance is ' + currentQuantity + '.'
+      : 'Confirm that you have completed a sale of ' + parsed.quantity + ' ' + product.unit + ' of ' + product.name + '? The sale will be recorded at its current Mudaala selling price and deducted from recorded stock.'
+    await sendMessage(chatId, prompt + '\n\nThis confirmation expires in 10 minutes.', {
+      inline_keyboard: [[
+        { text: state.action === 'RESTOCK' ? 'Confirm restock' : 'Confirm completed sale', callback_data: 'merchant-op:confirm:' + token },
+        { text: 'Cancel', callback_data: 'merchant-op:cancel:' + token },
+      ]],
+    })
+    return
+  }
+
+  if (command === '/supply') {
+    const items = await db.supplierCatalogueItem.findMany({
+      where: { supplierId: userId, isActive: true },
+      select: { title: true, unit: true, availabilityStatus: true, availableQuantity: true, availabilityConfirmedAt: true, availabilityExpiresAt: true },
+      orderBy: { updatedAt: 'desc' }, take: 25,
+    })
+    if (!items.length) {
+      await sendMessage(chatId, 'You have not added private supplier products yet. Open Partnerships → Supply to retailers to add your catalogue.', shopKeyboard)
+      return
+    }
+    const rows = items.map((item) => {
+      const status = effectiveSupplierAvailability(item)
+      const quantity = status === 'IN_STOCK' && item.availableQuantity !== null
+        ? ' · ' + Number(item.availableQuantity).toLocaleString('en-UG') + ' ' + (item.unit ?? 'units')
+        : ''
+      return '- ' + item.title + ': ' + status.replaceAll('_', ' ').toLowerCase() + quantity
+    })
+    await sendMessage(chatId, 'Your supplier availability:\n\n' + rows.join('\n')
+      + '\n\nConfirm availability with /supplystatus PRODUCT NAME IN_STOCK QUANTITY, /supplystatus PRODUCT NAME AVAILABLE_ON_ORDER or /supplystatus PRODUCT NAME OUT_OF_STOCK.', shopKeyboard)
+    return
+  }
+
+  if (command === '/supplystatus') {
+    const tokens = args.trim().split(/\s+/)
+    const allowed = ['IN_STOCK', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK']
+    const penultimate = (tokens[tokens.length - 2] || '').toUpperCase()
+    const hasQuantity = penultimate === 'IN_STOCK'
+    const actualStatus = hasQuantity ? penultimate : (tokens.at(-1) || '').toUpperCase()
+    const quantityValue = hasQuantity ? Number(tokens.at(-1)) : null
+    const name = tokens.slice(0, hasQuantity ? -2 : -1).join(' ').trim()
+    if (!name || !allowed.includes(actualStatus) || (actualStatus === 'IN_STOCK' && (!Number.isFinite(quantityValue) || quantityValue! <= 0))) {
+      await sendMessage(chatId, 'Use /supplystatus PRODUCT NAME IN_STOCK QUANTITY, /supplystatus PRODUCT NAME AVAILABLE_ON_ORDER or /supplystatus PRODUCT NAME OUT_OF_STOCK.', shopKeyboard)
+      return
+    }
+    const matches = await db.supplierCatalogueItem.findMany({
+      where: { supplierId: userId, isActive: true, title: { equals: name, mode: 'insensitive' } },
+      select: { id: true, title: true }, take: 3,
+    })
+    if (matches.length !== 1) {
+      await sendMessage(chatId, matches.length > 1
+        ? 'More than one supplier product has that exact name. Give each supplier catalogue item a distinct name.'
+        : 'I could not find a supplier catalogue product named “' + name + '”. Check Partnerships → Supply to retailers.', shopKeyboard)
+      return
+    }
+    const item = await updateSupplierAvailability({
+      supplierId: userId,
+      itemId: matches[0]!.id,
+      update: {
+        availabilityStatus: actualStatus,
+        ...(actualStatus === 'IN_STOCK' ? { availableQuantity: quantityValue } : {}),
+        validHours: 24,
+      },
+    })
+    const suffix = actualStatus === 'IN_STOCK' ? ' · ' + Number(item.availableQuantity).toLocaleString('en-UG') + ' ' + (item.unit ?? 'units') : ''
+    await sendMessage(chatId, 'Availability confirmed for ' + item.title + ': ' + actualStatus.replaceAll('_', ' ').toLowerCase() + suffix + '. This confirmation expires in 24 hours.', shopKeyboard)
+  }
+}
+
+async function handleMerchantOperationCallback(query: TelegramCallbackQuery): Promise<void> {
+  const callbackId = query.id
+  const chatId = query.message?.chat?.id
+  const telegramUserId = query.from?.id
+  const data = query.data || ''
+  const match = data.match(/^merchant-op:(confirm|cancel):([a-f0-9]{16})$/)
+  if (!callbackId || !match) return
+  if (!chatId || !telegramUserId || query.message?.chat?.type !== 'private' || chatId !== telegramUserId) {
+    await answerCallbackQuery(callbackId, 'Open this confirmation in your own private Mudaala chat.', true)
+    return
+  }
+
+  const linkedUserId = await linkedMudaalaUserId(telegramUserId)
+  if (!linkedUserId) {
+    await answerCallbackQuery(callbackId, 'Reconnect your Mudaala account to continue.', true)
+    return
+  }
+  const stateKey = 'telegram:merchant-operation:' + createHash('sha256').update(String(telegramUserId)).digest('hex')
+  const record = await db.appSetting.findUnique({ where: { key: stateKey } })
+  let state: {
+    token?: unknown; userId?: unknown; action?: unknown; productId?: unknown;
+    productName?: unknown; unit?: unknown; quantity?: unknown; idempotencyKey?: unknown; expiresAt?: unknown
+  } = {}
+  try { state = JSON.parse(record?.value || '{}') as typeof state } catch { state = {} }
+
+  if (!record || state.token !== match[2] || state.userId !== linkedUserId ||
+      !['RESTOCK', 'SALE'].includes(String(state.action)) ||
+      typeof state.productId !== 'string' || typeof state.productName !== 'string' ||
+      typeof state.quantity !== 'number' || !Number.isFinite(state.quantity) || state.quantity <= 0 ||
+      typeof state.idempotencyKey !== 'string' ||
+      typeof state.expiresAt !== 'string' || !Number.isFinite(Date.parse(state.expiresAt))) {
+    await answerCallbackQuery(callbackId, 'This confirmation is no longer available. Start the action again.', true)
+    return
+  }
+
+  if (Date.parse(state.expiresAt) <= Date.now()) {
+    await db.appSetting.deleteMany({ where: { key: stateKey, value: record.value } })
+    await answerCallbackQuery(callbackId, 'This confirmation expired. Start the action again.', true)
+    return
+  }
+
+  if (match[1] === 'cancel') {
+    await db.appSetting.deleteMany({ where: { key: stateKey, value: record.value } })
+    await answerCallbackQuery(callbackId, 'Cancelled.', false)
+    await sendMessage(chatId, 'No stock or sales records were changed.', shopKeyboard)
+    return
+  }
+
+  await answerCallbackQuery(callbackId, 'Recording…', false)
+  const product = await db.businessProduct.findFirst({
+    where: { id: state.productId, userId: linkedUserId, archived: false },
+    select: { id: true, name: true, unit: true, stockOnHand: true, trackInventory: true },
+  })
+  if (!product || !product.trackInventory) {
+    await sendMessage(chatId, 'This product is no longer available for inventory tracking. No changes were made.', shopKeyboard)
+    await db.appSetting.deleteMany({ where: { key: stateKey, value: record.value } })
+    return
+  }
+
+  if (state.action === 'RESTOCK') {
+    const result = await adjustMerchantStock(linkedUserId, product.id, {
+      type: 'RESTOCK',
+      quantity: state.quantity,
+      note: 'Restock confirmed through Telegram.',
+      idempotencyKey: state.idempotencyKey,
+    }, 'TELEGRAM')
+    const current = await db.businessProduct.findFirst({
+      where: { id: product.id, userId: linkedUserId },
+      select: { stockOnHand: true, unit: true },
+    })
+    await db.appSetting.deleteMany({ where: { key: stateKey, value: record.value } })
+    await sendMessage(chatId, (result.replayed ? 'This restock was already recorded. ' : 'Restock recorded. ')
+      + product.name + ' now has ' + Number(current?.stockOnHand ?? 0).toLocaleString('en-UG')
+      + ' ' + (current?.unit ?? product.unit) + '.', shopKeyboard)
+    return
+  }
+
+  const result = await recordMerchantSale(linkedUserId, {
+    idempotencyKey: state.idempotencyKey,
+    channel: 'TELEGRAM',
+    notes: 'Completed sale confirmed by the merchant through Mudaala Telegram Assistant.',
+    items: [{ productId: product.id, quantity: state.quantity }],
+  })
+  const revenue = result.sale.items.reduce((sum, item) => sum + Number(item.lineTotal), 0)
+  await db.appSetting.deleteMany({ where: { key: stateKey, value: record.value } })
+  await sendMessage(chatId, (result.replayed ? 'This sale was already recorded. ' : 'Sale recorded. ')
+    + state.quantity + ' ' + product.unit + ' of ' + product.name + '. Revenue recorded: UGX '
+    + Math.round(revenue).toLocaleString('en-UG') + '. Inventory and sales records have been updated.', shopKeyboard)
 }
 
 async function handleMessage(message: TelegramMessage): Promise<void> {
@@ -1024,6 +1294,23 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     return
   }
 
+  if (['/stock', '/restock', '/sale', '/supply', '/supplystatus'].includes(command)) {
+    if (!user.profile) {
+      await sendMessage(chatId, 'These business tools require a Mudaala shop profile. Open /shop to get started.')
+      return
+    }
+    try {
+      await handleMerchantCommerceCommand({
+        chatId, telegramUserId, userId: user.id, command,
+        args: parts.slice(1).join(' '), messageId: message.message_id,
+      })
+    } catch (error) {
+      const messageText = error instanceof Error ? error.message : 'The operation could not be completed.'
+      await sendMessage(chatId, messageText, shopKeyboard)
+    }
+    return
+  }
+
   const draftKey = 'telegram:product-draft:' + createHash('sha256').update(String(telegramUserId)).digest('hex')
   const pendingDraft = await db.appSetting.findUnique({ where: { key: draftKey } })
   if (pendingDraft && !command.startsWith('/')) {
@@ -1395,7 +1682,7 @@ export async function POST(request: Request) {
         if (!verdict.ok) return jsonOk({ ok: true })
       }
       if (update.callback_query) {
-        if ((update.callback_query.data || '').startsWith('menu:')) await handleMenuCallback(update.callback_query)
+        if ((update.callback_query.data || '').startsWith('menu:') || (update.callback_query.data || '').startsWith('merchant-op:')) await handleMenuCallback(update.callback_query)
         else await confirmListingEnquiry(update.callback_query)
       } else if (update.message) await handleMessage(update.message)
       return jsonOk({ ok: true })

@@ -925,6 +925,44 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify shared supplier availability and channel migration
+        run: |
+          set -euo pipefail
+          # Prisma db:push created the candidate schema; reset only the new
+          # fields/constraint so this test exercises the additive SQL migration.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."SupplierCatalogueItem" DROP CONSTRAINT IF EXISTS "SupplierCatalogueItem_availableQuantity_nonnegative", DROP COLUMN IF EXISTS "availableQuantity", DROP COLUMN IF EXISTS "availabilityConfirmedAt", DROP COLUMN IF EXISTS "availabilityExpiresAt";'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."StockMovement" DROP CONSTRAINT IF EXISTS "StockMovement_sourceChannel_valid", DROP COLUMN IF EXISTS "sourceChannel";'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public."Sale" DROP CONSTRAINT IF EXISTS "Sale_channel_valid";
+          ALTER TABLE public."Sale" ADD CONSTRAINT "Sale_channel_valid" CHECK ("channel" IN ('MUDAALA', 'WHATSAPP', 'PHONE', 'IN_PERSON', 'OTHER'));
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261123210000_shared_inventory_channel_operations/migration.sql
+
+          supplier_columns=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='SupplierCatalogueItem' AND column_name IN ('availableQuantity','availabilityConfirmedAt','availabilityExpiresAt')")
+          source_channel_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='StockMovement' AND column_name='sourceChannel'")
+          source_channel_default=$(psql "$DATABASE_URL" -Atc "SELECT column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='StockMovement' AND column_name='sourceChannel'")
+          quantity_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='SupplierCatalogueItem_availableQuantity_nonnegative'")
+          channel_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='StockMovement_sourceChannel_valid'")
+          sale_telegram_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='Sale_channel_valid' AND pg_get_constraintdef(oid) LIKE '%TELEGRAM%'")
+          if [ "$supplier_columns" != "3" ] || [ "$source_channel_column" != "1" ] || [ "$source_channel_default" != "'APP'::text" ] || [ "$quantity_check" != "1" ] || [ "$channel_check" != "1" ] || [ "$sale_telegram_check" != "1" ]; then
+            echo "Shared inventory migration failed: supplier_columns=$supplier_columns source_channel=$source_channel_column default=$source_channel_default qty_check=$quantity_check channel_check=$channel_check sale_telegram=$sale_telegram_check"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id","phone","name","passwordHash","createdAt","updatedAt")
+          VALUES ('shared-inventory-migration-owner','+256700000098','Shared inventory migration fixture','fixture-hash',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."BusinessProduct" ("id","userId","name","unit","currency","sellingPrice","stockOnHand","reorderLevel","trackInventory","createdAt","updatedAt")
+          VALUES ('shared-inventory-migration-product','shared-inventory-migration-owner','Telegram stock fixture','bag','UGX',12000,5,1,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."StockMovement" ("id","userId","productId","type","sourceChannel","quantityDelta","note","createdAt")
+          VALUES ('shared-inventory-migration-movement','shared-inventory-migration-owner','shared-inventory-migration-product','RESTOCK','TELEGRAM',2,'migration test',CURRENT_TIMESTAMP);
+          INSERT INTO public."Sale" ("id","userId","channel","currency","updatedAt")
+          VALUES ('shared-inventory-migration-sale','shared-inventory-migration-owner','TELEGRAM','UGX',CURRENT_TIMESTAMP);
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DELETE FROM public.\"User\" WHERE id='shared-inventory-migration-owner';"
+          echo "Shared inventory migration passed: supplier confirmation fields, freshness storage, source-channel attribution and Telegram sales are valid."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Validate SQLite product collection migration and constraints
         run: |
           python3 - <<'PY'
