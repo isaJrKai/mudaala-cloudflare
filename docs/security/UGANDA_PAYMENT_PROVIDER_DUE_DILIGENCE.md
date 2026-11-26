@@ -25,24 +25,28 @@ The National Payment Systems Act, 2020:
 - Defines payment service and payment system roles broadly around transfer of monetary value.
 - Section 6 prohibits offering a payment service, operating a payment system or issuing a payment instrument without the applicable Bank of Uganda licence.
 
-The National Payment Systems Regulations, 2021 distinguish payment-system-operator, payment-service-provider and payment-instrument-issuer licensing categories. Their third-party-system classes include aggregator, integrator and gateway models.
+The National Payment Systems Regulations, 2021 distinguish payment-system-operator, payment-service-provider and payment-instrument-issuer licensing categories. Their third-party-system classes include aggregator, integrator and gateway models. The Bank of Uganda's current oversight page also lists its Revised NPS Oversight Framework (2025) and Corporate Governance Guidelines (2026) for licensed non-bank PSPs, PSOs and payment-instrument issuers; due diligence should check the current version of these instruments rather than relying only on the original Act and 2021 Regulations.
 
 **Decision:** Before any Mudaala flow accepts, aggregates, initiates, routes, holds, settles, or otherwise controls customer funds, obtain a written Uganda-qualified regulatory classification of the exact flow, contracts, merchant model, fund custody and settlement path. Do not infer exemption merely because a licensed provider processes the final transfer.
 
 Official references:
 - NPS Act: https://ulii.org/en/akn/ug/act/2020/15/eng%402023-12-31
 - NPS Regulations 2021: https://ulii.org/en/akn/ug/act/si/2021/18/eng%402021-03-05
-- BoU supervised-provider directory: https://bou.or.ug/financial_infrastructure_innovation
+- BoU supervised-provider directory, Revised Oversight Framework (2025) and Corporate Governance Guidelines (2026): https://bou.or.ug/financial_infrastructure_innovation
+- BoU Revised NPS Oversight Framework (2025): https://bou.or.ug/uploads/Revised_BOU_National_Payment_Systems_Oversight_Framework_2025_698b3e9745.pdf
 - BoU licensing FAQs: https://bou.or.ug/uploads/Frequently_asked_Questions_on_the_NPS_ACT_2020_and_the_NPS_Regulations_2021_5818aec7f5.pdf
 
 ## 3. Provider discovery starting point
 
-The Bank of Uganda's supervised-provider directory currently lists, among others:
-- Airtel Mobile Commerce Uganda Limited.
-- MTN Mobile Money Uganda Limited.
-- Micropay Uganda Limited.
+The Bank of Uganda's supervised-provider directory (checked 2026-11-27) currently lists, among others:
 
-The directory is a starting point, not an endorsement, integration recommendation or proof that a specific service/contract fits Mudaala's intended role. At contracting time, verify:
+| Legal entity | Directory authorisations/classes shown |
+|---|---|
+| Airtel Mobile Commerce Uganda Limited | Payment Service Provider and Payment System Operator; Class A (Large Electronic Money Issuer) and Class A (Large Funds Transfer) |
+| MTN Mobile Money Uganda Limited | Payment System Operator and Payment Service Provider; Class A (Large Funds Transfer) and Class A (Large Electronic Money Issuer) |
+| Micropay Uganda Limited | Payment System Operator and Payment Service Provider; Class A (Small Funds Transfer) and Class A (Small Electronic Money Issuer) |
+
+The directory is a starting point, not an endorsement, integration recommendation or proof that a specific API, sub-merchant arrangement or settlement contract fits Mudaala's intended role. At contracting time, verify:
 - Exact legal entity and current licence/authorisation.
 - Permitted licence class and approved service scope.
 - Merchant onboarding, KYC and eligibility.
