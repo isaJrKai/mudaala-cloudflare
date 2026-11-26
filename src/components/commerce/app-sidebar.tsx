@@ -26,7 +26,7 @@ export function AppSidebar() {
     { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
     { name: 'account', label: 'Shop profile', icon: <Store aria-hidden /> },
-    { name: 'enquiries', label: 'Enquiries', icon: <MessageSquare aria-hidden /> },
+    { name: 'enquiries', label: 'Conversations', icon: <MessageSquare aria-hidden /> },
     { name: 'partnerships', label: 'Partnerships', icon: <Handshake aria-hidden /> },
     { name: 'mvps', label: 'MVP programme', icon: <Megaphone aria-hidden /> },
     { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
