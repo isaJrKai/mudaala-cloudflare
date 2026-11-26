@@ -449,11 +449,11 @@ export default async function AdPage({ params }: Params) {
             <SafetyCard />
           </div>
           {listing.type === 'OFFER' ? <>
-            <h2 className="mt-4 text-sm font-semibold">Ask the seller about this product</h2>
+            <h2 className="mt-4 text-sm font-semibold">Ask the shop about this product</h2>
             <p className="mt-1 text-sm text-muted-foreground">Send a private message through Mudaala. The shop can reply when they are back online.</p>
             <Button asChild className="press mt-3 h-11 w-full gap-1.5 text-[15px]">
               <a href={`/#/listing/${encodeURIComponent(listing.id)}`}>
-                <MessageCircle className="size-4" aria-hidden /> Message seller
+                <MessageCircle className="size-4" aria-hidden /> Ask the shop
               </a>
             </Button>
           </> : <h2 className="mt-4 text-sm font-semibold">{copy.listing.contact(shopDisplayName)}</h2>}

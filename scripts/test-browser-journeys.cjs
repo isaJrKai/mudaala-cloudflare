@@ -454,11 +454,11 @@ async function verifyListingLifecycle(browser) {
 
     // Public product pages now route buyers into Mudaala's native enquiry
     // experience instead of exposing direct phone/WhatsApp contact actions.
-    const enquiryLink = page.getByRole('link', { name: 'Message seller', exact: true });
+    const enquiryLink = page.getByRole('link', { name: 'Ask the shop', exact: true });
     await enquiryLink.waitFor({ state: 'visible', timeout });
     const enquiryHref = await enquiryLink.getAttribute('href');
     if (enquiryHref !== '/#/listing/' + encodeURIComponent(publicListingId)) {
-      throw new Error('Public Message seller action did not point to the matching Mudaala listing: ' + enquiryHref);
+      throw new Error('Public Ask the shop action did not point to the matching Mudaala listing: ' + enquiryHref);
     }
     if (await page.getByRole('button', { name: 'Show number', exact: true }).count()) {
       throw new Error('Public product page must not expose the legacy Show number action');
@@ -477,7 +477,7 @@ async function verifyListingLifecycle(browser) {
     await shopLink.click();
     await page.waitForFunction(() => window.location.hash.startsWith('#/shop/'), null, { timeout });
     await page.goBack({ waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.getByRole('link', { name: 'Message seller', exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('link', { name: 'Ask the shop', exact: true }).waitFor({ state: 'visible', timeout });
 
     // The gallery journey deliberately switches to a phone viewport. Restore
     // desktop width before testing the featured-shop rail, which is hidden on phones.

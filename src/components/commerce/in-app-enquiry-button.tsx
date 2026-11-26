@@ -2,6 +2,12 @@
 
 import { useState } from 'react'
 import { MessageCircle } from 'lucide-react'
+
+const QUICK_PROMPTS = [
+  'Is this still available?',
+  'Can you share more details?',
+  'Can I arrange collection?',
+] as const
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -25,7 +31,7 @@ export function InAppEnquiryButton({
   variantId,
   shopName,
   initialMessage,
-  label = 'Message seller',
+  label = 'Ask the shop',
   className,
   variant = 'outline',
 }: Props) {
@@ -80,9 +86,9 @@ export function InAppEnquiryButton({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Message {shopName}</DialogTitle>
+            <DialogTitle>Ask about this product</DialogTitle>
             <DialogDescription>
-              Your message goes straight to the shop&apos;s Mudaala Enquiries inbox. The seller can reply when they are back online.
+              Your enquiry goes to {shopName}&apos;s Mudaala Enquiries inbox with this product attached. You can continue the conversation from Messages.
             </DialogDescription>
           </DialogHeader>
           <Textarea
@@ -91,8 +97,16 @@ export function InAppEnquiryButton({
             rows={5}
             maxLength={1200}
             placeholder="Write your message to the seller…"
+            aria-label="Your enquiry"
             autoFocus
           />
+          <div className="flex flex-wrap gap-2" aria-label="Suggested questions">
+            {QUICK_PROMPTS.map((prompt) => (
+              <Button key={prompt} type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => setDraft(prompt)} disabled={sending}>
+                {prompt}
+              </Button>
+            ))}
+          </div>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={sending}>Cancel</Button>

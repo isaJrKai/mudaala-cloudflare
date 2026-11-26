@@ -2,7 +2,7 @@
 
 // The shop - a seller's own space on Mudaala. Everything a buyer needs to trust
 // them and browse their catalogue: who they are, where they are, when
-// they are open, a call/WhatsApp button, and every active listing they run.
+// they are open, how to enquire about a product, and secondary direct-contact options.
 // Buyers never sign in to see any of this.
 // The shop's identity code (MD-XXXX) and its printable QR poster live here
 // too - the poster is the seller's tool for pulling walk-up customers onto
@@ -274,9 +274,17 @@ export function ShopView({ id }: { id: string }) {
             ) : null}
             {!isOwner ? (
               <div className="mt-3 space-y-3">
+                {shop.activeCount > 0 ? (
+                  <>
+                    <a href="#shop-catalogue" className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      Browse products to ask the shop
+                    </a>
+                    <p className="text-xs leading-relaxed text-muted-foreground">Choose a product below to send a private enquiry. Your conversation stays attached to that item in Mudaala Messages.</p>
+                  </>
+                ) : null}
                 <div className="flex flex-wrap items-center gap-2">
-                  <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold text-foreground hover:bg-secondary"><Phone className="size-3.5" aria-hidden />Call</a>
-                  <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#176b45] px-3 text-xs font-semibold text-white hover:bg-[#125638]"><WhatsAppIcon className="size-4" />WhatsApp</a>
+                  <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`} className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium text-foreground hover:bg-secondary"><WhatsAppIcon className="size-4" />Prefer WhatsApp?</a>
+                  <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"><Phone className="size-3.5" aria-hidden />Call</a>
                   {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
@@ -298,9 +306,10 @@ export function ShopView({ id }: { id: string }) {
       </section>
 
       {/* Products lead the shopfront; secondary shop content follows below. */}
-      <section aria-label="Shop catalogue" className="space-y-3">
+      <section id="shop-catalogue" aria-label="Shop catalogue" className="space-y-3">
         <div>
           <h2 className="text-lg font-semibold">Products <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{shop.activeCount}</span></h2>
+          <p className="mt-1 text-sm text-muted-foreground">Open a product to ask the shop through Mudaala Enquiries.</p>
           {/* The platform's position, in one line: we host, we never set the
               price. It reads as trust in the seller. */}
           

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import QRCode from 'react-qr-code'
-import { Handshake, Package, Store, Copy } from 'lucide-react'
+import { Megaphone, Package, Store, Copy } from 'lucide-react'
 import { apiGet, apiPost, apiPatch, type Listing } from '@/lib/client'
 import { useSession } from '@/hooks/use-session'
 import { useAppStore } from '@/lib/store'
@@ -194,7 +194,7 @@ export function MvpsView() {
       <header className="border-b border-border/70 pb-4">
         <button type="button" onClick={() => navigate({ name: 'browse' })} className="mb-3 text-sm text-muted-foreground hover:text-foreground">Back to Explore</button>
         <div className="flex items-start gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Handshake className="size-5" aria-hidden /></span>
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Megaphone className="size-5" aria-hidden /></span>
           <div><p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">Mudaala partner network</p><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Become an MVP</h1><p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">MVP means Most Valuable Partner. Recommend products from Mudaala shops and earn a reward on genuine completed sales. No stock purchase or joining fee.</p></div>
         </div>
       </header>
