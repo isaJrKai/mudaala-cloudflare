@@ -10,13 +10,14 @@ export async function GET() {
       where: { programmeId: programme.id },
       include: {
         retailer: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true, phone: true, county: true, area: true, description: true } } } },
+        conversation: { select: { id: true } },
         events: { orderBy: { createdAt: 'asc' } },
       },
       orderBy: { submittedAt: 'desc' },
       take: 100,
     })
     return jsonOk({ applications: applications.map((application) => ({
-      id: application.id, status: application.status,
+      id: application.id, status: application.status, conversationId: application.conversation?.id ?? null,
       businessName: application.businessNameSnapshot,
       businessPhone: application.businessPhoneSnapshot,
       businessArea: application.businessAreaSnapshot,
