@@ -14,6 +14,7 @@ export async function GET() {
           },
         },
         partnership: true,
+        conversation: { select: { id: true } },
         events: { where: { visibility: 'PUBLIC' }, orderBy: { createdAt: 'asc' } },
       },
       orderBy: { submittedAt: 'desc' },
@@ -97,7 +98,7 @@ export async function GET() {
         ? offeredProducts
         : []
       return {
-        id: application.id, status: application.status,
+        id: application.id, status: application.status, conversationId: application.conversation?.id ?? null,
         businessName: application.businessNameSnapshot,
         submittedAt: application.submittedAt, decidedAt: application.decidedAt,
         answers: answerRows,
