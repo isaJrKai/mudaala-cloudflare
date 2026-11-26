@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Phone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -72,6 +72,10 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [draftRequestId, setDraftRequestId] = useState<string | null>(null)
   const [messageCursor, setMessageCursor] = useState<string | null>(null)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
+  const selectedIdRef = useRef(selectedId)
+  const userIdRef = useRef(userId)
+  selectedIdRef.current = selectedId
+  userIdRef.current = userId
 
   // Load the current account inbox. State updates happen in the asynchronous
   // response callback, and stale responses are discarded after account changes.
@@ -150,7 +154,6 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     if (!selectedId || !userId) return
     let cancelled = false
     const selectedItem = items.find((item) => item.id === selectedId)
-    setMessageCursor(null)
     const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
       ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
       : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
@@ -165,6 +168,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       .catch((err) => {
         if (cancelled) return
         setMessages([])
+        setMessageCursor(null)
         setMessagesFor({ userId, enquiryId: selectedId })
         setMessageError(err instanceof Error ? err.message : 'Could not load this conversation.')
       })
@@ -216,12 +220,15 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor: string | null }>(
         `${historyUrl}?limit=50&cursor=${encodeURIComponent(messageCursor)}`,
       )
+      if (selectedIdRef.current !== selected.id || userIdRef.current !== userId) return
       setMessages((current) => mergeMessages(current, result.messages))
       setMessageCursor(result.nextCursor)
       setMessagesFor({ userId: userId!, enquiryId: selected.id })
       setMessageError('')
     } catch (err) {
-      setMessageError(err instanceof Error ? err.message : 'Could not load earlier messages.')
+      if (selectedIdRef.current === selected.id && userIdRef.current === userId) {
+        setMessageError(err instanceof Error ? err.message : 'Could not load earlier messages.')
+      }
     } finally {
       setLoadingEarlier(false)
     }
@@ -235,12 +242,12 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     setError('')
     try {
       if (selected?.kind === 'WHOLESALE_APPLICATION') {
-        await apiFetch(`/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`, {
+        await apiFetch(`/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`, {
           method: 'POST',
           body: JSON.stringify({ message, clientMessageId: draftRequestId ?? window.crypto.randomUUID() }),
         })
       } else {
-        await apiFetch(`/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`, {
+        await apiFetch(`/api/enquiries/${encodeURIComponent(selectedId)}/messages`, {
           method: 'POST',
           body: JSON.stringify({ message }),
         })
