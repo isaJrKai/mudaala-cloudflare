@@ -57,7 +57,7 @@ export function RecentlyAddedShelf({
       </div>
 
       {query.isLoading ? (
-        <div className="-mx-1 flex gap-3 overflow-hidden px-1 pb-1" aria-label="Loading recently added products">
+        <div className="-mx-1 flex gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 scrollbar-slim" aria-label="Loading recently added products">
           {[0, 1, 2].map((item) => <div key={item} className="h-56 w-56 shrink-0 animate-pulse rounded-lg border bg-secondary/50" />)}
         </div>
       ) : query.isError ? (
