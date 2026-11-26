@@ -81,36 +81,6 @@ async function loadConversation(applicationId: string, userId: string) {
   })
 }
 
-function toThreadEntries(
-  messages: Array<{ id: string; body: string; senderUserId: string; createdAt: Date }>,
-  events: Array<{ id: string; eventType: string; message: string | null; createdAt: Date }>,
-  retailerId: string,
-) {
-  const entries = [
-    ...messages.map((message) => ({
-      id: message.id,
-      senderType: message.senderUserId === retailerId ? 'SHOPPER' as const : 'MERCHANT' as const,
-      body: message.body,
-      deliveryStatus: 'SENT',
-      createdAt: message.createdAt,
-      kind: 'MESSAGE' as const,
-    })),
-    ...events.map((event) => ({
-      id: 'event:' + event.id,
-      senderType: 'SYSTEM' as const,
-      body: event.message || event.eventType.replace(/_/g, ' ').toLowerCase(),
-      deliveryStatus: 'SENT',
-      createdAt: event.createdAt,
-      kind: 'EVENT' as const,
-    })),
-  ]
-  return entries.sort((a, b) => {
-    const time = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    if (time !== 0) return time
-    return a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id)
-  })
-}
-
 export async function GET(request: Request, context: Context) {
   return route(async () => {
     const user = await requireUser()
