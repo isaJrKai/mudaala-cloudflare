@@ -42,12 +42,17 @@ export async function POST(request: Request, context: Context) {
         data: { status: acceptedStatus, acceptedTermsAt: acceptedAt },
         select: { id: true, status: true, acceptedTermsAt: true },
       })
-      await tx.retailerApplicationEvent.create({
+      const publicEvent = await tx.retailerApplicationEvent.create({
         data: {
           applicationId, actorId: retailer.id,
           eventType: 'WHOLESALE_TERMS_ACCEPTED',
           message: 'Retailer accepted the supplier’s stated prices, order minimums and prepaid terms.',
         },
+        select: { createdAt: true },
+      })
+      await tx.wholesaleConversation.update({
+        where: { applicationId },
+        data: { lastMessageAt: publicEvent.createdAt },
       })
       await tx.notification.create({
         data: {
