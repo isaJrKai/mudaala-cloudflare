@@ -97,6 +97,11 @@ model User {
   retailerApplications RetailerApplication[] @relation("RetailerApplicationRetailer")
   wholesalePartnerships WholesalePartnership[] @relation("WholesalePartnershipRetailer")
   retailerApplicationEvents RetailerApplicationEvent[] @relation("RetailerApplicationEventActor")
+  createdConversations Conversation[] @relation("ConversationCreator")
+  ownedShopConversations Conversation[] @relation("ConversationShopOwner")
+  shopperConversations Conversation[] @relation("ConversationShopper")
+  conversationParticipants ConversationParticipant[]
+  conversationMessages ConversationMessage[] @relation("ConversationMessageSender")
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -730,6 +735,7 @@ model RetailerApplication {
   decidedAt             DateTime?
   events                RetailerApplicationEvent[]
   partnership           WholesalePartnership?
+  conversation          Conversation?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -1216,6 +1222,7 @@ model Enquiry {
   merchant           User     @relation("EnquiryMerchant", fields: [merchantId], references: [id], onDelete: Cascade)
   shopper            User?    @relation("EnquiryShopper", fields: [shopperId], references: [id], onDelete: SetNull)
   messages           EnquiryMessage[]
+  conversation       Conversation?
 
   @@index([merchantId, status, lastMessageAt])
   @@index([shopperId, status, lastMessageAt])
@@ -1244,6 +1251,7 @@ model EnquiryMessage {
   createdAt     DateTime @default(now())
   enquiry       Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
   sender        User?    @relation("EnquiryMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
+  conversationMessage ConversationMessage?
 
   @@index([enquiryId, createdAt])
   @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil], map: "EnquiryMessage_delivery_retry_idx")
@@ -1268,6 +1276,76 @@ model EnquiryContactToken {
   @@index([listingId, expiresAt])
   @@index([shopperId, expiresAt])
   @@index([merchantId, expiresAt])
+}
+
+ 
+// One private conversation abstraction shared by product enquiries, shop-level
+// questions and supplier application/partnership threads. Context is explicit;
+// MVPs are deliberately not participants in private buyer conversations.
+model Conversation {
+  id                   String   @id @default(cuid())
+  kind                 String   // PRODUCT_ENQUIRY | SHOP | WHOLESALE_APPLICATION
+  status               String   @default("OPEN") // OPEN | RESOLVED | CLOSED | ARCHIVED
+  createdById          String
+  createdBy            User     @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  // SHOP conversations are unique per shop/buyer pair. Other kinds leave both null.
+  shopOwnerId          String?
+  shopOwner            User?    @relation("ConversationShopOwner", fields: [shopOwnerId], references: [id], onDelete: Cascade)
+  shopperId            String?
+  shopper              User?    @relation("ConversationShopper", fields: [shopperId], references: [id], onDelete: Cascade)
+  enquiryId            String?  @unique
+  enquiry              Enquiry? @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  retailerApplicationId String? @unique
+  retailerApplication  RetailerApplication? @relation(fields: [retailerApplicationId], references: [id], onDelete: Cascade)
+  lastMessageAt        DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  participants         ConversationParticipant[]
+  messages             ConversationMessage[]
+
+  @@unique([shopOwnerId, shopperId])
+  @@index([createdById, lastMessageAt])
+  @@index([shopOwnerId, lastMessageAt])
+  @@index([shopperId, lastMessageAt])
+  @@index([lastMessageAt])
+}
+
+model ConversationParticipant {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String   // MERCHANT | SHOPPER | WHOLESALER | RETAILER
+  joinedAt       DateTime @default(now())
+  lastReadAt     DateTime?
+  mutedAt        DateTime?
+  leftAt         DateTime?
+  createdAt      DateTime @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId, leftAt, lastReadAt])
+  @@index([conversationId, joinedAt])
+}
+
+// ConversationMessage is the canonical in-app history. Product enquiry messages
+// optionally link to EnquiryMessage, which remains the Telegram delivery outbox
+// and authoritative external transport status. Guest Telegram senders stay null.
+model ConversationMessage {
+  id                     String   @id @default(cuid())
+  conversationId         String
+  conversation           Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderUserId           String?
+  sender                 User?    @relation("ConversationMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
+  senderType             String   // MERCHANT | SHOPPER | WHOLESALER | RETAILER | SYSTEM
+  messageType            String   @default("TEXT") // TEXT | SYSTEM
+  body                   String
+  legacyEnquiryMessageId String?  @unique
+  legacyEnquiryMessage   EnquiryMessage? @relation(fields: [legacyEnquiryMessageId], references: [id], onDelete: SetNull)
+  createdAt              DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([senderUserId, createdAt])
 }
 
 
