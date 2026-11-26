@@ -46,6 +46,11 @@ export async function POST(request: Request) {
     const processingThumbnailKey = thumbnailKey ? `processing/${randomBytes(16).toString('hex')}.webp` : null
     const quarantineBucket = process.env.STORAGE_QUARANTINE_BUCKET?.trim() || 'mudaala-photo-quarantine'
 
+    const discardProcessingObjects = async () => {
+      const keys = [processingKey, processingThumbnailKey].filter((value): value is string => Boolean(value))
+      await Promise.all(keys.map((objectKey) => storage.discardQuarantineObject(objectKey).catch(() => undefined)))
+    }
+
     let originalMeta: { size: number; contentType: string; header: Uint8Array }
     let thumbnailMeta: { size: number; contentType: string; header: Uint8Array } | null = null
     try {
@@ -75,25 +80,29 @@ export async function POST(request: Request) {
       }
     } catch (error) {
       await storage.discardQuarantineObject(key).catch(() => undefined)
-      await storage.discardQuarantineObject(processingKey).catch(() => undefined)
       if (thumbnailKey) await storage.discardQuarantineObject(thumbnailKey).catch(() => undefined)
-      if (processingThumbnailKey) await storage.discardQuarantineObject(processingThumbnailKey).catch(() => undefined)
+      await discardProcessingObjects()
       console.error('[upload] image metadata sanitization failed:', error instanceof Error ? error.name : 'unknown')
       throw new ApiError(503, 'Photo processing is temporarily unavailable. Please choose the photo again later.')
     }
 
     // Moderation receives a 60-second read URL for a private object. No image
     // bytes are base64-encoded or processed inside the Worker.
-    const originalReadUrl = await storage.createSignedObjectUrl(quarantineBucket, processingKey, 'GET', 60)
-    const moderation = await moderateImageUrl(originalReadUrl)
+    let moderation
+    try {
+      const originalReadUrl = await storage.createSignedObjectUrl(quarantineBucket, processingKey, 'GET', 60)
+      moderation = await moderateImageUrl(originalReadUrl)
+    } catch (error) {
+      await discardProcessingObjects()
+      console.error('[upload] image moderation request failed:', error instanceof Error ? error.name : 'unknown')
+      throw new ApiError(503, 'Photo safety checks are temporarily unavailable. Please try again later.')
+    }
     if (moderation.status === 'blocked') {
-      await storage.discardQuarantineObject(processingKey).catch(() => undefined)
-      if (thumbnailKey) await storage.discardQuarantineObject(processingThumbnailKey!).catch(() => undefined)
+      await discardProcessingObjects()
       throw new ApiError(400, 'This photo is not allowed on Mudaala. Please choose another photo.')
     }
     if (moderation.status !== 'safe') {
-      await storage.discardQuarantineObject(processingKey).catch(() => undefined)
-      if (thumbnailKey) await storage.discardQuarantineObject(processingThumbnailKey!).catch(() => undefined)
+      await discardProcessingObjects()
       console.error('[upload] image moderation unavailable', {
         status: moderation.status,
         providerStatus: moderation.status === 'unavailable' ? moderation.providerStatus : undefined,
@@ -106,11 +115,17 @@ export async function POST(request: Request) {
     }
 
     if (thumbnailKey) {
-      const thumbnailReadUrl = await storage.createSignedObjectUrl(quarantineBucket, processingThumbnailKey!, 'GET', 60)
-      const thumbnailModeration = await moderateImageUrl(thumbnailReadUrl)
+      let thumbnailModeration
+      try {
+        const thumbnailReadUrl = await storage.createSignedObjectUrl(quarantineBucket, processingThumbnailKey!, 'GET', 60)
+        thumbnailModeration = await moderateImageUrl(thumbnailReadUrl)
+      } catch (error) {
+        await discardProcessingObjects()
+        console.error('[upload] thumbnail moderation request failed:', error instanceof Error ? error.name : 'unknown')
+        throw new ApiError(503, 'Photo safety checks are temporarily unavailable. Please try again later.')
+      }
       if (thumbnailModeration.status !== 'safe') {
-        await storage.discardQuarantineObject(processingKey).catch(() => undefined)
-        await storage.discardQuarantineObject(processingThumbnailKey!).catch(() => undefined)
+        await discardProcessingObjects()
         if (thumbnailModeration.status === 'blocked') {
           throw new ApiError(400, 'The photo preview is not allowed on Mudaala. Please choose the photo again.')
         }
@@ -131,6 +146,7 @@ export async function POST(request: Request) {
     try {
       url = await storage.promoteQuarantineObject(processingKey, publicKey, expectedMime)
     } catch (error) {
+      await discardProcessingObjects()
       console.error('[upload] approved photo could not be published:', error instanceof Error ? error.name : 'unknown')
       throw new ApiError(502, 'The photo could not be stored right now. Please try again.')
     }
