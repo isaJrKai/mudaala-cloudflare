@@ -41,7 +41,7 @@ type ProgrammeDraft = {
 }
 
 type Application = {
-  id: string; status: string; businessName: string; businessPhone: string; businessArea: string | null
+  id: string; conversationId: string | null; status: string; businessName: string; businessPhone: string; businessArea: string | null
   submittedAt: string; answers: Array<{ criterionId: string; response: string }>
   informationRequest: string | null; decisionReason: string | null
   retailer: { id: string; name: string; profile: { businessName: string | null; phone: string | null; county: string | null; area: string | null; description: string | null } | null }
@@ -53,7 +53,7 @@ type PublicProgramme = {
   products: Array<{ listingId: string; title: string; category: string; photo: string | null }>
 }
 type RetailerApplication = {
-  id: string; status: string; submittedAt: string; answers: Array<{ criterionId: string; response: string }>
+  id: string; conversationId: string | null; status: string; submittedAt: string; answers: Array<{ criterionId: string; response: string }>
   informationRequest: string | null; decisionReason: string | null; reapplyAt: string | null
   supplier: { id: string; name: string; phone: string | null; whatsapp: string | null; county: string | null; area: string | null; photoUrl: string | null }
   programme: {
@@ -453,7 +453,10 @@ export function PartnershipsView() {
           <div className="rounded-2xl border bg-card p-4 sm:p-5">
             {selectedIncoming ? (
               <div className="space-y-4">
-                <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Retailer application</p><h2 className="mt-1 text-xl font-semibold">{selectedIncoming.businessName}</h2><p className="mt-1 text-sm text-muted-foreground">{selectedIncoming.businessArea || 'Location not supplied'} · {selectedIncoming.businessPhone}</p></div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Retailer application</p><h2 className="mt-1 text-xl font-semibold">{selectedIncoming.businessName}</h2><p className="mt-1 text-sm text-muted-foreground">{selectedIncoming.businessArea || 'Location not supplied'} · {selectedIncoming.businessPhone}</p></div>
+                  {selectedIncoming.conversationId ? <Button variant="outline" size="sm" onClick={() => navigate({ name: 'enquiries', id: selectedIncoming.conversationId! })}>Message retailer</Button> : null}
+                </div>
                 <div className="space-y-2 rounded-xl bg-secondary/35 p-3"><h3 className="text-sm font-semibold">Application answers</h3>
                   {selectedIncoming.answers.map((answer) => {
                     const criterion = programme?.criteria.find((item) => item.id === answer.criterionId)
@@ -527,6 +530,7 @@ export function PartnershipsView() {
 }
 
 function RetailerRelationshipCard({ application, onUpdated }: { application: RetailerApplication; onUpdated: () => void }) {
+  const { navigate } = useAppStore()
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -582,7 +586,10 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
           <span className="flex size-11 items-center justify-center overflow-hidden rounded-xl bg-secondary">{application.supplier.photoUrl ? <img src={application.supplier.photoUrl} alt="" className="size-full object-cover" /> : <Store className="size-5 text-muted-foreground" aria-hidden />}</span>
           <div><h3 className="font-semibold">{application.supplier.name}</h3><p className="text-xs text-muted-foreground">{application.programme.title} · {status}</p></div>
         </div>
-        <span className="text-xs text-muted-foreground">{new Date(application.submittedAt).toLocaleDateString()}</span>
+        <div className="flex items-center gap-2">
+          {application.conversationId ? <Button size="sm" variant="outline" onClick={() => navigate({ name: 'messages', id: application.conversationId! })}>Message supplier</Button> : null}
+          <span className="text-xs text-muted-foreground">{new Date(application.submittedAt).toLocaleDateString()}</span>
+        </div>
       </div>
       {application.informationRequest ? <div className="mt-4 rounded-xl bg-secondary/40 p-3"><p className="text-xs font-semibold">Information requested</p><p className="mt-1 text-sm">{application.informationRequest}</p></div> : null}
 
