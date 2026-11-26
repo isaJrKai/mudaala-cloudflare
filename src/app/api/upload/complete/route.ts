@@ -1,4 +1,5 @@
 // Finalize an uploaded photo only after checking ownership, stored metadata and moderation.
+import { randomBytes } from 'node:crypto'
 import { ApiError, route, jsonOk, requireSeller } from '@/lib/api'
 import { moderateImageUrl } from '@/lib/image-moderation'
 import { chooseStorage, S3Storage } from '@/lib/storage'
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
     const extension = match[3] as keyof typeof EXT_TO_MIME
     const expectedMime = EXT_TO_MIME[extension]
     const thumbnailKey = hasThumbnail ? `${prefix}${id}-t.thumb.webp` : null
+    const processingKey = `processing/${randomBytes(16).toString('hex')}.${extension}`
+    const processingThumbnailKey = thumbnailKey ? `processing/${randomBytes(16).toString('hex')}.webp` : null
     const quarantineBucket = process.env.STORAGE_QUARANTINE_BUCKET?.trim() || 'mudaala-photo-quarantine'
 
     let originalMeta: { size: number; contentType: string; header: Uint8Array }
@@ -66,27 +69,31 @@ export async function POST(request: Request) {
     // Re-read and sanitize the private objects before moderation or publication.
     // A metadata-strip failure is fail-closed: the original remains private and is discarded.
     try {
-      await storage.sanitizeQuarantineObject(key, extension, MAX_BYTES)
-      if (thumbnailKey) await storage.sanitizeQuarantineObject(thumbnailKey, 'webp', THUMBNAIL_MAX_BYTES)
+      await storage.sanitizeQuarantineObject(key, processingKey, extension, MAX_BYTES)
+      if (thumbnailKey && processingThumbnailKey) {
+        await storage.sanitizeQuarantineObject(thumbnailKey, processingThumbnailKey, 'webp', THUMBNAIL_MAX_BYTES)
+      }
     } catch (error) {
       await storage.discardQuarantineObject(key).catch(() => undefined)
+      await storage.discardQuarantineObject(processingKey).catch(() => undefined)
       if (thumbnailKey) await storage.discardQuarantineObject(thumbnailKey).catch(() => undefined)
+      if (processingThumbnailKey) await storage.discardQuarantineObject(processingThumbnailKey).catch(() => undefined)
       console.error('[upload] image metadata sanitization failed:', error instanceof Error ? error.name : 'unknown')
       throw new ApiError(503, 'Photo processing is temporarily unavailable. Please choose the photo again later.')
     }
 
     // Moderation receives a 60-second read URL for a private object. No image
     // bytes are base64-encoded or processed inside the Worker.
-    const originalReadUrl = await storage.createSignedObjectUrl(quarantineBucket, key, 'GET', 60)
+    const originalReadUrl = await storage.createSignedObjectUrl(quarantineBucket, processingKey, 'GET', 60)
     const moderation = await moderateImageUrl(originalReadUrl)
     if (moderation.status === 'blocked') {
-      await storage.discardQuarantineObject(key).catch(() => undefined)
-      if (thumbnailKey) await storage.discardQuarantineObject(thumbnailKey).catch(() => undefined)
+      await storage.discardQuarantineObject(processingKey).catch(() => undefined)
+      if (thumbnailKey) await storage.discardQuarantineObject(processingThumbnailKey!).catch(() => undefined)
       throw new ApiError(400, 'This photo is not allowed on Mudaala. Please choose another photo.')
     }
     if (moderation.status !== 'safe') {
-      await storage.discardQuarantineObject(key).catch(() => undefined)
-      if (thumbnailKey) await storage.discardQuarantineObject(thumbnailKey).catch(() => undefined)
+      await storage.discardQuarantineObject(processingKey).catch(() => undefined)
+      if (thumbnailKey) await storage.discardQuarantineObject(processingThumbnailKey!).catch(() => undefined)
       console.error('[upload] image moderation unavailable', {
         status: moderation.status,
         providerStatus: moderation.status === 'unavailable' ? moderation.providerStatus : undefined,
@@ -99,11 +106,11 @@ export async function POST(request: Request) {
     }
 
     if (thumbnailKey) {
-      const thumbnailReadUrl = await storage.createSignedObjectUrl(quarantineBucket, thumbnailKey, 'GET', 60)
+      const thumbnailReadUrl = await storage.createSignedObjectUrl(quarantineBucket, processingThumbnailKey!, 'GET', 60)
       const thumbnailModeration = await moderateImageUrl(thumbnailReadUrl)
       if (thumbnailModeration.status !== 'safe') {
-        await storage.discardQuarantineObject(key).catch(() => undefined)
-        await storage.discardQuarantineObject(thumbnailKey).catch(() => undefined)
+        await storage.discardQuarantineObject(processingKey).catch(() => undefined)
+        await storage.discardQuarantineObject(processingThumbnailKey!).catch(() => undefined)
         if (thumbnailModeration.status === 'blocked') {
           throw new ApiError(400, 'The photo preview is not allowed on Mudaala. Please choose the photo again.')
         }
@@ -122,7 +129,7 @@ export async function POST(request: Request) {
     const publicKey = `photos/${id}${hasThumbnail ? '-t' : ''}.${extension}`
     let url: string
     try {
-      url = await storage.promoteQuarantineObject(key, publicKey, expectedMime)
+      url = await storage.promoteQuarantineObject(processingKey, publicKey, expectedMime)
     } catch (error) {
       console.error('[upload] approved photo could not be published:', error instanceof Error ? error.name : 'unknown')
       throw new ApiError(502, 'The photo could not be stored right now. Please try again.')
@@ -130,10 +137,10 @@ export async function POST(request: Request) {
 
     if (thumbnailKey) {
       try {
-        await storage.promoteQuarantineObject(thumbnailKey, `photos/${id}-t.thumb.webp`, 'image/webp')
+        await storage.promoteQuarantineObject(processingThumbnailKey!, `photos/${id}-t.thumb.webp`, 'image/webp')
       } catch (error) {
         // The original remains valid; listing cards fall back to the full image.
-        await storage.discardQuarantineObject(thumbnailKey).catch(() => undefined)
+        await storage.discardQuarantineObject(processingThumbnailKey!).catch(() => undefined)
         console.error('[upload] thumbnail promotion failed:', error instanceof Error ? error.name : 'unknown')
       }
     }
