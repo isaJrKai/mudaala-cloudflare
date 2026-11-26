@@ -674,6 +674,16 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   const replyStateKey = 'telegram:reply-state:' + identitySuffix
   const replyState = await db.appSetting.findUnique({ where: { key: replyStateKey } })
   if (replyState) {
+    let replyStartedAt = 0
+    try {
+      const parsed = JSON.parse(replyState.value) as { startedAt?: unknown }
+      replyStartedAt = typeof parsed.startedAt === 'string' ? Date.parse(parsed.startedAt) : 0
+    } catch { /* malformed state is expired and removed */ }
+    if (!Number.isFinite(replyStartedAt) || replyStartedAt <= 0 || Date.now() - replyStartedAt > 15 * 60 * 1000) {
+      await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
+      await sendMessage(chatId, 'Your reply session expired for your security. Open Customer enquiries and choose the conversation again.', navigationKeyboard([[{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }]]))
+      return
+    }
     if (!text || text.startsWith('/')) {
       if (text.startsWith('/')) await db.appSetting.deleteMany({ where: { key: replyStateKey } })
       else {
@@ -725,6 +735,16 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   const searchStateKey = 'telegram:search-state:' + identitySuffix
   const searchState = await db.appSetting.findUnique({ where: { key: searchStateKey } })
   if (searchState) {
+    let searchStartedAt = 0
+    try {
+      const parsed = JSON.parse(searchState.value) as { startedAt?: unknown }
+      searchStartedAt = typeof parsed.startedAt === 'string' ? Date.parse(parsed.startedAt) : 0
+    } catch { /* malformed state is expired and removed */ }
+    if (!Number.isFinite(searchStartedAt) || searchStartedAt <= 0 || Date.now() - searchStartedAt > 10 * 60 * 1000) {
+      await db.appSetting.deleteMany({ where: { key: searchStateKey, value: searchState.value } })
+      await sendMessage(chatId, 'Your search prompt expired. Start a new search from the menu.', navigationKeyboard([[{ text: 'Find products', callback_data: 'menu:search' }]]))
+      return
+    }
     if (text.startsWith('/')) {
       await db.appSetting.deleteMany({ where: { key: searchStateKey } })
     } else if (text) {
