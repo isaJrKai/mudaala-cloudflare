@@ -2150,7 +2150,7 @@ async function main() {
     ok(
       'ad page carries the safety card before the Mudaala enquiry action',
       liveHtml.indexOf('Before you call') !== -1 &&
-        liveHtml.indexOf('Before you call') < liveHtml.indexOf('Message seller'),
+        liveHtml.indexOf('Before you call') < liveHtml.indexOf('Ask the shop'),
     )
     ok('safety card says never pay in advance', liveHtml.includes('Never pay in advance'))
     ok('ad page carries the report control', liveHtml.includes('aria-label="Report this ad"'))
