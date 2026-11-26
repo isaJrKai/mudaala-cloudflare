@@ -71,6 +71,7 @@ CREATE TABLE public."ConversationMessage" (
   "messageType" TEXT NOT NULL DEFAULT 'TEXT',
   "body" TEXT NOT NULL,
   "legacyEnquiryMessageId" TEXT,
+  "legacyRetailerApplicationEventId" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "ConversationMessage_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "ConversationMessage_senderType_check" CHECK ("senderType" IN ('MERCHANT','SHOPPER','WHOLESALER','RETAILER','SYSTEM')),
@@ -78,13 +79,15 @@ CREATE TABLE public."ConversationMessage" (
 );
 
 CREATE UNIQUE INDEX "ConversationMessage_legacyEnquiryMessageId_key" ON public."ConversationMessage"("legacyEnquiryMessageId");
+CREATE UNIQUE INDEX "ConversationMessage_legacyRetailerApplicationEventId_key" ON public."ConversationMessage"("legacyRetailerApplicationEventId");
 CREATE INDEX "ConversationMessage_conversationId_createdAt_idx" ON public."ConversationMessage"("conversationId","createdAt");
 CREATE INDEX "ConversationMessage_senderUserId_createdAt_idx" ON public."ConversationMessage"("senderUserId","createdAt");
 
 ALTER TABLE public."ConversationMessage"
   ADD CONSTRAINT "ConversationMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES public."Conversation"("id") ON DELETE CASCADE ON UPDATE CASCADE,
   ADD CONSTRAINT "ConversationMessage_senderUserId_fkey" FOREIGN KEY ("senderUserId") REFERENCES public."User"("id") ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT "ConversationMessage_legacyEnquiryMessageId_fkey" FOREIGN KEY ("legacyEnquiryMessageId") REFERENCES public."EnquiryMessage"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  ADD CONSTRAINT "ConversationMessage_legacyEnquiryMessageId_fkey" FOREIGN KEY ("legacyEnquiryMessageId") REFERENCES public."EnquiryMessage"("id") ON DELETE SET NULL ON UPDATE CASCADE,
+  ADD CONSTRAINT "ConversationMessage_legacyRetailerApplicationEventId_fkey" FOREIGN KEY ("legacyRetailerApplicationEventId") REFERENCES public."RetailerApplicationEvent"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- Backfill all existing product enquiries. Telegram-only guests remain unnamed:
 -- a merchant-only participant is created for their thread, and the raw Telegram
@@ -171,7 +174,7 @@ JOIN public."Conversation" c ON c."retailerApplicationId" = a."id"
 ON CONFLICT ("conversationId","userId") DO NOTHING;
 
 INSERT INTO public."ConversationMessage" (
-  "id","conversationId","senderUserId","senderType","messageType","body","createdAt"
+  "id","conversationId","senderUserId","senderType","messageType","body","legacyRetailerApplicationEventId","createdAt"
 )
 SELECT
   'cnvm_application_event_' || ev."id",
@@ -180,6 +183,7 @@ SELECT
   'SYSTEM',
   'SYSTEM',
   COALESCE(NULLIF(ev."message",''), ev."eventType"),
+  ev."id",
   ev."createdAt"
 FROM public."RetailerApplicationEvent" ev
 JOIN public."Conversation" c ON c."retailerApplicationId" = ev."applicationId"
