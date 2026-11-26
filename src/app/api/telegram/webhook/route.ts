@@ -633,13 +633,13 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
   }
   if (action === 'help') {
     await sendMessage(chatId,
-      'Mudaala Merchant Assistant\\n\\n' +
-      'Post a product: tap Post a product, send a clear product photo, then enter its name and price\\n' +
-      'My products: open your active listings\\n' +
-      'Customer enquiries: choose an enquiry, read the conversation and tap Reply to customer\\n' +
-      'Collections: open a collection and browse its active products\\n' +
-      'Find products: enter a few search words to browse active Mudaala listings\\n' +
-      'My shop link: open and share your public shop\\n\\n' +
+      'Mudaala Merchant Assistant\n\n' +
+      'Post a product: tap Post a product, send a clear product photo, then enter its name and price\n' +
+      'My products: open your active listings\n' +
+      'Customer enquiries: choose an enquiry, read the conversation and tap Reply to customer\n' +
+      'Collections: open a collection and browse its active products\n' +
+      'Find products: enter a few search words to browse active Mudaala listings\n' +
+      'My shop link: open and share your public shop\n\n' +
       'You can return to the main menu from any screen. You only need to type information the bot asks you for, such as product details or a customer reply.',
       shopKeyboard)
     return
