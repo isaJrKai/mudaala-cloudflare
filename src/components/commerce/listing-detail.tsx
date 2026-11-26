@@ -3,7 +3,8 @@
 import Link from 'next/link'
 // Listing detail - everything needed to act: what it looks like (photos),
 // who is selling (the named shop), how much, where (with directions for
-// pickup), and direct contact. No login needed for any of it.
+// pickup), and direct contact. Browsing stays open; sending an enquiry
+// prompts for sign-in so the conversation can be attached to the buyer.
 
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -331,17 +332,22 @@ export function ListingDetail({ id }: { id: string }) {
               </p>
             </div>
           </div>
-          {listing.type === 'OFFER' && listing.status === 'ACTIVE' && user?.id !== listing.userId ? <InAppEnquiryButton
-            listingId={listing.id}
-            variantId={selectedVariant?.id}
-            shopName={shopDisplayName}
-            initialMessage={selectedVariant
-              ? `Hello, I'm interested in ${listing.title} · ${selectedVariant.label}. Is this option available?`
-              : `Hello, I'm interested in ${listing.title}. Is it available?`}
-            label="Message seller"
-            variant="default"
-            className="press mt-3 h-11 w-full gap-1.5 text-[15px]"
-          /> : null}
+          {listing.type === 'OFFER' && listing.status === 'ACTIVE' && user?.id !== listing.userId ? (
+            <div className="mt-3">
+              <InAppEnquiryButton
+                listingId={listing.id}
+                variantId={selectedVariant?.id}
+                shopName={shopDisplayName}
+                initialMessage={selectedVariant
+                  ? `Hello, I'm interested in ${listing.title} · ${selectedVariant.label}. Is this option available?`
+                  : `Hello, I'm interested in ${listing.title}. Is it available?`}
+                label="Ask the shop"
+                variant="default"
+                className="press h-11 w-full gap-1.5 text-[15px]"
+              />
+              <p className="mt-1.5 text-center text-xs text-muted-foreground">Your enquiry stays with this product in Mudaala Messages.</p>
+            </div>
+          ) : null}
 
           {listing.status !== 'ACTIVE' ? (
             <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
