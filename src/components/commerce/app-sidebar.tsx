@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, PanelsTopLeft, Handshake, LifeBuoy } from 'lucide-react'
+import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, PanelsTopLeft, Handshake, LifeBuoy, Megaphone } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
@@ -28,7 +28,7 @@ export function AppSidebar() {
     { name: 'account', label: 'Shop profile', icon: <Store aria-hidden /> },
     { name: 'enquiries', label: 'Enquiries', icon: <MessageSquare aria-hidden /> },
     { name: 'partnerships', label: 'Partnerships', icon: <Handshake aria-hidden /> },
-    { name: 'mvps', label: 'MVP programme', icon: <Handshake aria-hidden /> },
+    { name: 'mvps', label: 'MVP programme', icon: <Megaphone aria-hidden /> },
     { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
   ]
 
