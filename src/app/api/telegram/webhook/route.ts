@@ -7,6 +7,7 @@ import { merchantKnowledgeAnswer } from '@/lib/telegram-merchant-kb'
 import { recordTelegramActivation } from '@/lib/telegram-merchant'
 import { telegramApiUrl } from '@/lib/telegram-api'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
+import { ensureEnquiryConversation, mirrorEnquiryMessage } from '@/lib/conversation-persistence'
 import { CATEGORY_KEYS } from '@/lib/constants'
 import { listingCreateSchema } from '@/lib/validation'
 import { publishListingForSeller } from '@/lib/listing-publisher'
@@ -458,6 +459,9 @@ async function confirmListingEnquiry(query: TelegramCallbackQuery): Promise<void
       },
       include: { messages: true },
     })
+    await ensureEnquiryConversation(tx, enquiry)
+    const firstMessage = enquiry.messages[0]
+    if (firstMessage) await mirrorEnquiryMessage(tx, { ...firstMessage, enquiryId: enquiry.id })
     return { kind: 'created' as const, enquiry, merchantChatId, listingTitle: capability.listing.title }
   }, { isolationLevel: 'Serializable' })
 
@@ -977,23 +981,28 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     }
     const enquiry = await db.enquiry.findFirst({
       where: { id: enquiryId, status: 'OPEN', buyerTelegramHash: buyerIdentityHash(telegramUserId) },
-      select: { id: true, merchantId: true, listing: { select: { title: true } } },
+      select: { id: true, merchantId: true, shopperId: true, status: true, createdAt: true, lastMessageAt: true, listing: { select: { title: true } } },
     })
     if (!enquiry) {
       await sendMessage(chatId, 'That open enquiry was not found for your Telegram account. Check the enquiry reference and try again.')
       return
     }
-    const created = await db.enquiryMessage.create({
-      data: {
-        enquiryId: enquiry.id,
-        senderType: 'SHOPPER',
-        senderUserId: null,
-        body: replyText,
-        deliveryStatus: 'PENDING',
-        nextDeliveryAt: new Date(),
-      },
+    const created = await db.$transaction(async (tx) => {
+      await ensureEnquiryConversation(tx, enquiry)
+      const legacy = await tx.enquiryMessage.create({
+        data: {
+          enquiryId: enquiry.id,
+          senderType: 'SHOPPER',
+          senderUserId: null,
+          body: replyText,
+          deliveryStatus: 'PENDING',
+          nextDeliveryAt: new Date(),
+        },
+      })
+      await mirrorEnquiryMessage(tx, { ...legacy, enquiryId: enquiry.id })
+      await tx.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: legacy.createdAt } })
+      return legacy
     })
-    await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
     const delivery = await processEnquiryMessageDelivery(created.id)
     await sendMessage(chatId, delivery.delivered
       ? 'Your reply was sent.'
@@ -1230,23 +1239,28 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
         status: 'OPEN',
         ...(isMerchant ? { merchantId: user.id } : { buyerTelegramHash: buyerIdentityHash(telegramUserId) }),
       },
-      select: { id: true, merchantId: true, buyerTelegramHash: true, listing: { select: { title: true } } },
+      select: { id: true, merchantId: true, shopperId: true, buyerTelegramHash: true, status: true, createdAt: true, lastMessageAt: true, listing: { select: { title: true } } },
     })
     if (!enquiry) {
       await sendMessage(chatId, 'That open enquiry was not found for your account. Check the enquiry reference and try again.')
       return
     }
-    const created = await db.enquiryMessage.create({
-      data: {
-        enquiryId: enquiry.id,
-        senderType: isMerchant ? 'MERCHANT' : 'SHOPPER',
-        senderUserId: isMerchant ? user.id : null,
-        body: replyText,
-        deliveryStatus: 'PENDING',
-        nextDeliveryAt: new Date(),
-      },
+    const created = await db.$transaction(async (tx) => {
+      await ensureEnquiryConversation(tx, enquiry)
+      const legacy = await tx.enquiryMessage.create({
+        data: {
+          enquiryId: enquiry.id,
+          senderType: isMerchant ? 'MERCHANT' : 'SHOPPER',
+          senderUserId: isMerchant ? user.id : null,
+          body: replyText,
+          deliveryStatus: 'PENDING',
+          nextDeliveryAt: new Date(),
+        },
+      })
+      await mirrorEnquiryMessage(tx, { ...legacy, enquiryId: enquiry.id })
+      await tx.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: legacy.createdAt } })
+      return legacy
     })
-    await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
     const delivery = await processEnquiryMessageDelivery(created.id)
     await sendMessage(chatId, delivery.delivered
       ? 'Your reply was sent.'
