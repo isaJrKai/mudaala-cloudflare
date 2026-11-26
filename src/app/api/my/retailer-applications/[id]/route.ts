@@ -1,6 +1,7 @@
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
+import { touchWholesaleConversation } from '@/lib/wholesale-conversations'
 import { retailerApplicationResponseSchema, missingRequiredAnswers } from '@/lib/wholesale-partnerships'
 
 type Context = { params: Promise<{ id: string }> }
@@ -62,12 +63,14 @@ export async function PATCH(request: Request, context: Context) {
         select: { id: true, status: true, updatedAt: true },
       })
       const eventType = isInformationRequest ? 'INFORMATION_SUBMITTED' : 'PRE_ORDER_REQUIREMENTS_COMPLETED'
-      await tx.retailerApplicationEvent.create({
+      const publicEvent = await tx.retailerApplicationEvent.create({
         data: {
           applicationId: id, actorId: retailer.id, eventType,
           message: isInformationRequest ? 'Updated application information submitted.' : 'Pre-order retailer requirements submitted.',
         },
+        select: { createdAt: true },
       })
+      await touchWholesaleConversation(tx, id, publicEvent.createdAt)
       await tx.notification.create({
         data: {
           userId: application.programme.wholesalerId,

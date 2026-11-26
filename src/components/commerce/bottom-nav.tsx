@@ -44,7 +44,7 @@ export function BottomNav() {
     { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
     { name: 'publish', label: 'Add', icon: <Plus aria-hidden /> },
-    { name: view.name === 'enquiries' ? 'enquiries' : 'account', label: view.name === 'enquiries' ? 'Enquiries' : 'Shop profile', icon: view.name === 'enquiries' ? <MessageSquare aria-hidden /> : <Store aria-hidden /> },
+    { name: view.name === 'enquiries' ? 'enquiries' : 'account', label: view.name === 'enquiries' ? 'Conversations' : 'Shop profile', icon: view.name === 'enquiries' ? <MessageSquare aria-hidden /> : <Store aria-hidden /> },
     { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
   ]
 

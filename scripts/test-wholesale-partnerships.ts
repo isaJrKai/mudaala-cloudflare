@@ -177,6 +177,65 @@ async function run() {
   const applicationId = submitted.body.application?.id
   assert.ok(applicationId, 'application id returned')
 
+  // The same application thread is visible to exactly the two parties. Neither
+  // public supplier discovery nor another retailer's account grants access.
+  const retailerInbox = await requestJson('/api/conversations?limit=40', {}, retailer.token)
+  assertStatus(retailerInbox.status, 200, 'retailer can view their unified Conversations inbox')
+  const retailerThread = retailerInbox.body.conversations.find((item: { id: string; kind: string }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
+  assert.ok(retailerThread, 'retailer sees their own wholesale application thread')
+  assert.equal(retailerThread.contextRole, 'RETAILER', 'retailer is identified as the retailer side')
+  assert.equal(retailerThread.shopName, 'Wholesale test wholesaler shop ' + suffix, 'retailer sees only the supplier business identity')
+  const retailerInboxText = JSON.stringify(retailerInbox.body)
+  assert.equal(retailerInboxText.includes('wholesalePrice'), false, 'inbox never exposes negotiated wholesale prices')
+  assert.equal(retailerInboxText.includes(wholesaler.phone), false, 'inbox never exposes supplier private phone details')
+  assert.equal(retailerInboxText.includes('retailer-only'), false, 'inbox never exposes private answers or catalogue details')
+
+  const wholesalerInbox = await requestJson('/api/conversations?limit=40', {}, wholesaler.token)
+  assertStatus(wholesalerInbox.status, 200, 'wholesaler can view their unified Conversations inbox')
+  const wholesalerThread = wholesalerInbox.body.conversations.find((item: { id: string; kind: string }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
+  assert.ok(wholesalerThread, 'wholesaler sees an application under their own programme')
+  assert.equal(wholesalerThread.contextRole, 'WHOLESALER', 'wholesaler is identified as the supplier side')
+  assert.equal(wholesalerThread.shopName, 'Wholesale test retailer shop ' + suffix, 'wholesaler sees the applying retailer business identity')
+  const outsiderInbox = await requestJson('/api/conversations?limit=40', {}, outsider.token)
+  assertStatus(outsiderInbox.status, 200, 'unrelated account can view its own inbox')
+  assert.equal(outsiderInbox.body.conversations.some((item: { id: string }) => item.id === applicationId), false, 'unrelated account cannot discover another parties thread')
+
+  const retailerThreadHistory = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, retailer.token)
+  assertStatus(retailerThreadHistory.status, 200, 'retailer can read their own supplier conversation')
+  assert.ok(retailerThreadHistory.body.messages.some((item: { senderType: string; body: string }) => item.senderType === 'SYSTEM' && item.body === 'Application submitted for review.'), 'public application workflow activity is visible in the thread')
+  const outsiderThreadHistory = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, outsider.token)
+  assertStatus(outsiderThreadHistory.status, 404, 'unrelated user cannot read the application thread')
+
+  const firstWholesaleMessage = {
+    message: 'Please confirm the first-order collection arrangement.',
+    clientMessageId: randomUUID(),
+  }
+  const firstMessage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST', body: JSON.stringify(firstWholesaleMessage),
+  }, retailer.token)
+  assertStatus(firstMessage.status, 201, 'retailer can send a private application message')
+  const retriedMessage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST', body: JSON.stringify(firstWholesaleMessage),
+  }, retailer.token)
+  assertStatus(retriedMessage.status, 200, 'retries with the same message idempotency key are accepted')
+  assert.equal(retriedMessage.body.message.id, firstMessage.body.message.id, 'message retry returns the original durable row without duplicating it')
+  const conflictingRetry = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST', body: JSON.stringify({ ...firstWholesaleMessage, message: 'Different text with the same idempotency key.' }),
+  }, retailer.token)
+  assertStatus(conflictingRetry.status, 409, 'a reused idempotency key cannot change message content')
+
+  const supplierReply = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'We will confirm collection details in the agreed offer.', clientMessageId: randomUUID() }),
+  }, wholesaler.token)
+  assertStatus(supplierReply.status, 201, 'owning wholesaler can reply to their retailer application')
+  const updatedThreadHistory = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, retailer.token)
+  assert.ok(updatedThreadHistory.body.messages.some((item: { senderType: string; body: string }) => item.senderType === 'MERCHANT' && item.body === 'We will confirm collection details in the agreed offer.'), 'retailer can read the supplier reply')
+  const outsiderSend = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST', body: JSON.stringify({ message: 'Unauthorised message', clientMessageId: randomUUID() }),
+  }, outsider.token)
+  assertStatus(outsiderSend.status, 404, 'unrelated user cannot send to the application thread')
+
   const duplicate = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id) + '/applications', {
     method: 'POST',
     body: JSON.stringify({ answers: [{ criterionId: applicationCriterion.id, response: 'We run an active retail shop.' }] }),
@@ -202,11 +261,17 @@ async function run() {
     body: JSON.stringify({
       action: 'APPROVE_WITH_CONDITIONS',
       conditionText: 'Complete the collection plan before placing your first order.',
+      internalNote: 'PRIVATE INTERNAL REVIEW NOTE — NEVER SHOW IN CONVERSATIONS',
       allowedProductIds: [listing.id, privateItem.id],
     }),
   }, wholesaler.token)
   assertStatus(conditionalApproval.status, 200, 'wholesaler can conditionally approve selected products')
   assert.equal(conditionalApproval.body.application.status, 'CONDITIONAL', 'application status records conditional approval')
+
+  const threadAfterDecision = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, retailer.token)
+  const threadTextAfterDecision = JSON.stringify(threadAfterDecision.body)
+  assert.equal(threadTextAfterDecision.includes('PRIVATE INTERNAL REVIEW NOTE'), false, 'internal reviewer notes never enter the retailer conversation')
+  assert.ok(threadAfterDecision.body.messages.some((item: { senderType: string; body: string }) => item.senderType === 'SYSTEM' && item.body.includes('approved with conditions')), 'public supplier decisions are visible in the conversation timeline')
 
   const retailerHome = await requestJson('/api/my/retailer-applications', {}, retailer.token)
   assertStatus(retailerHome.status, 200, 'retailer can view their own application status')
@@ -313,7 +378,56 @@ async function run() {
   assert.equal(wholesalerProgramme.body.programme.products[0].wholesalePrice, 9500, 'future programme rate reflects the wholesaler edit')
   assert.equal(wholesalerProgramme.body.programme.products[0].minimumQuantity, 24, 'future programme minimum reflects the wholesaler edit')
 
-  console.log('Wholesale retailer workflow passed: programme publishing, private pricing, discovery, applications, ownership, review, explicit retailer acceptance, conditional access, first-order gates and immutable agreed price snapshots.')
+  // Long-running supplier threads are paged oldest-first without losing
+  // or repeating records. Seed historical messages directly so this test
+  // stays within the shared production rate limit.
+  const conversation = await db.wholesaleConversation.findUnique({
+    where: { applicationId },
+    select: { id: true },
+  })
+  assert.ok(conversation, 'application conversation exists')
+  const historyMessages = Array.from({ length: 55 }, (_, index) => ({
+    id: randomUUID(),
+    conversationId: conversation.id,
+    senderUserId: retailer.id,
+    clientMessageId: randomUUID(),
+    body: 'Historical pagination record ' + index,
+    createdAt: new Date(Date.UTC(2026, 9, 1, 0, 0, index)),
+  }))
+  await db.wholesaleConversationMessage.createMany({ data: historyMessages })
+  const historyFirstPage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages?limit=50', {}, retailer.token)
+  assertStatus(historyFirstPage.status, 200, 'retailer can load the first bounded history page')
+  assert.equal(historyFirstPage.body.messages.length, 50, 'thread history page is capped at fifty entries')
+  assert.ok(historyFirstPage.body.nextCursor, 'long thread returns an opaque older-history cursor')
+  assert.ok(historyFirstPage.body.messages.some((item: { body: string }) => item.body === firstWholesaleMessage.message), 'latest page retains recent messages')
+  const historySecondPage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages?limit=50&cursor=' + encodeURIComponent(historyFirstPage.body.nextCursor), {}, retailer.token)
+  assertStatus(historySecondPage.status, 200, 'retailer can request earlier history with the cursor')
+  assert.ok(historySecondPage.body.messages.length > 0, 'earlier history page contains older records')
+  const firstPageIds = new Set(historyFirstPage.body.messages.map((item: { id: string }) => item.id))
+  assert.equal(historySecondPage.body.messages.some((item: { id: string }) => firstPageIds.has(item.id)), false, 'history pagination does not repeat entries across pages')
+  assert.equal(historySecondPage.body.nextCursor, null, 'final history page closes its cursor')
+  const invalidHistoryCursor = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages?cursor=invalid', {}, retailer.token)
+  assertStatus(invalidHistoryCursor.status, 400, 'malformed history cursors are rejected')
+
+  // A suspended relationship remains auditable by its original parties,
+  // but neither party can continue sending messages into the frozen agreement.
+  await db.wholesalePartnership.update({
+    where: { applicationId },
+    data: { status: 'SUSPENDED' },
+  })
+  const suspendedRetailerThread = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, retailer.token)
+  assertStatus(suspendedRetailerThread.status, 200, 'retailer can read the original conversation after suspension')
+  assert.equal(suspendedRetailerThread.body.canSend, false, 'suspension makes the thread read-only')
+  assert.ok(suspendedRetailerThread.body.messages.some((item: { body: string }) => item.body === firstWholesaleMessage.message), 'suspended conversation history is preserved')
+  const suspendedWholesalerThread = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {}, wholesaler.token)
+  assertStatus(suspendedWholesalerThread.status, 200, 'owning wholesaler can audit their suspended relationship conversation')
+  const blockedAfterSuspension = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'This should be blocked after suspension.', clientMessageId: randomUUID() }),
+  }, retailer.token)
+  assertStatus(blockedAfterSuspension.status, 409, 'suspended partnership blocks new conversation messages')
+
+  console.log('Wholesale retailer workflow passed: programme privacy, application access, unified conversations, retry-safe messaging, internal-note exclusion, explicit acceptance, immutable terms, suspension and read-only history.')
 }
 
 run().catch((error) => {

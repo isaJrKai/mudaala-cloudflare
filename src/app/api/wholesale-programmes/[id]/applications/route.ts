@@ -64,8 +64,12 @@ export async function POST(request: Request, context: Context) {
           status: 'SUBMITTED',
         },
       })
-      await tx.retailerApplicationEvent.create({
+      const submittedEvent = await tx.retailerApplicationEvent.create({
         data: { applicationId: created.id, actorId: retailer.id, eventType: 'SUBMITTED', message: 'Application submitted for review.' },
+        select: { createdAt: true },
+      })
+      await tx.wholesaleConversation.create({
+        data: { applicationId: created.id, lastMessageAt: submittedEvent.createdAt },
       })
       await tx.notification.create({
         data: {

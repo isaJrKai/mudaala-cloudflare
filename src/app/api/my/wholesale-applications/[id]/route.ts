@@ -1,6 +1,7 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
+import { touchWholesaleConversation } from '@/lib/wholesale-conversations'
 import { retailerApplicationDecisionSchema, WHOLESALE_TERMS_VERSION } from '@/lib/wholesale-partnerships'
 
 type Context = { params: Promise<{ id: string }> }
@@ -121,12 +122,14 @@ export async function PATCH(request: Request, context: Context) {
           decidedAt: ['APPROVED', 'CONDITIONAL', 'DECLINED'].includes(status) ? now : null,
         },
       })
-      await tx.retailerApplicationEvent.create({
+      const publicEvent = await tx.retailerApplicationEvent.create({
         data: {
           applicationId: application.id, actorId: wholesaler.id,
           eventType: data.action, message: publicMessage, visibility: 'PUBLIC',
         },
+        select: { createdAt: true },
       })
+      await touchWholesaleConversation(tx, application.id, publicEvent.createdAt)
       if ('internalNote' in data && data.internalNote?.trim()) {
         await tx.retailerApplicationEvent.create({
           data: {

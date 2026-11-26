@@ -171,6 +171,33 @@ async function run() {
   assertStatus(buyerThread.status, 200, 'buyer can read seller reply')
   assert.equal(buyerThread.body.messages.length, 2, 'buyer sees both messages in the shared conversation')
 
+  // Product enquiry histories use the same bounded, keyset-paged thread
+  // surface while retaining the old unpaged API response for legacy callers.
+  const legacyMessages = Array.from({ length: 55 }, (_, index) => ({
+    id: randomUUID(),
+    enquiryId: inAppEnquiryId,
+    senderType: 'SHOPPER',
+    senderUserId: shopper.id,
+    body: 'Historical enquiry message ' + index,
+    deliveryStatus: 'SENT',
+    createdAt: new Date(Date.UTC(2026, 9, 1, 0, 0, index)),
+  }))
+  await db.enquiryMessage.createMany({ data: legacyMessages })
+  const legacyHistory = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {}, shopper.token)
+  assertStatus(legacyHistory.status, 200, 'legacy product message history remains available')
+  assert.equal(legacyHistory.body.messages.length, 57, 'legacy caller keeps the existing unpaged history contract')
+  const enquiryHistoryFirstPage = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages?limit=50', {}, shopper.token)
+  assertStatus(enquiryHistoryFirstPage.status, 200, 'product enquiry returns a bounded latest history page')
+  assert.equal(enquiryHistoryFirstPage.body.messages.length, 50, 'product history page is capped at fifty entries')
+  assert.ok(enquiryHistoryFirstPage.body.nextCursor, 'long product enquiry history returns an opaque cursor')
+  const enquiryHistorySecondPage = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages?limit=50&cursor=' + encodeURIComponent(enquiryHistoryFirstPage.body.nextCursor), {}, shopper.token)
+  assertStatus(enquiryHistorySecondPage.status, 200, 'product enquiry supports loading earlier history')
+  const enquiryFirstPageIds = new Set(enquiryHistoryFirstPage.body.messages.map((item: { id: string }) => item.id))
+  assert.equal(enquiryHistorySecondPage.body.messages.some((item: { id: string }) => enquiryFirstPageIds.has(item.id)), false, 'product history pages do not repeat messages')
+  assert.equal(enquiryHistorySecondPage.body.nextCursor, null, 'last product history page has no older cursor')
+  const invalidEnquiryCursor = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages?cursor=invalid&limit=50', {}, shopper.token)
+  assertStatus(invalidEnquiryCursor.status, 400, 'malformed product history cursor is rejected')
+
   // A retry of the same server-side Telegram draft must return its original
   // listing, not create a second public listing.
   const idempotentListingData = listingCreateSchema.parse({

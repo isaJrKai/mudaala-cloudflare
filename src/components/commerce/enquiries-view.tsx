@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Phone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -11,9 +11,13 @@ import { formatPhonePretty, telLink } from '@/lib/format'
 
 type Enquiry = {
   id: string
-  status: 'OPEN' | 'RESOLVED' | 'CANCELLED'
+  kind: 'PRODUCT_ENQUIRY' | 'WHOLESALE_APPLICATION'
+  status: string
   followUpConsentAt: string | null
   role: 'MERCHANT' | 'SHOPPER'
+  contextRole: 'RETAILER' | 'WHOLESALER' | null
+  contextLabel: string
+  canSend: boolean
   listing: { id: string; title: string; status: string }
   shopName: string
   sellerPhone: string | null
@@ -23,10 +27,23 @@ type Enquiry = {
 
 type EnquiryMessage = {
   id: string
-  senderType: 'MERCHANT' | 'SHOPPER'
+  senderType: 'MERCHANT' | 'SHOPPER' | 'SYSTEM'
   body: string
   deliveryStatus: string
   createdAt: string
+  kind?: 'MESSAGE' | 'EVENT'
+}
+
+function mergeMessages(current: EnquiryMessage[], incoming: EnquiryMessage[]): EnquiryMessage[] {
+  const byId = new Map(current.map((message) => [message.id, message]))
+  for (const message of incoming) byId.set(message.id, message)
+  return [...byId.values()].sort((a, b) => {
+    const time = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    if (time !== 0) return time
+    if (a.senderType === 'SYSTEM' && b.senderType !== 'SYSTEM') return -1
+    if (b.senderType === 'SYSTEM' && a.senderType !== 'SYSTEM') return 1
+    return a.id.localeCompare(b.id)
+  })
 }
 
 function timeLabel(value: string): string {
@@ -50,16 +67,29 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [refreshing, setRefreshing] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [draftRequestId, setDraftRequestId] = useState<string | null>(null)
+  const [messageCursor, setMessageCursor] = useState<string | null>(null)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
+  const selectedIdRef = useRef(selectedId)
+  const userIdRef = useRef(userId)
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId
+    userIdRef.current = userId
+  }, [selectedId, userId])
 
   // Load the current account inbox. State updates happen in the asynchronous
   // response callback, and stale responses are discarded after account changes.
   useEffect(() => {
     if (!userId) return
     let cancelled = false
-    apiFetch<{ enquiries: Enquiry[] }>('/api/enquiries')
+    apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>('/api/conversations?limit=40')
       .then((result) => {
         if (cancelled) return
-        const accountItems = shopperOnly ? result.enquiries.filter((item) => item.role === 'SHOPPER') : result.enquiries
+        const accountItems = shopperOnly ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER') : result.conversations
+        setNextCursor(result.nextCursor)
         setItems(accountItems)
         setSelectedId((current) => current && accountItems.some((item) => item.id === current)
           ? current
@@ -82,8 +112,9 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     setRefreshing(true)
     setError('')
     try {
-      const result = await apiFetch<{ enquiries: Enquiry[] }>('/api/enquiries')
-      const accountItems = shopperOnly ? result.enquiries.filter((item) => item.role === 'SHOPPER') : result.enquiries
+      const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>('/api/conversations?limit=40')
+      const accountItems = shopperOnly ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER') : result.conversations
+      setNextCursor(result.nextCursor)
       setItems(accountItems)
       setSelectedId((current) => current && accountItems.some((item) => item.id === current)
         ? current
@@ -96,6 +127,27 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     }
   }, [userId, shopperOnly])
 
+  const loadMore = useCallback(async () => {
+    if (!userId || !nextCursor || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(
+        '/api/conversations?limit=40&cursor=' + encodeURIComponent(nextCursor),
+      )
+      const accountItems = shopperOnly ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER') : result.conversations
+      setItems((current) => {
+        const byId = new Map(current.map((item) => [item.id, item]))
+        for (const item of accountItems) byId.set(item.id, item)
+        return [...byId.values()]
+      })
+      setNextCursor(result.nextCursor)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load older conversations.')
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [userId, nextCursor, loadingMore, shopperOnly])
+
   // The previous account's inbox stays hidden until this account's response
   // arrives. This avoids briefly showing another account's private messages.
   const visibleItems = loadedForUserId === userId ? items : []
@@ -104,21 +156,27 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   useEffect(() => {
     if (!selectedId || !userId) return
     let cancelled = false
-    apiFetch<{ messages: EnquiryMessage[] }>(`/api/enquiries/${encodeURIComponent(selectedId)}/messages`)
+    const selectedItem = items.find((item) => item.id === selectedId)
+    const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
+      ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
+      : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
+    apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
       .then((result) => {
         if (cancelled) return
         setMessages(result.messages)
+        setMessageCursor(result.nextCursor ?? null)
         setMessagesFor({ userId, enquiryId: selectedId })
         setMessageError('')
       })
       .catch((err) => {
         if (cancelled) return
         setMessages([])
+        setMessageCursor(null)
         setMessagesFor({ userId, enquiryId: selectedId })
         setMessageError(err instanceof Error ? err.message : 'Could not load this conversation.')
       })
     return () => { cancelled = true }
-  }, [selectedId, userId])
+  }, [selectedId, userId, items])
 
   useEffect(() => {
     if (!userId) return
@@ -130,10 +188,16 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     if (!selectedId || !userId) return
     let cancelled = false
     const interval = window.setInterval(() => {
-      void apiFetch<{ messages: EnquiryMessage[] }>(`/api/enquiries/${encodeURIComponent(selectedId)}/messages`)
+      const selectedItem = items.find((item) => item.id === selectedId)
+      const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
+        ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
+        : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
+      void apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
         .then((result) => {
           if (cancelled) return
-          setMessages(result.messages)
+          setMessages((current) => messagesFor?.userId === userId && messagesFor.enquiryId === selectedId
+            ? mergeMessages(current, result.messages)
+            : result.messages)
           setMessagesFor({ userId, enquiryId: selectedId })
           setMessageError('')
         })
@@ -143,11 +207,35 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       cancelled = true
       window.clearInterval(interval)
     }
-  }, [selectedId, userId])
+  }, [selectedId, userId, items, messagesFor])
 
   const selected = visibleItems.find((item) => item.id === selectedId) ?? null
   const messagesLoading = Boolean(selectedId && (messagesFor?.userId !== userId || messagesFor?.enquiryId !== selectedId))
   const visibleMessages = messagesLoading ? [] : messages
+
+  async function loadEarlierMessages() {
+    if (!selected || !messageCursor || loadingEarlier) return
+    setLoadingEarlier(true)
+    try {
+      const historyUrl = selected.kind === 'WHOLESALE_APPLICATION'
+        ? `/api/conversations/wholesale/${encodeURIComponent(selected.id)}/messages`
+        : `/api/enquiries/${encodeURIComponent(selected.id)}/messages`
+      const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor: string | null }>(
+        `${historyUrl}?limit=50&cursor=${encodeURIComponent(messageCursor)}`,
+      )
+      if (selectedIdRef.current !== selected.id || userIdRef.current !== userId) return
+      setMessages((current) => mergeMessages(current, result.messages))
+      setMessageCursor(result.nextCursor)
+      setMessagesFor({ userId: userId!, enquiryId: selected.id })
+      setMessageError('')
+    } catch (err) {
+      if (selectedIdRef.current === selected.id && userIdRef.current === userId) {
+        setMessageError(err instanceof Error ? err.message : 'Could not load earlier messages.')
+      }
+    } finally {
+      setLoadingEarlier(false)
+    }
+  }
 
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -156,13 +244,24 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     setSending(true)
     setError('')
     try {
-      await apiFetch(`/api/enquiries/${encodeURIComponent(selectedId)}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({ message }),
-      })
+      if (selected?.kind === 'WHOLESALE_APPLICATION') {
+        await apiFetch(`/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({ message, clientMessageId: draftRequestId ?? window.crypto.randomUUID() }),
+        })
+      } else {
+        await apiFetch(`/api/enquiries/${encodeURIComponent(selectedId)}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({ message }),
+        })
+      }
       setDraft('')
-      const result = await apiFetch<{ messages: EnquiryMessage[] }>(`/api/enquiries/${encodeURIComponent(selectedId)}/messages`)
-      setMessages(result.messages)
+      setDraftRequestId(null)
+      const messageUrl = selected?.kind === 'WHOLESALE_APPLICATION'
+        ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
+        : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
+      const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
+      setMessages((current) => mergeMessages(current, result.messages))
       setMessagesFor({ userId, enquiryId: selectedId })
       setMessageError('')
       await refresh()
@@ -173,16 +272,16 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     }
   }
 
-  if (isLoading) return <div className="py-12 text-center text-sm text-muted-foreground">Loading your enquiries…</div>
-  if (!user) return <div className="rounded-lg border bg-card p-6 text-center"><h1 className="font-semibold">Sign in to view enquiries</h1><p className="mt-1 text-sm text-muted-foreground">Messages about your products and enquiries you have sent appear here.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button></div>
+  if (isLoading) return <div className="py-12 text-center text-sm text-muted-foreground">Loading your conversations…</div>
+  if (!user) return <div className="rounded-lg border bg-card p-6 text-center"><h1 className="font-semibold">Sign in to view conversations</h1><p className="mt-1 text-sm text-muted-foreground">Messages about your products and enquiries you have sent appear here.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button></div>
 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <button type="button" onClick={() => navigate({ name: shopperOnly ? 'browse' : 'business' })} className="mb-2 text-sm text-muted-foreground hover:text-foreground">{shopperOnly ? 'Back to Explore' : 'Business overview'}</button>
-          <h1 className="text-xl font-semibold tracking-tight">{shopperOnly ? 'Messages' : 'Your enquiries'}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{shopperOnly ? 'Private conversations with shops on Mudaala.' : 'Private conversations with your customers and shops you contact.'}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{shopperOnly ? 'Messages' : 'Conversations'}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{shopperOnly ? 'Private conversations with shops and suppliers.' : 'One place for customer enquiries and supplier relationships.'}</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>Refresh</Button>
       </div>
@@ -193,16 +292,17 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
         <aside className={`min-w-0 border-b md:border-b-0 md:border-r ${mobilePane === 'conversation' ? 'hidden md:block' : 'block'}`}>
           <div className="border-b px-4 py-3"><p className="text-sm font-semibold">Inbox <span className="ml-1 text-muted-foreground">({visibleItems.length})</span></p></div>
           {loading && visibleItems.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Loading enquiries…</p> : null}
-          {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No enquiries yet</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'When you message a shop, your conversations will appear here.' : 'When a shopper contacts your shop, the conversation will appear here.'}</p></div> : null}
+          {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No conversations yet</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'When you contact a shop or supplier, the conversation will appear here.' : 'Customer enquiries and retailer applications will appear here.'}</p></div> : null}
           <div className="max-h-[520px] overflow-y-auto">
             {visibleItems.map((item) => (
               <button key={item.id} type="button" onClick={() => { setSelectedId(item.id); setMobilePane('conversation') }} className={`block w-full border-b px-4 py-3 text-left transition-colors hover:bg-secondary/60 ${selectedId === item.id ? 'bg-secondary' : ''}`}>
-                <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{item.listing.title}</span><span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span></span>
-                <span className="mt-1 block truncate text-xs text-muted-foreground">{item.role === 'MERCHANT' ? 'Customer' : item.shopName} · {item.lastMessage?.body ?? 'New enquiry'}</span>
-                {item.role === 'SHOPPER' ? <span className="mt-1 block text-[11px] text-muted-foreground">Seller follow-up: {item.followUpConsentAt ? 'Allowed' : 'Not allowed'}</span> : null}
+                <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{item.kind === 'PRODUCT_ENQUIRY' && item.role === 'MERCHANT' ? 'Customer' : item.shopName || 'Shop'}</span><span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span></span>
+                <span className="mt-1 block truncate text-xs text-muted-foreground">{item.contextLabel} · {item.listing.title}</span>
+                <span className="mt-1 block truncate text-xs text-muted-foreground">{item.lastMessage?.body ?? (item.kind === 'WHOLESALE_APPLICATION' ? 'Application activity' : 'New enquiry')}</span>
               </button>
             ))}
           </div>
+          {nextCursor ? <div className="border-t p-3"><Button type="button" variant="outline" size="sm" className="w-full" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load older conversations'}</Button></div> : null}
         </aside>
 
         <div className={`min-w-0 flex min-h-[460px] flex-col ${mobilePane === 'inbox' ? 'hidden md:flex' : 'flex'}`}>
@@ -212,25 +312,30 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
                 <Button type="button" size="sm" variant="ghost" className="-ml-2 h-8 px-2" onClick={() => setMobilePane('inbox')}>← Back to inbox</Button>
               </div>
               <p className="text-sm font-semibold">{selected.listing.title}</p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{selected.role === 'MERCHANT' ? 'Customer enquiry' : 'Chat with ' + selected.shopName} · {selected.status.toLowerCase()}</p>{selected.role === 'SHOPPER' && selected.sellerPhone ? <Button asChild size="sm" variant="outline" className="h-8 gap-1.5"><a href={telLink(selected.sellerPhone)} aria-label={`Call ${selected.shopName} at ${formatPhonePretty(selected.sellerPhone)}`}><Phone className="size-3.5" aria-hidden /> Call shop</a></Button> : null}</div>
-              {selected.role === 'SHOPPER' ? <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">Allow seller to send a later follow-up?</span><Button size="sm" variant={selected.followUpConsentAt ? 'outline' : 'secondary'} onClick={async () => { try { const result = await apiFetch<{ followUpConsentAt: string | null }>(`/api/enquiries/${encodeURIComponent(selected.id)}/follow-up-consent`, { method: 'PATCH', body: JSON.stringify({ consent: !selected.followUpConsentAt }) }); setItems((current) => current.map((item) => item.id === selected.id ? { ...item, followUpConsentAt: result.followUpConsentAt } : item)) } catch (err) { setError(err instanceof Error ? err.message : 'Could not update consent.') } }}>{selected.followUpConsentAt ? 'Turn off follow-ups' : 'Allow follow-up'}</Button></div> : null}
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{selected.contextLabel} · {selected.kind === 'WHOLESALE_APPLICATION' || selected.role === 'SHOPPER' ? 'with ' + selected.shopName : 'Customer'} · {selected.status.toLowerCase()}</p>{selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'SHOPPER' && selected.sellerPhone ? <Button asChild size="sm" variant="outline" className="h-8 gap-1.5"><a href={telLink(selected.sellerPhone)} aria-label={`Call ${selected.shopName} at ${formatPhonePretty(selected.sellerPhone)}`}><Phone className="size-3.5" aria-hidden /> Call shop</a></Button> : null}</div>
+              {selected.kind === 'WHOLESALE_APPLICATION' ? <button type="button" className="mt-2 text-xs font-medium text-primary hover:underline" onClick={() => navigate({ name: 'partnerships' })}>View partnership details</button> : null}
+              {selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'SHOPPER' ? <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">Allow seller to send a later follow-up?</span><Button size="sm" variant={selected.followUpConsentAt ? 'outline' : 'secondary'} onClick={async () => { try { const result = await apiFetch<{ followUpConsentAt: string | null }>(`/api/enquiries/${encodeURIComponent(selected.id)}/follow-up-consent`, { method: 'PATCH', body: JSON.stringify({ consent: !selected.followUpConsentAt }) }); setItems((current) => current.map((item) => item.id === selected.id ? { ...item, followUpConsentAt: result.followUpConsentAt } : item)) } catch (err) { setError(err instanceof Error ? err.message : 'Could not update consent.') } }}>{selected.followUpConsentAt ? 'Turn off follow-ups' : 'Allow follow-up'}</Button></div> : null}
             </header>
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {messagesLoading ? <p className="text-sm text-muted-foreground">Loading conversation…</p> : null}
+              {!messagesLoading && messageCursor ? <div className="flex justify-center"><Button type="button" variant="ghost" size="sm" onClick={() => void loadEarlierMessages()} disabled={loadingEarlier}>{loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}</Button></div> : null}
               {!messagesLoading && messageError ? <p role="alert" className="text-sm text-destructive">{messageError}</p> : null}
               {!messagesLoading && !messageError ? visibleMessages.map((message) => {
+                if (message.senderType === 'SYSTEM') {
+                  return <div key={message.id} className="flex justify-center"><div className="max-w-[92%] rounded-full border bg-background px-3 py-1.5 text-center text-xs text-muted-foreground"><span>{message.body}</span><span className="ml-2 text-[10px]">{timeLabel(message.createdAt)}</span></div></div>
+                }
                 const mine = selected.role === 'MERCHANT'
                   ? message.senderType === 'MERCHANT'
                   : message.senderType === 'SHOPPER'
                 return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[85%] rounded-lg px-3 py-2 ${mine ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'}`}><p className="whitespace-pre-wrap break-words text-sm">{message.body}</p><p className={`mt-1 text-[10px] ${mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{timeLabel(message.createdAt)}{mine && message.deliveryStatus === 'PENDING' ? ' · Telegram delivery pending' : mine && message.deliveryStatus === 'FAILED' ? ' · Telegram delivery failed' : ''}</p></div></div>
               }) : null}
-              {!messagesLoading && !messageError && visibleMessages.length === 0 ? <p className="text-sm text-muted-foreground">No messages in this enquiry yet.</p> : null}
+              {!messagesLoading && !messageError && visibleMessages.length === 0 ? <p className="text-sm text-muted-foreground">No messages in this conversation yet.</p> : null}
             </div>
-            <form onSubmit={sendMessage} className="border-t p-3">
-              <div className="flex items-end gap-2"><Textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={1200} placeholder="Write a reply…" className="min-h-11 resize-y" /><Button type="submit" disabled={!draft.trim() || sending}>{sending ? 'Sending…' : 'Send reply'}</Button></div>
-              <p className="mt-1 text-[11px] text-muted-foreground">Messages are saved in Mudaala. Both sides can return to this conversation at any time.</p>
-            </form>
-          </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select an enquiry</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'Choose a shop conversation to read and reply.' : 'Choose a customer message to read and reply.'}</p></div></div>}
+            {selected.canSend ? <form onSubmit={sendMessage} className="border-t p-3">
+              <div className="flex items-end gap-2"><Textarea value={draft} onChange={(event) => { setDraft(event.target.value); setDraftRequestId(window.crypto.randomUUID()) }} rows={2} maxLength={1200} placeholder={selected.kind === 'WHOLESALE_APPLICATION' ? 'Write about this supplier application…' : 'Write a reply…'} className="min-h-11 resize-y" /><Button type="submit" disabled={!draft.trim() || sending}>{sending ? 'Sending…' : 'Send reply'}</Button></div>
+              <p className="mt-1 text-[11px] text-muted-foreground">Private to this retailer and supplier. Application decisions and agreed terms stay in Partnerships.</p>
+            </form> : <div className="border-t px-4 py-4 text-center text-xs text-muted-foreground">This conversation is read-only. Its history remains available to both parties.</div>}
+          </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select a conversation</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'Choose a shop or supplier conversation to read and reply.' : 'Choose a customer or retailer conversation to read and reply.'}</p></div></div>}
         </div>
       </div>
     </section>

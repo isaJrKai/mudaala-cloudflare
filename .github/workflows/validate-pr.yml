@@ -713,6 +713,7 @@ jobs:
             END IF;
           END
           $roles$;
+          DROP TABLE IF EXISTS public."WholesaleConversationMessage", public."WholesaleConversation" CASCADE;
           DROP TABLE IF EXISTS public."SupplierCatalogueItem" CASCADE;
           ALTER TABLE public."BusinessProfile" DROP COLUMN IF EXISTS "retailStorefrontEnabled";
           DROP TABLE IF EXISTS public."WholesalePartnership", public."RetailerApplicationEvent",
@@ -721,15 +722,62 @@ jobs:
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261121200000_wholesale_partnerships/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261122100000_supplier_catalogue_items/migration.sql
-          table_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem')")
-          rls_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem') AND c.relrowsecurity")
-          policy_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")
-          grant_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          # Seed one legacy application with PUBLIC and INTERNAL activity before
+          # the additive conversation migration. The backfill must not leak the
+          # newer internal note into the retailer-visible activity timestamp.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id","phone","name","passwordHash","createdAt","updatedAt")
+          VALUES ('wholesale-conv-backfill-owner','+256700000081','Conversation backfill owner','fixture-hash',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
+                 ('wholesale-conv-backfill-retailer','+256700000082','Conversation backfill retailer','fixture-hash',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."WholesaleProgramme" ("id","wholesalerId","title","status","createdAt","updatedAt")
+          VALUES ('wholesale-conv-backfill-programme','wholesale-conv-backfill-owner','Backfill test programme','ACTIVE',CURRENT_TIMESTAMP - INTERVAL '5 hours',CURRENT_TIMESTAMP - INTERVAL '3 hours');
+          INSERT INTO public."RetailerApplication" ("id","programmeId","retailerId","businessNameSnapshot","businessPhoneSnapshot","answers","status","submittedAt","createdAt","updatedAt")
+          VALUES ('wholesale-conv-backfill-application','wholesale-conv-backfill-programme','wholesale-conv-backfill-retailer','Backfill retailer','+256700000082','[]'::jsonb,'SUBMITTED',CURRENT_TIMESTAMP - INTERVAL '5 hours',CURRENT_TIMESTAMP - INTERVAL '5 hours',CURRENT_TIMESTAMP - INTERVAL '3 hours');
+          INSERT INTO public."RetailerApplicationEvent" ("id","applicationId","actorId","eventType","message","visibility","createdAt")
+          VALUES ('wholesale-conv-backfill-public','wholesale-conv-backfill-application','wholesale-conv-backfill-owner','MARK_UNDER_REVIEW','The supplier started reviewing the application.','PUBLIC',CURRENT_TIMESTAMP - INTERVAL '2 hours'),
+                 ('wholesale-conv-backfill-internal','wholesale-conv-backfill-application','wholesale-conv-backfill-owner','INTERNAL_NOTE','This private reviewer note must never affect the customer timeline.','INTERNAL',CURRENT_TIMESTAMP - INTERVAL '1 hour');
+          INSERT INTO public."RetailerApplication" ("id","programmeId","retailerId","businessNameSnapshot","businessPhoneSnapshot","answers","status","submittedAt","createdAt","updatedAt")
+          VALUES ('wholesale-conv-backfill-internal-only','wholesale-conv-backfill-programme','wholesale-conv-backfill-retailer','Backfill private-note-only case','+256700000082','[]'::jsonb,'DECLINED',CURRENT_TIMESTAMP - INTERVAL '6 hours',CURRENT_TIMESTAMP - INTERVAL '6 hours',CURRENT_TIMESTAMP - INTERVAL '30 minutes');
+          INSERT INTO public."RetailerApplicationEvent" ("id","applicationId","actorId","eventType","message","visibility","createdAt")
+          VALUES ('wholesale-conv-backfill-internal-only-event','wholesale-conv-backfill-internal-only','wholesale-conv-backfill-owner','INTERNAL_NOTE','Private reviewer note is newer than the submitted timestamp.','INTERNAL',CURRENT_TIMESTAMP - INTERVAL '10 minutes');
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261126130000_wholesale_conversations/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261126140000_conversation_history_indexes/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $backfill$
+          DECLARE conversation_count INTEGER; actual_activity TIMESTAMP(3); expected_public TIMESTAMP(3); submitted_at TIMESTAMP(3);
+          BEGIN
+            SELECT count(*), max("lastMessageAt") INTO conversation_count, actual_activity
+            FROM public."WholesaleConversation" WHERE "applicationId"='wholesale-conv-backfill-application';
+            SELECT "createdAt" INTO expected_public FROM public."RetailerApplicationEvent"
+            WHERE "id"='wholesale-conv-backfill-public' AND "visibility"='PUBLIC';
+            IF conversation_count <> 1 OR actual_activity <> expected_public THEN
+              RAISE EXCEPTION 'public conversation backfill parity failed: rows=%, activity=%, public=%', conversation_count, actual_activity, expected_public;
+            END IF;
+            SELECT "submittedAt" INTO submitted_at FROM public."RetailerApplication"
+            WHERE "id"='wholesale-conv-backfill-internal-only';
+            SELECT "lastMessageAt" INTO actual_activity FROM public."WholesaleConversation"
+            WHERE "applicationId"='wholesale-conv-backfill-internal-only';
+            IF actual_activity <> submitted_at THEN
+              RAISE EXCEPTION 'internal-only activity influenced the conversation backfill: activity=%, submitted=%', actual_activity, submitted_at;
+            END IF;
+          END
+          $backfill$;
+          SQL
+          table_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem','WholesaleConversation','WholesaleConversationMessage')")
+          rls_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem','WholesaleConversation','WholesaleConversationMessage') AND c.relrowsecurity")
+          policy_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem','WholesaleConversation','WholesaleConversationMessage') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")
+          grant_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('WholesaleProgramme','WholesaleCriterion','WholesaleProgrammeProduct','RetailerApplication','RetailerApplicationEvent','WholesalePartnership','SupplierCatalogueItem','WholesaleConversation','WholesaleConversationMessage') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          conversation_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='WholesaleConversation' AND indexname='WholesaleConversation_applicationId_key'")
+          message_idempotency_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='WholesaleConversationMessage' AND indexname='WholesaleConversationMessage_conversationId_senderUserId_clientMessageId_key'")
+          message_body_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='WholesaleConversationMessage_body_check'")
+          enquiry_history_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_createdAt_id_idx'")
+          application_event_history_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='RetailerApplicationEvent' AND indexname='RetailerApplicationEvent_applicationId_createdAt_id_idx'")
           pending_index=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='RetailerApplication' AND indexname='RetailerApplication_one_pending_per_programme_retailer_key'")
           storefront_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='BusinessProfile' AND column_name='retailStorefrontEnabled'")
           product_source_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='WholesaleProgrammeProduct_one_source_check'")
-          if [ "$table_count" != "7" ] || [ "$rls_count" != "7" ] || [ "$policy_count" != "14" ] || [ "$grant_count" != "28" ] || [ "$pending_index" != "1" ] || [ "$storefront_column" != "1" ] || [ "$product_source_check" != "1" ]; then
-            echo "Wholesale migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count pending_index=$pending_index"
+          if [ "$table_count" != "9" ] || [ "$rls_count" != "9" ] || [ "$policy_count" != "18" ] || [ "$grant_count" != "36" ] || [ "$pending_index" != "1" ] || [ "$storefront_column" != "1" ] || [ "$product_source_check" != "1" ] || [ "$conversation_index" != "1" ] || [ "$message_idempotency_index" != "1" ] || [ "$message_body_check" != "1" ] || [ "$enquiry_history_index" != "1" ] || [ "$application_event_history_index" != "1" ]; then
+            echo "Wholesale/conversations migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count grants=$grant_count pending_index=$pending_index conversation_index=$conversation_index message_idempotency_index=$message_idempotency_index body_check=$message_body_check enquiry_history_index=$enquiry_history_index application_event_history_index=$application_event_history_index"
             exit 1
           fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
@@ -753,6 +801,10 @@ jobs:
           VALUES ('wholesale-migration-application','wholesale-migration-programme','wholesale-migration-retailer','Retailer migration fixture','+256700000092','[{"criterionId":"wholesale-migration-criterion","response":"Active shop"}]'::jsonb,'SUBMITTED',CURRENT_TIMESTAMP);
           INSERT INTO public."RetailerApplicationEvent" ("id","applicationId","actorId","eventType","message")
           VALUES ('wholesale-migration-event','wholesale-migration-application','wholesale-migration-retailer','SUBMITTED','Fixture application created.');
+          INSERT INTO public."WholesaleConversation" ("id","applicationId","lastMessageAt","updatedAt")
+          VALUES ('wholesale-migration-conversation','wholesale-migration-application',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+          INSERT INTO public."WholesaleConversationMessage" ("id","conversationId","senderUserId","clientMessageId","body")
+          VALUES ('wholesale-migration-message','wholesale-migration-conversation','wholesale-migration-retailer','5fdd31b6-dc92-4e88-aad2-62fc4c09c2da','Runtime role can create a durable private wholesale message.');
           INSERT INTO public."WholesalePartnership" ("id","programmeId","retailerId","applicationId","status","allowedListingIds","termsSnapshot","updatedAt")
           VALUES ('wholesale-migration-partnership','wholesale-migration-programme','wholesale-migration-retailer','wholesale-migration-application','ACTIVE','["wholesale-migration-listing","wholesale-migration-private"]'::jsonb,'{"products":[]}'::jsonb,CURRENT_TIMESTAMP);
           DO $unique_check$
@@ -766,10 +818,28 @@ jobs:
             END;
           END
           $unique_check$;
+          DO $conversation_constraints$
+          BEGIN
+            BEGIN
+              INSERT INTO public."WholesaleConversationMessage" ("id","conversationId","senderUserId","clientMessageId","body")
+              VALUES ('wholesale-migration-duplicate-message','wholesale-migration-conversation','wholesale-migration-retailer','5fdd31b6-dc92-4e88-aad2-62fc4c09c2da','duplicate message');
+              RAISE EXCEPTION 'conversation message idempotency constraint was not enforced';
+            EXCEPTION WHEN unique_violation THEN
+              NULL;
+            END;
+            BEGIN
+              INSERT INTO public."WholesaleConversationMessage" ("id","conversationId","senderUserId","clientMessageId","body")
+              VALUES ('wholesale-migration-empty-message','wholesale-migration-conversation','wholesale-migration-retailer','9e48e2c2-872a-4d9c-99b0-1f1c6f209b12','');
+              RAISE EXCEPTION 'conversation body check was not enforced';
+            EXCEPTION WHEN check_violation THEN
+              NULL;
+            END;
+          END
+          $conversation_constraints$;
           RESET ROLE;
-          DELETE FROM public."User" WHERE "id" IN ('wholesale-migration-wholesaler','wholesale-migration-retailer');
+          DELETE FROM public."User" WHERE "id" IN ('wholesale-migration-wholesaler','wholesale-migration-retailer','wholesale-conv-backfill-owner','wholesale-conv-backfill-retailer');
           SQL
-          echo "Wholesale/supplier migration passed: seven application-owned tables including the private supplier catalogue, RLS, runtime-only grants, separate product sources, unique pending applications, supplier storefront flag and runtime-role writes."
+          echo "Wholesale/conversations migration passed: nine application-owned tables, RLS/runtime-only grants, legacy thread backfill, public-only event timestamp, private-note isolation, idempotent messages, product source separation, unique applications and runtime-role writes."
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
@@ -1146,6 +1216,9 @@ jobs:
           APP_ORIGIN: http://localhost:3000
           SETTINGS_ENCRYPTION_KEY: ci-only-settings-encryption-key-32chars
           CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
+
+      - name: Test wholesale conversation access rules
+        run: bun run test:wholesale-conversations
 
       - name: Test wholesaler retailer programmes, private prices and applications
         run: npx tsx scripts/test-wholesale-partnerships.ts
