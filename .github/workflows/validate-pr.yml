@@ -736,18 +736,29 @@ jobs:
           INSERT INTO public."RetailerApplicationEvent" ("id","applicationId","actorId","eventType","message","visibility","createdAt")
           VALUES ('wholesale-conv-backfill-public','wholesale-conv-backfill-application','wholesale-conv-backfill-owner','MARK_UNDER_REVIEW','The supplier started reviewing the application.','PUBLIC',CURRENT_TIMESTAMP - INTERVAL '2 hours'),
                  ('wholesale-conv-backfill-internal','wholesale-conv-backfill-application','wholesale-conv-backfill-owner','INTERNAL_NOTE','This private reviewer note must never affect the customer timeline.','INTERNAL',CURRENT_TIMESTAMP - INTERVAL '1 hour');
+          INSERT INTO public."RetailerApplication" ("id","programmeId","retailerId","businessNameSnapshot","businessPhoneSnapshot","answers","status","submittedAt","createdAt","updatedAt")
+          VALUES ('wholesale-conv-backfill-internal-only','wholesale-conv-backfill-programme','wholesale-conv-backfill-retailer','Backfill private-note-only case','+256700000082','[]'::jsonb,'DECLINED',CURRENT_TIMESTAMP - INTERVAL '6 hours',CURRENT_TIMESTAMP - INTERVAL '6 hours',CURRENT_TIMESTAMP - INTERVAL '30 minutes');
+          INSERT INTO public."RetailerApplicationEvent" ("id","applicationId","actorId","eventType","message","visibility","createdAt")
+          VALUES ('wholesale-conv-backfill-internal-only-event','wholesale-conv-backfill-internal-only','wholesale-conv-backfill-owner','INTERNAL_NOTE','Private reviewer note is newer than the submitted timestamp.','INTERNAL',CURRENT_TIMESTAMP - INTERVAL '10 minutes');
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261126130000_wholesale_conversations/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $backfill$
-          DECLARE conversation_count INTEGER; actual_activity TIMESTAMP(3); expected_public TIMESTAMP(3);
+          DECLARE conversation_count INTEGER; actual_activity TIMESTAMP(3); expected_public TIMESTAMP(3); submitted_at TIMESTAMP(3);
           BEGIN
             SELECT count(*), max("lastMessageAt") INTO conversation_count, actual_activity
             FROM public."WholesaleConversation" WHERE "applicationId"='wholesale-conv-backfill-application';
             SELECT "createdAt" INTO expected_public FROM public."RetailerApplicationEvent"
             WHERE "id"='wholesale-conv-backfill-public' AND "visibility"='PUBLIC';
             IF conversation_count <> 1 OR actual_activity <> expected_public THEN
-              RAISE EXCEPTION 'conversation backfill parity failed: rows=%, activity=%, public=%', conversation_count, actual_activity, expected_public;
+              RAISE EXCEPTION 'public conversation backfill parity failed: rows=%, activity=%, public=%', conversation_count, actual_activity, expected_public;
+            END IF;
+            SELECT "submittedAt" INTO submitted_at FROM public."RetailerApplication"
+            WHERE "id"='wholesale-conv-backfill-internal-only';
+            SELECT "lastMessageAt" INTO actual_activity FROM public."WholesaleConversation"
+            WHERE "applicationId"='wholesale-conv-backfill-internal-only';
+            IF actual_activity <> submitted_at THEN
+              RAISE EXCEPTION 'internal-only activity influenced the conversation backfill: activity=%, submitted=%', actual_activity, submitted_at;
             END IF;
           END
           $backfill$;
