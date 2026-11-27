@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Bell, CheckCheck, ArrowLeft, Trash2, Archive, Clock3, ExternalLink, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -25,6 +25,7 @@ import { ErrorState } from './listings-browse'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
 import { PushNotificationControl } from './push-notification-control'
+import { notificationActionPath } from '@/lib/notification-links'
 
 type InboxTab = 'new' | 'action' | 'scheduled' | 'completed' | 'archived'
 type LifecycleAction = 'archive' | 'restore' | 'dismiss' | 'complete' | 'snooze'
@@ -60,35 +61,48 @@ export function NotificationsView() {
   const [confirmClear, setConfirmClear] = useState(false)
   const [tab, setTab] = useState<InboxTab>('new')
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['notifications', 'list'],
+  const { data, isLoading, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useInfiniteQuery({
+    queryKey: ['notifications', 'list', user?.id],
     enabled: Boolean(user),
-    queryFn: () => apiGet<{ notifications: NotificationT[]; unreadCount: number }>('/api/notifications'),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => apiGet<{ notifications: NotificationT[]; unreadCount: number; nextCursor: string | null }>(
+      pageParam ? `/api/notifications?cursor=${encodeURIComponent(pageParam)}` : '/api/notifications',
+    ),
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
   })
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['notifications'] })
   const markRead = useMutation({
     mutationFn: (ids: string) => apiPost<{ ok: boolean }>(`/api/notifications/mark-read?ids=${ids}`),
-    onSuccess: invalidate,
+    onSuccess: () => { setActionError(''); void invalidate() },
+    onError: (error) => setActionError(error instanceof Error ? error.message : 'Could not update notification status. Try again.'),
   })
   const lifecycle = useMutation({
     mutationFn: ({ id, action, minutes }: { id: string; action: LifecycleAction; minutes?: number }) =>
       apiPatch<{ ok: boolean }>(`/api/notifications/${encodeURIComponent(id)}/lifecycle`, { action, ...(minutes ? { minutes } : {}) }),
     onSuccess: () => {
       setSnoozeFor(null)
+      setActionError('')
       void invalidate()
     },
+    onError: (error) => setActionError(error instanceof Error ? error.message : 'That notification action failed. Please try again.'),
   })
   const clearAll = useMutation({
     mutationFn: () => apiDelete<{ ok: boolean }>('/api/notifications?ids=all'),
     onSuccess: () => {
       setConfirmClear(false)
+      setActionError('')
       void invalidate()
     },
+    onError: (error) => setActionError(error instanceof Error ? error.message : 'Could not clear notifications. Please try again.'),
   })
 
-  const notifications = data?.notifications ?? []
+  const notifications = data?.pages.flatMap((page) => page.notifications) ?? []
   const { visible, tabCounts } = useMemo(() => {
     // Share one clock snapshot between the selected tab and every count. This
     // keeps snooze-expiry boundaries consistent during the same render.
@@ -170,6 +184,8 @@ export function NotificationsView() {
         </div>
       </div>
 
+      {actionError ? <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive" role="alert">{actionError}</p> : null}
+
       <PushNotificationControl variant="prominent" />
 
       <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Notification categories">
@@ -214,7 +230,7 @@ export function NotificationsView() {
                 !n.read && 'border-l-[3px] border-l-primary',
                 n.priority === 'HIGH' && 'shadow-sm',
               )}>
-                <button type="button" onClick={() => openNotification(n)} className="w-full p-4 text-left hover:bg-accent/30">
+                <button type="button" onClick={() => openNotification(n)} disabled={lifecycle.isPending || markRead.isPending} className="w-full p-4 text-left hover:bg-accent/30 disabled:cursor-wait disabled:opacity-70">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="mb-1 flex flex-wrap items-center gap-1.5">
@@ -239,9 +255,25 @@ export function NotificationsView() {
                     </Button>
                   ) : tab === 'completed' ? (
                     <span className="px-2 text-xs text-muted-foreground">Completed</span>
+                  ) : tab === 'scheduled' ? (
+                    <>
+                      <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => openNotification(n)} disabled={lifecycle.isPending || markRead.isPending}>
+                        <ExternalLink className="size-3.5" aria-hidden /> {n.actionLabel || 'Open reminder'}
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={() => lifecycle.mutate({ id: n.id, action: 'read' })} disabled={lifecycle.isPending}>
+                        <CheckCheck className="size-3.5" aria-hidden /> Cancel reminder
+                      </Button>
+                      <details className="ml-auto">
+                        <summary className="flex h-8 cursor-pointer list-none items-center rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">More actions</summary>
+                        <div className="mt-2 flex flex-wrap items-center justify-end gap-1 rounded-lg border bg-card p-2">
+                          <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground" onClick={() => lifecycle.mutate({ id: n.id, action: 'archive' })} disabled={lifecycle.isPending}><Archive className="size-3.5" aria-hidden /> Archive</Button>
+                          <Button size="sm" variant="ghost" className="h-8 px-2 text-xs text-muted-foreground" onClick={() => lifecycle.mutate({ id: n.id, action: 'dismiss' })} disabled={lifecycle.isPending}>Dismiss</Button>
+                        </div>
+                      </details>
+                    </>
                   ) : (
                     <>
-                      {n.actionUrl ? <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => { if (!n.read) markRead.mutate(n.id); openAction(n.actionUrl!) }}><ExternalLink className="size-3.5" aria-hidden /> {n.actionLabel || 'Open action'}</Button> : null}
+                      {n.actionUrl ? <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => { if (!n.read) markRead.mutate(n.id); openAction(n.actionUrl!) }} disabled={markRead.isPending || lifecycle.isPending}><ExternalLink className="size-3.5" aria-hidden /> {n.actionLabel || 'Open action'}</Button> : null}
                       {n.actionUrl ? <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-primary" onClick={() => lifecycle.mutate({ id: n.id, action: 'complete' })} disabled={lifecycle.isPending}><CheckCheck className="size-3.5" aria-hidden /> Mark done</Button> : null}
                       <details className="ml-auto">
                         <summary className="flex h-8 cursor-pointer list-none items-center rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">More actions</summary>
@@ -253,10 +285,10 @@ export function NotificationsView() {
                                   {minutes === 1440 ? 'Tomorrow' : minutes === 60 ? '1 hour' : `${minutes} min`}
                                 </Button>
                               ))}
-                              <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => setSnoozeFor(null)}>Cancel</Button>
+                              <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => setSnoozeFor(null)} disabled={lifecycle.isPending}>Cancel</Button>
                             </>
                           ) : (
-                            <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground" onClick={() => setSnoozeFor(n.id)}><Clock3 className="size-3.5" aria-hidden /> Remind me</Button>
+                            <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground" onClick={() => setSnoozeFor(n.id)} disabled={lifecycle.isPending}><Clock3 className="size-3.5" aria-hidden /> Remind me</Button>
                           )}
                           <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground" onClick={() => lifecycle.mutate({ id: n.id, action: 'archive' })} disabled={lifecycle.isPending}><Archive className="size-3.5" aria-hidden /> Archive</Button>
                           <Button size="sm" variant="ghost" className="h-8 px-2 text-xs text-muted-foreground" onClick={() => lifecycle.mutate({ id: n.id, action: 'dismiss' })} disabled={lifecycle.isPending}>Dismiss</Button>
@@ -271,6 +303,14 @@ export function NotificationsView() {
         </ul>
       )}
 
+      {hasNextPage ? (
+        <div className="flex justify-center pt-1">
+          <Button variant="outline" onClick={() => { void fetchNextPage() }} disabled={isFetchingNextPage}>
+            {isFetchingNextPage ? 'Loading older alerts…' : 'Load older alerts'}
+          </Button>
+        </div>
+      ) : null}
+
       <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -279,7 +319,7 @@ export function NotificationsView() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep them</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); clearAll.mutate() }}>
+            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" disabled={clearAll.isPending} onClick={(e) => { e.preventDefault(); if (!clearAll.isPending) clearAll.mutate() }}>
               {clearAll.isPending ? copy.alerts.clearing : copy.alerts.clearGo}
             </AlertDialogAction>
           </AlertDialogFooter>
