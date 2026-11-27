@@ -7,12 +7,13 @@ import { merchantKnowledgeAnswer } from '@/lib/telegram-merchant-kb'
 import { recordTelegramActivation } from '@/lib/telegram-merchant'
 import { telegramApiUrl } from '@/lib/telegram-api'
 import { CHAT_PHOTO_FORMATS, INLINE_PHOTO_FORMATS, telegramListingPhotoUrl } from '@/lib/telegram-listing-photo'
+import { isProxyablePhotoKey, telegramPhotoProxyUrl } from '@/lib/telegram-photo-proxy'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
 import { CATEGORY_KEYS } from '@/lib/constants'
 import { listingCreateSchema } from '@/lib/validation'
 import { publishListingForSeller } from '@/lib/listing-publisher'
 import { importTelegramProductPhoto } from '@/lib/telegram-product-photo'
-import { chooseStorage } from '@/lib/storage'
+import { chooseStorage, S3Storage } from '@/lib/storage'
 import { taxonomyAncestors } from '@/lib/product-taxonomy'
 import { parseTelegramAttributes, resolveTelegramTaxonomyPath } from '@/lib/telegram-product-details'
 
@@ -338,16 +339,55 @@ function listingSummaryText(item: ActiveListing): string {
   return item.title + '\n' + listingPriceText(item) + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
 }
 
+// Older web uploads are stored as WebP, which Telegram will not render in
+// inline photo results. Photos in our public storage are converted on demand.
+function telegramPhotoConverter(): ((absoluteUrl: string) => string | null) | undefined {
+  try {
+    const storage = chooseStorage()
+    if (!(storage instanceof S3Storage)) return undefined
+    return (absoluteUrl) => {
+      const key = storage.objectKeyFor(absoluteUrl)
+      return key && isProxyablePhotoKey(key) ? telegramPhotoProxyUrl(key) : null
+    }
+  } catch {
+    return undefined
+  }
+}
+
+// Best-effort photo cards in the bot chat. A failed send never blocks the text
+// response; the first failure stops further attempts to avoid stalling a reply.
+type ListingPhotoCard = { id: string; photos: string; caption: string }
+
+async function sendListingPhotoCards(chatId: number, cards: ListingPhotoCard[], max: number): Promise<Set<string>> {
+  const sent = new Set<string>()
+  const convert = telegramPhotoConverter()
+  for (const item of cards) {
+    if (sent.size >= max) break
+    const photoUrl = telegramListingPhotoUrl(item.photos, CHAT_PHOTO_FORMATS, convert)
+    if (!photoUrl) continue
+    try {
+      await sendPhoto(chatId, photoUrl, item.caption, {
+        inline_keyboard: [[{ text: 'View listing', url: 'https://mudaala.store/l/' + encodeURIComponent(item.id) }]],
+      })
+      sent.add(item.id)
+    } catch (error) {
+      console.error('[telegram-photo-card] send failed', error instanceof Error ? error.message : 'unknown')
+      break
+    }
+  }
+  return sent
+}
+
 // Inline photo results are JPEG-only on Telegram's side, and Telegram rejects
 // the entire answer if one result is unusable, so only JPEG photos qualify.
 // Everything else stays discoverable as a text result.
-function inlineListingResult(item: ActiveListing, includePhoto: boolean): Record<string, unknown> {
+function inlineListingResult(item: ActiveListing, includePhoto: boolean, convert?: (absoluteUrl: string) => string | null): Record<string, unknown> {
   const location = listingLocationText(item)
   const shop = item.user.profile?.businessName
   const url = listingUrl(item)
   const description = [listingPriceText(item), location, shop].filter(Boolean).join(' · ').slice(0, 200)
   const caption = listingSummaryText(item) + '\n\n' + url
-  const photoUrl = includePhoto ? telegramListingPhotoUrl(item.photos, INLINE_PHOTO_FORMATS) : null
+  const photoUrl = includePhoto ? telegramListingPhotoUrl(item.photos, INLINE_PHOTO_FORMATS, convert) : null
   const reply_markup = { inline_keyboard: [[{ text: 'View listing', url }]] }
   if (photoUrl) {
     return {
@@ -427,7 +467,8 @@ async function handleInlineQuery(inlineQuery: TelegramInlineQuery): Promise<void
   }
   const listings = await findActiveListings(terms, 10)
   const cacheTime = query ? 30 : 60
-  const results = listings.map((item) => inlineListingResult(item, true))
+  const convert = telegramPhotoConverter()
+  const results = listings.map((item) => inlineListingResult(item, true, convert))
   try {
     await answerInlineQuery(inlineQueryId, results, cacheTime)
   } catch (error) {
@@ -462,21 +503,12 @@ async function searchListings(chatId: number, rawQuery: string): Promise<void> {
     await sendMessage(chatId, 'I could not find an active Mudaala listing matching “' + query + '”. Try fewer or different words. You can also browse at https://mudaala.store.')
     return
   }
-  // Photo cards first (best effort). A failure falls back to the text list, and
-  // the first failure stops further attempts so a bad media host cannot stall search.
-  const withPhotoCard = new Set<string>()
-  for (const item of listings) {
-    if (withPhotoCard.size >= MAX_SEARCH_PHOTO_CARDS) break
-    const photoUrl = telegramListingPhotoUrl(item.photos, CHAT_PHOTO_FORMATS)
-    if (!photoUrl) continue
-    try {
-      await sendPhoto(chatId, photoUrl, listingSummaryText(item), { inline_keyboard: [[{ text: 'View listing', url: listingUrl(item) }]] })
-      withPhotoCard.add(item.id)
-    } catch (error) {
-      console.error('[telegram-search] photo card failed', error instanceof Error ? error.message : 'unknown')
-      break
-    }
-  }
+  // Photo cards first (best effort); anything without a card stays in the text list.
+  const withPhotoCard = await sendListingPhotoCards(
+    chatId,
+    listings.map((item) => ({ id: item.id, photos: item.photos, caption: listingSummaryText(item) })),
+    MAX_SEARCH_PHOTO_CARDS,
+  )
   const textListings = listings.filter((item) => !withPhotoCard.has(item.id))
   const inline_keyboard: Array<Array<Record<string, string>>> = textListings.map((item) => [{
     text: 'View ' + item.title.slice(0, 32),
@@ -515,7 +547,7 @@ async function startListingEnquiry(chatId: number, telegramUserId: number, rawTo
   const tokenHash = createHash('sha256').update(rawToken).digest('hex')
   const capability = await db.enquiryContactToken.findFirst({
     where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
-    include: { listing: { select: { id: true, userId: true, type: true, isSeed: true, title: true, price: true, currency: true, county: true, area: true, status: true, expiresAt: true } } },
+    include: { listing: { select: { id: true, userId: true, type: true, isSeed: true, title: true, photos: true, price: true, currency: true, county: true, area: true, status: true, expiresAt: true } } },
   })
   if (!capability || capability.listing.type !== 'OFFER' || capability.listing.isSeed || capability.listing.userId !== capability.merchantId || capability.listing.status !== 'ACTIVE' || capability.listing.expiresAt <= new Date()) {
     await sendMessage(chatId, 'That enquiry link has expired or the product is no longer active. Please return to Mudaala and try again.')
@@ -527,6 +559,7 @@ async function startListingEnquiry(chatId: number, telegramUserId: number, rawTo
   }
   const location = [capability.listing.area, capability.listing.county].filter(Boolean).join(', ')
   const price = capability.listing.price === null ? 'Ask seller' : capability.listing.currency + ' ' + capability.listing.price.toLocaleString('en-UG')
+  await sendListingPhotoCards(chatId, [{ id: capability.listing.id, photos: capability.listing.photos, caption: capability.listing.title + '\n' + price }], 1)
   await sendMessage(chatId,
     'You are enquiring about this Mudaala listing:\n\n' + capability.listing.title + '\n' + price + (location ? '\n' + location : '') + '\n\nSend an enquiry to this seller? The seller will be notified only after you confirm.',
     { inline_keyboard: [[{ text: 'Confirm enquiry', callback_data: 'enq:' + rawToken }], [{ text: 'Cancel', callback_data: 'enq-cancel' }]] })
@@ -780,9 +813,14 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
         listing: { is: { userId: linkedUserId, status: 'ACTIVE', type: 'OFFER', isSeed: false, expiresAt: { gt: new Date() } } },
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      include: { listing: { select: { id: true, title: true, price: true, currency: true } } },
+      include: { listing: { select: { id: true, title: true, photos: true, price: true, currency: true } } },
       take: 20,
     })
+    await sendListingPhotoCards(chatId, items.map((item) => ({
+      id: item.listing.id,
+      photos: item.listing.photos,
+      caption: item.listing.title + '\n' + (item.listing.price === null ? 'Ask seller' : item.listing.currency + ' ' + item.listing.price.toLocaleString('en-UG')),
+    })), MAX_SEARCH_PHOTO_CARDS)
     const lines = items.map((item, index) => (index + 1) + '. ' + item.listing.title + ' · ' + (item.listing.price === null ? 'Ask seller' : item.listing.currency + ' ' + item.listing.price.toLocaleString('en-UG')))
     const productButtons = items.map((item) => [{ text: item.listing.title.slice(0, 32), url: 'https://mudaala.store/l/' + encodeURIComponent(item.listing.id) }])
     const keyboard = navigationKeyboard([[{ text: 'Back to collections', callback_data: 'menu:collections' }], ...productButtons])
@@ -1704,7 +1742,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   if (command === '/products') {
     const listings = await db.listing.findMany({
       where: { userId: user.id, status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
-      select: { id: true, title: true, price: true, currency: true, county: true },
+      select: { id: true, title: true, photos: true, price: true, currency: true, county: true },
       orderBy: { updatedAt: 'desc' },
       take: 10,
     })
@@ -1712,6 +1750,12 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       await sendMessage(chatId, 'You have no active products yet. Send a product photo here to start adding one.', navigationKeyboard([[{ text: 'Post a product', callback_data: 'menu:post' }]]))
       return
     }
+    // A few photo cards first so the shop appears the way shoppers see it.
+    await sendListingPhotoCards(chatId, listings.map((item) => ({
+      id: item.id,
+      photos: item.photos,
+      caption: item.title + '\n' + (item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')) + ' (' + item.county + ')',
+    })), MAX_SEARCH_PHOTO_CARDS)
     const lines = listings.map((item) => '- ' + item.title + ' - ' + (item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')) + ' (' + item.county + ')')
     const productButtons = listings.map((item) => [{ text: item.title.slice(0, 32), url: 'https://mudaala.store/l/' + encodeURIComponent(item.id) }])
     await sendMessage(chatId, 'Your latest active products:\n\n' + lines.join('\n') + '\n\nTap a product to open its Mudaala page.', navigationKeyboard(productButtons))
