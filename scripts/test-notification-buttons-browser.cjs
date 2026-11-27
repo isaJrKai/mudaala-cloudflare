@@ -2,14 +2,8 @@
  * End-to-end browser regression for every notification-centre action.
  * Runs only against the disposable CI database and local Next server.
  */
-const { randomBytes, randomInt } = require('node:crypto')
-
 const base = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')
 const timeout = 20000
-
-function uniquePhone() {
-  return '+2567' + String(randomInt(10000000, 100000000))
-}
 
 async function waitForApi(page, method, pathname) {
   const response = await page.waitForResponse((item) =>
@@ -22,9 +16,10 @@ async function waitForApi(page, method, pathname) {
 }
 
 async function main() {
-  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+  const [{ PrismaClient }, { PrismaPg }, { randomBytes, randomInt }] = await Promise.all([
     import('@prisma/client'),
     import('@prisma/adapter-pg'),
+    import('node:crypto'),
   ])
   // This repository generates Prisma's client engine, so browser tests must
   // provide the same PostgreSQL driver adapter used by the application.
@@ -34,7 +29,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
-  const phone = uniquePhone()
+  const phone = '+2567' + String(randomInt(10000000, 100000000))
   let userId = null
   let userCreated = false
 
