@@ -19,14 +19,14 @@ export async function PATCH(request: Request, context: Context) {
       if (!partnership) throw new ApiError(404, 'This MVP request is no longer waiting for a response.')
       if (decision === 'REJECT') {
         const updated = await tx.affiliatePartnership.update({
-          where: { id },
+          where: { id, offer: { is: { merchantId: user.id } } },
           data: { status: 'REJECTED' },
         })
         return { id: updated.id, status: updated.status, referralUrl: null }
       }
       if (decision === 'REVOKE') {
         const updated = await tx.affiliatePartnership.update({
-          where: { id },
+          where: { id, offer: { is: { merchantId: user.id } } },
           data: { status: 'REVOKED', revokedAt: new Date() },
         })
         await tx.notification.create({
@@ -46,7 +46,7 @@ export async function PATCH(request: Request, context: Context) {
       }
       const code = randomBytes(18).toString('base64url')
       const updated = await tx.affiliatePartnership.update({
-        where: { id },
+        where: { id, offer: { is: { merchantId: user.id } } },
         data: {
           status: 'APPROVED',
           acceptedAt: new Date(),
