@@ -274,15 +274,28 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
     try {
       const registration = await navigator.serviceWorker.getRegistration('/')
       const subscription = await registration?.pushManager.getSubscription()
-      if (subscription) {
+      if (!subscription) {
+        setEnabled(false)
+        setMessage('Device alerts are already off. Your in-app notification centre will still be available.')
+        return
+      }
+
+      // Unsubscribe locally first so the button really turns off this device
+      // even during a temporary API outage. If server cleanup fails, the stale
+      // endpoint will be removed on its next 404/410 response from the push
+      // provider; report that distinction instead of pretending nothing changed.
+      const browserUnsubscribed = await subscription.unsubscribe()
+      if (!browserUnsubscribed) throw new Error('The browser could not remove this device subscription. Check site settings and try again.')
+      setEnabled(false)
+      try {
         await apiFetch('/api/push-subscriptions', {
           method: 'DELETE',
           body: JSON.stringify({ endpoint: subscription.endpoint }),
         })
-        await subscription.unsubscribe()
+        setMessage('Device alerts are off. Your in-app notification centre will still be available.')
+      } catch (error) {
+        setMessage('Device alerts are off on this browser. Mudaala could not confirm server cleanup yet; the old device endpoint will be retired automatically.')
       }
-      setEnabled(false)
-      setMessage('Device alerts are off. Your in-app notification centre will still be available.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not turn off device alerts.')
     } finally {
