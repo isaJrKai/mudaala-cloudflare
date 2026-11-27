@@ -1291,6 +1291,11 @@ async function main() {
       ok(`SOCIAL notification snooze ${minutes} minutes persists`, snooze.status === 200 && saved?.read === true && remaining >= minutes * 60_000 - 5_000 && remaining <= minutes * 60_000 + 5_000 && !saved.archivedAt && !saved.dismissedAt && !saved.completedAt)
     }
 
+    await db.notification.update({ where: { id: lifecycleFixture.id }, data: { read: true, snoozedUntil: new Date(Date.now() - 1000) } })
+    const readDueSnooze = await call('POST', `/api/notifications/mark-read?ids=${lifecycleFixture.id}`, undefined, ss)
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true } })
+    ok('opening a due reminder cancels its scheduled reactivation', readDueSnooze.status === 200 && lifecycleState?.read === true && lifecycleState.snoozedUntil === null)
+
     const archive = await call('PATCH', lifecyclePath, { action: 'archive' }, ss)
     let lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
     ok('archive clears snooze and archives notification', archive.status === 200 && lifecycleState?.read === true && lifecycleState.archivedAt !== null && lifecycleState.snoozedUntil === null)
