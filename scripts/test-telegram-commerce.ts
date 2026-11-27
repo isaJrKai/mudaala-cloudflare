@@ -45,7 +45,7 @@ async function createUser(label: string): Promise<TestUser> {
   return { id: user.id, phone: user.phone, token }
 }
 
-async function createListing(userId: string, phone: string, index: number) {
+async function createListing(userId: string, phone: string, index: number, photos: string[] = ['/uploads/test-telegram-product.jpg']) {
   const listing = await db.listing.create({
     data: {
       userId,
@@ -58,7 +58,7 @@ async function createListing(userId: string, phone: string, index: number) {
       county: 'Kampala',
       country: 'UG',
       contactPhone: phone,
-      photos: JSON.stringify(['https://mudaala.store/uploads/test-telegram-product.jpg']),
+      photos: JSON.stringify(photos),
       expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
     },
     select: { id: true },
@@ -131,6 +131,7 @@ async function run() {
     data: { userId: merchant.id, businessName: 'Telegram boundary test shop ' + suffix, phone: merchant.phone },
   })
   const merchantListing = await createListing(merchant.id, merchant.phone, 0)
+  const noPhotoListing = await createListing(merchant.id, merchant.phone, 101, [])
 
   // Use a separate listing fixture so the Telegram token test can count its own enquiries independently.
   const inAppListing = await createListing(merchant.id, merchant.phone, 98)
@@ -576,9 +577,11 @@ async function run() {
   const inlineHit = inlineResults.find((result) => result.id === merchantListing.id)
   assert.ok(inlineHit, 'inline results include the matching active listing')
   assert.equal(inlineHit.type, 'photo', 'listings with photos use visual photo results')
-  assert.equal(inlineHit.photo_url, 'https://mudaala.store/uploads/test-telegram-product.jpg', 'photo result uses the listing image as its full-size photo')
+  assert.equal(inlineHit.photo_url, 'https://mudaala.store/uploads/test-telegram-product.jpg', 'relative upload path is normalized to the canonical public image URL')
   assert.equal(inlineHit.thumbnail_url, inlineHit.photo_url, 'photo result provides Telegram a thumbnail URL')
   assert.ok(String(inlineHit.caption).includes('https://mudaala.store/l/' + encodeURIComponent(merchantListing.id)), 'photo caption links to the public listing')
+  const noPhotoHit = inlineResults.find((result) => result.id === noPhotoListing.id)
+  assert.equal(noPhotoHit?.type, 'article', 'listings without photos retain a text result fallback')
   assert.equal(inlineHit.reply_markup?.inline_keyboard?.[0]?.[0]?.url, 'https://mudaala.store/l/' + encodeURIComponent(merchantListing.id), 'inline result has a View listing link button')
   assert.equal(inlineAnswer.body.is_personal, false, 'inline results are public and not personalised')
   assert.ok(!JSON.stringify(inlineAnswer.body).includes(merchant.phone), 'inline results never expose the seller phone number')
