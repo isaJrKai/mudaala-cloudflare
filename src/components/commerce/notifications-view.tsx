@@ -308,31 +308,31 @@ export function NotificationsView() {
 
                 <div className="flex flex-wrap items-center gap-2 border-t bg-muted/20 px-3 py-2">
                   {tab === 'archived' ? (
-                    <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={() => lifecycle.mutate({ id: n.id, action: 'restore' })} disabled={lifecycle.isPending}>
+                    <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={() => lifecycle.mutate({ id: n.id, action: 'restore' })} disabled={lifecycle.isPending || clearAll.isPending || markRead.isPending}>
                       <RotateCcw className="size-3.5" aria-hidden /> Restore
                     </Button>
                   ) : tab === 'completed' ? (
                     <span className="px-2 text-xs text-muted-foreground">Completed</span>
                   ) : (
                     <>
-                      {n.actionUrl ? <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => { if (!n.read) markRead.mutate(n.id); openAction(n.actionUrl!) }} disabled={lifecycle.isPending || clearAll.isPending}><ExternalLink className="size-3.5" aria-hidden /> {n.actionLabel || 'Open action'}</Button> : null}
-                      {n.actionUrl ? <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-primary" onClick={() => lifecycle.mutate({ id: n.id, action: 'complete' })} disabled={lifecycle.isPending}><CheckCheck className="size-3.5" aria-hidden /> Mark done</Button> : null}
+                      {n.actionUrl ? <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => { if (!n.read) markRead.mutate(n.id); openAction(n.actionUrl!) }} disabled={lifecycle.isPending || clearAll.isPending || markRead.isPending}><ExternalLink className="size-3.5" aria-hidden /> {n.actionLabel || 'Open action'}</Button> : null}
+                      {n.actionUrl ? <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-primary" onClick={() => lifecycle.mutate({ id: n.id, action: 'complete' })} disabled={lifecycle.isPending || clearAll.isPending || markRead.isPending}><CheckCheck className="size-3.5" aria-hidden /> Mark done</Button> : null}
                       <details className="ml-auto">
                         <summary className="flex h-8 cursor-pointer list-none items-center rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">More actions</summary>
                         <div className="mt-2 flex flex-wrap items-center justify-end gap-1 rounded-lg border bg-card p-2">
                           {snoozeFor === n.id ? (
                             <>
                               {[15, 30, 60, 1440].map((minutes) => (
-                                <Button key={minutes} size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => lifecycle.mutate({ id: n.id, action: 'snooze', minutes })} disabled={lifecycle.isPending}>
+                                <Button key={minutes} size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => lifecycle.mutate({ id: n.id, action: 'snooze', minutes })} disabled={lifecycle.isPending || clearAll.isPending || markRead.isPending}>
                                   {minutes === 1440 ? 'Tomorrow' : minutes === 60 ? '1 hour' : `${minutes} min`}
                                 </Button>
                               ))}
                               <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => setSnoozeFor(null)}>Cancel</Button>
                             </>
                           ) : (
-                            <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground" onClick={() => setSnoozeFor(n.id)}><Clock3 className="size-3.5" aria-hidden /> Remind me</Button>
+                            <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground" onClick={() => setSnoozeFor(n.id)} disabled={lifecycle.isPending || clearAll.isPending || markRead.isPending}><Clock3 className="size-3.5" aria-hidden /> Remind me</Button>
                           )}
-                          <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground" onClick={() => lifecycle.mutate({ id: n.id, action: 'archive' })} disabled={lifecycle.isPending}><Archive className="size-3.5" aria-hidden /> Archive</Button>
+                          <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-muted-foreground" onClick={() => lifecycle.mutate({ id: n.id, action: 'archive' })} disabled={lifecycle.isPending || clearAll.isPending || markRead.isPending}><Archive className="size-3.5" aria-hidden /> Archive</Button>
                           <Button size="sm" variant="ghost" className="h-8 px-2 text-xs text-muted-foreground" onClick={() => lifecycle.mutate({ id: n.id, action: 'dismiss' })} disabled={lifecycle.isPending || clearAll.isPending || markRead.isPending}>Dismiss</Button>
                         </div>
                       </details>
