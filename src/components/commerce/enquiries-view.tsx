@@ -189,11 +189,13 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
         itemsRef.current = accountItems
         setItems(accountItems)
         setNextCursor(result.nextCursor)
-        setSelectedId((current) => {
-          const next = current && accountItems.some((item) => conversationKey(item) === current) ? current : accountItems[0] ? conversationKey(accountItems[0]) : null
-          setSelectedSnapshot(accountItems.find((item) => conversationKey(item) === next) ?? null)
-          return next
-        })
+        const activeKey = selectedIdRef.current
+        const nextKey = activeKey && accountItems.some((item) => conversationKey(item) === activeKey)
+          ? activeKey
+          : accountItems[0] ? conversationKey(accountItems[0]) : null
+        selectedIdRef.current = nextKey
+        setSelectedSnapshot(accountItems.find((item) => conversationKey(item) === nextKey) ?? null)
+        setSelectedId(nextKey)
         setError('')
         setLoadedForUserId(userId)
       })
@@ -224,9 +226,13 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       const merged = mergeInbox(itemsRef.current, accountItems)
       itemsRef.current = merged
       setItems(merged)
-      setSelectedId((current) => current && merged.some((item) => conversationKey(item) === current)
-        ? current
-        : merged[0] ? conversationKey(merged[0]) : null)
+      const activeKey = selectedIdRef.current
+      const nextKey = activeKey && merged.some((item) => conversationKey(item) === activeKey)
+        ? activeKey
+        : merged[0] ? conversationKey(merged[0]) : null
+      selectedIdRef.current = nextKey
+      setSelectedSnapshot(merged.find((item) => conversationKey(item) === nextKey) ?? null)
+      setSelectedId(nextKey)
       if (!loadedOlderRef.current) setNextCursor(result.nextCursor)
       setLoadedForUserId(userId)
     } catch (err) {
