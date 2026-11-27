@@ -25,8 +25,6 @@ export function MemberProfileView({ id }: { id: string }) {
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setError('')
     apiFetch<{ member: MemberProfile }>(`/api/members/${encodeURIComponent(id)}`)
       .then((result) => {
         if (!cancelled) setMember(result.member)
