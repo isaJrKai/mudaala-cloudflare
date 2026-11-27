@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import Image from 'next/image'
 import Script from 'next/script'
 import { ArrowUpRight, BarChart3, Box, Check, ChevronRight, CircleAlert, Clipboard, Eye, Home, Plus, RefreshCw, Settings, Store, Tag } from 'lucide-react'
+import { CATEGORIES, COUNTIES } from '@/lib/constants'
 
 declare global {
   interface Window {
@@ -79,7 +80,7 @@ export function TelegramMerchantMiniApp() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [onboarding, setOnboarding] = useState(false)
-  const [, setOnboardingStep] = useState<'account' | 'shop'>('account')
+  const [onboardingStep, setOnboardingStep] = useState<'account' | 'shop'>('account')
   const [authMode, setAuthMode] = useState<'register' | 'login'>('register')
   const [registering, setRegistering] = useState(false)
   const [registerError, setRegisterError] = useState('')
@@ -87,6 +88,11 @@ export function TelegramMerchantMiniApp() {
   const [registerPhone, setRegisterPhone] = useState('')
   const [registerPassword, setRegisterPassword] = useState('')
   const [acceptTerms, setAcceptTerms] = useState(false)
+  const [shopNameInput, setShopNameInput] = useState('')
+  const [shopCategory, setShopCategory] = useState('')
+  const [shopCounty, setShopCounty] = useState('')
+  const [shopArea, setShopArea] = useState('')
+  const [creatingShop, setCreatingShop] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Profile>(null)
   const [listings, setListings] = useState<Listing[]>([])
@@ -141,7 +147,10 @@ export function TelegramMerchantMiniApp() {
       if (!profileData.profile) {
         setOnboarding(true)
         setOnboardingStep('shop')
+        setShopNameInput((current) => current || (authenticatedUser ?? user)?.name || '')
         setRegisterPhone((current) => current || (authenticatedUser ?? user)?.phone || '')
+      } else {
+        setOnboarding(false)
       }
       setError('')
     } catch (cause) {
@@ -233,8 +242,11 @@ export function TelegramMerchantMiniApp() {
         })
       }
       setUser(registration.user)
-      window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success')
+      setShopNameInput((current) => current || registerName.trim())
+      setRegisterPhone(registration.user.phone)
+      setOnboarding(true)
       setOnboardingStep('shop')
+      window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success')
     } catch (cause) {
       setRegisterError(cause instanceof Error ? cause.message : 'We could not finish setting up your account.')
       window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error')
@@ -270,6 +282,46 @@ export function TelegramMerchantMiniApp() {
       setRegisterError(cause instanceof Error ? cause.message : 'We could not sign you in.')
     } finally {
       setRegistering(false)
+    }
+  }
+
+  async function createShopProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!user) return
+    setCreatingShop(true)
+    setRegisterError('')
+    try {
+      const saved = await requestJson<{ profile: NonNullable<Profile> }>('/api/profile', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          businessName: shopNameInput.trim(),
+          photoUrl: null,
+          coverPhotoUrl: null,
+          websiteUrl: null,
+          category: shopCategory || null,
+          description: null,
+          county: shopCounty || null,
+          area: shopArea.trim() || null,
+          phone: user.phone,
+          whatsapp: null,
+          hours: null,
+          momoMerchantCode: null,
+          momoNetwork: null,
+          momoMerchantName: null,
+        }),
+      })
+      setProfile(saved.profile)
+      setOnboarding(false)
+      setLoading(true)
+      setTab('home')
+      window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success')
+      await loadShop(user)
+    } catch (cause) {
+      setRegisterError(cause instanceof Error ? cause.message : 'We could not create your shop yet. Please check the details and try again.')
+      window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('error')
+    } finally {
+      setCreatingShop(false)
     }
   }
 
