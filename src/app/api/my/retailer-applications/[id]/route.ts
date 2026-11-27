@@ -71,7 +71,7 @@ export async function PATCH(request: Request, context: Context) {
         },
         select: { createdAt: true },
       })
-      await touchWholesaleConversation(tx, id, publicEvent.createdAt)
+      await touchWholesaleConversation(tx, id, publicEvent.createdAt, retailer.id)
       await restoreWholesaleInboxForApplicationIncoming(tx, id, application.programme.wholesalerId, publicEvent.createdAt)
       await tx.notification.create({
         data: {
