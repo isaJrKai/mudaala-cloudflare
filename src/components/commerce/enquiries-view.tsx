@@ -475,6 +475,98 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     }
   }
 
+  async function updateFollowUpConsent(item: Enquiry) {
+    if (item.kind !== 'PRODUCT_ENQUIRY' || item.role !== 'SHOPPER' || item.status !== 'OPEN' || consentSaving) return
+    setConsentSaving(true)
+    try {
+      const result = await apiFetch<{ followUpConsentAt: string | null }>(
+        '/api/enquiries/' + encodeURIComponent(item.id) + '/follow-up-consent',
+        { method: 'PATCH', body: JSON.stringify({ consent: !item.followUpConsentAt }) },
+      )
+      const updated = itemsRef.current.map((entry) => entry.id === item.id && entry.kind === item.kind
+        ? { ...entry, followUpConsentAt: result.followUpConsentAt }
+        : entry)
+      itemsRef.current = updated
+      setItems(updated)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update follow-up permission.')
+    } finally {
+      setConsentSaving(false)
+    }
+  }
+
+  async function openSalePanel() {
+    setSaleOpen((current) => !current)
+    setSaleError('')
+    setSaleNotice('')
+    if (saleProducts.length || saleProductsLoading) return
+    setSaleProductsLoading(true)
+    setSaleProductsError('')
+    try {
+      const result = await apiFetch<{ products: BusinessProduct[] }>('/api/my/business-products')
+      setSaleProducts(result.products)
+      const first = result.products.find((product) => !product.archived && (!product.listingId || product.listingId === selected?.listing.id))
+      if (first) {
+        setSaleProductId(first.id)
+        setSaleUnitPrice(String(first.sellingPrice))
+      }
+    } catch (err) {
+      setSaleProductsError(err instanceof Error ? err.message : 'Could not load your business products.')
+    } finally {
+      setSaleProductsLoading(false)
+    }
+  }
+
+  async function submitSale(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected || selected.kind !== 'PRODUCT_ENQUIRY' || selected.role !== 'MERCHANT' || !selectedSaleProduct || saleSaving) return
+    const requestId = saleRequestId ?? window.crypto.randomUUID()
+    setSaleRequestId(requestId)
+    setSaleSaving(true)
+    setSaleError('')
+    setSaleNotice('')
+    try {
+      const result = await apiFetch<{
+        sale: { id: string; status: string; soldAt: string; buyerConfirmedAt: string | null }
+        replayed: boolean
+      }>('/api/my/sales', {
+        method: 'POST',
+        body: JSON.stringify({
+          idempotencyKey: requestId,
+          enquiryId: selected.id,
+          channel: saleChannel,
+          items: [{
+            productId: selectedSaleProduct.id,
+            quantity: Number(saleQuantity),
+            ...(saleUnitPrice.trim() ? { unitPrice: Number(saleUnitPrice) } : {}),
+          }],
+        }),
+      })
+      const updated = itemsRef.current.map((item) => conversationKey(item) === conversationKey(selected) ? {
+        ...item,
+        recordedSale: {
+          id: result.sale.id,
+          status: result.sale.status,
+          soldAt: result.sale.soldAt,
+          buyerConfirmedAt: result.sale.buyerConfirmedAt,
+        },
+      } : item)
+      itemsRef.current = updated
+      setItems(updated)
+      setSaleNotice(result.replayed
+        ? 'This sale was already saved. No duplicate sale or stock change was made.'
+        : 'Sale recorded in your business records. Payment has not been verified by Mudaala.')
+      setSaleRequestId(null)
+      setSaleQuantity('1')
+      await refresh()
+    } catch (err) {
+      setSaleError(err instanceof Error ? err.message : 'Could not record this sale.')
+      // Keep the idempotency key when the response is uncertain; retry is safe.
+    } finally {
+      setSaleSaving(false)
+    }
+  }
+
   if (isLoading) return <div className="py-12 text-center text-sm text-muted-foreground">Loading your conversations…</div>
   if (!user) return <div className="rounded-lg border bg-card p-6 text-center"><h1 className="font-semibold">Sign in to view conversations</h1><p className="mt-1 text-sm text-muted-foreground">Messages about your products and enquiries you have sent appear here.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button></div>
 
