@@ -95,7 +95,6 @@ export async function POST() {
     // keeps 15-minute snoozes useful without a separate queue service.
     const dueNotifications = await db.notification.findMany({
       where: {
-        category: 'GROWTH',
         snoozedUntil: { lte: now },
         archivedAt: null,
         dismissedAt: null,
@@ -116,7 +115,6 @@ export async function POST() {
     const dueSnoozes = await db.notification.updateMany({
       where: {
         id: { in: deliverableDueNotifications.map((item) => item.id) },
-        category: 'GROWTH',
         snoozedUntil: { lte: now },
         archivedAt: null,
         dismissedAt: null,
@@ -131,7 +129,6 @@ export async function POST() {
       ? await db.notification.findMany({
           where: {
             id: { in: deliverableDueNotifications.map((item) => item.id) },
-            category: 'GROWTH',
             snoozedUntil: null,
             archivedAt: null,
             dismissedAt: null,
@@ -151,8 +148,12 @@ export async function POST() {
 
     const retryCandidates = await db.notification.findMany({
       where: {
-        category: 'GROWTH',
         id: { notIn: dueNotifications.map((item) => item.id) },
+        read: false,
+        archivedAt: null,
+        dismissedAt: null,
+        completedAt: null,
+        snoozedUntil: null,
         OR: [
           {
             pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
