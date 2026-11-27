@@ -111,6 +111,16 @@ async function main() {
           title: 'Complete control regression', body: 'Exercise Mark done and the Completed tab.',
           actionUrl: '/#/publish', actionLabel: 'Open posting',
         },
+        {
+          userId, type: 'BROWSER_ENQUIRY_LINK_TEST', category: 'SOCIAL', priority: 'NORMAL',
+          title: 'Enquiry destination regression', body: 'Exercise the enquiry hash destination.',
+          actionUrl: '/#/enquiries', actionLabel: 'Open enquiry',
+        },
+        {
+          userId, type: 'BROWSER_SALE_CONFIRMATION_LINK_TEST', category: 'SOCIAL', priority: 'NORMAL',
+          title: 'Purchase confirmation destination regression', body: 'Exercise the absolute buyer confirmation destination.',
+          actionUrl: base + '/sale-confirmation/' + 'A'.repeat(43), actionLabel: 'Confirm purchase',
+        },
         ...Array.from({ length: 55 }, (_, index) => ({
           userId,
           type: 'BROWSER_HISTORY_TEST_' + index,
@@ -248,6 +258,26 @@ async function main() {
     await page.waitForFunction(() => window.location.hash.startsWith('#/shop/'), null, { timeout })
     const welcomeAfterOpen = await prisma.notification.findFirst({ where: { userId, type: 'GROWTH_WELCOME' } })
     if (!welcomeAfterOpen?.read) throw new Error('Opening the welcome action did not mark it read')
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 })
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout })
+
+    // A standard app hash route must open the enquiry workspace.
+    await page.getByRole('tab', { name: /New/ }).click()
+    const enquiryCard = page.locator('article').filter({ hasText: 'Enquiry destination regression' })
+    await enquiryCard.waitFor({ state: 'visible', timeout })
+    await enquiryCard.getByRole('button', { name: 'Open enquiry', exact: true }).click()
+    await page.waitForFunction(() => window.location.hash === '#/enquiries', null, { timeout })
+
+    // Absolute same-origin purchase-confirmation links must be normalized to
+    // the app's internal route instead of falling back to the notification inbox.
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 })
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout })
+    await page.getByRole('tab', { name: /New/ }).click()
+    const confirmationCard = page.locator('article').filter({ hasText: 'Purchase confirmation destination regression' })
+    await confirmationCard.waitFor({ state: 'visible', timeout })
+    const confirmationToken = 'A'.repeat(43)
+    await confirmationCard.getByRole('button', { name: 'Confirm purchase', exact: true }).click()
+    await page.waitForURL((url) => url.pathname === '/sale-confirmation/' + confirmationToken, { timeout })
     await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 })
     await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout })
 
