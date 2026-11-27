@@ -64,7 +64,6 @@ async function preparePhoto(file: File): Promise<File> {
     canvas.height = Math.max(1, Math.round(height * scale))
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Could not prepare this photo. Please try again.')
-    context.drawImage(drawSource, 0, 0, canvas.width, canvas.height)
 
     // JPEG has no alpha channel, so flatten transparent PNGs onto white first
     // (otherwise transparent pixels turn black).
