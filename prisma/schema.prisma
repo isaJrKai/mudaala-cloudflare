@@ -1303,13 +1303,13 @@ model EnquiryInboxState {
   archivedAt   DateTime?
   deletedAt    DateTime?
   lastReadAt   DateTime?
-  forceUnreadAt DateTime?
+  unreadAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@unique([enquiryId, userId])
   @@index([userId, archivedAt, deletedAt])
-  @@index([userId, forceUnreadAt, lastReadAt])
+  @@index([userId, unreadAt, lastReadAt])
 }
 
 // Wholesale inbox state is anchored to the typed WholesaleConversation FK,
@@ -1323,13 +1323,13 @@ model WholesaleConversationInboxState {
   archivedAt     DateTime?
   deletedAt      DateTime?
   lastReadAt     DateTime?
-  forceUnreadAt  DateTime?
+  unreadAt  DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   @@unique([conversationId, userId])
   @@index([userId, archivedAt, deletedAt])
-  @@index([userId, forceUnreadAt, lastReadAt])
+  @@index([userId, unreadAt, lastReadAt])
 }
 
 model EnquiryContactToken {
