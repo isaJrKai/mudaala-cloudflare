@@ -671,21 +671,91 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
 
         <div className={`min-h-0 min-w-0 flex-col ${mobilePane === 'inbox' ? 'hidden md:flex' : 'flex'}`}>
           {selected ? <>
-            <header className="border-b px-4 py-3">
-              <div className="mb-2 flex items-center gap-2 md:hidden">
-                <Button type="button" size="sm" variant="ghost" className="-ml-2 h-8 px-2" onClick={() => setMobilePane('inbox')}>← Back to inbox</Button>
+            <header className="shrink-0 space-y-2 border-b px-4 py-3">
+              <div className="mb-1 flex items-center gap-2 md:hidden">
+                <Button type="button" size="sm" variant="ghost" className="-ml-2 h-8 px-2" onClick={() => setMobilePane('inbox')}><ChevronLeft className="mr-1 size-4" aria-hidden /> Inbox</Button>
               </div>
               <div className="flex items-center gap-3">
-                {selected.counterpart.profileHref ? <a href={selected.counterpart.profileHref} aria-label={`View ${selected.counterpart.name} profile`} className="rounded-full outline-offset-2 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><CounterpartyAvatar name={selected.counterpart.name} photoUrl={selected.counterpart.photoUrl} size="lg" /></a> : <CounterpartyAvatar name={selected.counterpart.name} photoUrl={selected.counterpart.photoUrl} size="lg" />}
+                {selected.counterpart.profileHref
+                  ? <a href={selected.counterpart.profileHref} aria-label={'View ' + selected.counterpart.name + ' profile'} className="rounded-full outline-offset-2 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><CounterpartyAvatar name={selected.counterpart.name} photoUrl={selected.counterpart.photoUrl} size="lg" /></a>
+                  : <CounterpartyAvatar name={selected.counterpart.name} photoUrl={selected.counterpart.photoUrl} size="lg" />}
                 <div className="min-w-0 flex-1">
-                  {selected.counterpart.profileHref ? <a href={selected.counterpart.profileHref} className="truncate text-sm font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{selected.counterpart.name}</a> : <p className="truncate text-sm font-semibold">{selected.counterpart.name}</p>}
+                  {selected.counterpart.profileHref
+                    ? <a href={selected.counterpart.profileHref} className="block truncate text-sm font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{selected.counterpart.name}</a>
+                    : <p className="truncate text-sm font-semibold">{selected.counterpart.name}</p>}
                   <p className="text-xs text-muted-foreground">{selected.counterpart.profileType === 'SHOP' ? 'View member & shop profile' : 'View member profile'}</p>
                 </div>
+                {selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'SHOPPER' && selected.sellerPhone
+                  ? <Button asChild size="sm" variant="outline" className="h-8 shrink-0 gap-1.5"><a href={telLink(selected.sellerPhone)} aria-label={'Call ' + selected.shopName + ' at ' + formatPhonePretty(selected.sellerPhone)}><Phone className="size-3.5" aria-hidden /> Call shop</a></Button>
+                  : null}
               </div>
-              <p className="mt-3 text-sm font-semibold">{selected.listing.title}</p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{selected.contextLabel} · {selected.status.toLowerCase()}</p>{selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'SHOPPER' && selected.sellerPhone ? <Button asChild size="sm" variant="outline" className="h-8 gap-1.5"><a href={telLink(selected.sellerPhone)} aria-label={`Call ${selected.shopName} at ${formatPhonePretty(selected.sellerPhone)}`}><Phone className="size-3.5" aria-hidden /> Call shop</a></Button> : null}</div>
-              {selected.kind === 'WHOLESALE_APPLICATION' ? <button type="button" className="mt-2 text-xs font-medium text-primary hover:underline" onClick={() => navigate({ name: 'partnerships' })}>View partnership details</button> : null}
-              {selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'SHOPPER' ? <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">Allow seller to send a later follow-up?</span><Button size="sm" variant={selected.followUpConsentAt ? 'outline' : 'secondary'} onClick={async () => { try { const result = await apiFetch<{ followUpConsentAt: string | null }>(`/api/enquiries/${encodeURIComponent(selected.id)}/follow-up-consent`, { method: 'PATCH', body: JSON.stringify({ consent: !selected.followUpConsentAt }) }); setItems((current) => current.map((item) => item.id === selected.id ? { ...item, followUpConsentAt: result.followUpConsentAt } : item)) } catch (err) { setError(err instanceof Error ? err.message : 'Could not update consent.') } }}>{selected.followUpConsentAt ? 'Turn off follow-ups' : 'Allow follow-up'}</Button></div> : null}
+
+              {selected.kind === 'PRODUCT_ENQUIRY' ? (
+                <div className="flex items-center gap-3 rounded-md border bg-background/70 p-2.5">
+                  {selected.listing.photos[0] ? <img src={selected.listing.photos[0]} alt="" className="size-12 shrink-0 rounded object-cover" /> : null}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{selected.listing.title}</p>
+                    {typeof variantSnapshot?.label === 'string' ? <p className="truncate text-xs text-muted-foreground">Selected option: {variantSnapshot.label}{typeof variantSnapshot.sku === 'string' && variantSnapshot.sku ? ' · SKU ' + variantSnapshot.sku : ''}</p> : null}
+                    {hasSnapshotPrice
+                      ? <p className="text-xs text-muted-foreground">Price when you enquired: {formatMoney(snapshotPriceValue!, selected.listing.currency)}</p>
+                      : selected.listing.currentPrice !== null
+                        ? <p className="text-xs text-muted-foreground">Current asking price: {formatMoney(selected.listing.currentPrice, selected.listing.currency)}</p>
+                        : <p className="text-xs text-muted-foreground">Ask the shop for today’s price</p>}
+                  </div>
+                  <a href={'/l/' + encodeURIComponent(selected.listing.id)} className="shrink-0 text-xs font-medium text-primary hover:underline">View listing</a>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2 rounded-md border bg-background/70 px-3 py-2">
+                  <div className="min-w-0"><p className="truncate text-sm font-medium">{selected.listing.title}</p><p className="text-xs text-muted-foreground">Wholesale relationship</p></div>
+                  <button type="button" className="shrink-0 text-xs font-medium text-primary hover:underline" onClick={() => navigate({ name: 'partnerships' })}>Details</button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">{selected.contextLabel} · {selected.status.toLowerCase()}</p>
+                {selected.recordedSale?.status === 'COMPLETED' ? <span className="text-xs font-medium text-primary">Sale recorded</span> : null}
+              </div>
+
+              <details className="group rounded-md">
+                <summary className="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground">Conversation details <span className="float-right transition-transform group-open:rotate-180">⌄</span></summary>
+                <div className="mt-2 space-y-2 rounded-md border bg-background p-3">
+                  {selected.kind === 'PRODUCT_ENQUIRY' ? <>
+                    <p className="text-xs font-medium">Later follow-up permission</p>
+                    {selected.role === 'SHOPPER' ? <>
+                      <p className="text-xs leading-relaxed text-muted-foreground">This allows the shop to contact you later about this enquiry. It does not control ordinary replies while the enquiry is open, and it is not permission for unrelated promotions.</p>
+                      <p className="text-xs">{selected.followUpConsentAt ? 'You have allowed a later follow-up.' : 'You have not allowed a later follow-up.'}</p>
+                      {selected.status === 'OPEN'
+                        ? <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => void updateFollowUpConsent(selected)} disabled={consentSaving}>{consentSaving ? 'Saving…' : selected.followUpConsentAt ? 'Turn off follow-ups' : 'Allow one later follow-up'}</Button>
+                        : <p className="text-xs text-muted-foreground">This enquiry is closed, so its follow-up permission can no longer be changed.</p>}
+                    </> : <p className="text-xs text-muted-foreground">Customer permission for later follow-up: {selected.followUpConsentAt ? 'Allowed' : 'Not allowed'}. This does not affect replies while the enquiry is open.</p>}
+                    {selected.recordedSale?.status === 'COMPLETED' ? <p className="text-xs text-muted-foreground">A sale has been recorded by the shop. {selected.recordedSale.buyerConfirmedAt ? 'The buyer confirmed receipt.' : 'This is a seller-entered record, not payment verification.'}</p> : null}
+                  </> : <p className="text-xs leading-relaxed text-muted-foreground">Application decisions, private review notes and accepted supplier terms remain in Partnerships. This timeline contains messages and public application events only.</p>}
+                </div>
+              </details>
+
+              {selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'MERCHANT' ? (
+                <div className="space-y-2">
+                  <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => void openSalePanel()}><ShoppingBag className="mr-1.5 size-3.5" aria-hidden /> Record sale</Button>
+                  {saleOpen ? <div className="rounded-md border bg-background p-3">
+                    <p className="text-sm font-semibold">Record this enquiry’s sale</p>
+                    <p className="mt-1 text-xs text-muted-foreground">This adds a seller-entered sale to your business records and links it to this enquiry. It does not verify payment or mean Mudaala received the money.</p>
+                    {saleProductsLoading ? <p className="mt-2 text-xs text-muted-foreground">Loading your products…</p> : null}
+                    {saleProductsError ? <p role="alert" className="mt-2 text-xs text-destructive">{saleProductsError}</p> : null}
+                    {!saleProductsLoading && !saleProductsError && compatibleSaleProducts.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">No compatible active business products found. Add or link a product in <a href="/#/business" className="font-medium text-primary underline">My Business</a> first.</p> : null}
+                    {compatibleSaleProducts.length > 0 ? <form className="mt-3 space-y-2" onSubmit={submitSale}>
+                      <label className="block space-y-1 text-xs"><span className="font-medium">Product</span><select value={selectedSaleProduct?.id ?? ''} onChange={(event) => { const product = compatibleSaleProducts.find((entry) => entry.id === event.target.value); setSaleProductId(event.target.value); setSaleUnitPrice(product ? String(product.sellingPrice) : ''); setSaleRequestId(null) }} className="h-9 w-full rounded-md border bg-background px-2 text-sm">{compatibleSaleProducts.map((product) => <option key={product.id} value={product.id}>{product.name} · {formatMoney(product.sellingPrice, product.currency)}</option>)}</select></label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="block space-y-1 text-xs"><span className="font-medium">Quantity</span><Input type="number" min="0.001" step="0.001" value={saleQuantity} onChange={(event) => { setSaleQuantity(event.target.value); setSaleRequestId(null) }} className="h-9" required /></label>
+                        <label className="block space-y-1 text-xs"><span className="font-medium">Unit price (UGX)</span><Input type="number" min="0" step="0.01" value={saleUnitPrice} onChange={(event) => { setSaleUnitPrice(event.target.value); setSaleRequestId(null) }} className="h-9" required /></label>
+                      </div>
+                      <label className="block space-y-1 text-xs"><span className="font-medium">How was it sold?</span><select value={saleChannel} onChange={(event) => { setSaleChannel(event.target.value); setSaleRequestId(null) }} className="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="IN_PERSON">At the shop / in person</option><option value="WHATSAPP">WhatsApp</option><option value="PHONE">Phone call</option><option value="OTHER">Other</option></select></label>
+                      {saleError ? <p role="alert" className="text-xs text-destructive">{saleError}</p> : null}
+                      <div className="flex flex-wrap items-center gap-2"><Button type="submit" size="sm" disabled={saleSaving || !selectedSaleProduct}>{saleSaving ? 'Recording…' : 'Save sale'}</Button><Button type="button" size="sm" variant="ghost" onClick={() => setSaleOpen(false)} disabled={saleSaving}>Cancel</Button></div>
+                    </form> : null}
+                    {saleNotice ? <p role="status" className="mt-2 text-xs text-primary">{saleNotice}</p> : null}
+                  </div> : null}
+                </div>
+              ) : null}
             </header>
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {messagesLoading ? <p className="text-sm text-muted-foreground">Loading conversation…</p> : null}
