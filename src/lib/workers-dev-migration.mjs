@@ -239,9 +239,9 @@ export function getWorkersDevMigrationResponse(request) {
   const accept = request.headers.get('accept') ?? ''
   if (!accept.includes('text/html') && !accept.includes('application/xhtml+xml')) return null
 
-  const fetchMode = request.headers.get('sec-fetch-mode')
-  if (fetchMode && fetchMode !== 'navigate') return null
-
+  // Cloudflare's edge can report a document request as fetch-mode "cors"
+  // (for example, synthetic probes). The destination is the reliable signal;
+  // Accept still has to identify an HTML document.
   const fetchDestination = request.headers.get('sec-fetch-dest')
   if (fetchDestination && fetchDestination !== 'document') return null
 
