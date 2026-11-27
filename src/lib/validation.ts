@@ -5,7 +5,7 @@
 
 import { z } from 'zod'
 import { findTaxonomyNode, isValidTaxonomyAttributes, taxonomyAncestors } from './product-taxonomy'
-import { CATEGORY_KEYS, LISTING_TYPES, COUNTRY_KEYS, CURRENCY_KEYS, ALLOWED_STATUS_TRANSITIONS, REPORT_REASONS, type ListingStatus } from './constants'
+import { CATEGORY_KEYS, LISTING_TYPES, COUNTRY_KEYS, CURRENCY_KEYS, ALLOWED_STATUS_TRANSITIONS, REPORT_REASONS, COUNTIES, type ListingStatus } from './constants'
 
 // Uganda phone normalization. Accepted inputs: 07XX XXX XXX, 7XXXXXXXX,
 // +2567XXXXXXXX, 2567XXXXXXXX...
@@ -241,6 +241,8 @@ export const listingQuerySchema = z.object({
   type: z.enum(LISTING_TYPES).optional(),
   category: z.string().trim().max(40).optional(),
   county: z.string().trim().max(30).optional(),
+  // Coarse buyer-selected browsing context. Unlike county, this boosts local relevance without excluding nationwide results.
+  localCounty: z.string().trim().max(30).optional().refine((value) => !value || COUNTIES.includes(value), 'Choose a valid Uganda district'),
   minPrice: z.number().min(0).max(100_000_000).optional(),
   maxPrice: z.number().min(0).max(100_000_000).optional(),
   unit: unitSchema.nullable().optional(),
@@ -269,7 +271,7 @@ export type ListingQuery = z.infer<typeof listingQuerySchema>
 
 export const savedSearchCreateSchema = z.object({
   name: z.string().trim().min(1, 'Give the search a name').max(60, 'Name must be 60 characters or fewer'),
-  query: listingQuerySchema.omit({ page: true, pageSize: true, sort: true }),
+  query: listingQuerySchema.omit({ page: true, pageSize: true, sort: true, localCounty: true }),
 })
 
 // The mobile-money merchant identity a seller can attach to their shop.
