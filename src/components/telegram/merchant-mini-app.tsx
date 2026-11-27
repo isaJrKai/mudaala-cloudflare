@@ -537,7 +537,7 @@ export function TelegramMerchantMiniApp() {
                   </div>
                   <div className="mt-4 flex items-center gap-4 rounded-xl bg-secondary p-3">
                     <div className="shrink-0 rounded-lg bg-card p-2">
-                      <QRCode value={publicShopUrl} size={116} title={shopName + ' public Mudaala shop QR code'} />
+                      <QRCode value={publicShopUrl} size={116} role="img" aria-label={`QR code for ${shopName}'s Mudaala shop`} />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-semibold">Scan to open your shop</p>
