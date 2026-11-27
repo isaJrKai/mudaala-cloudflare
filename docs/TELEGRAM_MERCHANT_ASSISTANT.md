@@ -26,7 +26,7 @@ After deployment, register the webhook from a trusted local environment using `T
 TELEGRAM_BOT_TOKEN='…' TELEGRAM_WEBHOOK_SECRET='…' node scripts/register-telegram-webhook.mjs
 ```
 
-The helper sets `https://mudaala.store/api/telegram/webhook`, enables message and callback-query updates and supplies Telegram's `X-Telegram-Bot-Api-Secret-Token` header value. Never place the bot token in source control, logs or chat.
+The helper sets `https://mudaala.store/api/telegram/webhook`, enables message, callback-query and inline-query updates and supplies Telegram's `X-Telegram-Bot-Api-Secret-Token` header value. Never place the bot token in source control, logs or chat.
 
 ## Inline-keyboard-first merchant interaction
 
@@ -35,6 +35,16 @@ The private bot chat is navigated primarily through Telegram inline keyboards at
 Merchant enquiry handling is button-driven: open Customer enquiries, tap the relevant enquiry, tap Reply to customer, then type the message body. The server verifies that the enquiry belongs to the currently linked Mudaala account before accepting and delivering the reply. Slash commands remain available as compatibility shortcuts and emergency fallbacks; merchants should not need to remember them for normal navigation.
 
 Product posting still requires the merchant to send a product photo and enter the product details because Telegram buttons cannot supply those inputs. Inline Cancel and Main menu actions remain available during the guided flow. Existing listing validation, prohibited-item checks, photo quarantine and moderation, and the shared listing publisher remain authoritative.
+
+## Inline mode (search from any chat)
+
+Typing `@MudaalaMerchantbot sneakers` in any Telegram chat searches Mudaala listings and lets the person pick one to send into that chat. It uses the same query as `/search` (active, non-seed, unexpired offers), so inline results and bot results always match.
+
+- Read-only and stateless: no linked account is needed, and nothing about the person or the query is stored. Inline updates skip the per-update dedupe row that messages use, and a failed inline query is logged but not retried.
+- Public data only: title, price, area, shop name, seller-reported availability and the public listing link. Seller phone numbers and Telegram identifiers are never included.
+- An empty query (just `@MudaalaMerchantbot`) shows the newest listings; a query with no searchable word (for example one letter) returns nothing.
+- Up to 10 results per query, rate-limited to 40 queries per Telegram user per minute. Results are marked non-personal and cached by Telegram for 30–60 seconds, so brand-new listings can take up to a minute to appear.
+- Enabling it takes two steps after deploy: send `/setinline` to BotFather for the bot (suggested placeholder: “Search Mudaala listings…”), and re-register the webhook so Telegram starts sending `inline_query` updates (re-run `scripts/register-telegram-webhook.mjs` or dispatch the *Register Telegram Merchant Assistant webhook* workflow manually).
 
 ## Merchant flow
 

@@ -14,7 +14,7 @@ const response = await fetch('https://api.telegram.org/bot' + token + '/setWebho
   body: JSON.stringify({
     url: 'https://mudaala.store/api/telegram/webhook',
     secret_token: secret,
-    allowed_updates: ['message', 'callback_query'],
+    allowed_updates: ['message', 'callback_query', 'inline_query'],
     drop_pending_updates: false,
   }),
 })

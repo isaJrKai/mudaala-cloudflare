@@ -117,6 +117,7 @@ async function postTelegramUpdate(update: Record<string, unknown>) {
 async function run() {
   const webhookRegistration = await readFile(new URL('./register-telegram-webhook.mjs', import.meta.url), 'utf8')
   assert.match(webhookRegistration, /allowed_updates:\s*\[[^\]]*'message'[^\]]*'callback_query'/, 'Telegram webhook must subscribe to callback_query so buyers can confirm enquiries')
+  assert.match(webhookRegistration, /allowed_updates:\s*\[[^\]]*'inline_query'/, 'Telegram webhook must subscribe to inline_query so inline mode receives updates')
   const merchant = await createUser('merchant')
   const shopper = await createUser('shopper')
   const stranger = await createUser('stranger')
@@ -552,6 +553,39 @@ async function run() {
   const fallbackMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === buyerTelegramId).at(-1)
   assert.ok(fallbackMessage && String(fallbackMessage.body.text).includes('assistant is unavailable') && String(fallbackMessage.body.text).includes('/search'), 'without a provider key, assistant gives a truthful discovery fallback')
   assert.ok(!String(fallbackMessage?.body.text).includes('Open My Shop'), 'shopper fallback does not assume the user is a merchant')
+
+  // Inline mode (`@bot query` in any chat) answers from the same public
+  // catalogue as /search, needs no linked account and stores nothing per query.
+  const inlineFromId = merchantTelegramId + 50
+  const inlineUpdateId = updateBase + 900
+  const inlineSearch = await postTelegramUpdate({
+    update_id: inlineUpdateId,
+    inline_query: { id: 'inline-search-' + suffix, from: { id: inlineFromId }, query: 'Telegram boundary test product ' + suffix, offset: '' },
+  })
+  assertStatus(inlineSearch.status, 200, 'inline search webhook')
+  const inlineAnswer = telegramRequests.filter((item) => item.method === 'answerInlineQuery' && item.body.inline_query_id === 'inline-search-' + suffix).at(-1)
+  assert.ok(inlineAnswer, 'inline query is answered through answerInlineQuery')
+  const inlineResults = inlineAnswer.body.results as Array<{ type?: string; id?: string; title?: string; description?: string; input_message_content?: { message_text?: string }; reply_markup?: { inline_keyboard?: Array<Array<{ url?: string }>> } }>
+  assert.ok(Array.isArray(inlineResults) && inlineResults.length >= 1, 'inline search returns real active listings')
+  const inlineHit = inlineResults.find((result) => result.id === merchantListing.id)
+  assert.ok(inlineHit, 'inline results include the matching active listing')
+  assert.equal(inlineHit.type, 'article', 'inline results are article results')
+  assert.ok(String(inlineHit.input_message_content?.message_text).includes('https://mudaala.store/l/' + encodeURIComponent(merchantListing.id)), 'inline result message links to the public listing')
+  assert.equal(inlineHit.reply_markup?.inline_keyboard?.[0]?.[0]?.url, 'https://mudaala.store/l/' + encodeURIComponent(merchantListing.id), 'inline result has a View listing link button')
+  assert.equal(inlineAnswer.body.is_personal, false, 'inline results are public and not personalised')
+  assert.ok(!JSON.stringify(inlineAnswer.body).includes(merchant.phone), 'inline results never expose the seller phone number')
+  assert.ok(!JSON.stringify(inlineAnswer.body).includes(String(merchantTelegramId)), 'inline results never expose seller Telegram identifiers')
+  const inlineTooShort = await postTelegramUpdate({
+    update_id: inlineUpdateId + 1,
+    inline_query: { id: 'inline-short-' + suffix, from: { id: inlineFromId }, query: 'a', offset: '' },
+  })
+  assertStatus(inlineTooShort.status, 200, 'inline one-letter query webhook')
+  const shortAnswer = telegramRequests.filter((item) => item.method === 'answerInlineQuery' && item.body.inline_query_id === 'inline-short-' + suffix).at(-1)
+  assert.deepEqual(shortAnswer?.body.results, [], 'a query with no searchable word returns no results')
+  const inlineMalformed = await postTelegramUpdate({ update_id: inlineUpdateId + 2, inline_query: { id: 'inline-nofrom-' + suffix, query: 'x' } })
+  assertStatus(inlineMalformed.status, 200, 'inline query without a sender is ignored safely')
+  assert.ok(!telegramRequests.some((item) => item.method === 'answerInlineQuery' && item.body.inline_query_id === 'inline-nofrom-' + suffix), 'inline query without a sender is not answered')
+  assert.equal(await db.appSetting.count({ where: { key: { in: ['telegram:update:' + inlineUpdateId, 'telegram:update:' + (inlineUpdateId + 1)] } } }), 0, 'inline queries do not write per-update dedupe rows')
 
   const webReply = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/messages', {
     method: 'POST', body: JSON.stringify({ message: 'A message sent from the Mudaala web inbox.' }),

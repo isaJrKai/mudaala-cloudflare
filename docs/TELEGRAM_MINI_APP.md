@@ -55,7 +55,7 @@ After the code is merged and the production deployment is verified:
 1. Open BotFather → /mybots → @MudaalaMerchantbot.
 2. Configure the Mini App URL as https://mudaala.store/telegram.
 3. Configure the bot menu button as **My Shop** with the same URL if it is not already set.
-4. Keep inline mode and Telegram Business mode disabled; neither is required for this merchant workspace.
+4. Keep Telegram Business mode disabled; it is not required for this merchant workspace. Inline mode is optional and separate from the Mini App: enable it with `/setinline` only when you want listing search from any chat (see `TELEGRAM_MERCHANT_ASSISTANT.md`, “Inline mode”).
 
 The bot's reply-keyboard Web App button also provides an in-chat entry point and does not depend on the BotFather menu button.
 
