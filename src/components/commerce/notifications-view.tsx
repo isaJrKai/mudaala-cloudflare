@@ -149,7 +149,7 @@ export function NotificationsView() {
       return
     }
 
-    if (/^\\/sale-confirmation\\/[A-Za-z0-9_-]{40,50}$/.test(destination.pathname) && !destination.hash) {
+    if (/^\/sale-confirmation\/[A-Za-z0-9_-]{40,50}$/.test(destination.pathname) && !destination.hash) {
       window.location.assign(destination.href)
       return
     }
