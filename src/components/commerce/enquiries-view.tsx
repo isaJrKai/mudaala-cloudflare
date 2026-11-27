@@ -370,8 +370,11 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
         const remaining = itemsRef.current.filter((entry) => conversationKey(entry) !== key)
         itemsRef.current = remaining
         setItems(remaining)
-        if (action !== 'MARK_READ' && selectedIdRef.current === key) {
+        if (action === 'MARK_READ' && selectedIdRef.current === key) {
+          setSelectedSnapshot((current) => current && conversationKey(current) === key ? { ...current, isUnread: false } : current)
+        } else if (selectedIdRef.current === key) {
           const next = remaining[0] ?? null
+          selectedIdRef.current = next ? conversationKey(next) : null
           setSelectedSnapshot(next)
           setSelectedId(next ? conversationKey(next) : null)
           setMobilePane('inbox')
