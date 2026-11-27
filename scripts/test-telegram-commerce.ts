@@ -646,6 +646,18 @@ async function run() {
   const webpSearchText = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === webpSearchChatId).at(-1)
   assert.ok(webpSearchText && String(webpSearchText.body.text).includes('Active Mudaala listings for') && String(webpSearchText.body.text).includes(webpTag), 'WebP listing remains discoverable in the text list')
 
+  // A linked merchant's /products adds a few visual cards but retains the complete text catalogue.
+  const productsCommand = await postTelegramUpdate({
+    update_id: inlineUpdateId + 12,
+    message: { text: '/products', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(productsCommand.status, 200, 'merchant /products webhook')
+  const productCards = telegramRequests.filter((item) => item.method === 'sendPhoto' && item.body.chat_id === merchantTelegramId && item.body.photo === 'https://mudaala.store/uploads/test-telegram-product.jpg')
+  assert.ok(productCards.length >= 1, '/products sends photo cards for listings with a JPEG photo')
+  assert.ok(productCards.length <= 3, '/products sends at most three photo cards')
+  const productsText = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Your latest active products')).at(-1)
+  assert.ok(productsText, '/products still sends the full text list after the photo cards')
+
   const webReply = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/messages', {
     method: 'POST', body: JSON.stringify({ message: 'A message sent from the Mudaala web inbox.' }),
   }, merchant.token)
