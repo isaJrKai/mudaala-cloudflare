@@ -16,17 +16,13 @@ Current bot commands include `/start`, `/help`, `/link CODE`, `/unlink`, `/shop`
 
 ## Secrets
 
-Configure these as Cloudflare Worker Secrets, never vars or committed files: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `GROQ_API_KEY`. The webhook secret must be 1–256 characters and use only letters, numbers, underscores or hyphens. `GROQ_API_KEY` is the key from the Groq Console; it is used only by the server-side Telegram assistant and must never be exposed to the browser or committed to Git.
+Configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `GROQ_API_KEY` as Cloudflare Worker Secrets, never vars or committed files. Also configure `TELEGRAM_BOT_TOKEN` and `CLOUDFLARE_API_TOKEN` as GitHub Actions repository secrets. The registration workflow first verifies the token with Telegram `getMe` and confirms that it belongs to `@MudaalaMerchantbot`; only then does it synchronize that exact token and a fresh webhook secret to the production Worker before registering the webhook. This keeps the token used by Telegram registration and the Worker runtime aligned. The webhook secret must be 1–256 characters and use only letters, numbers, underscores or hyphens. `GROQ_API_KEY` is the key from the Groq Console; it is used only by the server-side Telegram assistant and must never be exposed to the browser or committed to Git.
 
 ## Conversational assistant\n\nOrdinary private-chat messages are routed to the Mudaala conversational assistant using Groq (`openai/gpt-oss-120b`). The assistant keeps a short, per-Telegram-user conversation history in `AppSetting`, keyed by a SHA-256 digest, with a 24-hour expiry and a bounded message count. Linked shop context is read-only and limited to public shop identity fields. The model cannot execute database writes, access credentials, or change shop data. Account creation, richer catalogue editing, shop-profile changes and detailed insights remain in the secure Mini App. New product/photo publishing is available through the validated `/post` workflow. If Groq is unavailable or the key is missing, the bot returns a safe fallback rather than the old “unknown command” response.\n\n## Registration
 
-After deployment, register the webhook from a trusted local environment using `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` as environment variables:
+The *Register Telegram Merchant Assistant webhook* GitHub Actions workflow is the production registration path. It checks the Bot API token with `getMe`, verifies the username is exactly `@MudaalaMerchantbot`, synchronizes the token and webhook secret to the Cloudflare Worker, then registers `https://mudaala.store/api/telegram/webhook` with message, callback-query and inline-query updates. It does not drop pending updates.
 
-```sh
-TELEGRAM_BOT_TOKEN='…' TELEGRAM_WEBHOOK_SECRET='…' node scripts/register-telegram-webhook.mjs
-```
-
-The helper sets `https://mudaala.store/api/telegram/webhook`, enables message, callback-query and inline-query updates and supplies Telegram's `X-Telegram-Bot-Api-Secret-Token` header value. Never place the bot token in source control, logs or chat.
+If Telegram returns `Unauthorized`, the GitHub Actions `TELEGRAM_BOT_TOKEN` secret is stale, malformed or belongs to another bot. Obtain the current API token from BotFather for `@MudaalaMerchantbot`, replace the GitHub Actions repository secret, then dispatch the registration workflow again. The token is never printed by the workflow and must never be committed to source control or pasted into chat.
 
 ## Inline-keyboard-first merchant interaction
 
@@ -44,7 +40,7 @@ Typing `@MudaalaMerchantbot sneakers` in any Telegram chat searches Mudaala list
 - Public data only: title, price, area, shop name, seller-reported availability and the public listing link. Seller phone numbers and Telegram identifiers are never included.
 - An empty query (just `@MudaalaMerchantbot`) shows the newest listings; a query with no searchable word (for example one letter) returns nothing.
 - Up to 10 results per query, rate-limited to 40 queries per Telegram user per minute. Results are marked non-personal and cached by Telegram for 30–60 seconds, so brand-new listings can take up to a minute to appear.
-- Enabling it takes two steps after deploy: send `/setinline` to BotFather for the bot (suggested placeholder: “Search Mudaala listings…”), and re-register the webhook so Telegram starts sending `inline_query` updates (re-run `scripts/register-telegram-webhook.mjs` or dispatch the *Register Telegram Merchant Assistant webhook* workflow manually).
+- Enabling it takes two steps after deploy: in BotFather, send `/setinline`, select `@MudaalaMerchantbot` and set a placeholder such as “Search Mudaala listings…”; then dispatch the *Register Telegram Merchant Assistant webhook* workflow so Telegram subscribes to `inline_query` updates. The workflow verifies the bot identity and synchronizes the same token and webhook secret used by the production Worker.
 
 ## Merchant flow
 
