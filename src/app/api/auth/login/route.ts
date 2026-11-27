@@ -5,6 +5,7 @@ import { verifyPassword, createSession, setSessionCookie, toPublicUser } from '@
 import { hit, clear, RATE_WINDOW_MS, LOGIN_FAIL_MAX, LOGIN_IP_MAX } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import { bearerAuthEnabled } from '@/lib/env-flags'
+import { isAdminUser } from '@/lib/admin'
 import { NextResponse } from 'next/server'
 
 function tooMany(retryAfterSeconds: number): NextResponse {
@@ -63,6 +64,13 @@ export async function POST(request: Request) {
 
     // Only issue a browser-persistent Bearer credential in explicitly enabled
     // compatibility deployments. Production defaults to the httpOnly cookie.
-    return jsonOk({ user: toPublicUser(user), ...(bearerAuthEnabled() ? { sessionToken: session.token } : {}) })
+    const googleIdentity = await db.googleIdentity.findUnique({
+      where: { userId_provider: { userId: user.id, provider: 'google' } },
+      select: { id: true },
+    })
+    return jsonOk({
+      user: { ...toPublicUser(user), isAdmin: isAdminUser(user), googleLinked: Boolean(googleIdentity) },
+      ...(bearerAuthEnabled() ? { sessionToken: session.token } : {}),
+    })
   })
 }
