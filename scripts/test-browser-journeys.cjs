@@ -315,6 +315,17 @@ async function verifyNotificationButtons(browser) {
     await backButton.waitFor({ state: 'visible', timeout });
     await backButton.click();
     await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
+    await page.getByRole('button', { name: 'Alerts', exact: true }).click();
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+
+    // The desktop header bell must reach the same notification centre.
+    await page.setViewportSize({ width: 1365, height: 900 });
+    await page.goto(base + '/#/browse', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const desktopAlerts = page.getByRole('button', { name: /^Alerts/ });
+    await desktopAlerts.waitFor({ state: 'visible', timeout });
+    await desktopAlerts.click();
+    await page.waitForFunction(() => window.location.hash === '#/notifications', null, { timeout });
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
 
