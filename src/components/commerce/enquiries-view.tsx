@@ -1,15 +1,21 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Phone } from 'lucide-react'
+import { Archive, ArrowDown, ChevronLeft, Mail, MoreHorizontal, Phone, Search, ShoppingBag, Trash2, Undo2 } from 'lucide-react'
 import { TelegramIcon } from '@/components/ui/telegram-icon'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { apiFetch } from '@/lib/client'
 import { useSession } from '@/hooks/use-session'
 import { useAppStore } from '@/lib/store'
 import { formatPhonePretty, telLink } from '@/lib/format'
 
+type InboxFilter = 'all' | 'unread' | 'archived' | 'needs_reply'
+type InboxAction = 'MARK_READ' | 'MARK_UNREAD' | 'ARCHIVE' | 'UNARCHIVE' | 'DELETE_FROM_INBOX'
+type Draft = { body: string; clientMessageId: string }
+type BusinessProduct = { id: string; name: string; listingId: string | null; unit: string; currency: string; sellingPrice: number; trackInventory: boolean; stockOnHand: number; archived: boolean }
 type Enquiry = {
   id: string
   kind: 'PRODUCT_ENQUIRY' | 'WHOLESALE_APPLICATION'
@@ -19,12 +25,16 @@ type Enquiry = {
   contextRole: 'RETAILER' | 'WHOLESALER' | null
   contextLabel: string
   canSend: boolean
-  listing: { id: string; title: string; status: string }
+  listing: { id: string; title: string; status: string; photos: string[]; currentPrice: number | null; currency: string; unit: string | null; variantSnapshot: unknown }
   shopName: string
+  contactChannel: string
   counterpart: { id: string | null; name: string; photoUrl: string | null; profileHref: string | null; profileType: 'SHOP' | 'MEMBER' }
   sellerPhone: string | null
   lastMessage: { body: string; senderType: string; createdAt: string; deliveryStatus: string } | null
   lastMessageAt: string
+  isUnread: boolean
+  isArchived: boolean
+  recordedSale: { id: string; status: string; soldAt: string; buyerConfirmedAt: string | null } | null
 }
 
 type EnquiryMessage = {
@@ -45,6 +55,37 @@ function mergeMessages(current: EnquiryMessage[], incoming: EnquiryMessage[]): E
     if (a.senderType === 'SYSTEM' && b.senderType !== 'SYSTEM') return -1
     if (b.senderType === 'SYSTEM' && a.senderType !== 'SYSTEM') return 1
     return a.id.localeCompare(b.id)
+  })
+}
+
+
+function conversationKey(item: Pick<Enquiry, 'id' | 'kind'>): string {
+  return (item.kind === 'PRODUCT_ENQUIRY' ? 'P:' : 'W:') + item.id
+}
+
+function messageUrl(key: string, limit = 50): string {
+  const id = encodeURIComponent(key.slice(2))
+  return key.startsWith('W:')
+    ? '/api/conversations/wholesale/' + id + '/messages?limit=' + limit
+    : '/api/enquiries/' + id + '/messages?limit=' + limit
+}
+
+function dayLabel(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(date)
+}
+
+function formatMoney(value: number, currency: string): string {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value) }
+  catch { return currency + ' ' + value.toLocaleString() }
+}
+
+function mergeInbox(current: Enquiry[], incoming: Enquiry[]): Enquiry[] {
+  const byKey = new Map(current.map((item) => [conversationKey(item), item]))
+  for (const item of incoming) byKey.set(conversationKey(item), item)
+  return [...byKey.values()].sort((a, b) => {
+    const time = new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+    return time || conversationKey(b).localeCompare(conversationKey(a))
   })
 }
 
