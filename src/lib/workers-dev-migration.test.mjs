@@ -63,6 +63,13 @@ describe('workers.dev migration landing page', () => {
     expect(getWorkersDevMigrationResponse(postWebhook)).toBeNull()
   })
 
+  it('accepts HTML document requests when the edge reports fetch mode as cors', () => {
+    const response = getWorkersDevMigrationResponse(documentRequest('/', {
+      headers: { 'sec-fetch-mode': 'cors' },
+    }))
+    expect(response?.status).toBe(200)
+  })
+
   it('leaves assets, API fetches and non-document requests alone', () => {
     expect(getWorkersDevMigrationResponse(new Request('https://' + WORKERS_DEV_HOST + '/logo.svg', {
       headers: { accept: 'image/svg+xml', 'sec-fetch-dest': 'image' },
@@ -73,7 +80,7 @@ describe('workers.dev migration landing page', () => {
     }))).toBeNull()
 
     expect(getWorkersDevMigrationResponse(new Request('https://' + WORKERS_DEV_HOST + '/', {
-      headers: { accept: 'text/html', 'sec-fetch-mode': 'cors' },
+      headers: { accept: 'text/html', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' },
     }))).toBeNull()
 
     expect(getWorkersDevMigrationResponse(documentRequest('/', {
