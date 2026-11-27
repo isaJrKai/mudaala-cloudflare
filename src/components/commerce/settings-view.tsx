@@ -26,6 +26,7 @@ import { useSession } from '@/hooks/use-session'
 import { EmptyState } from './empty-state'
 import { PushNotificationControl } from './push-notification-control'
 import { ListingListSkeleton } from './skeletons'
+import { TelegramIcon } from '@/components/ui/telegram-icon'
 
 export function SettingsView() {
   const { navigate, setAuthOpen } = useAppStore()
@@ -414,7 +415,7 @@ function TelegramEnquirySettings() {
           {code ? <div className="rounded-md bg-muted p-3"><p className="text-xs text-muted-foreground">Your one-time link code · expires in 10 minutes</p><p className="my-1 font-mono text-xl font-bold tracking-widest">{code}</p><p className="text-sm">In Telegram, send <strong>/link {code}</strong> to <strong>@MudaalaMerchantbot</strong>, then press Start if prompted.</p></div> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={busy} onClick={() => void connect()}>{busy ? 'Preparing…' : code ? 'Generate a new code' : 'Connect Telegram'}</Button>
-            <Button type="button" variant="outline" onClick={() => window.open('https://t.me/MudaalaMerchantbot', '_blank', 'noopener,noreferrer')}>Open Telegram bot</Button>
+            <Button type="button" variant="outline" className="gap-2" onClick={() => window.open('https://t.me/MudaalaMerchantbot', '_blank', 'noopener,noreferrer')}><TelegramIcon className="size-4 text-[#229ED9]" /> Open Telegram bot</Button>
             <Button type="button" variant="ghost" onClick={() => void refresh()}>I pressed Start · Refresh</Button>
           </div>
         </>
