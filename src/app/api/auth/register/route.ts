@@ -7,6 +7,7 @@ import { getClientIp } from '@/lib/client-ip'
 import { TERMS_VERSION } from '@/lib/constants'
 import { bearerAuthEnabled } from '@/lib/env-flags'
 import { NextResponse } from 'next/server'
+import { isAdminUser } from '@/lib/admin'
 
 export async function POST(request: Request) {
   return route(async () => {
@@ -72,6 +73,9 @@ export async function POST(request: Request) {
 
     // Only issue a browser-persistent Bearer credential in explicitly enabled
     // compatibility deployments. Production defaults to the httpOnly cookie.
-    return jsonOk({ user: toPublicUser(user), ...(bearerAuthEnabled() ? { sessionToken: session.token } : {}) }, 201)
+    return jsonOk({
+      user: { ...toPublicUser(user), isAdmin: isAdminUser(user), googleLinked: false },
+      ...(bearerAuthEnabled() ? { sessionToken: session.token } : {}),
+    }, 201)
   })
 }
