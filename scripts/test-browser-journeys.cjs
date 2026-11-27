@@ -469,6 +469,129 @@ async function verifyNotificationButtons(browser) {
     const remaining = await prisma.notification.count({ where: { userId } });
     if (remaining !== 0) throw new Error('Clear all left ' + remaining + ' notification rows.');
 
+    // Exercise device-alert controls against a browser-local mock push service.
+    // This never contacts FCM/APNS and uses no real device subscription.
+    const cryptoModule = await import('node:crypto');
+    const generateKeyPairSync = cryptoModule.generateKeyPairSync || cryptoModule.default?.generateKeyPairSync;
+    const keyPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const publicJwk = keyPair.publicKey.export({ format: 'jwk' });
+    const publicKeyBytes = Buffer.concat([
+      Buffer.from([4]),
+      Buffer.from(publicJwk.x, 'base64url'),
+      Buffer.from(publicJwk.y, 'base64url'),
+    ]);
+    const publicKey = publicKeyBytes.toString('base64url');
+    const publicKeyArray = Array.from(publicKeyBytes);
+    let mockedSubscription = null;
+    let subscriptionSaves = 0;
+    let testSends = 0;
+    let subscriptionDeletes = 0;
+    let nextTestStatus = 200;
+
+    await context.grantPermissions(['notifications'], { origin: base });
+    await page.addInitScript((applicationServerKey) => {
+      const endpoint = 'https://fcm.googleapis.com/fcm/send/notification-buttons-ci';
+      const subscription = {
+        endpoint,
+        expirationTime: null,
+        options: { applicationServerKey: new Uint8Array(applicationServerKey).buffer },
+        toJSON() {
+          return {
+            endpoint,
+            expirationTime: null,
+            keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
+          };
+        },
+        async unsubscribe() {
+          window.__mudaalaPushSubscription = null;
+          return true;
+        },
+      };
+      const registration = {
+        pushManager: {
+          async getSubscription() { return window.__mudaalaPushSubscription || null; },
+          async subscribe() {
+            window.__mudaalaPushSubscription = subscription;
+            return subscription;
+          },
+        },
+      };
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: {
+          async register() { return registration; },
+          ready: Promise.resolve(registration),
+          async getRegistration() { return registration; },
+        },
+      });
+    }, publicKeyArray);
+
+    await page.route('**/api/push-subscriptions**', async (route) => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      if (pathname === '/api/push-subscriptions' && request.method() === 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ publicKey }) });
+        return;
+      }
+      if (pathname === '/api/push-subscriptions' && request.method() === 'POST') {
+        subscriptionSaves += 1;
+        mockedSubscription = await request.postDataJSON();
+        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ subscribed: true }) });
+        return;
+      }
+      if (pathname === '/api/push-subscriptions' && request.method() === 'DELETE') {
+        subscriptionDeletes += 1;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ unsubscribed: true }) });
+        return;
+      }
+      if (pathname === '/api/push-subscriptions/test' && request.method() === 'POST') {
+        testSends += 1;
+        await route.fulfill({ status: nextTestStatus, contentType: 'application/json', body: JSON.stringify(nextTestStatus === 200 ? { sent: true } : { error: 'expired' }) });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+    const finishSetup = page.getByRole('button', { name: 'Finish setup', exact: true });
+    await finishSetup.waitFor({ state: 'visible', timeout });
+    await finishSetup.click();
+    await page.getByRole('button', { name: 'Send test', exact: true }).waitFor({ state: 'visible', timeout });
+    if (subscriptionSaves !== 1 || testSends !== 1 || !mockedSubscription?.endpoint) {
+      throw new Error('Turn on phone alerts did not register this mocked device and send its first test.');
+    }
+
+    await page.getByRole('button', { name: 'Send test', exact: true }).click();
+    await page.waitForFunction(() => document.body.innerText.includes('accepted by the browser notification service'), null, { timeout });
+    if (testSends !== 2) throw new Error('Send test did not call the test-push endpoint.');
+
+    nextTestStatus = 410;
+    await page.getByRole('button', { name: 'Send test', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish setup', exact: true }).waitFor({ state: 'visible', timeout });
+    if (testSends !== 3) throw new Error('Expired device test was not sent.');
+    nextTestStatus = 200;
+    await finishSetup.click();
+    await page.getByRole('button', { name: 'Send test', exact: true }).waitFor({ state: 'visible', timeout });
+    if (subscriptionSaves !== 2 || testSends !== 4) throw new Error('Expired push subscription did not recover through Finish setup.');
+
+    const turnOff = page.getByRole('button', { name: 'Turn off', exact: true });
+    await turnOff.click();
+    await page.getByRole('button', { name: 'Finish setup', exact: true }).waitFor({ state: 'visible', timeout });
+    if (subscriptionDeletes !== 1) throw new Error('Turn off did not remove the server-side device subscription.');
+
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' });
+    });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+    const allowSteps = page.getByRole('button', { name: 'How to allow', exact: true });
+    await allowSteps.waitFor({ state: 'visible', timeout });
+    await allowSteps.click();
+    await page.getByText('Allow notifications for Mudaala', { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('button', { name: 'Hide steps', exact: true }).click();
+    await page.getByText('Allow notifications for Mudaala', { exact: true }).waitFor({ state: 'hidden', timeout });
+
     console.log(JSON.stringify({
       notificationButtons: 'pass (real browser, authenticated account)',
       open: 'action button and notification card navigate; read state persists',
@@ -476,6 +599,7 @@ async function verifyNotificationButtons(browser) {
       archiveRestore: 'pass', dismiss: 'pass', markDone: 'pass', readAll: 'pass',
       pagination: 'older notifications loaded without losing the first page',
       clearAll: 'confirmation, API deletion and database count verified',
+      pushControls: 'setup, send test, turn off, expired-subscription recovery, How to allow and Hide steps verified with a mocked browser push service',
       pushRecovery: 'retry control verified against the intentionally unconfigured CI VAPID environment',
     }, null, 2));
   } finally {
