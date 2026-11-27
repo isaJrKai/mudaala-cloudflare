@@ -1,5 +1,7 @@
 import { db } from '@/lib/db'
 import { sendWebPush, type PushPayload } from '@/lib/web-push'
+import { activeNotificationDeliveryWhere } from '@/lib/notification-policy'
+import { notificationPushPath } from '@/lib/notification-links'
 
 type NotificationForPush = {
   id: string
@@ -30,6 +32,7 @@ export async function deliverPushNotification(userId: string, notification: Noti
     where: {
       id: notification.id,
       userId,
+      ...activeNotificationDeliveryWhere(),
       OR: [
         {
           pushDeliveryStatus: 'NOT_ATTEMPTED',
@@ -71,7 +74,7 @@ export async function deliverPushNotification(userId: string, notification: Noti
     const payload: PushPayload = {
       title: notification.title,
       body: notification.body,
-      url: notification.actionUrl?.startsWith('/#/') ? notification.actionUrl : '/#/notifications',
+      url: notificationPushPath(notification.actionUrl, process.env.APP_ORIGIN || 'https://mudaala.store'),
       notificationId: notification.id,
       actionLabel: notification.actionLabel || 'Open Mudaala',
       priority: notification.priority === 'HIGH' ? 'HIGH' : 'NORMAL',

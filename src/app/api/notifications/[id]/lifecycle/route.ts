@@ -11,7 +11,14 @@ export async function PATCH(request: Request, { params }: Params) {
     const { id } = await params
     const notification = await db.notification.findFirst({
       where: { id, userId: user.id },
-      select: { id: true, archivedAt: true, dismissedAt: true, completedAt: true },
+      select: {
+        id: true,
+        actionUrl: true,
+        archivedAt: true,
+        dismissedAt: true,
+        completedAt: true,
+        snoozedUntil: true,
+      },
     })
     if (!notification) throw new ApiError(404, 'Notification not found')
 
@@ -33,25 +40,52 @@ export async function PATCH(request: Request, { params }: Params) {
 
     switch (body.action) {
       case 'read':
-        data = { read: true }
+        // Opening or acknowledging a reminder cancels its pending snooze.
+        data = { read: true, snoozedUntil: null }
         break
       case 'snooze': {
         if (!('minutes' in body) || typeof body.minutes !== 'number' || !snoozeMinutes.has(body.minutes)) {
           throw new ApiError(400, 'Choose 15, 30, 60, or 1440 minutes')
         }
+        if (notification.archivedAt || notification.dismissedAt || notification.completedAt) {
+          throw new ApiError(409, 'Restore this notification before scheduling another reminder.')
+        }
         data = { read: true, snoozedUntil: new Date(now.getTime() + body.minutes * 60_000) }
         break
       }
+      case 'unsnooze':
+        if (!notification.snoozedUntil) throw new ApiError(409, 'This notification has no scheduled reminder.')
+        if (notification.archivedAt || notification.dismissedAt || notification.completedAt) {
+          throw new ApiError(409, 'Restore this notification before cancelling its reminder.')
+        }
+        data = { read: false, snoozedUntil: null }
+        break
       case 'archive':
+        if (notification.dismissedAt || notification.completedAt) {
+          throw new ApiError(409, 'This notification is no longer active.')
+        }
+        if (notification.archivedAt) return jsonOk({ ok: true })
         data = { read: true, archivedAt: now, snoozedUntil: null }
         break
       case 'restore':
-        data = { archivedAt: null, dismissedAt: null, read: false }
+        if (!notification.archivedAt && !notification.dismissedAt) {
+          throw new ApiError(409, 'This notification is not archived or dismissed.')
+        }
+        data = { archivedAt: null, dismissedAt: null, snoozedUntil: null, read: false }
         break
       case 'dismiss':
+        if (notification.archivedAt || notification.completedAt) {
+          throw new ApiError(409, 'This notification is no longer active.')
+        }
+        if (notification.dismissedAt) return jsonOk({ ok: true })
         data = { read: true, dismissedAt: now, snoozedUntil: null }
         break
       case 'complete':
+        if (notification.archivedAt || notification.dismissedAt) {
+          throw new ApiError(409, 'Restore this notification before completing its action.')
+        }
+        if (!notification.actionUrl) throw new ApiError(409, 'This notification has no action to complete.')
+        if (notification.completedAt) return jsonOk({ ok: true })
         data = { read: true, completedAt: now, snoozedUntil: null }
         break
       default:

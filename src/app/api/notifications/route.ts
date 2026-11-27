@@ -1,21 +1,48 @@
 import { route, jsonOk, requireUser, readIdList, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
+import { Prisma } from '@prisma/client'
 
-export async function GET() {
+const NOTIFICATION_PAGE_SIZE = 50
+
+export async function GET(request: Request) {
   return route(async () => {
     const user = await requireUser('Sign in to see your notifications')
-    // Expiry and expiring-soon notifications are produced by the scheduled
-    // maintenance job, not as a write side effect of opening the inbox.
+    const cursor = new URL(request.url).searchParams.get('cursor')
+    let cursorFilter: Prisma.NotificationWhereInput = {}
 
-    const [notifications, unreadCount] = await Promise.all([
+    if (cursor) {
+      const separator = cursor.lastIndexOf('|')
+      const createdAtValue = separator > 0 ? cursor.slice(0, separator) : ''
+      const id = separator > 0 ? cursor.slice(separator + 1) : ''
+      const createdAt = new Date(createdAtValue)
+      if (!Number.isFinite(createdAt.getTime()) || !id || id.length > 128) {
+        throw new ApiError(400, 'Notification cursor is invalid. Refresh the inbox and try again.')
+      }
+      cursorFilter = {
+        OR: [
+          { createdAt: { lt: createdAt } },
+          { createdAt, id: { lt: id } },
+        ],
+      }
+    }
+
+    // Stable timestamp + ID ordering prevents rows from being skipped when
+    // several notifications share the same creation timestamp.
+    const [rows, unreadCount] = await Promise.all([
       db.notification.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
+        where: { userId: user.id, ...cursorFilter },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: NOTIFICATION_PAGE_SIZE + 1,
       }),
       db.notification.count({ where: { userId: user.id, read: false } }),
     ])
-    return jsonOk({ notifications, unreadCount })
+
+    const hasMore = rows.length > NOTIFICATION_PAGE_SIZE
+    const notifications = rows.slice(0, NOTIFICATION_PAGE_SIZE)
+    const last = notifications[notifications.length - 1]
+    const nextCursor = hasMore && last ? last.createdAt.toISOString() + '|' + last.id : null
+
+    return jsonOk({ notifications, unreadCount, nextCursor })
   })
 }
 

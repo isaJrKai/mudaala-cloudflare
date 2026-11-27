@@ -24,7 +24,9 @@
     "test:merchant-kb": "bun test src/lib/merchant-kb/merchant-kb.test.ts src/lib/telegram-merchant-kb.test.ts",
     "test:commercial-reliability": "bun test src/lib/enquiry-delivery.test.mjs src/lib/pagination.test.mjs src/lib/basket.test.mjs src/lib/price-movers.test.mjs src/lib/business-records.test.mjs src/lib/growth-coach-policy.test.mjs",
     "test:wholesale-conversations": "bun test src/lib/wholesale-conversations.test.ts",
-    "test:whatsapp": "bun test src/lib/whatsapp-webhook.test.mjs"
+    "test:whatsapp": "bun test src/lib/whatsapp-webhook.test.mjs",
+    "test:notifications": "bun test src/lib/notification-policy.test.mjs src/lib/notification-links.test.mjs",
+    "test:notification-buttons-browser": "node scripts/test-notification-buttons-browser.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",

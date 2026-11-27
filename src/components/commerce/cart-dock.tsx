@@ -36,7 +36,7 @@
 // the seller workspace views (publish, settings, my listings) the dock is
 // simply not mounted and nothing changes.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, CheckCircle2, ChevronLeft, ChevronRight, ChevronUp, ShoppingCart, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -63,6 +63,13 @@ import { copy } from '@/lib/copy'
 // full checkout and does not need a cart beside it; seller views need
 // the width.
 const RAIL_VIEWS: ViewName[] = ['home', 'browse', 'listing', 'shop', 'saved', 'notifications']
+
+// Hydration-safe client availability: the server and first client render both
+// see false; React switches to the client snapshot after hydration without an
+// effect calling setState.
+const subscribeToNothing = () => () => {}
+const getClientMountedSnapshot = () => true
+const getServerMountedSnapshot = () => false
 
 export function RailShell({ children, workspace = false }: { children: React.ReactNode; workspace?: boolean }) {
   const { view } = useAppStore()
@@ -91,9 +98,18 @@ function focusWhenVisible(el: HTMLElement | null, depth = 0) {
 }
 
 function CartDock() {
+  // A portal cannot be rendered into document.body during server rendering.
+  // The server and first client render both receive the false snapshot; React
+  // then switches to the client snapshot after hydration without setState.
+  const mounted = useSyncExternalStore(
+    subscribeToNothing,
+    getClientMountedSnapshot,
+    getServerMountedSnapshot,
+  )
+
   // Keep fixed cart controls outside page-level stacking contexts. The page's
   // decorative/visual wrappers must never intercept a real mobile tap.
-  if (typeof document === 'undefined') return null
+  if (!mounted || typeof document === 'undefined') return null
   return createPortal(<CartDockContent />, document.body)
 }
 
