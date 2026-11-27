@@ -5,6 +5,7 @@ import Image from 'next/image'
 import Script from 'next/script'
 import { ArrowUpRight, BarChart3, Box, Check, ChevronRight, CircleAlert, Clipboard, Eye, Home, MessageCircle, Plus, QrCode, RefreshCw, Settings, Share2, Store, Tag } from 'lucide-react'
 import QRCode from 'react-qr-code'
+import { TelegramIcon } from '@/components/ui/telegram-icon'
 import { CATEGORIES, COUNTIES } from '@/lib/constants'
 
 declare global {
@@ -444,7 +445,7 @@ export function TelegramMerchantMiniApp() {
                 <label className="block text-xs font-semibold text-primary">Ugandan phone number<input required type="tel" autoComplete="tel" placeholder="07XX XXX XXX" value={registerPhone} onChange={(e) => setRegisterPhone(e.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary" /></label>
                 <label className="block text-xs font-semibold text-primary">Password<input required type="password" autoComplete="current-password" value={registerPassword} onChange={(e) => setRegisterPassword(e.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary" /></label>
                 {registerError ? <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{registerError}</p> : null}
-                <button disabled={registering} className="flex h-12 w-full items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{registering ? 'Signing in…' : 'Sign in and connect Telegram'}</button>
+                <button disabled={registering} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{registering ? 'Signing in…' : <><TelegramIcon className="size-4" /> Sign in and connect Telegram</>}</button>
               </form>}
               <p className="mt-4 text-center text-xs text-muted-foreground">{authMode === 'register' ? 'Already have a Mudaala account?' : 'New to Mudaala?'} <button type="button" onClick={() => { setAuthMode(authMode === 'register' ? 'login' : 'register'); setRegisterError('') }} className="font-semibold text-primary underline">{authMode === 'register' ? 'Sign in here' : 'Create an account'}</button></p>
               <div className="mt-4 border-t border-border pt-4">
