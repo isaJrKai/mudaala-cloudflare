@@ -64,6 +64,12 @@ export function route(handler: () => Promise<NextResponse>): Promise<NextRespons
     // Tell the browser whether this deployment supports the legacy Bearer
     // compatibility channel. Cookie-only production responses must not leave
     // reusable credentials in localStorage from older app versions.
+    // API responses are private by default. Public endpoints may opt in to
+    // an explicit public Cache-Control policy inside their handler; no
+    // authenticated response may inherit a shared intermediary cache policy.
+    if (!response.headers.has('Cache-Control')) {
+      response.headers.set('Cache-Control', 'private, no-store, max-age=0, must-revalidate')
+    }
     response.headers.set('x-mudaala-bearer-auth', bearerAuthEnabled() ? 'enabled' : 'disabled')
     return response
   })
