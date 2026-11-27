@@ -154,6 +154,16 @@ async function main() {
     await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 })
     const inboxResponse = await inboxResponsePromise
     if (!inboxResponse.ok()) throw new Error('Notification inbox failed to load: HTTP ' + inboxResponse.status())
+
+    // Creating the disposable shop intentionally triggers the real first-run
+    // welcome dialog. It is modal and correctly hides the background inbox
+    // from accessibility queries, so dismiss it just as a merchant would
+    // before testing the notification controls behind it.
+    const welcomeDialog = page.getByRole('dialog').filter({ hasText: 'Welcome to Mudaala,' })
+    await welcomeDialog.waitFor({ state: 'visible', timeout })
+    await welcomeDialog.getByRole('button', { name: 'Later', exact: true }).click()
+    await welcomeDialog.waitFor({ state: 'hidden', timeout })
+
     try {
       await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout })
     } catch (error) {
