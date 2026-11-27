@@ -42,25 +42,34 @@ jobs:
           echo "::add-mask::$secret"
           echo "value=$secret" >> "$GITHUB_OUTPUT"
 
-      - name: Synchronize Worker webhook secret
+      # Verify the credential and the exact bot identity before changing either
+      # production Worker secret. An invalid GitHub secret must not break a
+      # currently registered webhook by rotating its verification secret.
+      - name: Verify Telegram bot token and identity
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: node scripts/register-telegram-webhook.mjs --verify-only
+
+      - name: Synchronize Telegram credentials to the production Worker
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 7d45a3db16c2ce332bf146d34eb01687
-          TELEGRAM_WEBHOOK_SECRET: ${{ steps.webhook-secret.outputs.value }}
+          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: \${{ steps.webhook-secret.outputs.value }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$TELEGRAM_WEBHOOK_SECRET" ]; then
-            echo "::error::Cloudflare API token or generated webhook secret is unavailable."
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_WEBHOOK_SECRET" ]; then
+            echo "::error::Cloudflare API token or Telegram credentials are unavailable."
             exit 1
           fi
+          # Trim accidental copy/paste whitespace and use this one token for
+          # both the Worker runtime and the Telegram API registration below.
+          printf '%s' "$TELEGRAM_BOT_TOKEN" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>process.stdout.write(s.trim()))' | npx wrangler secret put TELEGRAM_BOT_TOKEN --name mudaala-cloudflare
           printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --name mudaala-cloudflare
 
       - name: Register webhook with Telegram
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ steps.webhook-secret.outputs.value }}
-        run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_WEBHOOK_SECRET" ]; then
-            echo "::error::Telegram bot token or generated webhook secret is unavailable."
-            exit 1
-          fi
-          node scripts/register-telegram-webhook.mjs
+          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: \${{ steps.webhook-secret.outputs.value }}
+        run: node scripts/register-telegram-webhook.mjs
