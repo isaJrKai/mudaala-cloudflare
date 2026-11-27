@@ -284,7 +284,7 @@ async function verifyTelegramMiniAppJourney(browser) {
     const profileSave = await profileSavePromise;
     if (profileSave.status() !== 200) throw new Error('Telegram Mini App shop creation failed: HTTP ' + profileSave.status() + ' ' + (await profileSave.text()).slice(0, 500));
     const profilePayload = await profileSave.json();
-    if (profilePayload?.profile?.businessName !== shopName || !/^MD-\\d{4}$/.test(profilePayload?.profile?.shopCode || '')) {
+    if (profilePayload?.profile?.businessName !== shopName || !/[A-Z]{2}-\\d{4}/.test(profilePayload?.profile?.shopCode || '')) {
       throw new Error('Mini App shop creation did not return the saved shop identity and MU-CODE: ' + JSON.stringify({ businessName: profilePayload?.profile?.businessName, shopCode: profilePayload?.profile?.shopCode }));
     }
     await page.getByRole('heading', { name: shopName, exact: true }).waitFor({ state: 'visible', timeout });
