@@ -299,19 +299,24 @@ async function verifyNotificationButtons(browser) {
     await backButton.click();
     await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
     await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await shopSetupDialog.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
+    if (await shopSetupDialog.isVisible().catch(() => false)) {
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
     await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
 
     // The test environment deliberately has no VAPID keys. Verify the recovery
     // control performs a fresh configuration request and remains available.
     const retryButton = page.getByRole('button', { name: 'Retry setup', exact: true });
-    if (await retryButton.isVisible().catch(() => false)) {
-      const retryResponsePromise = page.waitForResponse((response) =>
-        response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/push-subscriptions', { timeout });
-      await retryButton.click();
-      const retryResponse = await retryResponsePromise;
-      if (retryResponse.status() !== 503) throw new Error('Push setup retry did not expose the expected missing-VAPID state: HTTP ' + retryResponse.status());
-      await retryButton.waitFor({ state: 'visible', timeout });
-    }
+    await retryButton.waitFor({ state: 'visible', timeout });
+    const retryResponsePromise = page.waitForResponse((response) =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/push-subscriptions', { timeout });
+    await retryButton.click();
+    const retryResponse = await retryResponsePromise;
+    if (retryResponse.status() !== 503) throw new Error('Push setup retry did not expose the expected missing-VAPID state: HTTP ' + retryResponse.status());
+    await retryButton.waitFor({ state: 'visible', timeout });
 
     // An action button must both update read state and navigate to its destination.
     const actionCard = page.locator('article').filter({ hasText: prefix + 'OPEN_ACTION' });
