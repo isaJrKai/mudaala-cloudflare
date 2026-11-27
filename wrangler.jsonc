@@ -8,7 +8,7 @@
     "nodejs_compat_populate_process_env"
   ],
   "keep_names": false,
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   // Keep non-sensitive runtime settings in vars. Configure OPENAI_MODERATION_API_KEY
   // separately as a Cloudflare Worker secret; never commit its value here.
