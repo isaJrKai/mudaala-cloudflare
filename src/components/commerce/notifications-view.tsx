@@ -28,7 +28,7 @@ import { PushNotificationControl } from './push-notification-control'
 import { notificationActionPath } from '@/lib/notification-links'
 
 type InboxTab = 'new' | 'action' | 'scheduled' | 'completed' | 'archived'
-type LifecycleAction = 'read' | 'archive' | 'restore' | 'dismiss' | 'complete' | 'snooze'
+type LifecycleAction = 'read' | 'unsnooze' | 'archive' | 'restore' | 'dismiss' | 'complete' | 'snooze'
 
 const tabs: { id: InboxTab; label: string }[] = [
   { id: 'new', label: 'New' },
@@ -265,7 +265,7 @@ export function NotificationsView() {
                       <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => openNotification(n)} disabled={lifecycle.isPending || markRead.isPending}>
                         <ExternalLink className="size-3.5" aria-hidden /> {n.actionLabel || 'Open reminder'}
                       </Button>
-                      <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={() => lifecycle.mutate({ id: n.id, action: 'read' })} disabled={lifecycle.isPending}>
+                      <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={() => lifecycle.mutate({ id: n.id, action: 'unsnooze' })} disabled={lifecycle.isPending}>
                         <CheckCheck className="size-3.5" aria-hidden /> Cancel reminder
                       </Button>
                       <details className="ml-auto">
