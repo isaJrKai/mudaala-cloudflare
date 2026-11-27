@@ -5,6 +5,33 @@ ALTER TABLE "EnquiryMessage"
 CREATE UNIQUE INDEX "EnquiryMessage_enquiryId_senderUserId_clientMessageId_key"
   ON "EnquiryMessage"("enquiryId", "senderUserId", "clientMessageId");
 
+-- Preserve the latest author for an efficient merchant Needs reply filter.
+ALTER TABLE "WholesaleConversation"
+  ADD COLUMN "lastMessageSenderUserId" TEXT;
+
+UPDATE "WholesaleConversation" wc
+SET "lastMessageSenderUserId" = (
+  SELECT CASE
+    WHEN latest_message."createdAt" >= COALESCE(latest_event."createdAt", '-infinity'::timestamp)
+      THEN latest_message."senderUserId"
+    ELSE NULL
+  END
+  FROM (
+    SELECT m."senderUserId", m."createdAt"
+    FROM "WholesaleConversationMessage" m
+    WHERE m."conversationId" = wc."id"
+    ORDER BY m."createdAt" DESC, m."id" DESC
+    LIMIT 1
+  ) latest_message
+  LEFT JOIN LATERAL (
+    SELECT e."createdAt"
+    FROM "RetailerApplicationEvent" e
+    WHERE e."applicationId" = wc."applicationId" AND e."visibility" = 'PUBLIC'
+    ORDER BY e."createdAt" DESC, e."id" DESC
+    LIMIT 1
+  ) latest_event ON TRUE
+);
+
 CREATE TABLE "EnquiryInboxState" (
   "id" TEXT NOT NULL,
   "enquiryId" TEXT NOT NULL,
