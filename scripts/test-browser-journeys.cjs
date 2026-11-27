@@ -665,6 +665,7 @@ async function verifyOpeningHoursSchedule(browser) {
     if (registration.status() !== 201) {
       throw new Error('Could not create disposable opening-hours account: HTTP ' + registration.status());
     }
+    await syncSessionCookie(context, registration);
 
     const profileResponsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
