@@ -1262,6 +1262,9 @@ jobs:
           # Avoid apt's mirror/DNS dependency here; install only the pinned browser binary.
           /tmp/mudaala-browser-test/node_modules/.bin/playwright install chromium
 
+      - name: Test service-worker notification actions and failure recovery
+        run: npm run test:notification-service-worker
+
       - name: Verify saved-search, notification buttons and mobile commerce journeys in a real browser
         run: node scripts/test-browser-journeys.cjs
         env:
