@@ -475,13 +475,28 @@ async function run() {
   assert.ok(telegramRequests.some((item) => item.method === 'setMyCommands'), 'linked merchant start registers the human-readable command menu')
   const merchantStartMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Welcome to Mudaala Merchant Assistant')).at(-1)
   assert.ok(merchantStartMessage?.body.reply_markup, 'merchant /start presents an inline keyboard')
-  const startKeyboard = (merchantStartMessage!.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string }>> }).inline_keyboard || []
-  const startActions = startKeyboard.flat().map((button) => button.callback_data)
+  const startKeyboard = (merchantStartMessage!.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string; url?: string; web_app?: { url?: string } }>> }).inline_keyboard || []
+  const startButtons = startKeyboard.flat()
+  const startActions = startButtons.map((button) => button.callback_data)
   assert.ok(startActions.includes('menu:post'), 'main menu includes product posting')
   assert.ok(startActions.includes('menu:collections'), 'main menu includes collections')
   assert.ok(startActions.includes('menu:enquiries'), 'main menu includes customer enquiries')
-  assert.ok(startActions.includes('menu:search'), 'main menu includes product discovery')
+  assert.ok(startActions.includes('menu:search'), 'main menu includes in-chat product discovery')
+  assert.ok(startButtons.some((button) => button.url === 'https://mudaala.store/#/browse'), 'main menu offers public Mudaala Browse without account creation')
+  assert.ok(startButtons.some((button) => button.web_app?.url === 'https://mudaala.store/telegram'), 'main menu launches the authenticated Mudaala Merchant Mini App')
+  const registeredCommands = telegramRequests.filter((item) => item.method === 'setMyCommands').at(-1)?.body.commands as Array<{ command?: string }> | undefined
+  assert.ok(registeredCommands?.some((item) => item.command === 'browse'), 'Telegram command menu includes public Browse')
   assert.ok(await db.appSetting.findUnique({ where: { key: merchantChatKey } }), 'merchant /start creates a private chat route')
+
+  const browseCommand = await postTelegramUpdate({
+    update_id: updateBase + 204,
+    message: { text: '/browse', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(browseCommand.status, 200, 'public Browse command')
+  const browseMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Browse Mudaala products and local shops')).at(-1)
+  const browseButtons = ((browseMessage?.body.reply_markup as { inline_keyboard?: Array<Array<{ url?: string; callback_data?: string }>> } | undefined)?.inline_keyboard || []).flat()
+  assert.ok(browseButtons.some((button) => button.url === 'https://mudaala.store/#/browse'), '/browse opens the public Mudaala marketplace')
+  assert.ok(browseButtons.some((button) => button.callback_data === 'menu:search'), '/browse retains in-chat search as an alternate path')
 
   // The merchant inbox is navigated through inline buttons. The merchant
   // chooses an enquiry, taps Reply, then types only the message body.

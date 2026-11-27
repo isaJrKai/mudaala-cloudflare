@@ -249,6 +249,67 @@ async function verifySavedSearch(browser) {
   }
 }
 
+async function verifyTelegramMiniAppJourney(browser) {
+  const fixture = reusableBrowserAccounts.retailer;
+  if (!fixture) throw new Error('Telegram Mini App journey requires the disposable retailer account created by the saved-search browser journey.');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+  const page = await context.newPage();
+  const shopName = 'Telegram Mini App Shop ' + Date.now();
+
+  try {
+    await page.goto(base + '/telegram', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('button', { name: /Browse Mudaala without an account/i }).click();
+    await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
+    await page.getByRole('searchbox', { name: /search/i }).waitFor({ state: 'visible', timeout });
+
+    await page.goto(base + '/telegram', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('button', { name: 'Sign in here', exact: true }).click();
+    await page.getByLabel('Ugandan phone number').fill(fixture.phone);
+    await page.getByLabel('Password', { exact: true }).fill(fixture.password);
+    const loginResponsePromise = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/auth/login', { timeout });
+    await page.getByRole('button', { name: 'Sign in and connect Telegram', exact: true }).click();
+    const loginResponse = await loginResponsePromise;
+    if (loginResponse.status() !== 200) throw new Error('Mini App sign-in failed: HTTP ' + loginResponse.status() + ' ' + (await loginResponse.text()).slice(0, 300));
+    const loginPayload = await loginResponse.json();
+    const userId = loginPayload?.user?.id;
+    if (!userId) throw new Error('Mini App sign-in did not return the existing Mudaala account id');
+
+    await page.getByLabel('Shop name').waitFor({ state: 'visible', timeout });
+    await page.getByLabel('Shop name').fill(shopName);
+    await page.locator('select').nth(0).selectOption('textiles-clothing');
+    await page.locator('select').nth(1).selectOption('Kampala');
+    await page.getByPlaceholder('e.g. Ntinda').fill('Ntinda');
+    const profileSavePromise = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === '/api/profile', { timeout });
+    await page.getByRole('button', { name: 'Create my shop', exact: true }).click();
+    const profileSave = await profileSavePromise;
+    if (profileSave.status() !== 200) throw new Error('Telegram Mini App shop creation failed: HTTP ' + profileSave.status() + ' ' + (await profileSave.text()).slice(0, 500));
+    const profilePayload = await profileSave.json();
+    if (profilePayload?.profile?.businessName !== shopName || !/[A-Z]{2}-\d{4}/.test(profilePayload?.profile?.shopCode || '')) {
+      throw new Error('Mini App shop creation did not return the saved shop identity and MU-CODE: ' + JSON.stringify({ businessName: profilePayload?.profile?.businessName, shopCode: profilePayload?.profile?.shopCode }));
+    }
+    await page.getByRole('heading', { name: shopName, exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByText(profilePayload.profile.shopCode, { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('button', { name: 'Browse', exact: true }).waitFor({ state: 'visible', timeout });
+
+    const publicShopResponse = await context.request.get(base + '/api/shops/' + encodeURIComponent(userId), { headers: { origin: base, referer: base + '/' }, timeout });
+    if (!publicShopResponse.ok()) throw new Error('Telegram-created shop is not publicly discoverable: HTTP ' + publicShopResponse.status() + ' ' + (await publicShopResponse.text()).slice(0, 300));
+    const publicShopPayload = await publicShopResponse.json();
+    if (publicShopPayload?.shop?.name !== shopName) throw new Error('Public shop API did not return the newly created Mudaala shop name');
+
+    const viewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+    if (viewport.scrollWidth > viewport.width + 1) throw new Error('Telegram Mini App shop setup/dashboard overflows mobile viewport: ' + JSON.stringify(viewport));
+    console.log(JSON.stringify({
+      telegramMiniApp: 'pass (existing account sign-in, shop creation and dashboard)',
+      guestDiscovery: 'pass (Browse opens without account creation)',
+      canonicalShop: 'pass (existing profile API and MU-CODE)',
+      publicShop: 'pass (new shop resolves through public shop API)',
+      mobile: 'pass (390px viewport, no horizontal overflow)',
+    }, null, 2));
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyListingLifecycle(browser) {
   const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
   const page = await context.newPage();
@@ -604,6 +665,7 @@ async function verifyOpeningHoursSchedule(browser) {
     if (registration.status() !== 201) {
       throw new Error('Could not create disposable opening-hours account: HTTP ' + registration.status());
     }
+    await syncSessionCookie(context, registration);
 
     const profileResponsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -1368,6 +1430,7 @@ async function verifyWholesalePartnerships(browser) {
   const browser = await chromium.launch({ headless: true });
   try {
     await verifySavedSearch(browser);
+    await verifyTelegramMiniAppJourney(browser);
     await verifyListingLifecycle(browser);
     await verifyOpeningHoursSchedule(browser);
     await verifyMobileCart(browser);

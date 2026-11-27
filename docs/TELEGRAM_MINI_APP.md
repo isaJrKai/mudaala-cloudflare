@@ -13,9 +13,20 @@ The bot is the entry point and notification/conversation channel. The Mini App i
 - The bot's /start, /help, /shop, and linked /products responses provide an **Open My Shop** Telegram Web App keyboard button.
 - /shop opens the seller workspace. /publicshop is the explicit command for the public customer-facing shop link.
 
-A new merchant can create an account in the Mini App using the existing POST /api/auth/register flow, including the existing Ugandan phone validation, password rules, age/Terms/Privacy confirmation and session creation. The Mini App then links the authenticated Mudaala account to the Telegram identity through POST /api/telegram/mini-app/link, and creates the shop profile through the existing PUT /api/profile route. A merchant with an existing account can sign in inside Telegram through POST /api/auth/login and link the same way.
+A new merchant can create an account in the Mini App using the existing POST /api/auth/register flow, including Ugandan phone validation, password rules, age/Terms/Privacy confirmation and session creation. The Mini App then links the authenticated Mudaala account to the Telegram identity through POST /api/telegram/mini-app/link. It follows with a short shop-identity step (shop name, optional trade, optional district and area) and saves through the existing PUT /api/profile route. The profile service generates the permanent MU-CODE and records the normal shop-created event and welcome notification. A merchant with an existing unlinked account can sign in inside Telegram through POST /api/auth/login, link the same way and complete shop setup if they do not already have a profile.
 
-The Mini App does not invent or duplicate a registration, merchant or shop data model. The profile endpoint generates the canonical MU-CODE and records the existing shop-created event and welcome notification.
+The shop setup is deliberately small: merchants can publish their shop identity first and improve its photos, description, hours and contacts later in the existing Mudaala Account workspace. A missing location is not guessed, and district/area remain optional. Product creation and editing open the established Mudaala forms and use the same catalogue, validation and moderation paths.
+
+The Mini App also exposes a direct **Browse Mudaala** path. Buyers can open the public Browse view without creating a Mudaala or Telegram account. Telegram is an extra way to reach the marketplace and manage a shop, not a gate around customer discovery.
+
+## Buyer and merchant entry points
+
+- **Browse Mudaala** opens the public marketplace at `https://mudaala.store/#/browse` and requires no account.
+- **Open My Shop** opens the Mini App at `https://mudaala.store/telegram` inside Telegram using the Web App button.
+- **Find products** keeps a lightweight conversational search in the bot; `/search` remains available as a shortcut.
+- `/browse` is a direct public-marketplace shortcut. The bot menu and command list expose both browse and merchant workspace entry points so the shopper journey is never hidden inside seller registration.
+
+The public Browse site remains the complete shopper experience. The Mini App is a focused merchant operating surface rather than a second version of the marketplace.
 
 ## Authentication and account linking
 
@@ -43,8 +54,10 @@ Product create/edit actions open existing Mudaala routes in the same Telegram we
 - Use the approved Mudaala market-stall M mark and official logo lockups. Do not use the retired leaf mark or add a black circular backing.
 - Keep the established forest-green, mango/marigold, warm-paper and ink palette.
 - Prioritise real seller tasks and real account data.
+- Preserve Mudaala's commerce model: discover nearby products and shops, then contact the seller or visit. Do not imply that Telegram checkout, escrow, delivery dispatch or payment processing is part of this surface.
+- Public discovery stays open to guests. Account creation is required for selling and shop management, not for browsing.
 - No fabricated products, metrics, customer activity, trust claims or testimonials.
-- No generic AI dashboard styling, gradients, glassmorphism, gratuitous 3D or decorative clutter.
+- No generic AI dashboard styling, gradients, glassmorphism, gratuitous 3D or decorative clutter. Keep the established forest-green, mango/marigold, warm-paper and ink palette.
 - Public shop links are sharing destinations only; merchant management remains private and authenticated.
 - The workspace must remain usable on small Android screens and slower connections.
 
