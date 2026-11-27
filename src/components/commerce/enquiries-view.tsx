@@ -179,7 +179,6 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     const requestId = ++requestSequenceRef.current
     loadedOlderRef.current = false
     itemsRef.current = []
-    setRefreshing(true)
     apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(conversationsUrl(filter, searchTerm))
       .then((result) => {
         if (cancelled || requestId !== requestSequenceRef.current) return
@@ -217,7 +216,6 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const refresh = useCallback(async () => {
     if (!userId) return
     setRefreshing(true)
-    setError('')
     try {
       const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(conversationsUrl(filter, searchTerm))
       const accountItems = shopperOnly
@@ -616,6 +614,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               setSelectedSnapshot(null)
               setNextCursor(null)
               loadedOlderRef.current = false
+              setRefreshing(true)
+              setError('')
               setSearchTerm(searchInput.trim())
             }} className="flex gap-2">
               <Input aria-label="Search conversations" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search conversations…" className="h-9 min-w-0" />
@@ -630,6 +630,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
                   setSelectedSnapshot(null)
                   setNextCursor(null)
                   loadedOlderRef.current = false
+                  setRefreshing(true)
+                  setError('')
                   setFilter(value)
                 }} aria-pressed={filter === value}
                   className={filter === value ? 'rounded-md bg-secondary px-2.5 py-1.5 text-xs font-medium capitalize text-foreground' : 'rounded-md px-2.5 py-1.5 text-xs font-medium capitalize text-muted-foreground hover:bg-secondary/70 hover:text-foreground'}>
