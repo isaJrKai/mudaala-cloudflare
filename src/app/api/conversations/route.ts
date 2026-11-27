@@ -212,15 +212,57 @@ export async function GET(request: Request) {
             }
           : activeWholesaleState
 
-    const wholesaleSearch: Prisma.WholesaleConversationWhereInput = pattern ? {
-      OR: [
-        { application: { is: { businessNameSnapshot: { contains: search, mode: 'insensitive' } } } },
-        { application: { is: { programme: { is: { title: { contains: search, mode: 'insensitive' } } } } } },
-        { application: { is: { retailer: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
-        { application: { is: { programme: { is: { wholesaler: { is: { name: { contains: search, mode: 'insensitive' } } } } } } },
-        { messages: { some: { body: { contains: search, mode: 'insensitive' } } } },
-      ],
-    } : {}
+    const wholesaleSearch: Prisma.WholesaleConversationWhereInput = pattern
+      ? {
+          OR: [
+            {
+              application: {
+                is: {
+                  businessNameSnapshot: { contains: search, mode: 'insensitive' },
+                },
+              },
+            },
+            {
+              application: {
+                is: {
+                  programme: {
+                    is: {
+                      title: { contains: search, mode: 'insensitive' },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              application: {
+                is: {
+                  retailer: {
+                    is: {
+                      name: { contains: search, mode: 'insensitive' },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              application: {
+                is: {
+                  programme: {
+                    is: {
+                      wholesaler: {
+                        is: {
+                          name: { contains: search, mode: 'insensitive' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            { messages: { some: { body: { contains: search, mode: 'insensitive' } } } },
+          ],
+        }
+      : {}
     const wholesaleConditions: Prisma.WholesaleConversationWhereInput[] = [
       wholesaleStateFilter,
       ...(cursor ? [wholesaleCursor!] : []),
