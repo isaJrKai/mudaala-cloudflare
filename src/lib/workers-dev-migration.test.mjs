@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { getWorkersDevMigrationResponse, WORKERS_DEV_HOST } from './workers-dev-migration.mjs'
 
 const documentRequest = (path = '/', init = {}) => new Request(
@@ -86,4 +87,10 @@ describe('workers.dev migration landing page', () => {
     expect(response?.headers.get('content-type')).toContain('text/html')
     expect(await response?.text()).toBe('')
   })
+
+  it('routes the homepage through the Worker before static assets are served', () => {
+    const wranglerConfig = readFileSync(new URL('../../wrangler.jsonc', import.meta.url), 'utf8')
+    expect(wranglerConfig).toMatch(/"run_worker_first"\s*:\s*\[\s*"\/"\s*,\s*"\/index\.html"/)
+  })
+
 })
