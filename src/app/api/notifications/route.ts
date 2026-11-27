@@ -1,5 +1,6 @@
 import { route, jsonOk, requireUser, readIdList, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
+import { Prisma } from '@prisma/client'
 
 const NOTIFICATION_PAGE_SIZE = 50
 
@@ -7,7 +8,7 @@ export async function GET(request: Request) {
   return route(async () => {
     const user = await requireUser('Sign in to see your notifications')
     const cursor = new URL(request.url).searchParams.get('cursor')
-    let cursorFilter = {}
+    let cursorFilter: Prisma.NotificationWhereInput = {}
 
     if (cursor) {
       const separator = cursor.lastIndexOf('|')
