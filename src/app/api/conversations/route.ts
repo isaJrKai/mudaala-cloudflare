@@ -41,6 +41,10 @@ type ProductInboxRow = {
   archivedAt: Date | null
   deletedAt: Date | null
   unreadAt: Date | null
+  recordedSaleId: string | null
+  recordedSaleStatus: string | null
+  recordedSaleAt: Date | null
+  recordedSaleBuyerConfirmedAt: Date | null
 }
 
 function readCursor(value: string | null): InboxCursor | null {
@@ -138,7 +142,11 @@ export async function GET(request: Request) {
         e."lastMessageAt",
         inboxState."archivedAt",
         inboxState."deletedAt",
-        inboxState."unreadAt"
+        inboxState."unreadAt",
+        latestSale."id" AS "recordedSaleId",
+        latestSale."status" AS "recordedSaleStatus",
+        latestSale."soldAt" AS "recordedSaleAt",
+        latestSale."buyerConfirmedAt" AS "recordedSaleBuyerConfirmedAt"
       FROM "Enquiry" e
       INNER JOIN "Listing" l ON l."id" = e."listingId"
       INNER JOIN "User" merchant ON merchant."id" = e."merchantId"
@@ -154,6 +162,13 @@ export async function GET(request: Request) {
         ORDER BY m."createdAt" DESC, m."id" DESC
         LIMIT 1
       ) latest ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT s."id", s."status", s."soldAt", s."buyerConfirmedAt"
+        FROM "Sale" s
+        WHERE s."enquiryId" = e."id" AND s."userId" = e."merchantId"
+        ORDER BY s."createdAt" DESC, s."id" DESC
+        LIMIT 1
+      ) latestSale ON TRUE
       WHERE (e."merchantId" = ${user.id} OR e."shopperId" = ${user.id})
       ${productStateFilter}
       ${productSearch}
@@ -301,6 +316,12 @@ export async function GET(request: Request) {
         canSend: item.status === 'OPEN',
         isUnread: Boolean(item.unreadAt),
         isArchived: Boolean(item.archivedAt),
+        recordedSale: item.recordedSaleId ? {
+          id: item.recordedSaleId,
+          status: item.recordedSaleStatus ?? 'COMPLETED',
+          soldAt: item.recordedSaleAt?.toISOString() ?? '',
+          buyerConfirmedAt: item.recordedSaleBuyerConfirmedAt?.toISOString() ?? null,
+        } : null,
         applicationStatus: null,
         partnershipStatus: null,
       }
