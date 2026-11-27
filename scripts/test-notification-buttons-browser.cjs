@@ -30,8 +30,14 @@ async function waitForApi(page, method, pathname) {
 }
 
 async function main() {
-  const { PrismaClient } = await import('@prisma/client')
-  const prisma = new PrismaClient()
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  // This repository generates Prisma's client engine, so browser tests must
+  // provide the same PostgreSQL driver adapter used by the application.
+  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 5 })
+  const prisma = new PrismaClient({ adapter })
   const { chromium } = await import('/tmp/mudaala-browser-test/node_modules/playwright/index.mjs')
   const browser = await chromium.launch({ headless: true })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
