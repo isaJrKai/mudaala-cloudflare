@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { createHmac } from 'node:crypto'
+import { ReadableStream } from 'node:stream/web'
 import {
   extractInboundWhatsAppMessageIds,
   isPrismaUniqueConstraintError,
@@ -35,7 +36,7 @@ describe('WhatsApp webhook security helpers', () => {
 
   it('reads a streamed body within the configured byte limit', async () => {
     const bodyBytes = new TextEncoder().encode('hello world')
-    const stream = new ReadableStream<Uint8Array>({
+    const stream = new ReadableStream({
       start(controller) {
         controller.enqueue(bodyBytes.slice(0, 5))
         controller.enqueue(bodyBytes.slice(5))
@@ -49,7 +50,7 @@ describe('WhatsApp webhook security helpers', () => {
   it('cancels the stream immediately when the byte limit is exceeded', async () => {
     let cancelled = false
     let pulls = 0
-    const stream = new ReadableStream<Uint8Array>({
+    const stream = new ReadableStream({
       pull(controller) {
         pulls++
         controller.enqueue(new Uint8Array(4))
