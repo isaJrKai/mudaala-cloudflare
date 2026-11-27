@@ -375,6 +375,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     }), {
       now,
       category: query.category,
+      county: query.localCounty,
       limit: pageSize,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
     })
@@ -482,6 +483,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       index,
       band: Math.floor((now - row.refreshedAt.getTime()) / BAND_MS),
       hasPhoto: parsePhotos(row.photos).length > 0,
+      locality: query.localCounty && row.county.toLocaleLowerCase() === query.localCounty.toLocaleLowerCase() ? 1 : 0,
       relevance: searchText ? scoreListingSearch({
         title: row.title,
         description: row.description,
@@ -492,6 +494,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     }))
     ranked.sort((a, b) =>
       (query.q ? b.relevance - a.relevance : 0) ||
+      b.locality - a.locality ||
       a.band - b.band ||
       (a.hasPhoto === b.hasPhoto ? a.index - b.index : a.hasPhoto ? -1 : 1),
     )
