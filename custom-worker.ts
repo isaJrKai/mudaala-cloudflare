@@ -60,8 +60,32 @@ async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv
   }
 }
 
+async function handleFetch(...args: Parameters<typeof handler.fetch>): Promise<Response> {
+  const [request] = args
+  const response = await handler.fetch(...args)
+  if (new URL(request.url).pathname !== '/api/auth/me') return response
+
+  // Next.js/OpenNext can rewrite framework Vary headers after the App Router
+  // handler returns. Enforce auth cache policy at the outer Worker boundary,
+  // after the framework response has been fully produced.
+  const headers = new Headers(response.headers)
+  headers.set('Cache-Control', 'private, no-store, max-age=0, must-revalidate')
+  const vary = (headers.get('Vary') ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+  if (!vary.some((value) => value.toLowerCase() === 'cookie')) vary.push('Cookie')
+  headers.set('Vary', vary.join(', '))
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
 const worker = {
-  fetch: handler.fetch,
+  fetch: handleFetch,
   scheduled(event: ScheduledEventLike, env: MudaalaWorkerEnv, ctx: ScheduledContextLike) {
     ctx.waitUntil(runScheduledJobs(event, env))
   },
