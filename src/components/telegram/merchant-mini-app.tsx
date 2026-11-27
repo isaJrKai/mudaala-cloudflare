@@ -363,10 +363,49 @@ export function TelegramMerchantMiniApp() {
               <span className="flex min-w-0 items-center"><Image src="/logo.svg" alt="Mudaala" width={142} height={44} priority className="h-9 w-auto object-contain" /></span>
               <p className="text-sm font-semibold">Merchant shop</p>
             </div>
-            {!loading && !onboarding && !error ? <button type="button" onClick={() => void loadShop()} disabled={refreshing} aria-label="Refresh shop" className="flex size-10 items-center justify-center rounded-full border border-[#dce3d9] bg-white text-[#315b46] disabled:opacity-50"><RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} /></button> : null}
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => go('/#/browse')} className="flex h-9 items-center gap-1.5 rounded-full border border-[#dce3d9] bg-white px-3 text-xs font-semibold text-[#315b46]">Browse <ArrowUpRight className="size-3.5" /></button>
+              {!loading && !onboarding && !error ? <button type="button" onClick={() => void loadShop()} disabled={refreshing} aria-label="Refresh shop" className="flex size-10 items-center justify-center rounded-full border border-[#dce3d9] bg-white text-[#315b46] disabled:opacity-50"><RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} /></button> : null}
+            </div>
           </header>
 
           {loading ? <section className="space-y-3 rounded-[26px] border border-[#e1e6dd] bg-white p-5" aria-busy="true"><div className="h-3 w-24 animate-pulse rounded bg-[#e9eee6]" /><div className="h-7 w-48 animate-pulse rounded bg-[#e9eee6]" /><div className="grid grid-cols-2 gap-3 pt-2"><div className="h-24 animate-pulse rounded-2xl bg-[#f1f4ee]" /><div className="h-24 animate-pulse rounded-2xl bg-[#f1f4ee]" /></div></section> : onboarding ? (
+            onboardingStep === 'shop' && user ? (
+              <section className="rounded-[26px] border border-[#e1e6dd] bg-white p-5">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8b7440]">Step 2 · Your shop identity</p>
+                <h1 className="mt-2 text-2xl font-semibold tracking-tight">Give your shop a name</h1>
+                <p className="mt-2 text-sm leading-6 text-[#65766a]">This creates your Mudaala shop and permanent MU-CODE. Customers can discover your products and contact you directly by phone or WhatsApp, or visit your shop. You can add photos and more details later.</p>
+                <form onSubmit={createShopProfile} className="mt-5 space-y-3">
+                  <label className="block text-xs font-semibold text-[#315b46]">Shop name
+                    <input required minLength={2} maxLength={80} autoComplete="organization" value={shopNameInput} onChange={(event) => setShopNameInput(event.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-[#dce3d9] bg-[#fbfcf8] px-3 text-sm outline-none focus:border-[#286344]" />
+                  </label>
+                  <label className="block text-xs font-semibold text-[#315b46]">What do you sell? <span className="font-normal text-[#718276]">(optional)</span>
+                    <select value={shopCategory} onChange={(event) => setShopCategory(event.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-[#dce3d9] bg-[#fbfcf8] px-3 text-sm outline-none focus:border-[#286344]">
+                      <option value="">Choose a trade later</option>
+                      {CATEGORIES.map((category) => <option key={category.key} value={category.key}>{category.label}</option>)}
+                    </select>
+                  </label>
+                  <div className="rounded-2xl bg-[#f5f7f1] p-3">
+                    <p className="text-xs font-semibold text-[#315b46]">Where can customers find you?</p>
+                    <p className="mt-1 text-[11px] leading-5 text-[#718276]">Location is optional. Add your district and area to help nearby customers recognise your shop.</p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <label className="block text-xs font-semibold text-[#315b46]">District <span className="font-normal text-[#718276]">(optional)</span>
+                        <select value={shopCounty} onChange={(event) => setShopCounty(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-[#dce3d9] bg-white px-3 text-sm outline-none focus:border-[#286344]">
+                          <option value="">Choose later</option>
+                          {[...COUNTIES].sort((a, b) => a.localeCompare(b)).map((county) => <option key={county} value={county}>{county}</option>)}
+                        </select>
+                      </label>
+                      <label className="block text-xs font-semibold text-[#315b46]">Area or town <span className="font-normal text-[#718276]">(optional)</span>
+                        <input maxLength={80} value={shopArea} onChange={(event) => setShopArea(event.target.value)} placeholder="e.g. Ntinda" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce3d9] bg-white px-3 text-sm outline-none focus:border-[#286344]" />
+                      </label>
+                    </div>
+                  </div>
+                  {registerError ? <p role="alert" className="rounded-xl bg-[#fff2e9] p-3 text-sm text-[#9a452e]">{registerError}</p> : null}
+                  <button type="submit" disabled={creatingShop || shopNameInput.trim().length < 2} className="flex h-12 w-full items-center justify-center rounded-full bg-[#164b37] px-5 text-sm font-semibold text-white disabled:opacity-50">{creatingShop ? 'Creating your shop…' : 'Create my shop'}</button>
+                </form>
+                <p className="mt-4 text-center text-xs text-[#718276]">Shopping instead? <button type="button" onClick={() => go('/#/browse')} className="font-semibold text-[#286344] underline">Browse Mudaala without an account</button></p>
+              </section>
+            ) : (
             <section className="rounded-[26px] border border-[#e1e6dd] bg-white p-5">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8b7440]">Start selling with Mudaala</p>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight">{authMode === 'register' ? 'Create your merchant account' : 'Sign in to Mudaala'}</h1>
@@ -385,7 +424,12 @@ export function TelegramMerchantMiniApp() {
                 <button disabled={registering} className="flex h-12 w-full items-center justify-center rounded-full bg-[#164b37] px-5 text-sm font-semibold text-white disabled:opacity-50">{registering ? 'Signing in…' : 'Sign in and connect Telegram'}</button>
               </form>}
               <p className="mt-4 text-center text-xs text-[#718276]">{authMode === 'register' ? 'Already have a Mudaala account?' : 'New to Mudaala?'} <button type="button" onClick={() => { setAuthMode(authMode === 'register' ? 'login' : 'register'); setRegisterError('') }} className="font-semibold text-[#286344] underline">{authMode === 'register' ? 'Sign in here' : 'Create an account'}</button></p>
+              <div className="mt-4 border-t border-[#edf0ea] pt-4">
+                <button type="button" onClick={() => go('/#/browse')} className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#dce3d9] text-sm font-semibold text-[#244b37]">Browse Mudaala without an account <ArrowUpRight className="size-4" /></button>
+                <p className="mt-2 text-center text-[11px] leading-5 text-[#718276]">Anyone can discover products and shops. A Mudaala account is only needed to sell and manage your shop.</p>
+              </div>
             </section>
+            )
           ) : error ? (
             <section className="rounded-[26px] border border-[#e4d9c6] bg-white p-5">
               <span className="flex size-10 items-center justify-center rounded-2xl bg-[#fff2d7] text-[#96651b]"><CircleAlert className="size-5" /></span>
