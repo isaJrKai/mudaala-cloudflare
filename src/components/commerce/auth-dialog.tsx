@@ -247,7 +247,8 @@ function RegisterForm({ onDone, onSwitch }: { onDone: () => void; onSwitch: () =
     try {
       const res = await apiPost<{ user: SessionUser; sessionToken: string }>('/api/auth/register', parsed.data)
       if (res.sessionToken) storeSessionToken(res.sessionToken)
-      await queryClient.invalidateQueries()
+      replaceTenantSession(queryClient, res.user)
+      notifySessionChanged(res.user.id)
       toast({ title: `Account created. Welcome, ${res.user.name}` })
       onDone()
     } catch (err) {
