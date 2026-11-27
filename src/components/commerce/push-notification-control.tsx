@@ -293,7 +293,7 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
           body: JSON.stringify({ endpoint: subscription.endpoint }),
         })
         setMessage('Device alerts are off. Your in-app notification centre will still be available.')
-      } catch (error) {
+      } catch {
         setMessage('Device alerts are off on this browser. Mudaala could not confirm server cleanup yet; the old device endpoint will be retired automatically.')
       }
     } catch (error) {
