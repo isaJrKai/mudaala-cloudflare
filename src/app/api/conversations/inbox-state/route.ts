@@ -31,9 +31,9 @@ export async function POST(request: Request) {
 
       const unique = { enquiryId_userId: { enquiryId: input.id, userId: user.id } }
       const values = input.action === 'MARK_READ'
-        ? { lastReadAt: now, forceUnreadAt: null }
+        ? { lastReadAt: now, unreadAt: null }
         : input.action === 'MARK_UNREAD'
-          ? { forceUnreadAt: now }
+          ? { unreadAt: now }
           : input.action === 'ARCHIVE'
             ? { archivedAt: now, deletedAt: null }
             : input.action === 'DELETE_FROM_INBOX'
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
         where: unique,
         create: { enquiryId: input.id, userId: user.id, ...values },
         update: values,
-        select: { archivedAt: true, deletedAt: true, lastReadAt: true, forceUnreadAt: true },
+        select: { archivedAt: true, deletedAt: true, lastReadAt: true, unreadAt: true },
       })
       return jsonOk({ kind: input.kind, id: input.id, action: input.action, state })
     }
@@ -72,9 +72,9 @@ export async function POST(request: Request) {
 
     const unique = { conversationId_userId: { conversationId: conversation.id, userId: user.id } }
     const values = input.action === 'MARK_READ'
-      ? { lastReadAt: now, forceUnreadAt: null }
+      ? { lastReadAt: now, unreadAt: null }
       : input.action === 'MARK_UNREAD'
-        ? { forceUnreadAt: now }
+        ? { unreadAt: now }
         : input.action === 'ARCHIVE'
           ? { archivedAt: now, deletedAt: null }
           : input.action === 'DELETE_FROM_INBOX'
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
       where: unique,
       create: { conversationId: conversation.id, userId: user.id, ...values },
       update: values,
-      select: { archivedAt: true, deletedAt: true, lastReadAt: true, forceUnreadAt: true },
+      select: { archivedAt: true, deletedAt: true, lastReadAt: true, unreadAt: true },
     })
     return jsonOk({ kind: input.kind, id: input.id, action: input.action, state })
   })
