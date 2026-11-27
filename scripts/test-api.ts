@@ -1304,17 +1304,17 @@ async function main() {
     ok('restore returns archived notification to unread active state', restoreArchived.status === 200 && lifecycleState?.read === false && lifecycleState.archivedAt === null && lifecycleState.dismissedAt === null && lifecycleState.completedAt === null && lifecycleState.snoozedUntil === null)
 
     const dismiss = await call('PATCH', lifecyclePath, { action: 'dismiss' }, ss)
-    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, dismissedAt: true, snoozedUntil: true } })
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
     ok('dismiss hides notification and clears snooze', dismiss.status === 200 && lifecycleState?.read === true && lifecycleState.dismissedAt !== null && lifecycleState.snoozedUntil === null)
     const restoreDismissed = await call('PATCH', lifecyclePath, { action: 'restore' }, ss)
     lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, archivedAt: true, dismissedAt: true, completedAt: true, snoozedUntil: true } })
     ok('restore also reverses dismissal', restoreDismissed.status === 200 && lifecycleState?.read === false && lifecycleState.archivedAt === null && lifecycleState.dismissedAt === null && lifecycleState.completedAt === null && lifecycleState.snoozedUntil === null)
 
     const complete = await call('PATCH', lifecyclePath, { action: 'complete' }, ss)
-    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, completedAt: true, snoozedUntil: true } })
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
     ok('mark done saves completion', complete.status === 200 && lifecycleState?.read === true && lifecycleState.completedAt !== null && lifecycleState.snoozedUntil === null)
     const restoreCompleted = await call('PATCH', lifecyclePath, { action: 'restore' }, ss)
-    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, completedAt: true } })
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
     ok('restore clears completion and reopens notification', restoreCompleted.status === 200 && lifecycleState?.read === false && lifecycleState.completedAt === null)
 
     const foreignLifecycle = await call('PATCH', lifecyclePath, { action: 'archive' }, bob)
