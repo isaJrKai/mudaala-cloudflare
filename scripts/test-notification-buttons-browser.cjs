@@ -2,9 +2,6 @@
  * End-to-end browser regression for every notification-centre action.
  * Runs only against the disposable CI database and local Next server.
  */
-const { PrismaClient } = require('@prisma/client')
-
-const prisma = new PrismaClient()
 const base = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')
 const timeout = 20000
 
@@ -33,6 +30,8 @@ async function waitForApi(page, method, pathname) {
 }
 
 async function main() {
+  const { PrismaClient } = await import('@prisma/client')
+  const prisma = new PrismaClient()
   const { chromium } = await import('/tmp/mudaala-browser-test/node_modules/playwright/index.mjs')
   const browser = await chromium.launch({ headless: true })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
