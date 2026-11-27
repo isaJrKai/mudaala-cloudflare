@@ -177,13 +177,13 @@ export async function GET(request: Request) {
       ],
     } : undefined
 
-    const activeWholesaleState = {
+    const activeWholesaleState: Prisma.WholesaleConversationWhereInput = {
       OR: [
         { inboxStates: { none: { userId: user.id } } },
         { inboxStates: { some: { userId: user.id, archivedAt: null, deletedAt: null } } },
       ],
     }
-    const wholesaleStateFilter = filter === 'archived'
+    const wholesaleStateFilter: Prisma.WholesaleConversationWhereInput = filter === 'archived'
       ? { inboxStates: { some: { userId: user.id, archivedAt: { not: null }, deletedAt: null } } }
       : filter === 'unread'
         ? { inboxStates: { some: { userId: user.id, archivedAt: null, deletedAt: null, unreadAt: { not: null } } } }
@@ -197,15 +197,20 @@ export async function GET(request: Request) {
             }
           : activeWholesaleState
 
-    const wholesaleSearch = pattern ? {
+    const wholesaleSearch: Prisma.WholesaleConversationWhereInput = pattern ? {
       OR: [
         { application: { is: { businessNameSnapshot: { contains: search, mode: 'insensitive' } } } },
-        { application: { is: { programme: { is: { title: { contains: search, mode: 'insensitive' } } } } },
-        { application: { is: { retailer: { is: { name: { contains: search, mode: 'insensitive' } } } } },
+        { application: { is: { programme: { is: { title: { contains: search, mode: 'insensitive' } } } } } },
+        { application: { is: { retailer: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
         { application: { is: { programme: { is: { wholesaler: { is: { name: { contains: search, mode: 'insensitive' } } } } } } },
         { messages: { some: { body: { contains: search, mode: 'insensitive' } } } },
       ],
     } : {}
+    const wholesaleConditions: Prisma.WholesaleConversationWhereInput[] = [
+      wholesaleStateFilter,
+      ...(cursor ? [wholesaleCursor!] : []),
+      ...(pattern ? [wholesaleSearch] : []),
+    ]
 
     const wholesaleThreads = await db.wholesaleConversation.findMany({
       where: {
@@ -217,9 +222,7 @@ export async function GET(request: Request) {
             ],
           },
         },
-        ...wholesaleStateFilter,
-        ...wholesaleSearch,
-        ...(wholesaleCursor ? { AND: [wholesaleCursor, ...(Array.isArray(wholesaleStateFilter.AND) ? wholesaleStateFilter.AND : [])] } : {}),
+        AND: wholesaleConditions,
       },
       include: {
         inboxStates: {
