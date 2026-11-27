@@ -69,6 +69,9 @@ jobs:
       - name: Test commerce taxonomy and discovery ranking
         run: npm run test:commerce-discovery
 
+      - name: Test notification lifecycle, delivery policy and deep links
+        run: npm run test:notifications
+
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
