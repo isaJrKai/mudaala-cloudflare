@@ -149,6 +149,7 @@ async function setBotCommands(): Promise<void> {
         { command: 'enquiries', description: 'View customer enquiries' },
         { command: 'publicshop', description: 'Get your public shop link' },
         { command: 'search', description: 'Find products on Mudaala' },
+        { command: 'browse', description: 'Browse products and shops without an account' },
         { command: 'feedback', description: 'Send feedback to Mudaala' },
         { command: 'help', description: 'Get help with Mudaala' },
       ],
@@ -263,8 +264,9 @@ const shopKeyboard = {
     [{ text: 'Post a product', callback_data: 'menu:post' }, { text: 'My products', callback_data: 'menu:products' }],
     [{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }, { text: 'Collections', callback_data: 'menu:collections' }],
     [{ text: 'My shop link', callback_data: 'menu:shoplink' }, { text: 'Find products', callback_data: 'menu:search' }],
+    [{ text: 'Browse Mudaala', url: 'https://mudaala.store/#/browse' }],
     [{ text: 'Send feedback', callback_data: 'menu:feedback' }, { text: 'Help & instructions', callback_data: 'menu:help' }],
-    [{ text: 'Open my shop', url: 'https://mudaala.store/telegram' }],
+    [{ text: 'Open My Shop', web_app: { url: 'https://mudaala.store/telegram' } }],
   ],
 }
 
@@ -758,6 +760,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
       'Customer enquiries: choose an enquiry, read the conversation and tap Reply to customer\n' +
       'Collections: open a collection and browse its active products\n' +
       'Find products: enter a few search words to browse active Mudaala listings\n' +
+      'Browse Mudaala: open the public marketplace. Anyone can browse without an account.\n' +
       'My shop link: open and share your public shop\n\n' +
       'You can return to the main menu from any screen. You only need to type information the bot asks you for, such as product details or a customer reply.',
       shopKeyboard)
@@ -987,6 +990,13 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     })
     await sendMessage(chatId, 'We value your feedback. Type your suggestion, complaint or experience in one message. Please do not include passwords, OTPs or payment credentials.', {
       inline_keyboard: [[{ text: 'Cancel', callback_data: 'menu:feedback-cancel' }, { text: 'Main menu', callback_data: 'menu:home' }]],
+    })
+    return
+  }
+
+  if (command === '/browse') {
+    await sendMessage(chatId, 'Browse Mudaala products and local shops. You can explore as a guest; sign-in is only needed when you want to publish or manage a shop.', {
+      inline_keyboard: [[{ text: 'Browse Mudaala', url: 'https://mudaala.store/#/browse' }], [{ text: 'Search here in Telegram', callback_data: 'menu:search' }]],
     })
     return
   }
