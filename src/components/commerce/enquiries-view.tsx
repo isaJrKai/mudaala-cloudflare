@@ -237,21 +237,22 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     setLoadingMore(true)
     try {
       const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(
-        '/api/conversations?limit=40&cursor=' + encodeURIComponent(nextCursor),
+        conversationsUrl(filter, searchTerm, nextCursor),
       )
-      const accountItems = shopperOnly ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER') : result.conversations
-      setItems((current) => {
-        const byId = new Map(current.map((item) => [item.id, item]))
-        for (const item of accountItems) byId.set(item.id, item)
-        return [...byId.values()]
-      })
+      const accountItems = shopperOnly
+        ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
+        : result.conversations
+      const merged = mergeInbox(itemsRef.current, accountItems)
+      itemsRef.current = merged
+      setItems(merged)
       setNextCursor(result.nextCursor)
+      loadedOlderRef.current = true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load older conversations.')
     } finally {
       setLoadingMore(false)
     }
-  }, [userId, nextCursor, loadingMore, shopperOnly])
+  }, [userId, nextCursor, loadingMore, shopperOnly, filter, searchTerm])
 
   // The previous account's inbox stays hidden until this account's response
   // arrives. This avoids briefly showing another account's private messages.
