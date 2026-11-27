@@ -70,7 +70,7 @@ export async function POST(request: Request, context: Context) {
         select: { createdAt: true },
       })
       const conversation = await tx.wholesaleConversation.create({
-        data: { applicationId: created.id, lastMessageAt: submittedEvent.createdAt },
+        data: { applicationId: created.id, lastMessageAt: submittedEvent.createdAt, lastActivityActorUserId: retailer.id },
         select: { id: true },
       })
       await restoreWholesaleInboxForIncoming(tx, conversation.id, programme.wholesalerId, submittedEvent.createdAt)
