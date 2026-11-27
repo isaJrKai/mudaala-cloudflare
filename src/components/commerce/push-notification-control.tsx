@@ -146,6 +146,40 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
     }
   }, [])
 
+  async function retryConfiguration() {
+    setBusy(true)
+    setMessage('Checking Mudaala secure device-alert setup…')
+    try {
+      const { publicKey } = await apiGet<PublicKeyResponse>('/api/push-subscriptions')
+      const applicationServerKey = decodeApplicationServerKey(publicKey)
+      setConfigured(true)
+      setPermission(Notification.permission)
+
+      const registration = await navigator.serviceWorker.getRegistration('/')
+      const subscription = await registration?.pushManager.getSubscription()
+      if (subscription && Notification.permission === 'granted') {
+        const existingKey = subscription.options.applicationServerKey
+        if (existingKey && !sameBytes(new Uint8Array(existingKey), applicationServerKey)) {
+          setEnabled(false)
+          setMessage('Mudaala is configured. This device has an older connection; choose Finish setup to reconnect it.')
+          return
+        }
+        await apiPost('/api/push-subscriptions', serializeSubscription(subscription))
+        setEnabled(true)
+        setMessage('This device is connected. Send a test alert to confirm the browser service accepts it.')
+      } else {
+        setEnabled(false)
+        setMessage('Mudaala is configured. Turn on phone alerts to connect this device.')
+      }
+    } catch (error) {
+      setConfigured(false)
+      setEnabled(false)
+      setMessage(error instanceof Error ? error.message : 'Mudaala could not verify device-alert setup. Please retry.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function sendTestAlert(endpoint: string) {
     setTesting(true)
     setMessage('')
@@ -276,6 +310,12 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
           <p className="text-xs font-semibold text-[#174a35]">Device alerts</p>
           <p className="mt-0.5 text-[11px] leading-relaxed text-[#6b6c60]">Mudaala cannot confirm the secure push setup right now. Your alerts will still appear in the in-app notification centre. Please try again later.</p>
           {message ? <p className="mt-1 text-[11px] text-[#6b6c60]" aria-live="polite">{message}</p> : null}
+          <div className="mt-2">
+            <Button type="button" size="sm" variant="outline" className="h-8 border-[#174a35]/25 text-[#174a35]" onClick={() => { void retryConfiguration() }} disabled={busy}>
+              {busy ? <LoaderCircle className="mr-1.5 size-3.5 animate-spin" aria-hidden /> : null}
+              {busy ? 'Checking setup' : 'Retry setup'}
+            </Button>
+          </div>
         </div>
       </div>
     )
