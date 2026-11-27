@@ -5,18 +5,15 @@ import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { apiGet, type RecentListingsResponse } from '@/lib/client'
 import { ListingBlock } from './listing-card'
-import { RecentLocationSelect } from './recent-location-select'
 
 export function RecentlyAddedShelf({
   county,
-  onCountyChange,
   onSeeAll,
   onOpen,
   onOpenShop,
   onAdd,
 }: {
   county: string
-  onCountyChange: (county: string) => void
   onSeeAll: () => void
   onOpen: (id: string) => void
   onOpenShop: (shopId: string) => void
@@ -49,12 +46,9 @@ export function RecentlyAddedShelf({
         </Button>
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <RecentLocationSelect county={county} onChange={onCountyChange} />
-        {query.data?.items.length ? (
-          <span className="text-[11px] text-muted-foreground">{query.data.items.length} recent {query.data.items.length === 1 ? 'offer' : 'offers'}</span>
-        ) : null}
-      </div>
+      {query.data?.items.length ? (
+        <span className="text-[11px] text-muted-foreground">{query.data.items.length} recent {query.data.items.length === 1 ? 'offer' : 'offers'}</span>
+      ) : null}
 
       {query.isLoading ? (
         <div className="-mx-1 flex gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 scrollbar-slim" aria-label="Loading recently added products">
