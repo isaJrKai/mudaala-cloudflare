@@ -130,7 +130,7 @@ export async function PATCH(request: Request, context: Context) {
         },
         select: { createdAt: true },
       })
-      await touchWholesaleConversation(tx, application.id, publicEvent.createdAt)
+      await touchWholesaleConversation(tx, application.id, publicEvent.createdAt, wholesaler.id)
       await restoreWholesaleInboxForApplicationIncoming(tx, application.id, application.retailerId, publicEvent.createdAt)
       if ('internalNote' in data && data.internalNote?.trim()) {
         await tx.retailerApplicationEvent.create({
