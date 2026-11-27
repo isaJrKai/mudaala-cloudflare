@@ -8,6 +8,7 @@
 import Link from 'next/link'
 import { copy } from '@/lib/copy'
 import { cn } from '@/lib/utils'
+import { TelegramIcon } from '@/components/ui/telegram-icon'
 
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
   return (
@@ -34,6 +35,9 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
           </p>
         </div>
         <nav aria-label="Site links" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <a href="https://t.me/MudaalaMerchantbot" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-foreground/80 hover:text-foreground hover:underline">
+            <TelegramIcon className="size-4 text-[#229ED9]" /> Telegram bot
+          </a>
           <Link href="/contact" className="font-medium text-foreground/80 hover:text-foreground hover:underline">
             Contact & help
           </Link>
