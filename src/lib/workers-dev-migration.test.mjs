@@ -37,7 +37,10 @@ describe('workers.dev migration landing page', () => {
       expect(response?.headers.get('content-type')).toContain('text/html')
       expect(response?.headers.get('x-robots-tag')).toContain('noindex')
       expect(response?.headers.get('content-security-policy')).toContain("default-src 'none'")
-      expect(response?.headers.get('cache-control')).toContain('max-age=300')
+      expect(response?.headers.get('cache-control')).toContain('private')
+      expect(response?.headers.get('cache-control')).toContain('no-store')
+      expect(response?.headers.get('cdn-cache-control')).toBe('no-store')
+      expect(response?.headers.get('vary')).toBe('Host')
 
       const html = await response?.text()
       expect(html).toContain('<h1 id="page-title">Mudaala has moved.</h1>')
