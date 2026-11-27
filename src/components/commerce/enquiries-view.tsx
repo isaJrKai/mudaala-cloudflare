@@ -268,6 +268,9 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const compatibleSaleProducts = saleProducts.filter((product) => !product.archived && (!product.listingId || product.listingId === selected?.listing.id))
   const selectedSaleProduct = compatibleSaleProducts.find((product) => product.id === saleProductId) ?? compatibleSaleProducts[0]
   const loading = Boolean(userId && loadedForUserId !== userId) || refreshing
+  const variantSnapshot = selected?.listing.variantSnapshot && typeof selected.listing.variantSnapshot === 'object' ? selected.listing.variantSnapshot as { label?: unknown; sku?: unknown; price?: unknown } : null
+  const snapshotPriceValue = typeof variantSnapshot?.price === 'number' ? variantSnapshot.price : typeof variantSnapshot?.price === 'string' && variantSnapshot.price.trim() ? Number(variantSnapshot.price) : null
+  const hasSnapshotPrice = snapshotPriceValue !== null && Number.isFinite(snapshotPriceValue)
 
   useEffect(() => {
     if (!selectedId || !userId) return
