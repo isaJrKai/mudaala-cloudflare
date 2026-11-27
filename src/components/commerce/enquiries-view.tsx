@@ -268,27 +268,30 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   useEffect(() => {
     if (!selectedId || !userId) return
     let cancelled = false
-    const selectedItem = items.find((item) => item.id === selectedId)
-    const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
-      ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
-      : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
-    apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
+    setMessagesFor(null)
+    setMessages([])
+    setMessageError('')
+    setMessageCursor(null)
+    nearBottomRef.current = true
+    scrollToBottomRef.current = true
+    setHasNewMessages(false)
+    apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl(selectedId))
       .then((result) => {
-        if (cancelled) return
+        if (cancelled || selectedIdRef.current !== selectedId || userIdRef.current !== userId) return
         setMessages(result.messages)
         setMessageCursor(result.nextCursor ?? null)
         setMessagesFor({ userId, enquiryId: selectedId })
         setMessageError('')
       })
       .catch((err) => {
-        if (cancelled) return
+        if (cancelled || selectedIdRef.current !== selectedId || userIdRef.current !== userId) return
         setMessages([])
         setMessageCursor(null)
         setMessagesFor({ userId, enquiryId: selectedId })
         setMessageError(err instanceof Error ? err.message : 'Could not load this conversation.')
       })
     return () => { cancelled = true }
-  }, [selectedId, userId, items])
+  }, [selectedId, userId])
 
   useEffect(() => {
     if (!userId) return
@@ -300,16 +303,17 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     if (!selectedId || !userId) return
     let cancelled = false
     const interval = window.setInterval(() => {
-      const selectedItem = items.find((item) => item.id === selectedId)
-      const messageUrl = selectedItem?.kind === 'WHOLESALE_APPLICATION'
-        ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
-        : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
-      void apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
+      void apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl(selectedId))
         .then((result) => {
-          if (cancelled) return
-          setMessages((current) => messagesFor?.userId === userId && messagesFor.enquiryId === selectedId
-            ? mergeMessages(current, result.messages)
-            : result.messages)
+          if (cancelled || selectedIdRef.current !== selectedId || userIdRef.current !== userId) return
+          setMessages((current) => {
+            const merged = mergeMessages(current, result.messages)
+            if (merged.length > current.length) {
+              if (nearBottomRef.current) scrollToBottomRef.current = true
+              else setHasNewMessages(true)
+            }
+            return merged
+          })
           setMessagesFor({ userId, enquiryId: selectedId })
           setMessageError('')
         })
@@ -319,9 +323,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       cancelled = true
       window.clearInterval(interval)
     }
-  }, [selectedId, userId, items, messagesFor])
+  }, [selectedId, userId])
 
-  const selected = visibleItems.find((item) => item.id === selectedId) ?? null
   const messagesLoading = Boolean(selectedId && (messagesFor?.userId !== userId || messagesFor?.enquiryId !== selectedId))
   const visibleMessages = messagesLoading ? [] : messages
 
@@ -335,10 +338,10 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor: string | null }>(
         `${historyUrl}?limit=50&cursor=${encodeURIComponent(messageCursor)}`,
       )
-      if (selectedIdRef.current !== selected.id || userIdRef.current !== userId) return
+      if (selectedIdRef.current !== conversationKey(selected) || userIdRef.current !== userId) return
       setMessages((current) => mergeMessages(current, result.messages))
       setMessageCursor(result.nextCursor)
-      setMessagesFor({ userId: userId!, enquiryId: selected.id })
+      setMessagesFor({ userId: userId!, enquiryId: conversationKey(selected) })
       setMessageError('')
     } catch (err) {
       if (selectedIdRef.current === selected.id && userIdRef.current === userId) {
