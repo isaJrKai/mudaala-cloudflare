@@ -119,17 +119,40 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [messages, setMessages] = useState<EnquiryMessage[]>([])
   const [messagesFor, setMessagesFor] = useState<{ userId: string; enquiryId: string } | null>(null)
   const [messageError, setMessageError] = useState('')
-  const [draft, setDraft] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [refreshing, setRefreshing] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [draftRequestId, setDraftRequestId] = useState<string | null>(null)
+  const [filter, setFilter] = useState<InboxFilter>('all')
+  const [searchInput, setSearchInput] = useState('')
+  const [searchTerm, setSearchTerm] = useState('')
+  const [hasNewMessages, setHasNewMessages] = useState(false)
+  const [consentSaving, setConsentSaving] = useState(false)
+  const [saleOpen, setSaleOpen] = useState(false)
+  const [saleProducts, setSaleProducts] = useState<BusinessProduct[]>([])
+  const [saleProductsLoading, setSaleProductsLoading] = useState(false)
+  const [saleProductsError, setSaleProductsError] = useState('')
+  const [saleProductId, setSaleProductId] = useState('')
+  const [saleQuantity, setSaleQuantity] = useState('1')
+  const [saleUnitPrice, setSaleUnitPrice] = useState('')
+  const [saleChannel, setSaleChannel] = useState('IN_PERSON')
+  const [saleRequestId, setSaleRequestId] = useState<string | null>(null)
+  const [saleSaving, setSaleSaving] = useState(false)
+  const [saleError, setSaleError] = useState('')
+  const [saleNotice, setSaleNotice] = useState('')
   const [messageCursor, setMessageCursor] = useState<string | null>(null)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const selectedIdRef = useRef(selectedId)
   const userIdRef = useRef(userId)
+  const itemsRef = useRef<Enquiry[]>([])
+  const loadedOlderRef = useRef(false)
+  const requestSequenceRef = useRef(0)
+  const messageViewportRef = useRef<HTMLDivElement>(null)
+  const nearBottomRef = useRef(true)
+  const scrollToBottomRef = useRef(false)
+  const prependPositionRef = useRef<{ id: string; height: number; top: number } | null>(null)
 
   useEffect(() => {
     selectedIdRef.current = selectedId
@@ -207,6 +230,12 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   // The previous account's inbox stays hidden until this account's response
   // arrives. This avoids briefly showing another account's private messages.
   const visibleItems = loadedForUserId === userId ? items : []
+  const selected = visibleItems.find((item) => conversationKey(item) === selectedId) ?? null
+  const draftKey = userId && selectedId ? userId + '|' + selectedId : ''
+  const currentDraft = draftKey ? drafts[draftKey] : undefined
+  const draft = currentDraft?.body ?? ''
+  const compatibleSaleProducts = saleProducts.filter((product) => !product.archived && (!product.listingId || product.listingId === selected?.listing.id))
+  const selectedSaleProduct = compatibleSaleProducts.find((product) => product.id === saleProductId) ?? compatibleSaleProducts[0]
   const loading = Boolean(userId && loadedForUserId !== userId) || refreshing
 
   useEffect(() => {
