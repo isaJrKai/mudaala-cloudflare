@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, Package, MessageSquare, Handshake, LifeBuoy, Megaphone } from 'lucide-react'
+import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, MessageSquare, LifeBuoy } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession, useSignOut } from '@/hooks/use-session'
@@ -23,7 +23,6 @@ import { copy } from '@/lib/copy'
 import { apiGet, type NotificationT } from '@/lib/client'
 import { BasketGlyph } from './basket-icon'
 import { useBellShake } from '@/hooks/use-bell-shake'
-import { TelegramIcon } from '@/components/ui/telegram-icon'
 
 export function AppHeader() {
   const { view, navigate, setAuthOpen } = useAppStore()
@@ -221,33 +220,31 @@ export function AppHeader() {
                   {user.isAdmin ? <BadgeCheck className="size-4 shrink-0 text-emerald-600" aria-label="Verified Mudaala administrator" /> : null}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="text-xs text-muted-foreground">{user.phone}</DropdownMenuLabel>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuLabel className="px-3 py-2 font-normal">
+                  <span className="flex items-center gap-2.5">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+                      {user.name.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-foreground">{user.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{user.phone}</span>
+                    </span>
+                  </span>
+                </DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => navigate({ name: "account" })} className="text-xs text-primary">
+                  <User className="size-4" aria-hidden /> View personal profile
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate({ name: "business" })}><Store className="size-4" aria-hidden /> My Business</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "partnerships" })}><Handshake className="size-4" aria-hidden /> Partnerships</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "mvps" })}><Megaphone className="size-4" aria-hidden /> Become an MVP</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "my-listings" })}><Package className="size-4" aria-hidden /> My products</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "messages" })}><MessageSquare className="size-4" aria-hidden /> Messages</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "notifications" })}><Bell className="size-4" aria-hidden /> Alerts</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "home" })}><User className="size-4" aria-hidden /> My activity</DropdownMenuItem>
-                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate({ name: "notifications" })}><Bell className="size-4" aria-hidden /> Notifications</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "saved" })}><Bookmark className="size-4" aria-hidden /> Saved</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "account" })}>
-                  <User className="size-4" aria-hidden /> Account & profile
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <a href="https://t.me/MudaalaMerchantbot" target="_blank" rel="noopener noreferrer">
-                    <TelegramIcon className="size-4 text-[#229ED9]" /> Open Telegram bot
-                  </a>
-                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate({ name: 'settings' })}><Settings className="size-4" aria-hidden /> Settings</DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/contact">
                     <LifeBuoy className="size-4" aria-hidden /> Help & support
                   </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: 'settings' })}>
-                  <Settings className="size-4" aria-hidden /> Settings
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
