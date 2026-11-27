@@ -1286,13 +1286,81 @@ async function main() {
     const afterForeignClear = await call('GET', '/api/notifications', undefined, ss)
     ok("another user's clear-all never touches my alerts", afterForeignClear.json.notifications.length === carolCount && carolCount > 0)
 
+    // Every lifecycle action is exercised against an owned Social notification.
+    const lifecycleFixture = await db.notification.create({
+      data: {
+        userId: ss.user!.id,
+        type: 'TEST_NOTIFICATION_LIFECYCLE',
+        category: 'SOCIAL',
+        priority: 'NORMAL',
+        title: 'Lifecycle control test',
+        body: 'A disposable notification for lifecycle API coverage.',
+        actionUrl: '/#/publish',
+      },
+    })
+    const snooze = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'snooze', minutes: 30 }, ss)
+    const snoozedState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true } })
+    ok('Social notification snooze persists read state and due time', snooze.status === 200 && snoozedState?.read === true && Boolean(snoozedState.snoozedUntil && snoozedState.snoozedUntil > new Date()))
+    const invalidSnooze = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'snooze', minutes: 5 }, ss)
+    ok('unsupported snooze duration is rejected → 400', invalidSnooze.status === 400)
+    const cancelSnooze = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'read' }, ss)
+    const unsnoozedState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true } })
+    ok('read action cancels an existing reminder', cancelSnooze.status === 200 && unsnoozedState?.read === true && unsnoozedState.snoozedUntil === null)
+
+    const archiveLifecycle = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'archive' }, ss)
+    const archivedState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { archivedAt: true, snoozedUntil: true } })
+    ok('archive persists and cancels pending snooze', archiveLifecycle.status === 200 && Boolean(archivedState?.archivedAt) && archivedState?.snoozedUntil === null)
+    const restoreLifecycle = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'restore' }, ss)
+    const restoredState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { archivedAt: true, dismissedAt: true, read: true } })
+    ok('restore clears archive state and returns notification to unread', restoreLifecycle.status === 200 && restoredState?.archivedAt === null && restoredState.dismissedAt === null && restoredState.read === false)
+
+    const dismissLifecycle = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'dismiss' }, ss)
+    const dismissedState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { dismissedAt: true } })
+    ok('dismiss persists notification dismissal', dismissLifecycle.status === 200 && Boolean(dismissedState?.dismissedAt))
+    const snoozeDismissed = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'snooze', minutes: 15 }, ss)
+    ok('dismissed notification cannot be snoozed again → 409', snoozeDismissed.status === 409)
+    const restoreDismissed = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'restore' }, ss)
+    ok('dismissed notification can be restored', restoreDismissed.status === 200)
+    const completeLifecycle = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'complete' }, ss)
+    const completedState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { completedAt: true, read: true } })
+    ok('mark done persists completion and read state', completeLifecycle.status === 200 && Boolean(completedState?.completedAt) && completedState.read === true)
+    const snoozeCompleted = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'snooze', minutes: 15 }, ss)
+    ok('completed notification cannot be snoozed again → 409', snoozeCompleted.status === 409)
+    const foreignLifecycle = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'archive' }, bob)
+    ok('another account cannot change notification lifecycle → 404', foreignLifecycle.status === 404)
+
+    // Create older history rows to prove that the cursor API exposes alerts
+    // beyond the first page without duplicates or gaps.
+    await db.notification.createMany({
+      data: Array.from({ length: 55 }, (_, index) => ({
+        userId: ss.user!.id,
+        type: 'TEST_NOTIFICATION_HISTORY_' + index,
+        category: 'GENERAL',
+        priority: 'NORMAL',
+        title: 'Older notification ' + index,
+        body: 'A disposable older history row.',
+        createdAt: new Date(Date.now() - (index + 60) * 1000),
+      })),
+    })
+    const firstNotificationPage = await call('GET', '/api/notifications', undefined, ss)
+    ok('notification inbox returns a bounded first page and cursor', firstNotificationPage.status === 200 && firstNotificationPage.json.notifications.length === 50 && typeof firstNotificationPage.json.nextCursor === 'string')
+    const secondNotificationPage = typeof firstNotificationPage.json.nextCursor === 'string'
+      ? await call('GET', '/api/notifications?cursor=' + encodeURIComponent(firstNotificationPage.json.nextCursor), undefined, ss)
+      : { status: 0, json: {} }
+    const firstPageIds = new Set((firstNotificationPage.json.notifications ?? []).map((item: any) => item.id))
+    const secondPageItems = secondNotificationPage.json.notifications ?? []
+    ok('older notification page loads without duplicate rows', secondNotificationPage.status === 200 && secondPageItems.length > 0 && secondPageItems.every((item: any) => !firstPageIds.has(item.id)))
+    const malformedCursor = await call('GET', '/api/notifications?cursor=not-a-cursor', undefined, ss)
+    ok('malformed notification cursor is rejected → 400', malformedCursor.status === 400)
+
     const clearMalformed = await call('DELETE', '/api/notifications', undefined, ss)
     ok('clear without ids parameter → 400', clearMalformed.status === 400)
 
     const clearAll = await call('DELETE', '/api/notifications?ids=all', undefined, ss)
     ok('clear all notifications works', clearAll.status === 200)
     const afterClear = await call('GET', '/api/notifications', undefined, ss)
-    ok('notification list is empty after clear', afterClear.json.notifications.length === 0 && afterClear.json.unreadCount === 0)
+    const remainingNotificationCount = await db.notification.count({ where: { userId: ss.user!.id } })
+    ok('clear all removes every page of notification history', afterClear.json.notifications.length === 0 && afterClear.json.unreadCount === 0 && remainingNotificationCount === 0)
   }
 
   console.log('\n== 8. Expiry is real ==')
