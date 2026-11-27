@@ -323,14 +323,11 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
         .then((result) => {
           if (cancelled || selectedIdRef.current !== selectedId || userIdRef.current !== userId) return
           const knownIds = new Set(messagesRef.current.map((message) => message.id))
-          const mine = selected?.role === 'MERCHANT' ? 'MERCHANT' : 'SHOPPER'
-          const hasNewPeerMessage = result.messages.some((message) =>
-            !knownIds.has(message.id) && message.senderType !== mine && message.senderType !== 'SYSTEM',
-          )
+          const hasNewActivity = result.messages.some((message) => !knownIds.has(message.id))
           const merged = mergeMessages(messagesRef.current, result.messages)
           messagesRef.current = merged
           setMessages(merged)
-          if (hasNewPeerMessage) {
+          if (hasNewActivity) {
             if (nearBottomRef.current) {
               scrollToBottomRef.current = true
               const active = itemsRef.current.find((item) => conversationKey(item) === selectedId)
@@ -847,7 +844,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
                 if (viewport) viewport.scrollTop = viewport.scrollHeight
                 setHasNewMessages(false)
                 nearBottomRef.current = true
-              }}><ArrowDown className="mr-1 size-3.5" aria-hidden /> New messages</Button></div> : null}
+              }}><ArrowDown className="mr-1 size-3.5" aria-hidden /> New activity</Button></div> : null}
             </div>
             {selected.canSend ? <form onSubmit={sendMessage} className="sticky bottom-0 shrink-0 border-t bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <div className="flex items-end gap-2">
