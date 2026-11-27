@@ -750,7 +750,7 @@ model WholesaleConversation {
   applicationId String   @unique
   application   RetailerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   lastMessageAt DateTime @default(now())
-  lastActivityActorUserId String? // participant who authored the latest human message; null when latest activity is a public workflow event
+  lastActivityActorUserId String? // participant who authored the latest human message or public workflow event
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   messages      WholesaleConversationMessage[]
