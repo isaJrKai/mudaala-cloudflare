@@ -249,6 +249,85 @@ async function verifySavedSearch(browser) {
   }
 }
 
+async function verifyAccountDropdown(browser) {
+  const fixture = reusableBrowserAccounts.retailer;
+  if (!fixture) throw new Error('Account dropdown journey requires the disposable retailer account created by the saved-search browser journey.');
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
+  const page = await context.newPage();
+
+  try {
+    const login = await context.request.post(base + '/api/auth/login', {
+      data: { phone: fixture.phone, password: fixture.password },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (login.status() !== 200) {
+      throw new Error('Could not sign in for account-dropdown browser test: HTTP ' + login.status());
+    }
+    await syncSessionCookie(context, login);
+
+    await page.goto(base + '/#/browse', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const sessionButton = page.locator('header button').filter({ hasText: fixture.name }).first();
+    await sessionButton.waitFor({ state: 'visible', timeout });
+
+    // Desktop and narrow mobile widths exercise the same real Radix dropdown,
+    // including its collision handling against the right edge of the viewport.
+    for (const width of [1365, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await sessionButton.click();
+      const menu = page.getByRole('menu');
+      await menu.waitFor({ state: 'visible', timeout });
+
+      for (const label of [
+        'View personal profile',
+        'My Business',
+        'Messages',
+        'Notifications',
+        'Saved',
+        'Settings',
+        'Help & support',
+        'Sign out',
+      ]) {
+        await menu.getByRole('menuitem', { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\async function verifyTelegramMiniAppJourney(browser) {')) }).waitFor({ state: 'visible', timeout });
+      }
+
+      for (const removed of ['My products', 'Partnerships', 'Become an MVP', 'Account & profile', 'Telegram bot']) {
+        if (await menu.getByText(removed, { exact: true }).count()) {
+          throw new Error('Legacy account-dropdown item is still visible: ' + removed);
+        }
+      }
+
+      const bounds = await menu.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+      });
+      if (bounds.left < -1 || bounds.right > width + 1 || bounds.top < -1 || bounds.bottom > 844 + 1) {
+        throw new Error('Account dropdown is clipped or outside the ' + width + 'px viewport: ' + JSON.stringify(bounds));
+      }
+
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden', timeout });
+    }
+
+    // Verify the personal-profile shortcut actually navigates, not merely renders.
+    await sessionButton.click();
+    const menu = page.getByRole('menu');
+    await menu.waitFor({ state: 'visible', timeout });
+    await menu.getByRole('menuitem', { name: 'View personal profile' }).click();
+    await page.waitForFunction(() => window.location.hash === '#/account', null, { timeout });
+
+    console.log(JSON.stringify({
+      accountDropdown: 'pass',
+      viewports: 'desktop 1365px, mobile 390px and narrow mobile 320px',
+      contents: 'all seven destinations plus personal-profile shortcut visible; legacy duplicate items absent',
+      positioning: 'menu remains fully inside each viewport',
+      navigation: 'personal profile shortcut opens the account view',
+    }, null, 2));
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyTelegramMiniAppJourney(browser) {
   const fixture = reusableBrowserAccounts.retailer;
   if (!fixture) throw new Error('Telegram Mini App journey requires the disposable retailer account created by the saved-search browser journey.');
@@ -1430,6 +1509,7 @@ async function verifyWholesalePartnerships(browser) {
   const browser = await chromium.launch({ headless: true });
   try {
     await verifySavedSearch(browser);
+    await verifyAccountDropdown(browser);
     await verifyTelegramMiniAppJourney(browser);
     await verifyListingLifecycle(browser);
     await verifyOpeningHoursSchedule(browser);
