@@ -132,6 +132,49 @@ jobs:
             });
           '
 
+      - name: Verify legacy workers.dev hostname shows the migration page
+        if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const legacyBase = 'https://mudaala-cloudflare.kaisoisaac.workers.dev';
+          const legacyPaths = ['/', '/api/health?release_probe=workers-dev', '/some/old/page'];
+          for (const path of legacyPaths) {
+            const response = await fetch(new URL(path, legacyBase), { cache: 'no-store', redirect: 'manual' });
+            const body = await response.text();
+            const contentType = response.headers.get('content-type') || '';
+            const robots = response.headers.get('x-robots-tag') || '';
+            if (response.status !== 200 || !contentType.includes('text/html') ||
+                !body.includes('<h1 id="page-title">Mudaala has moved.</h1>') ||
+                !body.includes('href="https://mudaala.store/"') ||
+                !/noindex/i.test(robots) || response.headers.has('location')) {
+              console.error(JSON.stringify({ path, status: response.status, contentType, robots, migrationPage: body.includes('Mudaala has moved.') }));
+              process.exit(1);
+            }
+            console.log(JSON.stringify({ legacyPath: path, status: response.status, migrationPage: 'pass' }));
+          }
+
+          const legacyWrite = await fetch(new URL('/api/health', legacyBase), {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{}',
+            cache: 'no-store',
+            redirect: 'manual',
+          });
+          if (legacyWrite.status !== 410) {
+            console.error(JSON.stringify({ legacyWriteStatus: legacyWrite.status, expected: 410 }));
+            process.exit(1);
+          }
+
+          const canonical = await fetch('https://mudaala.store/', { cache: 'no-store', redirect: 'manual' });
+          const canonicalBody = await canonical.text();
+          if (canonical.status !== 200 || canonicalBody.includes('<h1 id="page-title">Mudaala has moved.</h1>')) {
+            console.error(JSON.stringify({ canonicalStatus: canonical.status, receivedMigrationPage: canonicalBody.includes('Mudaala has moved.') }));
+            process.exit(1);
+          }
+          console.log(JSON.stringify({ legacyWriteStatus: legacyWrite.status, canonicalHomepage: 'unchanged' }));
+          NODE
+
       - name: Smoke test cookie-bearing authentication request (read-only)
         if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
