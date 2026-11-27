@@ -45,12 +45,12 @@ async function createUser(label: string): Promise<TestUser> {
   return { id: user.id, phone: user.phone, token }
 }
 
-async function createListing(userId: string, phone: string, index: number, photos: string[] = ['/uploads/test-telegram-product.jpg']) {
+async function createListing(userId: string, phone: string, index: number, photos: string[] = ['/uploads/test-telegram-product.jpg'], titleTag = '') {
   const listing = await db.listing.create({
     data: {
       userId,
       type: 'OFFER',
-      title: 'Telegram boundary test product ' + suffix + ' ' + index,
+      title: 'Telegram boundary test product ' + suffix + ' ' + index + (titleTag ? ' ' + titleTag : ''),
       description: 'A real database fixture used only by the Telegram commerce test.',
       category: 'electronics',
       price: 15000 + index,
@@ -132,6 +132,11 @@ async function run() {
   })
   const merchantListing = await createListing(merchant.id, merchant.phone, 0)
   const noPhotoListing = await createListing(merchant.id, merchant.phone, 101, [])
+  // Telegram inline photo results are JPEG-only; web uploads can be PNG or WebP.
+  const pngTag = 'pngphoto' + suffix.toLowerCase()
+  const webpTag = 'webpphoto' + suffix.toLowerCase()
+  const pngListing = await createListing(merchant.id, merchant.phone, 102, ['/uploads/test-telegram-product.png'], pngTag)
+  const webpListing = await createListing(merchant.id, merchant.phone, 103, ['/uploads/test-telegram-product.webp'], webpTag)
 
   // Use a separate listing fixture so the Telegram token test can count its own enquiries independently.
   const inAppListing = await createListing(merchant.id, merchant.phone, 98)
@@ -597,6 +602,8 @@ async function run() {
   assert.ok(String(inlineHit.caption).includes('https://mudaala.store/l/' + encodeURIComponent(merchantListing.id)), 'photo caption links to the public listing')
   const noPhotoHit = inlineResults.find((result) => result.id === noPhotoListing.id)
   assert.equal(noPhotoHit?.type, 'article', 'listings without photos retain a text result fallback')
+  assert.equal(inlineResults.find((result) => result.id === pngListing.id)?.type, 'article', 'PNG photos are not sent as inline photo results (Telegram accepts JPEG only)')
+  assert.equal(inlineResults.find((result) => result.id === webpListing.id)?.type, 'article', 'WebP photos are not sent as inline photo results (Telegram accepts JPEG only)')
   assert.equal(inlineHit.reply_markup?.inline_keyboard?.[0]?.[0]?.url, 'https://mudaala.store/l/' + encodeURIComponent(merchantListing.id), 'inline result has a View listing link button')
   assert.equal(inlineAnswer.body.is_personal, false, 'inline results are public and not personalised')
   assert.ok(!JSON.stringify(inlineAnswer.body).includes(merchant.phone), 'inline results never expose the seller phone number')
@@ -612,6 +619,32 @@ async function run() {
   assertStatus(inlineMalformed.status, 200, 'inline query without a sender is ignored safely')
   assert.ok(!telegramRequests.some((item) => item.method === 'answerInlineQuery' && item.body.inline_query_id === 'inline-nofrom-' + suffix), 'inline query without a sender is not answered')
   assert.equal(await db.appSetting.count({ where: { key: { in: ['telegram:update:' + inlineUpdateId, 'telegram:update:' + (inlineUpdateId + 1)] } } }), 0, 'inline queries do not write per-update dedupe rows')
+
+  // /search in the bot chat shows a photo card for listings with a Telegram-supported photo.
+  const pngSearchChatId = inlineFromId + 1
+  const pngSearch = await postTelegramUpdate({
+    update_id: inlineUpdateId + 10,
+    message: { text: '/search ' + pngTag, chat: { id: pngSearchChatId, type: 'private' }, from: { id: pngSearchChatId } },
+  })
+  assertStatus(pngSearch.status, 200, 'chat search for a PNG-photo listing')
+  const pngCard = telegramRequests.find((item) => item.method === 'sendPhoto' && item.body.chat_id === pngSearchChatId)
+  assert.ok(pngCard, 'chat search sends a photo card for a PNG listing photo')
+  assert.equal(pngCard.body.photo, 'https://mudaala.store/uploads/test-telegram-product.png', 'photo card uses the canonical public photo URL')
+  assert.ok(String(pngCard.body.caption).includes(pngTag), 'photo card caption names the listing')
+  assert.equal((pngCard.body.reply_markup as { inline_keyboard?: Array<Array<{ url?: string }>> })?.inline_keyboard?.[0]?.[0]?.url, 'https://mudaala.store/l/' + encodeURIComponent(pngListing.id), 'photo card has a View listing link button')
+  const pngSearchSummary = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === pngSearchChatId).at(-1)
+  assert.ok(pngSearchSummary && String(pngSearchSummary.body.text).includes('everything I found'), 'search ends with a closing message and main menu after photo cards')
+
+  // WebP is not dependable for Telegram photo sends, so it falls back to the text list.
+  const webpSearchChatId = inlineFromId + 2
+  const webpSearch = await postTelegramUpdate({
+    update_id: inlineUpdateId + 11,
+    message: { text: '/search ' + webpTag, chat: { id: webpSearchChatId, type: 'private' }, from: { id: webpSearchChatId } },
+  })
+  assertStatus(webpSearch.status, 200, 'chat search for a WebP-photo listing')
+  assert.ok(!telegramRequests.some((item) => item.method === 'sendPhoto' && item.body.chat_id === webpSearchChatId), 'WebP listing photo is not sent as a Telegram photo')
+  const webpSearchText = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === webpSearchChatId).at(-1)
+  assert.ok(webpSearchText && String(webpSearchText.body.text).includes('Active Mudaala listings for') && String(webpSearchText.body.text).includes(webpTag), 'WebP listing remains discoverable in the text list')
 
   const webReply = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/messages', {
     method: 'POST', body: JSON.stringify({ message: 'A message sent from the Mudaala web inbox.' }),

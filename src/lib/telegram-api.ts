@@ -1,4 +1,4 @@
-export type TelegramApiMethod = 'sendMessage' | 'setChatMenuButton' | 'setMyCommands' | 'answerCallbackQuery' | 'answerInlineQuery' | 'getFile'
+export type TelegramApiMethod = 'sendMessage' | 'sendPhoto' | 'setChatMenuButton' | 'setMyCommands' | 'answerCallbackQuery' | 'answerInlineQuery' | 'getFile'
 
 /**
  * Telegram API endpoint selection.
