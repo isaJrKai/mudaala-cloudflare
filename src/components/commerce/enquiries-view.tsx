@@ -122,6 +122,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [items, setItems] = useState<Enquiry[]>([])
   const [loadedForUserId, setLoadedForUserId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedSnapshot, setSelectedSnapshot] = useState<Enquiry | null>(null)
   const [mobilePane, setMobilePane] = useState<'inbox' | 'conversation'>('inbox')
   const [messages, setMessages] = useState<EnquiryMessage[]>([])
   const [messagesFor, setMessagesFor] = useState<{ userId: string; enquiryId: string } | null>(null)
@@ -188,9 +189,11 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
         itemsRef.current = accountItems
         setItems(accountItems)
         setNextCursor(result.nextCursor)
-        setSelectedId((current) => current && accountItems.some((item) => conversationKey(item) === current)
-          ? current
-          : accountItems[0] ? conversationKey(accountItems[0]) : null)
+        setSelectedId((current) => {
+          const next = current && accountItems.some((item) => conversationKey(item) === current) ? current : accountItems[0] ? conversationKey(accountItems[0]) : null
+          setSelectedSnapshot(accountItems.find((item) => conversationKey(item) === next) ?? null)
+          return next
+        })
         setError('')
         setLoadedForUserId(userId)
       })
@@ -199,6 +202,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
         setItems([])
         itemsRef.current = []
         setSelectedId(null)
+        setSelectedSnapshot(null)
         setError(err instanceof Error ? err.message : 'Could not load enquiries.')
         setLoadedForUserId(userId)
       })
@@ -257,7 +261,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   // The previous account's inbox stays hidden until this account's response
   // arrives. This avoids briefly showing another account's private messages.
   const visibleItems = loadedForUserId === userId ? items : []
-  const selected = visibleItems.find((item) => conversationKey(item) === selectedId) ?? null
+  const selected = visibleItems.find((item) => conversationKey(item) === selectedId) ?? (selectedSnapshot && conversationKey(selectedSnapshot) === selectedId ? selectedSnapshot : null)
   const draftKey = userId && selectedId ? userId + '|' + selectedId : ''
   const currentDraft = draftKey ? drafts[draftKey] : undefined
   const draft = currentDraft?.body ?? ''
