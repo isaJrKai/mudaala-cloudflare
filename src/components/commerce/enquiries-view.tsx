@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Phone } from 'lucide-react'
+import { TelegramIcon } from '@/components/ui/telegram-icon'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { apiFetch } from '@/lib/client'
@@ -327,7 +328,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
                 const mine = selected.role === 'MERCHANT'
                   ? message.senderType === 'MERCHANT'
                   : message.senderType === 'SHOPPER'
-                return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[85%] rounded-lg px-3 py-2 ${mine ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'}`}><p className="whitespace-pre-wrap break-words text-sm">{message.body}</p><p className={`mt-1 text-[10px] ${mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{timeLabel(message.createdAt)}{mine && message.deliveryStatus === 'PENDING' ? ' · Telegram delivery pending' : mine && message.deliveryStatus === 'FAILED' ? ' · Telegram delivery failed' : ''}</p></div></div>
+                return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[85%] rounded-lg px-3 py-2 ${mine ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'}`}><p className="whitespace-pre-wrap break-words text-sm">{message.body}</p><p className={`mt-1 text-[10px] ${mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{timeLabel(message.createdAt)}{mine && message.deliveryStatus === 'PENDING' ? <span className="ml-1 inline-flex items-center gap-1"><TelegramIcon className="size-3 text-[#229ED9]" /> Telegram delivery pending</span> : mine && message.deliveryStatus === 'FAILED' ? <span className="ml-1 inline-flex items-center gap-1"><TelegramIcon className="size-3 text-[#229ED9]" /> Telegram delivery failed</span> : ''}</p></div></div>
               }) : null}
               {!messagesLoading && !messageError && visibleMessages.length === 0 ? <p className="text-sm text-muted-foreground">No messages in this conversation yet.</p> : null}
             </div>
