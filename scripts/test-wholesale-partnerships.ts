@@ -224,6 +224,8 @@ async function run() {
   assert.equal(wholesalerThread.isUnread, true, 'new retailer application appears unread for the wholesaler')
   const newApplicationUnread = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
   assert.ok(newApplicationUnread.body.conversations.some((item: { id: string }) => item.id === applicationId), 'application submission is included in the supplier unread inbox')
+  const initialNeedsReply = await requestJson('/api/conversations?limit=40&filter=needs_reply', {}, wholesaler.token)
+  assert.ok(initialNeedsReply.body.conversations.some((item: { id: string }) => item.id === applicationId), 'a newly submitted retailer application appears in the wholesaler Needs reply filter')
   assert.equal(wholesalerThread.contextRole, 'WHOLESALER', 'wholesaler is identified as the supplier side')
   assert.equal(wholesalerThread.shopName, 'Wholesale test retailer shop ' + suffix, 'wholesaler sees the applying retailer business identity')
   const outsiderInbox = await requestJson('/api/conversations?limit=40', {}, outsider.token)
