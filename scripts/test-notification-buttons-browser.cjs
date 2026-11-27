@@ -2,21 +2,13 @@
  * End-to-end browser regression for every notification-centre action.
  * Runs only against the disposable CI database and local Next server.
  */
+const { randomBytes, randomInt } = require('node:crypto')
+
 const base = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')
 const timeout = 20000
 
 function uniquePhone() {
-  return '+2567' + String(Math.floor(10000000 + Math.random() * 89999999))
-}
-
-async function syncSessionCookie(context, response) {
-  const headers = await response.headersArray()
-  const setCookie = headers.find((header) => header.name.toLowerCase() === 'set-cookie' && /^mudaala_session=/i.test(header.value))
-  if (!setCookie) throw new Error('Registration response did not set the Mudaala session cookie')
-  const match = setCookie.value.match(/^mudaala_session=([^;]+)/i)
-  if (!match) throw new Error('Could not read the disposable test session cookie')
-  const secure = base.startsWith('https://')
-  await context.addCookies([{ name: 'mudaala_session', value: match[1], url: base, httpOnly: true, secure, sameSite: secure ? 'None' : 'Lax' }])
+  return '+2567' + String(randomInt(10000000, 100000000))
 }
 
 async function waitForApi(page, method, pathname) {
@@ -44,28 +36,39 @@ async function main() {
   const page = await context.newPage()
   const phone = uniquePhone()
   let userId = null
-  let accountCreated = false
+  let userCreated = false
 
   try {
-    const registration = await context.request.post(base + '/api/auth/register', {
+    // Create a disposable account and session directly in the isolated CI
+    // database. Do not call public registration here: its per-device/IP
+    // account-creation limit is a production security control and must remain
+    // enabled during browser regression tests.
+    const user = await prisma.user.create({
       data: {
         phone,
         name: 'Notification Button Tester',
-        password: 'password321',
-        country: 'UG',
-        acceptTerms: true,
+        passwordHash: 'test-fixture-no-password-login-' + randomBytes(24).toString('hex'),
       },
-      headers: { origin: base, referer: base + '/' },
-      timeout,
+      select: { id: true },
     })
-    if (registration.status() !== 201) {
-      throw new Error('Could not create notification browser-test account: HTTP ' + registration.status() + ' ' + (await registration.text()).slice(0, 300))
-    }
-    accountCreated = true
-    const registrationPayload = await registration.json()
-    userId = registrationPayload?.user?.id
-    if (!userId) throw new Error('Registration response did not include the disposable user ID')
-    await syncSessionCookie(context, registration)
+    userId = user.id
+    userCreated = true
+
+    const sessionToken = randomBytes(32).toString('hex')
+    const sessionExpiresAt = new Date(Date.now() + 60 * 60 * 1000)
+    await prisma.session.create({
+      data: { id: sessionToken, userId, expiresAt: sessionExpiresAt },
+    })
+    const secure = base.startsWith('https://')
+    await context.addCookies([{
+      name: 'mudaala_session',
+      value: sessionToken,
+      url: base,
+      httpOnly: true,
+      secure,
+      sameSite: secure ? 'None' : 'Lax',
+      expires: Math.floor(sessionExpiresAt.getTime() / 1000),
+    }])
 
     const profileResponse = await context.request.put(base + '/api/profile', {
       data: {
@@ -340,14 +343,10 @@ async function main() {
       pushRecovery: pushSetupResponse.status(),
     }, null, 2))
   } finally {
-    if (accountCreated) {
-      await context.request.delete(base + '/api/account', {
-        data: { password: 'password321' },
-        headers: { origin: base, referer: base + '/' },
-        timeout,
-      }).catch(async () => {
-        if (userId) await prisma.notification.deleteMany({ where: { userId } }).catch(() => undefined)
-      })
+    // Cascade deletion removes the fixture's profile, notifications and
+    // session without depending on a real password or production account API.
+    if (userCreated && userId) {
+      await prisma.user.delete({ where: { id: userId } }).catch(() => undefined)
     }
     await context.close()
     await browser.close()
