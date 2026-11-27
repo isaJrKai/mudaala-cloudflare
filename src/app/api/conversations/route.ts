@@ -20,6 +20,11 @@ type ProductInboxRow = {
   listingStatus: string
   sellerPhone: string
   shopName: string | null
+  shopPhotoUrl: string | null
+  shopperName: string | null
+  shopperPhotoUrl: string | null
+  shopperShopName: string | null
+  shopperShopPhotoUrl: string | null
   messageBody: string | null
   messageSenderType: string | null
   messageCreatedAt: Date | null
@@ -70,7 +75,7 @@ export async function GET(request: Request) {
       SELECT
         e."id", e."status", e."followUpConsentAt", e."merchantId", e."shopperId",
         e."listingId", l."title" AS "listingTitle", l."status" AS "listingStatus",
-        l."contactPhone" AS "sellerPhone", bp."businessName" AS "shopName",
+        l."contactPhone" AS "sellerPhone", bp."businessName" AS "shopName", bp."photoUrl" AS "shopPhotoUrl",\n        shopper."name" AS "shopperName", shopperProfile."photoUrl" AS "shopperPhotoUrl",\n        shopperProfile."businessName" AS "shopperShopName", shopperProfile."photoUrl" AS "shopperShopPhotoUrl",
         latest."body" AS "messageBody", latest."senderType" AS "messageSenderType",
         latest."createdAt" AS "messageCreatedAt",
         latest."deliveryStatus" AS "messageDeliveryStatus", e."lastMessageAt"
@@ -125,13 +130,13 @@ export async function GET(request: Request) {
             status: true,
             retailerId: true,
             businessNameSnapshot: true,
-            retailer: { select: { name: true, profile: { select: { businessName: true } } } },
+            retailer: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true } } } },
             programme: {
               select: {
                 id: true,
                 title: true,
                 wholesalerId: true,
-                wholesaler: { select: { name: true, profile: { select: { businessName: true } } } },
+                wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true } } } },
               },
             },
             partnership: { select: { status: true } },
