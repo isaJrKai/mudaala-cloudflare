@@ -138,22 +138,51 @@ jobs:
           APP_URL: https://mudaala.store
         run: |
           set -euo pipefail
-          body="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-connrefused \
-            --header 'Cookie: mudaala_session=not-a-real-session' \
-            "$APP_URL/api/auth/me")"
-          printf '%s' "$body" | node -e '
-            let raw = "";
-            process.stdin.on("data", chunk => raw += chunk);
-            process.stdin.on("end", () => {
-              let payload;
-              try { payload = JSON.parse(raw); } catch { console.error("Cookie-bearing auth check returned invalid JSON"); process.exit(1); }
-              if (payload.user !== null) {
-                console.error("Cookie-bearing unauthenticated request did not return user:null");
-                process.exit(1);
-              }
-              console.log(JSON.stringify({ cookieBearingAuth: "ok", user: null }));
+          node --input-type=module <<'NODE'
+          import { randomUUID } from 'node:crypto';
+
+          const base = process.env.APP_URL;
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            const nonce = randomUUID();
+            const url = new URL('/api/auth/me', base);
+            url.searchParams.set('_release_probe', nonce);
+            const response = await fetch(url, {
+              cache: 'no-store',
+              headers: {
+                cookie: `mudaala_session=invalid-${nonce}`,
+                'cache-control': 'no-cache, no-store',
+                pragma: 'no-cache',
+              },
             });
-          '
+            const body = await response.text();
+            let payload;
+            try {
+              payload = JSON.parse(body);
+            } catch {
+              console.error(JSON.stringify({ cookieBearingAuth: 'fail', status: response.status, reason: 'invalid_json' }));
+              process.exit(1);
+            }
+
+            const cacheControl = response.headers.get('cache-control') || '';
+            const vary = response.headers.get('vary') || '';
+            const diagnostic = {
+              attempt: attempt + 1,
+              status: response.status,
+              userType: payload.user === null ? 'null' : typeof payload.user,
+              userKeys: payload.user && typeof payload.user === 'object' ? Object.keys(payload.user).sort() : [],
+              cacheControl,
+              vary,
+              cfCacheStatus: response.headers.get('cf-cache-status') || 'unreported',
+            };
+
+            if (!response.ok || payload.user !== null || !/no-store/i.test(cacheControl) ||
+                !vary.toLowerCase().split(',').map((value) => value.trim()).includes('cookie')) {
+              console.error(JSON.stringify({ cookieBearingAuth: 'fail', ...diagnostic }));
+              process.exit(1);
+            }
+            console.log(JSON.stringify({ cookieBearingAuth: 'ok', ...diagnostic }));
+          }
+          NODE
 
       - name: Verify live authenticated photo upload, moderation, and public retrieval
         if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
