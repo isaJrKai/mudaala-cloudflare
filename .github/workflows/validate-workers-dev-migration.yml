@@ -1,0 +1,32 @@
+name: Validate workers.dev migration page
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'custom-worker.ts'
+      - 'src/lib/workers-dev-migration.mjs'
+      - 'src/lib/workers-dev-migration.test.mjs'
+      - 'package.json'
+      - '.github/workflows/validate-workers-dev-migration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migration-routing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Test legacy-host routing and API exclusions
+        run: bun run test:workers-dev-migration
+
+      - name: Check migration module syntax
+        run: node --check src/lib/workers-dev-migration.mjs

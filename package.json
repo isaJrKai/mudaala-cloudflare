@@ -26,7 +26,8 @@
     "test:wholesale-conversations": "bun test src/lib/wholesale-conversations.test.ts",
     "test:whatsapp": "bun test src/lib/whatsapp-webhook.test.mjs",
     "test:notifications": "bun test src/lib/notification-policy.test.mjs src/lib/notification-links.test.mjs",
-    "test:notification-buttons-browser": "node scripts/test-notification-buttons-browser.cjs"
+    "test:notification-buttons-browser": "node scripts/test-notification-buttons-browser.cjs",
+    "test:workers-dev-migration": "bun test src/lib/workers-dev-migration.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",
