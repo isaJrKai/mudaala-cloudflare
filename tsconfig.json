@@ -44,6 +44,7 @@
     "src/lib/merchant-kb/**/*.test.ts",
     "src/lib/telegram-merchant-kb.test.ts",
     "src/lib/telegram-listing-photo.test.ts",
-    "src/lib/telegram-photo-proxy.test.ts"
+    "src/lib/telegram-photo-proxy.test.ts",
+    "src/lib/tenant-query-cache.test.ts"
   ]
 }

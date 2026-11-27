@@ -57,7 +57,7 @@ export async function PATCH(request: Request, context: Context) {
     for (const answer of data.answers) mergedAnswers.set(answer.criterionId, answer)
     const updated = await db.$transaction(async (tx) => {
       const result = await tx.retailerApplication.update({
-        where: { id },
+        where: { id, retailerId: retailer.id },
         data: isInformationRequest
           ? { answers: [...mergedAnswers.values()], status: 'SUBMITTED', informationRequest: null }
           : { answers: [...mergedAnswers.values()] },

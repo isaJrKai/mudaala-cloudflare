@@ -111,7 +111,7 @@ export async function PATCH(request: Request, context: Context) {
       }
 
       await tx.retailerApplication.update({
-        where: { id: application.id },
+        where: { id: application.id, programme: { is: { wholesalerId: wholesaler.id } } },
         data: {
           status,
           informationRequest: data.action === 'REQUEST_INFORMATION' ? data.message : null,

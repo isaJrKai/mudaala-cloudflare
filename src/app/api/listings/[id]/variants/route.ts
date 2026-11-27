@@ -45,7 +45,7 @@ export async function PUT(_request: Request, { params }: Params) {
     }
 
     await db.$transaction(async (tx) => {
-      await tx.listingVariant.deleteMany({ where: { listingId: id } })
+      await tx.listingVariant.deleteMany({ where: { listingId: id, listing: { is: { userId: seller.id } } } })
       if (body.variants.length) {
         await tx.listingVariant.createMany({
           data: body.variants.map((variant, index) => ({

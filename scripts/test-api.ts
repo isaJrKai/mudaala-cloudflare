@@ -98,7 +98,7 @@ async function call(
   body?: unknown,
   jar?: Jar,
   extraHeaders?: Record<string, string>,
-): Promise<{ status: number; json: any; setCookie?: string }> {
+): Promise<{ status: number; json: any; setCookie?: string; cacheControl: string; cdnCacheControl: string }> {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
@@ -116,7 +116,7 @@ async function call(
   } catch {
     /* non-JSON */
   }
-  return { status: res.status, json, setCookie: res.headers.get('set-cookie') ?? undefined }
+  return { status: res.status, json, setCookie: res.headers.get('set-cookie') ?? undefined, cacheControl: res.headers.get('cache-control') ?? '', cdnCacheControl: res.headers.get('cdn-cache-control') ?? '' }
 }
 
 function storeCookie(jar: Jar, res: { setCookie?: string }) {
@@ -224,6 +224,20 @@ async function main() {
     ok('a second account starts with no inherited category interests', bobBefore.status === 200 && Array.isArray(bobBefore.json?.interests) && bobBefore.json.interests.length === 0)
     const bobInterest = await call('POST', '/api/category-preferences', { category: 'hardware-building' }, categoryBob)
     ok('second account can store its own category interest', bobInterest.status === 200 && bobInterest.json?.interest?.category === 'hardware-building')
+
+    const bobProduct = await call('POST', '/api/my/business-products', {
+      name: 'Private tenant fixture ' + RUN_TAG,
+      unit: 'piece', currency: 'UGX', sellingPrice: 1234, costPrice: 700,
+      openingStock: 5, reorderLevel: 1, trackInventory: true,
+    }, categoryBob)
+    const bobProducts = await call('GET', '/api/my/business-products', undefined, categoryBob)
+    const aliceProducts = await call('GET', '/api/my/business-products', undefined, alice)
+    ok('account B can create and read its own business product', bobProduct.status === 201 && bobProducts.status === 200 && bobProducts.json.products.some((product: { id: string }) => product.id === bobProduct.json.product?.id))
+    ok('account A cannot read account B business products', aliceProducts.status === 200 && !aliceProducts.json.products.some((product: { id: string }) => product.id === bobProduct.json.product?.id))
+    ok('authenticated owner-data response is private and no-store', /private/i.test(aliceProducts.cacheControl) && /no-store/i.test(aliceProducts.cacheControl))
+
+    const crossShopWrite = await call('POST', '/api/shops/' + categoryBob.user!.id + '/showroom', {}, alice)
+    ok('account A cannot write into account B shop (403)', crossShopWrite.status === 403)
 
     const alicePreferences = await call('GET', '/api/category-preferences', undefined, alice)
     ok('account A only sees its own category interests', alicePreferences.status === 200 && alicePreferences.json.interests.length === 1 && alicePreferences.json.interests[0].category === 'electronics')

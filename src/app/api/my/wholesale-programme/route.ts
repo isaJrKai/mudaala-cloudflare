@@ -92,7 +92,7 @@ export async function PUT(request: Request) {
       const existing = await tx.wholesaleProgramme.findUnique({ where: { wholesalerId: user.id }, select: { id: true } })
       const programme = existing
         ? await tx.wholesaleProgramme.update({
-            where: { id: existing.id },
+            where: { id: existing.id, wholesalerId: user.id },
             data: {
               title: data.title, description: data.description, serviceArea: data.serviceArea ?? null,
               status: data.status, openingOrderMinimum: data.openingOrderMinimum ?? null,
@@ -116,7 +116,7 @@ export async function PUT(request: Request) {
           })
           if (ownedCriterion) {
             const updated = await tx.wholesaleCriterion.update({
-              where: { id: criterion.id },
+              where: { id: criterion.id, programmeId: programme.id },
               data: {
                 title: criterion.title, description: criterion.description,
                 importance: criterion.importance, timing: criterion.timing,
@@ -163,7 +163,7 @@ export async function PUT(request: Request) {
           isActive: true,
         }
         if (existingProductId) {
-          await tx.wholesaleProgrammeProduct.update({ where: { id: existingProductId }, data: productData })
+          await tx.wholesaleProgrammeProduct.update({ where: { id: existingProductId, programmeId: programme.id }, data: productData })
         } else {
           await tx.wholesaleProgrammeProduct.create({
             data: {
@@ -181,7 +181,7 @@ export async function PUT(request: Request) {
         return id && !keptProductIds.includes(id)
       }).map((item) => item.id)
       if (removedProducts.length) {
-        await tx.wholesaleProgrammeProduct.updateMany({ where: { id: { in: removedProducts } }, data: { isActive: false } })
+        await tx.wholesaleProgrammeProduct.updateMany({ where: { id: { in: removedProducts }, programmeId: programme.id }, data: { isActive: false } })
       }
 
       // A supplier-only business does not need to expose an empty consumer shop.
@@ -191,12 +191,12 @@ export async function PUT(request: Request) {
           where: { userId: user.id, type: 'OFFER', status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
         })
         if (activeRetailListings === 0) {
-          await tx.businessProfile.update({ where: { id: profile.id }, data: { retailStorefrontEnabled: false } })
+          await tx.businessProfile.update({ where: { id: profile.id, userId: user.id }, data: { retailStorefrontEnabled: false } })
         }
       }
 
       return tx.wholesaleProgramme.findUnique({
-        where: { id: programme.id },
+        where: { id: programme.id, wholesalerId: user.id },
         include: {
           criteria: { orderBy: { sortOrder: 'asc' } },
           products: { where: { isActive: true }, include: productInclude },

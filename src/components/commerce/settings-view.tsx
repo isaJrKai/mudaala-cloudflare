@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useToast } from '@/hooks/use-toast'
-import { apiDeleteJson, apiFetch, apiPost, clearSessionToken } from '@/lib/client'
+import { apiDeleteJson, apiFetch, apiPost, clearSessionToken, notifySessionChanged } from '@/lib/client'
 import type { SessionUser } from '@/lib/client'
 import { copy } from '@/lib/copy'
 import { useAppStore } from '@/lib/store'
@@ -103,6 +103,7 @@ export function SettingsView() {
       // Password reset revokes all sessions. Clear this browser's token too.
       clearSessionToken()
       queryClient.clear()
+      notifySessionChanged(null)
       setStep('request'); setCode(''); setPassword(''); setConfirmPassword('')
       setAuthOpen(true)
     } catch (err) {

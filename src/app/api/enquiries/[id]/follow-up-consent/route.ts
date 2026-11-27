@@ -24,7 +24,7 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!enquiry) throw new ApiError(404, 'Open shopper enquiry not found.')
     const followUpConsentAt = body.consent ? new Date() : null
     await db.enquiry.update({
-      where: { id },
+      where: { id, shopperId: user.id, status: 'OPEN' },
       data: { followUpConsentAt },
     })
     return jsonOk({ followUpConsentAt })

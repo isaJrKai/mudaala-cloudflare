@@ -17,6 +17,7 @@ export async function GET() {
   // Authentication state is private and must never be shared by a browser,
   // intermediary, or CDN cache. Vary also makes cookie-specific semantics explicit.
   response.headers.set('Cache-Control', 'private, no-store, max-age=0, must-revalidate')
-  response.headers.set('Vary', 'Cookie')
+  response.headers.set('CDN-Cache-Control', 'no-store')
+  response.headers.set('Vary', 'Cookie, Authorization')
   return response
 }
