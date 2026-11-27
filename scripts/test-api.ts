@@ -1293,8 +1293,8 @@ async function main() {
 
     await db.notification.update({ where: { id: lifecycleFixture.id }, data: { read: true, snoozedUntil: new Date(Date.now() - 1000) } })
     const readDueSnooze = await call('POST', `/api/notifications/mark-read?ids=${lifecycleFixture.id}`, undefined, ss)
-    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true } })
-    ok('opening a due reminder cancels its scheduled reactivation', readDueSnooze.status === 200 && lifecycleState?.read === true && lifecycleState.snoozedUntil === null)
+    const dueSnoozeState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true } })
+    ok('opening a due reminder cancels its scheduled reactivation', readDueSnooze.status === 200 && dueSnoozeState?.read === true && dueSnoozeState.snoozedUntil === null)
 
     const archive = await call('PATCH', lifecyclePath, { action: 'archive' }, ss)
     let lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
