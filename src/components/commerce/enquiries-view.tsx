@@ -412,34 +412,41 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
 
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const key = selectedId
+    const item = selected
+    const currentUserId = userId
     const message = draft.trim()
-    if (!selectedId || !userId || !message || sending) return
+    const keyForDraft = currentUserId && key ? currentUserId + '|' + key : ''
+    const requestId = (keyForDraft && drafts[keyForDraft]?.clientMessageId) || window.crypto.randomUUID()
+    if (!key || !item || !currentUserId || !message || sending) return
     setSending(true)
     setError('')
+    setMessageError('')
     try {
-      if (selected?.kind === 'WHOLESALE_APPLICATION') {
-        await apiFetch(`/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages`, {
-          method: 'POST',
-          body: JSON.stringify({ message, clientMessageId: draftRequestId ?? window.crypto.randomUUID() }),
-        })
-      } else {
-        await apiFetch(`/api/enquiries/${encodeURIComponent(selectedId)}/messages`, {
-          method: 'POST',
-          body: JSON.stringify({ message }),
-        })
+      const endpoint = item.kind === 'WHOLESALE_APPLICATION'
+        ? '/api/conversations/wholesale/' + encodeURIComponent(item.id) + '/messages'
+        : '/api/enquiries/' + encodeURIComponent(item.id) + '/messages'
+      await apiFetch(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ message, clientMessageId: requestId }),
+      })
+      setDrafts((current) => {
+        const next = { ...current }
+        if (next[keyForDraft]?.clientMessageId === requestId) delete next[keyForDraft]
+        return next
+      })
+      const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl(key))
+      if (selectedIdRef.current === key && userIdRef.current === currentUserId) {
+        scrollToBottomRef.current = true
+        setMessages((current) => mergeMessages(current, result.messages))
+        setMessagesFor({ userId: currentUserId, enquiryId: key })
+        setMessageCursor(result.nextCursor ?? messageCursor)
+        setMessageError('')
       }
-      setDraft('')
-      setDraftRequestId(null)
-      const messageUrl = selected?.kind === 'WHOLESALE_APPLICATION'
-        ? `/api/conversations/wholesale/${encodeURIComponent(selectedId)}/messages?limit=50`
-        : `/api/enquiries/${encodeURIComponent(selectedId)}/messages?limit=50`
-      const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl)
-      setMessages((current) => mergeMessages(current, result.messages))
-      setMessagesFor({ userId, enquiryId: selectedId })
-      setMessageError('')
       await refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Message could not be sent.')
+      // Text and request ID stay in the thread draft so retry is safe.
+      setMessageError(err instanceof Error ? err.message : 'Message could not be sent.')
     } finally {
       setSending(false)
     }
