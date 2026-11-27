@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Archive, ArrowDown, ChevronLeft, Mail, MoreHorizontal, Phone, Search, ShoppingBag, Trash2, Undo2 } from 'lucide-react'
-import { TelegramIcon } from '@/components/ui/telegram-icon'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
