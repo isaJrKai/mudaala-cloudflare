@@ -359,7 +359,7 @@ export function NotificationsView() {
             <AlertDialogDescription>{copy.alerts.clearBody}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep them</AlertDialogCancel>
+            <AlertDialogCancel disabled={clearAll.isPending}>Keep them</AlertDialogCancel>
             <AlertDialogAction disabled={clearAll.isPending} className="bg-destructive text-white hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); if (!clearAll.isPending) clearAll.mutate() }}>
               {clearAll.isPending ? copy.alerts.clearing : copy.alerts.clearGo}
             </AlertDialogAction>
