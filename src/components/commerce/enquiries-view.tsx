@@ -178,7 +178,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     let cancelled = false
     const requestId = ++requestSequenceRef.current
     loadedOlderRef.current = false
-    if (loadedForUserId !== userId) itemsRef.current = []
+    itemsRef.current = []
     setRefreshing(true)
     apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(conversationsUrl(filter, searchTerm))
       .then((result) => {
@@ -223,7 +223,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       const accountItems = shopperOnly
         ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
         : result.conversations
-      const merged = mergeInbox(itemsRef.current, accountItems)
+      const existingItems = loadedForUserId === userId ? itemsRef.current : []
+      const merged = mergeInbox(existingItems, accountItems)
       itemsRef.current = merged
       setItems(merged)
       const activeKey = selectedIdRef.current
@@ -240,14 +241,15 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     } finally {
       setRefreshing(false)
     }
-  }, [userId, shopperOnly, filter, searchTerm])
+  }, [userId, shopperOnly, filter, searchTerm, loadedForUserId])
 
   const loadMore = useCallback(async () => {
-    if (!userId || !visibleNextCursor || loadingMore) return
+    const cursor = loadedForUserId === userId ? nextCursor : null
+    if (!userId || !cursor || loadingMore) return
     setLoadingMore(true)
     try {
       const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(
-        conversationsUrl(filter, searchTerm, visibleNextCursor),
+        conversationsUrl(filter, searchTerm, cursor),
       )
       const accountItems = shopperOnly
         ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
@@ -262,7 +264,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     } finally {
       setLoadingMore(false)
     }
-  }, [userId, visibleNextCursor, loadingMore, shopperOnly, filter, searchTerm])
+  }, [userId, nextCursor, loadedForUserId, loadingMore, shopperOnly, filter, searchTerm])
 
   // The previous account's inbox stays hidden until this account's response
   // arrives. This avoids briefly showing another account's private messages.
