@@ -34,3 +34,22 @@ describe('telegramListingPhotoUrl', () => {
     expect(telegramListingPhotoUrl('{"a":1}', INLINE_PHOTO_FORMATS)).toBeNull()
   })
 })
+
+describe('telegramListingPhotoUrl with a converter', () => {
+  const convert = (url: string) => url.endsWith('.webp') || url.endsWith('.png')
+    ? 'https://mudaala.store/api/telegram/photo/ZW5jb2RlZC1wdWJsaWMta2V5.jpg'
+    : null
+
+  it('routes unsupported image formats through the JPEG proxy', () => {
+    expect(telegramListingPhotoUrl(photos('https://media.example.com/photos/a.webp'), INLINE_PHOTO_FORMATS, convert))
+      .toBe('https://mudaala.store/api/telegram/photo/ZW5jb2RlZC1wdWJsaWMta2V5.jpg')
+    expect(telegramListingPhotoUrl(photos('https://media.example.com/photos/a.png'), INLINE_PHOTO_FORMATS, convert))
+      .toBe('https://mudaala.store/api/telegram/photo/ZW5jb2RlZC1wdWJsaWMta2V5.jpg')
+  })
+
+  it('prefers a directly supported JPEG and skips unsupported formats without a converter', () => {
+    expect(telegramListingPhotoUrl(photos('https://media.example.com/photos/a.webp', 'https://media.example.com/photos/b.jpg'), INLINE_PHOTO_FORMATS, () => null))
+      .toBe('https://media.example.com/photos/b.jpg')
+    expect(telegramListingPhotoUrl(photos('https://media.example.com/photos/a.gif'), INLINE_PHOTO_FORMATS, convert)).toBeNull()
+  })
+})
