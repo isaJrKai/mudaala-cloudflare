@@ -1,5 +1,6 @@
 // @ts-ignore .open-next/worker.js is generated during the OpenNext build.
 import { default as handler } from './.open-next/worker.js'
+import { getWorkersDevMigrationResponse } from './src/lib/workers-dev-migration.mjs'
 export { RateLimitShard } from './src/lib/rate-limit-do'
 
 type MudaalaWorkerEnv = CloudflareEnv & {
@@ -62,6 +63,9 @@ async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv
 
 async function handleFetch(...args: Parameters<typeof handler.fetch>): Promise<Response> {
   const [request] = args
+  const migrationResponse = getWorkersDevMigrationResponse(request)
+  if (migrationResponse) return migrationResponse
+
   const response = await handler.fetch(...args)
   if (new URL(request.url).pathname !== '/api/auth/me') return response
 
