@@ -1270,6 +1270,81 @@ async function main() {
     const afterRead = await call('GET', '/api/notifications', undefined, ss)
     ok('unread count is 0 after mark all', afterRead.json.unreadCount === 0)
 
+    // Lifecycle buttons: all snooze durations work for non-Growth notifications,
+    // and every terminal/restore action persists the intended state.
+    const lifecycleFixture = await db.notification.create({
+      data: {
+        userId: ss.user!.id,
+        type: 'NOTIFICATION_LIFECYCLE_TEST',
+        category: 'SOCIAL',
+        title: 'Notification lifecycle test',
+        body: 'Disposable API fixture for notification action regression tests.',
+      },
+    })
+    const lifecyclePath = `/api/notifications/${lifecycleFixture.id}/lifecycle`
+    const invalidSnooze = await call('PATCH', lifecyclePath, { action: 'snooze', minutes: 10 }, ss)
+    ok('unsupported snooze duration → 400', invalidSnooze.status === 400)
+    for (const minutes of [15, 30, 60, 1440]) {
+      const snooze = await call('PATCH', lifecyclePath, { action: 'snooze', minutes }, ss)
+      const saved = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
+      const remaining = saved?.snoozedUntil ? saved.snoozedUntil.getTime() - Date.now() : 0
+      ok(`SOCIAL notification snooze ${minutes} minutes persists`, snooze.status === 200 && saved?.read === true && remaining >= minutes * 60_000 - 5_000 && remaining <= minutes * 60_000 + 5_000 && !saved.archivedAt && !saved.dismissedAt && !saved.completedAt)
+    }
+
+    await db.notification.update({ where: { id: lifecycleFixture.id }, data: { read: true, snoozedUntil: new Date(Date.now() - 1000) } })
+    const readDueSnooze = await call('POST', `/api/notifications/mark-read?ids=${lifecycleFixture.id}`, undefined, ss)
+    const dueSnoozeState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true } })
+    ok('opening a due reminder cancels its scheduled reactivation', readDueSnooze.status === 200 && dueSnoozeState?.read === true && dueSnoozeState.snoozedUntil === null)
+
+    const archive = await call('PATCH', lifecyclePath, { action: 'archive' }, ss)
+    let lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
+    ok('archive clears snooze and archives notification', archive.status === 200 && lifecycleState?.read === true && lifecycleState.archivedAt !== null && lifecycleState.snoozedUntil === null)
+    const restoreArchived = await call('PATCH', lifecyclePath, { action: 'restore' }, ss)
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
+    ok('restore returns archived notification to unread active state', restoreArchived.status === 200 && lifecycleState?.read === false && lifecycleState.archivedAt === null && lifecycleState.dismissedAt === null && lifecycleState.completedAt === null && lifecycleState.snoozedUntil === null)
+
+    const dismiss = await call('PATCH', lifecyclePath, { action: 'dismiss' }, ss)
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
+    ok('dismiss hides notification and clears snooze', dismiss.status === 200 && lifecycleState?.read === true && lifecycleState.dismissedAt !== null && lifecycleState.snoozedUntil === null)
+    const restoreDismissed = await call('PATCH', lifecyclePath, { action: 'restore' }, ss)
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, archivedAt: true, dismissedAt: true, completedAt: true, snoozedUntil: true } })
+    ok('restore also reverses dismissal', restoreDismissed.status === 200 && lifecycleState?.read === false && lifecycleState.archivedAt === null && lifecycleState.dismissedAt === null && lifecycleState.completedAt === null && lifecycleState.snoozedUntil === null)
+
+    const complete = await call('PATCH', lifecyclePath, { action: 'complete' }, ss)
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
+    ok('mark done saves completion', complete.status === 200 && lifecycleState?.read === true && lifecycleState.completedAt !== null && lifecycleState.snoozedUntil === null)
+    const restoreCompleted = await call('PATCH', lifecyclePath, { action: 'restore' }, ss)
+    lifecycleState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } })
+    ok('restore clears completion and reopens notification', restoreCompleted.status === 200 && lifecycleState?.read === false && lifecycleState.completedAt === null)
+
+    const foreignLifecycle = await call('PATCH', lifecyclePath, { action: 'archive' }, bob)
+    ok('another account cannot archive this notification → 404', foreignLifecycle.status === 404)
+    await db.notification.delete({ where: { id: lifecycleFixture.id } })
+
+    // Pagination: the inbox returns a bounded first page and an owned cursor
+    // that retrieves older notifications without duplicates.
+    const paginationPrefix = 'notification-pagination-' + RUN_SALT + '-'
+    await db.notification.createMany({
+      data: Array.from({ length: 51 }, (_, index) => ({
+        userId: ss.user!.id,
+        type: 'NOTIFICATION_PAGINATION_TEST',
+        category: 'SYSTEM',
+        title: paginationPrefix + index,
+        body: 'Disposable pagination fixture.',
+      })),
+    })
+    const firstPage = await call('GET', '/api/notifications', undefined, ss)
+    const firstIds = (firstPage.json?.notifications ?? []).map((item: any) => item.id)
+    ok('notification inbox is paginated at 50 with a next cursor', firstPage.status === 200 && firstIds.length === 50 && typeof firstPage.json?.nextCursor === 'string')
+    const secondPage = typeof firstPage.json?.nextCursor === 'string'
+      ? await call('GET', '/api/notifications?cursor=' + encodeURIComponent(firstPage.json.nextCursor), undefined, ss)
+      : { status: 0, json: {} }
+    const secondIds = (secondPage.json?.notifications ?? []).map((item: any) => item.id)
+    ok('notification cursor loads older rows without duplicates', secondPage.status === 200 && secondIds.length >= 1 && secondIds.every((id: string) => !firstIds.includes(id)))
+    const foreignCursor = await call('GET', '/api/notifications?cursor=' + encodeURIComponent(firstPage.json?.nextCursor ?? ''), undefined, bob)
+    ok('notification cursor cannot be reused by another account', foreignCursor.status === 400)
+    await db.notification.deleteMany({ where: { userId: ss.user!.id, title: { startsWith: paginationPrefix } } })
+
     // bob must not be able to mark carol's notifications
     const carolNotif = afterRead.json.notifications[0]
     const bobMark = await call('POST', `/api/notifications/mark-read?ids=${carolNotif.id}`, undefined, bob)
@@ -1280,11 +1355,12 @@ async function main() {
     const anonClear = await call('DELETE', '/api/notifications?ids=all')
     ok('clear notifications without sign-in → 401', anonClear.status === 401)
 
-    const carolCount = afterRead.json.notifications.length
+    const carolCount = await db.notification.count({ where: { userId: ss.user!.id } })
     const bobClearAll = await call('DELETE', '/api/notifications?ids=all', undefined, bob)
     ok('another user clearing their own alerts is 200', bobClearAll.status === 200)
     const afterForeignClear = await call('GET', '/api/notifications', undefined, ss)
-    ok("another user's clear-all never touches my alerts", afterForeignClear.json.notifications.length === carolCount && carolCount > 0)
+    const carolCountAfterForeignClear = await db.notification.count({ where: { userId: ss.user!.id } })
+    ok("another user's clear-all never touches my alerts", carolCountAfterForeignClear === carolCount && afterForeignClear.json.notifications.length === Math.min(carolCount, 50) && carolCount > 0)
 
     const clearMalformed = await call('DELETE', '/api/notifications', undefined, ss)
     ok('clear without ids parameter → 400', clearMalformed.status === 400)

@@ -249,6 +249,403 @@ async function verifySavedSearch(browser) {
   }
 }
 
+async function verifyNotificationButtons(browser) {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for notification browser tests.');
+  const [prismaModule, adapterModule] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ]);
+  const PrismaClient = prismaModule.PrismaClient || prismaModule.default?.PrismaClient;
+  const PrismaPg = adapterModule.PrismaPg || adapterModule.default?.PrismaPg;
+  if (!PrismaClient || !PrismaPg) throw new Error('Could not load Prisma for notification browser tests.');
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 5 }) });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+  const page = await context.newPage();
+  const phone = uniquePhone();
+  const prefix = 'Notification buttons ' + Date.now() + ' ';
+  let userId = null;
+  try {
+    const registration = await context.request.post(base + '/api/auth/register', {
+      data: { phone, name: 'Notification Button Tester', password: 'password321', country: 'UG', acceptTerms: true },
+      headers: { origin: base, referer: base + '/' }, timeout,
+    });
+    if (registration.status() !== 201) throw new Error('Notification test registration failed: HTTP ' + registration.status() + ' ' + (await registration.text()).slice(0, 300));
+    await syncSessionCookie(context, registration);
+    const sessionResponse = await context.request.get(base + '/api/auth/me', { timeout });
+    if (!sessionResponse.ok()) throw new Error('Notification test session failed: HTTP ' + sessionResponse.status());
+    userId = (await sessionResponse.json()).user?.id;
+    if (!userId) throw new Error('Notification test account did not resolve to a user id.');
+
+    const createFixture = (suffix, extra) => prisma.notification.create({
+      data: { userId, type: 'NOTIFICATION_BUTTON_E2E', category: 'SOCIAL', title: prefix + suffix, body: 'Disposable notification action test.', ...extra },
+    });
+    const openAction = await createFixture('OPEN_ACTION', { actionUrl: '/#/publish', actionLabel: 'Open test action' });
+    const openCard = await createFixture('OPEN_CARD', { actionUrl: '/#/business', actionLabel: 'Open business' });
+    const confirmationToken = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH';
+    const purchaseConfirmation = await createFixture('PURCHASE_CONFIRMATION', {
+      actionUrl: 'https://mudaala.store/sale-confirmation/' + confirmationToken,
+      actionLabel: 'Confirm purchase',
+    });
+    const snooze = await createFixture('SNOOZE', { actionUrl: '/#/publish', actionLabel: 'Open snooze test' });
+    const cancelSnooze = await createFixture('CANCEL_SNOOZE');
+    const archive = await createFixture('ARCHIVE');
+    const dismiss = await createFixture('DISMISS');
+    const complete = await createFixture('COMPLETE', { actionUrl: '/#/publish', actionLabel: 'Open completion test' });
+    const retry = await createFixture('PUSH_RETRY_SETUP');
+
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const setupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await setupDialog.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
+    if (await setupDialog.isVisible().catch(() => false)) {
+      const later = setupDialog.getByRole('button', { name: 'Later', exact: true });
+      if (await later.isVisible().catch(() => false)) await later.click();
+      await setupDialog.waitFor({ state: 'hidden', timeout }).catch(() => undefined);
+    }
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+
+    const backButton = page.getByRole('button', { name: /Back/ });
+    await backButton.click();
+    await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await shopSetupDialog.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
+    if (await shopSetupDialog.isVisible().catch(() => false)) {
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+
+    // Back must return to Browse, then the Alerts navigation can reopen the inbox.
+    const inboxBackButton = page.getByRole('button', { name: /^Back$/ });
+    await inboxBackButton.waitFor({ state: 'visible', timeout });
+    await inboxBackButton.click();
+    await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
+    await page.getByRole('button', { name: 'Alerts', exact: true }).click();
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+
+    // The desktop header bell must reach the same notification centre.
+    await page.setViewportSize({ width: 1365, height: 900 });
+    await page.goto(base + '/#/browse', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const desktopAlerts = page.getByRole('button', { name: /^Alerts/ });
+    await desktopAlerts.waitFor({ state: 'visible', timeout });
+    await desktopAlerts.click();
+    await page.waitForFunction(() => window.location.hash === '#/notifications', null, { timeout });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+
+    // The test environment deliberately has no VAPID keys. Verify the recovery
+    // control performs a fresh configuration request and remains available.
+    const retryButton = page.getByRole('button', { name: 'Retry setup', exact: true });
+    await retryButton.waitFor({ state: 'visible', timeout });
+    const retryResponsePromise = page.waitForResponse((response) =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/push-subscriptions', { timeout });
+    await retryButton.click();
+    const retryResponse = await retryResponsePromise;
+    if (retryResponse.status() !== 503) throw new Error('Push setup retry did not expose the expected missing-VAPID state: HTTP ' + retryResponse.status());
+    await retryButton.waitFor({ state: 'visible', timeout });
+
+    // An action button must both update read state and navigate to its destination.
+    const actionCard = page.locator('article').filter({ hasText: prefix + 'OPEN_ACTION' });
+    const markReadResponsePromise = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/notifications/mark-read', { timeout });
+    await actionCard.getByRole('button', { name: 'Open test action', exact: true }).click();
+    const markReadResponse = await markReadResponsePromise;
+    if (!markReadResponse.ok()) throw new Error('Open action read update failed: HTTP ' + markReadResponse.status());
+    await page.waitForFunction(() => window.location.hash === '#/publish', null, { timeout });
+    let saved = await prisma.notification.findUnique({ where: { id: openAction.id }, select: { read: true } });
+    if (!saved?.read) throw new Error('Open action did not persist read state.');
+
+    // Clicking the notification card itself must follow the same action route.
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const openCardRow = page.locator('article').filter({ hasText: prefix + 'OPEN_CARD' });
+    await openCardRow.locator('button').first().click();
+    await page.waitForFunction(() => window.location.hash === '#/business', null, { timeout });
+
+    // The canonical absolute purchase-confirmation URL must open its secure
+    // capability page instead of falling back to the notification centre.
+    const confirmationRoute = 'https://mudaala.store/sale-confirmation/' + confirmationToken;
+    await page.route(confirmationRoute, (route) => route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><title>Confirmation route test</title>',
+    }));
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const confirmationRow = page.locator('article').filter({ hasText: prefix + 'PURCHASE_CONFIRMATION' });
+    const confirmationReadPromise = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/notifications/mark-read', { timeout });
+    await confirmationRow.getByRole('button', { name: 'Confirm purchase', exact: true }).click();
+    const confirmationRead = await confirmationReadPromise;
+    if (!confirmationRead.ok()) throw new Error('Purchase confirmation notification did not mark itself read.');
+    await page.waitForURL(confirmationRoute, { timeout });
+    if (!page.url().startsWith(confirmationRoute)) throw new Error('Purchase confirmation action did not reach its canonical URL.');
+
+    // The Remind me chooser and Cancel must not write a snooze.
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const cancelRow = page.locator('article').filter({ hasText: prefix + 'CANCEL_SNOOZE' });
+    await cancelRow.locator('details summary').click();
+    await cancelRow.getByRole('button', { name: 'Remind me', exact: true }).click();
+    await cancelRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+    saved = await prisma.notification.findUnique({ where: { id: cancelSnooze.id }, select: { snoozedUntil: true } });
+    if (saved?.snoozedUntil) throw new Error('Cancel snooze unexpectedly wrote a reminder.');
+
+    // All four durations must work for a SOCIAL notification, not only Growth Coach.
+    const snoozeRow = page.locator('article').filter({ hasText: prefix + 'SNOOZE' });
+    async function chooseSnooze(buttonName, minutes) {
+      const details = snoozeRow.locator('details');
+      if (!(await details.evaluate((element) => element.open))) await details.locator('summary').click();
+      const remind = snoozeRow.getByRole('button', { name: 'Remind me', exact: true });
+      if (await remind.isVisible().catch(() => false)) await remind.click();
+      const responsePromise = page.waitForResponse((response) => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/lifecycle'), { timeout });
+      await snoozeRow.getByRole('button', { name: buttonName, exact: true }).click();
+      const response = await responsePromise;
+      if (!response.ok()) throw new Error('Snooze ' + minutes + ' minutes failed: HTTP ' + response.status());
+      const state = await prisma.notification.findUnique({ where: { id: snooze.id }, select: { read: true, snoozedUntil: true, archivedAt: true, dismissedAt: true, completedAt: true } });
+      const delta = state?.snoozedUntil ? state.snoozedUntil.getTime() - Date.now() : 0;
+      if (!state?.read || delta < minutes * 60000 - 5000 || delta > minutes * 60000 + 5000 || state.archivedAt || state.dismissedAt || state.completedAt) {
+        throw new Error('Snooze ' + minutes + ' minutes did not persist the expected active reminder state: ' + JSON.stringify(state));
+      }
+    }
+    await chooseSnooze('15 min', 15);
+    await page.getByRole('tab', { name: /Scheduled/ }).click();
+    await snoozeRow.waitFor({ state: 'visible', timeout });
+    await chooseSnooze('30 min', 30);
+    await chooseSnooze('1 hour', 60);
+    await chooseSnooze('Tomorrow', 1440);
+
+    // Archive and Restore must be reversible and return the alert to New.
+    await page.getByRole('tab', { name: /^New,/ }).click();
+    const archiveRow = page.locator('article').filter({ hasText: prefix + 'ARCHIVE' });
+    await archiveRow.locator('details summary').click();
+    const archiveResponsePromise = page.waitForResponse((response) => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/lifecycle'), { timeout });
+    await archiveRow.getByRole('button', { name: 'Archive', exact: true }).click();
+    if (!(await archiveResponsePromise).ok()) throw new Error('Archive button API request failed.');
+    saved = await prisma.notification.findUnique({ where: { id: archive.id }, select: { read: true, archivedAt: true, snoozedUntil: true } });
+    if (!saved?.read || !saved.archivedAt || saved.snoozedUntil) throw new Error('Archive action did not persist the archived state.');
+    await page.getByRole('tab', { name: /Archived/ }).click();
+    const archivedRow = page.locator('article').filter({ hasText: prefix + 'ARCHIVE' });
+    const restoreResponsePromise = page.waitForResponse((response) => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/lifecycle'), { timeout });
+    await archivedRow.getByRole('button', { name: 'Restore', exact: true }).click();
+    if (!(await restoreResponsePromise).ok()) throw new Error('Restore button API request failed.');
+    saved = await prisma.notification.findUnique({ where: { id: archive.id }, select: { read: true, archivedAt: true, dismissedAt: true, completedAt: true, snoozedUntil: true } });
+    if (saved?.read || saved.archivedAt || saved.dismissedAt || saved.completedAt || saved.snoozedUntil) throw new Error('Restore did not reset the notification to active unread state.');
+
+    // Dismiss and Mark done must move alerts to their correct lifecycle buckets.
+    await page.getByRole('tab', { name: /^New,/ }).click();
+    const dismissRow = page.locator('article').filter({ hasText: prefix + 'DISMISS' });
+    await dismissRow.locator('details summary').click();
+    const dismissResponsePromise = page.waitForResponse((response) => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/lifecycle'), { timeout });
+    await dismissRow.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    if (!(await dismissResponsePromise).ok()) throw new Error('Dismiss button API request failed.');
+    saved = await prisma.notification.findUnique({ where: { id: dismiss.id }, select: { read: true, dismissedAt: true } });
+    if (!saved?.read || !saved.dismissedAt) throw new Error('Dismiss button did not persist dismissal.');
+
+    const completeRow = page.locator('article').filter({ hasText: prefix + 'COMPLETE' });
+    const completeResponsePromise = page.waitForResponse((response) => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/lifecycle'), { timeout });
+    await completeRow.getByRole('button', { name: 'Mark done', exact: true }).click();
+    if (!(await completeResponsePromise).ok()) throw new Error('Mark done button API request failed.');
+    saved = await prisma.notification.findUnique({ where: { id: complete.id }, select: { read: true, completedAt: true } });
+    if (!saved?.read || !saved.completedAt) throw new Error('Mark done did not persist completion.');
+    await page.getByRole('tab', { name: /Completed/ }).click();
+    await page.locator('article').filter({ hasText: prefix + 'COMPLETE' }).waitFor({ state: 'visible', timeout });
+
+    // Read all updates the complete account, not just the notifications loaded in the browser.
+    await page.getByRole('tab', { name: /Action needed/ }).click();
+    const readAllButton = page.getByRole('button', { name: 'Mark all notifications as read', exact: true });
+    await readAllButton.waitFor({ state: 'visible', timeout });
+    const readAllResponsePromise = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/notifications/mark-read', { timeout });
+    await readAllButton.click();
+    if (!(await readAllResponsePromise).ok()) throw new Error('Read all button API request failed.');
+    const unreadAfterReadAll = await prisma.notification.count({ where: { userId, read: false } });
+    if (unreadAfterReadAll !== 0) throw new Error('Read all left ' + unreadAfterReadAll + ' unread notifications.');
+
+    // Create the pagination fixture only after testing the named action cards,
+    // so the newest 55 rows cannot push those controls off the first page.
+    await prisma.notification.createMany({
+      data: Array.from({ length: 55 }, (_, index) => ({
+        userId, type: 'NOTIFICATION_BUTTON_PAGINATION', category: 'SOCIAL',
+        title: prefix + 'PAGINATION_' + index, body: 'Disposable older notification.',
+        read: true,
+        actionUrl: '/#/publish', actionLabel: 'Open pagination item',
+      })),
+    });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('tab', { name: /Action needed/ }).click();
+
+    // Load older notifications is a real cursor request and appends results once.
+    const beforeLoadMore = await page.locator('article').count();
+    const loadMoreButton = page.getByRole('button', { name: 'Load older notifications', exact: true });
+    await loadMoreButton.waitFor({ state: 'visible', timeout });
+    const olderPageResponsePromise = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/notifications' && new URL(response.url()).searchParams.has('cursor'), { timeout });
+    await loadMoreButton.click();
+    const olderPageResponse = await olderPageResponsePromise;
+    if (!olderPageResponse.ok()) throw new Error('Load older notifications failed: HTTP ' + olderPageResponse.status());
+    const afterLoadMore = await page.locator('article').count();
+    if (afterLoadMore <= beforeLoadMore) throw new Error('Load older notifications did not append older cards.');
+
+    // Clear is destructive only after its confirmation, and removes the full history.
+    const clearButton = page.getByRole('button', { name: 'Clear all alerts', exact: true });
+    await clearButton.click();
+    const clearDialog = page.getByRole('alertdialog');
+    await clearDialog.waitFor({ state: 'visible', timeout });
+    const rowsBeforeCancel = await prisma.notification.count({ where: { userId } });
+    await clearDialog.getByRole('button', { name: 'Keep them', exact: true }).click();
+    await clearDialog.waitFor({ state: 'hidden', timeout });
+    const rowsAfterCancel = await prisma.notification.count({ where: { userId } });
+    if (rowsAfterCancel !== rowsBeforeCancel) throw new Error('Keep them confirmation unexpectedly deleted notifications.');
+
+    await clearButton.click();
+    await clearDialog.waitFor({ state: 'visible', timeout });
+    const clearResponsePromise = page.waitForResponse((response) => response.request().method() === 'DELETE' && new URL(response.url()).pathname === '/api/notifications', { timeout });
+    await clearDialog.getByRole('button', { name: 'Clear alerts', exact: true }).click();
+    const clearResponse = await clearResponsePromise;
+    if (!clearResponse.ok()) throw new Error('Clear all button API request failed: HTTP ' + clearResponse.status());
+    const remaining = await prisma.notification.count({ where: { userId } });
+    if (remaining !== 0) throw new Error('Clear all left ' + remaining + ' notification rows.');
+
+    // Exercise device-alert controls against a browser-local mock push service.
+    // This never contacts FCM/APNS and uses no real device subscription.
+    const cryptoModule = await import('node:crypto');
+    const generateKeyPairSync = cryptoModule.generateKeyPairSync || cryptoModule.default?.generateKeyPairSync;
+    const keyPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const publicJwk = keyPair.publicKey.export({ format: 'jwk' });
+    const publicKeyBytes = Buffer.concat([
+      Buffer.from([4]),
+      Buffer.from(publicJwk.x, 'base64url'),
+      Buffer.from(publicJwk.y, 'base64url'),
+    ]);
+    const publicKey = publicKeyBytes.toString('base64url');
+    const publicKeyArray = Array.from(publicKeyBytes);
+    let mockedSubscription = null;
+    let subscriptionSaves = 0;
+    let testSends = 0;
+    let subscriptionDeletes = 0;
+    let nextTestStatus = 200;
+
+    await context.grantPermissions(['notifications'], { origin: base });
+    await page.addInitScript((applicationServerKey) => {
+      const endpoint = 'https://fcm.googleapis.com/fcm/send/notification-buttons-ci';
+      const subscription = {
+        endpoint,
+        expirationTime: null,
+        options: { applicationServerKey: new Uint8Array(applicationServerKey).buffer },
+        toJSON() {
+          return {
+            endpoint,
+            expirationTime: null,
+            keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
+          };
+        },
+        async unsubscribe() {
+          window.__mudaalaPushSubscription = null;
+          return true;
+        },
+      };
+      const registration = {
+        pushManager: {
+          async getSubscription() { return window.__mudaalaPushSubscription || null; },
+          async subscribe() {
+            window.__mudaalaPushSubscription = subscription;
+            return subscription;
+          },
+        },
+      };
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: {
+          async register() { return registration; },
+          ready: Promise.resolve(registration),
+          async getRegistration() { return registration; },
+        },
+      });
+    }, publicKeyArray);
+
+    await page.route('**/api/push-subscriptions**', async (route) => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      if (pathname === '/api/push-subscriptions' && request.method() === 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ publicKey }) });
+        return;
+      }
+      if (pathname === '/api/push-subscriptions' && request.method() === 'POST') {
+        subscriptionSaves += 1;
+        mockedSubscription = await request.postDataJSON();
+        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ subscribed: true }) });
+        return;
+      }
+      if (pathname === '/api/push-subscriptions' && request.method() === 'DELETE') {
+        subscriptionDeletes += 1;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ unsubscribed: true }) });
+        return;
+      }
+      if (pathname === '/api/push-subscriptions/test' && request.method() === 'POST') {
+        testSends += 1;
+        await route.fulfill({ status: nextTestStatus, contentType: 'application/json', body: JSON.stringify(nextTestStatus === 200 ? { sent: true } : { error: 'expired' }) });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+    const finishSetup = page.getByRole('button', { name: 'Finish setup', exact: true });
+    await finishSetup.waitFor({ state: 'visible', timeout });
+    await finishSetup.click();
+    await page.getByRole('button', { name: 'Send test', exact: true }).waitFor({ state: 'visible', timeout });
+    if (subscriptionSaves !== 1 || testSends !== 1 || !mockedSubscription?.endpoint) {
+      throw new Error('Turn on phone alerts did not register this mocked device and send its first test.');
+    }
+
+    await page.getByRole('button', { name: 'Send test', exact: true }).click();
+    await page.waitForFunction(() => document.body.innerText.includes('accepted by the browser notification service'), null, { timeout });
+    if (testSends !== 2) throw new Error('Send test did not call the test-push endpoint.');
+
+    nextTestStatus = 410;
+    await page.getByRole('button', { name: 'Send test', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish setup', exact: true }).waitFor({ state: 'visible', timeout });
+    if (testSends !== 3) throw new Error('Expired device test was not sent.');
+    nextTestStatus = 200;
+    await finishSetup.click();
+    await page.getByRole('button', { name: 'Send test', exact: true }).waitFor({ state: 'visible', timeout });
+    if (subscriptionSaves !== 2 || testSends !== 4) throw new Error('Expired push subscription did not recover through Finish setup.');
+
+    const turnOff = page.getByRole('button', { name: 'Turn off', exact: true });
+    await turnOff.click();
+    await page.getByRole('button', { name: 'Finish setup', exact: true }).waitFor({ state: 'visible', timeout });
+    if (subscriptionDeletes !== 1) throw new Error('Turn off did not remove the server-side device subscription.');
+
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' });
+    });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+    const allowSteps = page.getByRole('button', { name: 'How to allow', exact: true });
+    await allowSteps.waitFor({ state: 'visible', timeout });
+    await allowSteps.click();
+    await page.getByText('Allow notifications for Mudaala', { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('button', { name: 'Hide steps', exact: true }).click();
+    await page.getByText('Allow notifications for Mudaala', { exact: true }).waitFor({ state: 'hidden', timeout });
+
+    console.log(JSON.stringify({
+      notificationButtons: 'pass (real browser, authenticated account)',
+      open: 'action button and notification card navigate; read state persists',
+      snooze: '15 min, 30 min, 1 hour and Tomorrow save on SOCIAL notifications',
+      archiveRestore: 'pass', dismiss: 'pass', markDone: 'pass', readAll: 'pass',
+      pagination: 'older notifications loaded without losing the first page',
+      clearAll: 'confirmation, API deletion and database count verified',
+      pushControls: 'setup, send test, turn off, expired-subscription recovery, How to allow and Hide steps verified with a mocked browser push service',
+      pushRecovery: 'retry control verified against the intentionally unconfigured CI VAPID environment',
+    }, null, 2));
+  } finally {
+    if (userId) {
+      await context.request.delete(base + '/api/account', {
+        data: { password: 'password321' }, headers: { origin: base, referer: base + '/' }, timeout,
+      }).catch(() => undefined);
+    }
+    await prisma.$disconnect().catch(() => undefined);
+    await context.close();
+  }
+}
 async function verifyTelegramMiniAppJourney(browser) {
   const fixture = reusableBrowserAccounts.retailer;
   if (!fixture) throw new Error('Telegram Mini App journey requires the disposable retailer account created by the saved-search browser journey.');
@@ -1430,6 +1827,7 @@ async function verifyWholesalePartnerships(browser) {
   const browser = await chromium.launch({ headless: true });
   try {
     await verifySavedSearch(browser);
+    await verifyNotificationButtons(browser);
     await verifyTelegramMiniAppJourney(browser);
     await verifyListingLifecycle(browser);
     await verifyOpeningHoursSchedule(browser);
