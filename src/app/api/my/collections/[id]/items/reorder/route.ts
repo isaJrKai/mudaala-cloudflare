@@ -18,7 +18,7 @@ export async function PATCH(request: Request, context: Context) {
     })
     if (ownedItems.length !== ids.length) throw new ApiError(404, 'One or more collection items were not found')
     await db.$transaction(items.map((item) => db.productCollectionItem.updateMany({
-      where: { id: item.id, collectionId },
+      where: { id: item.id, collectionId, listing: { is: { userId: user.id } } },
       data: { sortOrder: item.sortOrder },
     })))
     return jsonOk({ reordered: true })
