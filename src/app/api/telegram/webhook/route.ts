@@ -26,7 +26,8 @@ type TelegramMessage = {
   from?: { id?: number }
 }
 type TelegramCallbackQuery = { id?: string; data?: string; from?: { id?: number }; message?: TelegramMessage }
-type TelegramUpdate = { update_id?: number; message?: TelegramMessage; callback_query?: TelegramCallbackQuery }
+type TelegramInlineQuery = { id?: string; query?: string; offset?: string; from?: { id?: number; is_bot?: boolean } }
+type TelegramUpdate = { update_id?: number; message?: TelegramMessage; callback_query?: TelegramCallbackQuery; inline_query?: TelegramInlineQuery }
 
 function secretMatches(expected: string, supplied: string | null): boolean {
   if (!supplied) return false
@@ -271,6 +272,120 @@ function navigationKeyboard(rows: Array<Array<Record<string, string>>> = []): { 
   return { inline_keyboard: [...rows, [{ text: 'Main menu', callback_data: 'menu:home' }]] }
 }
 
+function searchTerms(query: string): string[] {
+  return [...new Set(query.toLocaleLowerCase().normalize('NFKC')
+    .split(/\s+/)
+    .map((term) => term.replace(/[^\p{L}\p{N}-]/gu, ''))
+    .filter((term) => term.length >= 2))].slice(0, 5)
+}
+
+// Shared by the /search command and inline mode so both only ever expose the
+// same public, active, non-seed listings. An empty term list returns the
+// newest listings, which inline mode uses before the user has typed anything.
+async function findActiveListings(terms: string[], take: number) {
+  return db.listing.findMany({
+    where: {
+      type: 'OFFER',
+      status: 'ACTIVE',
+      isSeed: false,
+      expiresAt: { gt: new Date() },
+      ...(terms.length ? {
+        AND: terms.map((term) => ({
+          OR: [
+            { title: { contains: term, mode: 'insensitive' as const } },
+            { description: { contains: term, mode: 'insensitive' as const } },
+            { category: { contains: term, mode: 'insensitive' as const } },
+            { county: { contains: term, mode: 'insensitive' as const } },
+            { area: { contains: term, mode: 'insensitive' as const } },
+          ],
+        })),
+      } : {}),
+    },
+    select: {
+      id: true, title: true, price: true, currency: true, county: true, area: true, availabilityStatus: true, availabilityUpdatedAt: true,
+      user: { select: { profile: { select: { businessName: true } } } },
+    },
+    orderBy: [{ refreshedAt: 'desc' }, { publishedAt: 'desc' }],
+    take,
+  })
+}
+
+type ActiveListing = Awaited<ReturnType<typeof findActiveListings>>[number]
+
+function listingPriceText(item: ActiveListing): string {
+  return item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')
+}
+
+function listingLocationText(item: ActiveListing): string {
+  return [item.area, item.county].filter(Boolean).join(', ')
+}
+
+function listingAvailabilityText(item: ActiveListing): string {
+  const reported = item.availabilityStatus === 'IN_STOCK' ? 'in stock' : item.availabilityStatus === 'AVAILABLE_ON_ORDER' ? 'available on order' : item.availabilityStatus === 'OUT_OF_STOCK' ? 'out of stock' : null
+  const updated = item.availabilityUpdatedAt ? ' · seller update ' + item.availabilityUpdatedAt.toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+  return reported ? 'Seller reports ' + reported + updated : 'Availability not confirmed'
+}
+
+function listingUrl(item: ActiveListing): string {
+  return 'https://mudaala.store/l/' + encodeURIComponent(item.id)
+}
+
+async function answerInlineQuery(inlineQueryId: string, results: Array<Record<string, unknown>>, cacheTime: number): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN
+  if (!token) throw new Error('Telegram bot is not configured')
+  const response = await fetch(telegramApiUrl(token, 'answerInlineQuery'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    // Results are public listings and identical for everyone, so they are not
+    // personal and can be cached briefly by Telegram.
+    body: JSON.stringify({ inline_query_id: inlineQueryId, results, cache_time: cacheTime, is_personal: false }),
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!response.ok) throw new Error('Telegram answerInlineQuery failed with HTTP ' + response.status)
+  const result = await response.json() as { ok?: boolean }
+  if (!result.ok) throw new Error('Telegram rejected answerInlineQuery')
+}
+
+// Inline mode: `@bot sneakers` in any chat. Read-only and stateless, so it
+// needs no linked account and stores nothing about the person asking.
+async function handleInlineQuery(inlineQuery: TelegramInlineQuery): Promise<void> {
+  const inlineQueryId = inlineQuery.id
+  const fromId = inlineQuery.from?.id
+  if (typeof inlineQueryId !== 'string' || !inlineQueryId || inlineQueryId.length > 256) return
+  if (typeof fromId !== 'number' || !Number.isSafeInteger(fromId)) return
+  const query = (typeof inlineQuery.query === 'string' ? inlineQuery.query : '').trim().slice(0, 120)
+  const limit = await hit('telegram:inline:' + fromId, 40, 60 * 1000)
+  if (!limit.ok) {
+    await answerInlineQuery(inlineQueryId, [], 5)
+    return
+  }
+  const terms = searchTerms(query)
+  // Text was typed but nothing searchable (for example one letter): show nothing
+  // rather than the newest listings, which would look like a wrong match.
+  if (query && !terms.length) {
+    await answerInlineQuery(inlineQueryId, [], 5)
+    return
+  }
+  const listings = await findActiveListings(terms, 10)
+  const results = listings.map((item) => {
+    const location = listingLocationText(item)
+    const shop = item.user.profile?.businessName
+    const url = listingUrl(item)
+    const price = listingPriceText(item)
+    return {
+      type: 'article',
+      id: item.id.slice(0, 64),
+      title: item.title.slice(0, 100),
+      description: [price, location, shop].filter(Boolean).join(' · ').slice(0, 200),
+      input_message_content: {
+        message_text: item.title + '\n' + price + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '') + '\n\n' + url,
+      },
+      reply_markup: { inline_keyboard: [[{ text: 'View listing', url }]] },
+    }
+  })
+  await answerInlineQuery(inlineQueryId, results, query ? 30 : 60)
+}
+
 async function searchListings(chatId: number, rawQuery: string): Promise<void> {
   const query = rawQuery.trim().slice(0, 120)
   if (!query) {
@@ -282,53 +397,24 @@ async function searchListings(chatId: number, rawQuery: string): Promise<void> {
     await sendMessage(chatId, 'You have made several searches recently. Please try again in a little while.')
     return
   }
-  const terms = [...new Set(query.toLocaleLowerCase().normalize('NFKC')
-    .split(/\s+/)
-    .map((term) => term.replace(/[^\p{L}\p{N}-]/gu, ''))
-    .filter((term) => term.length >= 2))].slice(0, 5)
+  const terms = searchTerms(query)
   if (!terms.length) {
     await sendMessage(chatId, 'Please include a product or service name with at least two letters.')
     return
   }
-  const listings = await db.listing.findMany({
-    where: {
-      type: 'OFFER',
-      status: 'ACTIVE',
-      isSeed: false,
-      expiresAt: { gt: new Date() },
-      AND: terms.map((term) => ({
-        OR: [
-          { title: { contains: term, mode: 'insensitive' } },
-          { description: { contains: term, mode: 'insensitive' } },
-          { category: { contains: term, mode: 'insensitive' } },
-          { county: { contains: term, mode: 'insensitive' } },
-          { area: { contains: term, mode: 'insensitive' } },
-        ],
-      })),
-    },
-    select: {
-      id: true, title: true, price: true, currency: true, county: true, area: true, availabilityStatus: true, availabilityUpdatedAt: true,
-      user: { select: { profile: { select: { businessName: true } } } },
-    },
-    orderBy: [{ refreshedAt: 'desc' }, { publishedAt: 'desc' }],
-    take: 5,
-  })
+  const listings = await findActiveListings(terms, 5)
   if (!listings.length) {
     await sendMessage(chatId, 'I could not find an active Mudaala listing matching “' + query + '”. Try fewer or different words. You can also browse at https://mudaala.store.')
     return
   }
   const lines = listings.map((item, index) => {
-    const price = item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')
-    const location = [item.area, item.county].filter(Boolean).join(', ')
+    const location = listingLocationText(item)
     const shop = item.user.profile?.businessName
-    const reported = item.availabilityStatus === 'IN_STOCK' ? 'in stock' : item.availabilityStatus === 'AVAILABLE_ON_ORDER' ? 'available on order' : item.availabilityStatus === 'OUT_OF_STOCK' ? 'out of stock' : null
-    const updated = item.availabilityUpdatedAt ? ' · seller update ' + item.availabilityUpdatedAt.toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
-    const availability = reported ? 'Seller reports ' + reported + updated : 'Availability not confirmed'
-    return (index + 1) + '. ' + item.title + '\n' + price + ' · ' + availability + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
+    return (index + 1) + '. ' + item.title + '\n' + listingPriceText(item) + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
   })
   const inline_keyboard: Array<Array<Record<string, string>>> = listings.map((item) => [{
     text: 'View ' + item.title.slice(0, 32),
-    url: 'https://mudaala.store/l/' + encodeURIComponent(item.id),
+    url: listingUrl(item),
   }])
   inline_keyboard.push([{ text: 'Main menu', callback_data: 'menu:home' }])
   await sendMessage(chatId, 'Active Mudaala listings for “' + query + '”:\n\n' + lines.join('\n\n') + '\n\nOpen a listing to see its details and contact the seller.', { inline_keyboard })
@@ -1597,7 +1683,16 @@ export async function POST(request: Request) {
     let update: TelegramUpdate
     try { update = JSON.parse(raw) as TelegramUpdate } catch { throw new ApiError(400, 'Invalid update') }
     const updateId = update?.update_id
-    if (!update || typeof update !== 'object' || typeof updateId !== 'number' || !Number.isSafeInteger(updateId) || updateId < 0 || (!update.message && !update.callback_query)) return jsonOk({ ok: true })
+    if (!update || typeof update !== 'object' || typeof updateId !== 'number' || !Number.isSafeInteger(updateId) || updateId < 0 || (!update.message && !update.callback_query && !update.inline_query)) return jsonOk({ ok: true })
+    if (update.inline_query) {
+      // Inline queries are read-only and fire on every keystroke, so they skip
+      // the per-update dedupe row and the retry-on-error path: a retried query
+      // would only answer a request the user has already moved past.
+      await handleInlineQuery(update.inline_query).catch((error) => {
+        console.error('[telegram] inline query failed:', error instanceof Error ? error.name : 'unknown error')
+      })
+      return jsonOk({ ok: true })
+    }
     if (updateId % 100 === 0) {
       await cleanupTelegramRecords().catch((error) => {
         console.error('[telegram] housekeeping failed:', error instanceof Error ? error.name : 'unknown error')
