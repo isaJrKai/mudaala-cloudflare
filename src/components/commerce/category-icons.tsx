@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 const CATEGORY_GLYPHS: Record<string, React.ReactNode> = {
   'scrap-recyclables': <Recycle aria-hidden />,
   'food-groceries': <Wheat aria-hidden />,
+  'prepared-food-drinks': <CookingPot aria-hidden />,
   'farm-produce': <Beef aria-hidden />,
   'livestock-feed': <Beef aria-hidden />, // reuse: livestock imagery overlaps with produce
   'hardware-building': <Hammer aria-hidden />,
@@ -44,6 +45,7 @@ const CATEGORY_GLYPHS: Record<string, React.ReactNode> = {
 const CATEGORY_TINTS: Record<string, string> = {
   'scrap-recyclables': 'bg-stone-100 text-stone-500',
   'food-groceries': 'bg-amber-50 text-amber-700',
+  'prepared-food-drinks': 'bg-orange-50 text-orange-700',
   'farm-produce': 'bg-lime-50 text-lime-700',
   'livestock-feed': 'bg-orange-50 text-orange-700',
   'hardware-building': 'bg-slate-100 text-slate-600',
