@@ -585,17 +585,83 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
 
       <div className="grid min-h-[460px] overflow-hidden rounded-lg border bg-card md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.6fr)]">
         <aside className={`min-w-0 border-b md:border-b-0 md:border-r ${mobilePane === 'conversation' ? 'hidden md:block' : 'block'}`}>
-          <div className="border-b px-4 py-3"><p className="text-sm font-semibold">Inbox <span className="ml-1 text-muted-foreground">({visibleItems.length})</span></p></div>
+          <div className="shrink-0 space-y-3 border-b px-3 py-3">
+            <p className="text-sm font-semibold">Inbox <span className="ml-1 text-muted-foreground">({visibleItems.length})</span></p>
+            <form onSubmit={(event) => {
+              event.preventDefault()
+              setItems([])
+              itemsRef.current = []
+              setSelectedId(null)
+              setSelectedSnapshot(null)
+              setNextCursor(null)
+              loadedOlderRef.current = false
+              setSearchTerm(searchInput.trim())
+            }} className="flex gap-2">
+              <Input aria-label="Search conversations" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search conversations…" className="h-9 min-w-0" />
+              <Button type="submit" size="icon" variant="outline" className="size-9 shrink-0" aria-label="Search conversations"><Search className="size-4" aria-hidden /></Button>
+            </form>
+            <div className="flex flex-wrap gap-1" aria-label="Inbox filters">
+              {(['all', 'unread', 'archived', ...(!shopperOnly ? ['needs_reply' as const] : [])] as InboxFilter[]).map((value) => (
+                <button key={value} type="button" onClick={() => {
+                  setItems([])
+                  itemsRef.current = []
+                  setSelectedId(null)
+                  setSelectedSnapshot(null)
+                  setNextCursor(null)
+                  loadedOlderRef.current = false
+                  setFilter(value)
+                }} aria-pressed={filter === value}
+                  className={filter === value ? 'rounded-md bg-secondary px-2.5 py-1.5 text-xs font-medium capitalize text-foreground' : 'rounded-md px-2.5 py-1.5 text-xs font-medium capitalize text-muted-foreground hover:bg-secondary/70 hover:text-foreground'}>
+                  {value === 'needs_reply' ? 'Needs reply' : value}
+                </button>
+              ))}
+            </div>
+          </div>
           {loading && visibleItems.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Loading enquiries…</p> : null}
           {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No conversations yet</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'When you contact a shop or supplier, the conversation will appear here.' : 'Customer enquiries and retailer applications will appear here.'}</p></div> : null}
           <div className="max-h-[520px] overflow-y-auto">
-            {visibleItems.map((item) => (
-              <button key={item.id} type="button" onClick={() => { setSelectedId(item.id); setMobilePane('conversation') }} className={`block w-full border-b px-4 py-3 text-left transition-colors hover:bg-secondary/60 ${selectedId === item.id ? 'bg-secondary' : ''}`}>
-                <span className="flex min-w-0 items-center gap-3"><CounterpartyAvatar name={item.counterpart.name} photoUrl={item.counterpart.photoUrl} size="sm" /><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{item.counterpart.name}</span><span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span></span><span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.counterpart.profileType === 'SHOP' ? 'Mudaala shop' : 'Mudaala member'}</span></span></span>
-                <span className="mt-1 block truncate text-xs text-muted-foreground">{item.contextLabel} · {item.listing.title}</span>
-                <span className="mt-1 block truncate text-xs text-muted-foreground">{item.lastMessage?.body ?? (item.kind === 'WHOLESALE_APPLICATION' ? 'Application activity' : 'New enquiry')}</span>
-              </button>
-            ))}
+            {visibleItems.map((item) => {
+              const key = conversationKey(item)
+              return (
+                <div key={key} className={selectedId === key ? 'flex items-stretch gap-1 border-b bg-secondary pr-1' : 'flex items-stretch gap-1 border-b pr-1 hover:bg-secondary/50'}>
+                  <button type="button" onClick={() => selectConversation(item)} className="min-w-0 flex-1 px-3 py-3 text-left">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <CounterpartyAvatar name={item.counterpart.name} photoUrl={item.counterpart.photoUrl} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className={item.isUnread ? 'truncate text-sm font-semibold' : 'truncate text-sm font-medium'}>{item.counterpart.name}</span>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span>
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.counterpart.profileType === 'SHOP' ? 'Mudaala shop' : 'Mudaala member'}</span>
+                      </span>
+                      {item.isUnread ? <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Unread" /> : null}
+                    </span>
+                    <span className="mt-1 block truncate text-xs text-muted-foreground">{item.contextLabel} · {item.listing.title}</span>
+                    <span className={item.isUnread ? 'mt-1 block truncate text-xs font-medium text-foreground' : 'mt-1 block truncate text-xs text-muted-foreground'}>{item.lastMessage?.body ?? (item.kind === 'WHOLESALE_APPLICATION' ? 'Application activity' : 'New enquiry')}</span>
+                  </button>
+                  <div className="flex shrink-0 items-start pt-2">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={'Manage conversation with ' + item.counterpart.name}><MoreHorizontal className="size-4" aria-hidden /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {item.isArchived
+                          ? <DropdownMenuItem onSelect={() => void updateInboxState(item, 'UNARCHIVE')}><Undo2 className="size-4" aria-hidden /> Move to inbox</DropdownMenuItem>
+                          : <DropdownMenuItem onSelect={() => void updateInboxState(item, 'ARCHIVE')}><Archive className="size-4" aria-hidden /> Archive</DropdownMenuItem>}
+                        <DropdownMenuItem onSelect={() => void updateInboxState(item, item.isUnread ? 'MARK_READ' : 'MARK_UNREAD')}>
+                          <Mail className="size-4" aria-hidden /> {item.isUnread ? 'Mark read' : 'Mark unread'}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => {
+                          const confirmed = window.confirm('Delete this conversation from your inbox? It will be hidden only for you. The other participant keeps their copy, and Mudaala retains linked sales and report history. A new incoming message will bring it back to your inbox.')
+                          if (confirmed) void updateInboxState(item, 'DELETE_FROM_INBOX')
+                        }}><Trash2 className="size-4" aria-hidden /> Delete from my inbox</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </div>
+              )
+            })}
           </div>
           {nextCursor ? <div className="border-t p-3"><Button type="button" variant="outline" size="sm" className="w-full" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load older conversations'}</Button></div> : null}
         </aside>
