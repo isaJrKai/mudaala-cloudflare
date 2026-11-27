@@ -7,30 +7,36 @@ CREATE UNIQUE INDEX "EnquiryMessage_enquiryId_senderUserId_clientMessageId_key"
 
 -- Preserve the latest author for an efficient merchant Needs reply filter.
 ALTER TABLE "WholesaleConversation"
-  ADD COLUMN "lastMessageSenderUserId" TEXT;
+  ADD COLUMN "lastActivityActorUserId" TEXT;
 
-UPDATE "WholesaleConversation" wc
-SET "lastMessageSenderUserId" = (
-  SELECT CASE
-    WHEN latest_message."createdAt" >= COALESCE(latest_event."createdAt", '-infinity'::timestamp)
-      THEN latest_message."senderUserId"
-    ELSE NULL
-  END
-  FROM (
+WITH latest_activity AS (
+  SELECT
+    wc."id",
+    CASE
+      WHEN latest_message."createdAt" >= COALESCE(latest_event."createdAt", '-infinity'::timestamp)
+        THEN latest_message."senderUserId"
+      ELSE latest_event."actorId"
+    END AS "actorId"
+  FROM "WholesaleConversation" wc
+  LEFT JOIN LATERAL (
     SELECT m."senderUserId", m."createdAt"
     FROM "WholesaleConversationMessage" m
     WHERE m."conversationId" = wc."id"
     ORDER BY m."createdAt" DESC, m."id" DESC
     LIMIT 1
-  ) latest_message
+  ) latest_message ON TRUE
   LEFT JOIN LATERAL (
-    SELECT e."createdAt"
+    SELECT e."actorId", e."createdAt"
     FROM "RetailerApplicationEvent" e
     WHERE e."applicationId" = wc."applicationId" AND e."visibility" = 'PUBLIC'
     ORDER BY e."createdAt" DESC, e."id" DESC
     LIMIT 1
   ) latest_event ON TRUE
-);
+)
+UPDATE "WholesaleConversation" wc
+SET "lastActivityActorUserId" = latest_activity."actorId"
+FROM latest_activity
+WHERE latest_activity."id" = wc."id";
 
 CREATE TABLE "EnquiryInboxState" (
   "id" TEXT NOT NULL,
