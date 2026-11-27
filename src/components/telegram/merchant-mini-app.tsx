@@ -333,35 +333,37 @@ export function TelegramMerchantMiniApp() {
   const recentListings = useMemo(() => listings.slice(0, 6), [listings])
   const contactClicks = (analytics?.engagement?.callClicks ?? 0) + (analytics?.engagement?.whatsappClicks ?? 0)
 
-  async function copyShopLink() {
-    if (!publicShopUrl) return
+  async function copyShopLink(): Promise<boolean> {
+    if (!publicShopUrl) return false
     try {
       await navigator.clipboard.writeText(publicShopUrl)
       setCopied(true)
       window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success')
       window.setTimeout(() => setCopied(false), 1800)
+      return true
     } catch {
       setError('Could not copy the shop link on this device.')
+      return false
     }
   }
 
   async function shareShop() {
     if (!publicShopUrl) return
+    if (typeof navigator.share !== 'function') {
+      await copyShopLink()
+      return
+    }
     try {
-      if (typeof navigator.share === 'function') {
-        await navigator.share({
-          title: shopName + ' on Mudaala',
-          text: 'Find ' + shopName + ' on Mudaala. Buy and sell near you.',
-          url: publicShopUrl,
-        })
-      } else {
-        await copyShopLink()
-      }
+      await navigator.share({
+        title: shopName + ' on Mudaala',
+        text: 'Find ' + shopName + ' on Mudaala. Buy and sell near you.',
+        url: publicShopUrl,
+      })
       window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success')
     } catch (cause) {
       // Closing the native share sheet is not an app failure.
       if (cause instanceof Error && cause.name === 'AbortError') return
-      setError('Could not open sharing on this device. Copy the shop link instead.')
+      await copyShopLink()
     }
   }
 
