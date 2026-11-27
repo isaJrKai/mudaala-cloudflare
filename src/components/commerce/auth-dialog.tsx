@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useToast } from '@/hooks/use-toast'
 import { apiPost, storeSessionToken, notifySessionChanged } from '@/lib/client'
+import { replaceTenantSession } from '@/lib/tenant-query-cache'
 import type { SessionUser } from '@/lib/client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAppStore } from '@/lib/store'
@@ -121,8 +122,7 @@ function SignInForm({ onDone, onForgot }: { onDone: () => void; onForgot: () => 
       if (res.sessionToken) storeSessionToken(res.sessionToken)
       // Remove every cached response from the previous account before the
       // authenticated UI can render under the newly issued session.
-      queryClient.clear()
-      queryClient.setQueryData(['session'], { user: res.user })
+      replaceTenantSession(queryClient, res.user)
       notifySessionChanged(res.user.id)
       toast({ title: `Signed in as ${res.user.name}` })
       onDone()
