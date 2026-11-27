@@ -686,7 +686,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               )
             })}
           </div>
-          {nextCursor ? <div className="border-t p-3"><Button type="button" variant="outline" size="sm" className="w-full" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load older conversations'}</Button></div> : null}
+          {visibleNextCursor ? <div className="border-t p-3"><Button type="button" variant="outline" size="sm" className="w-full" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load older conversations'}</Button></div> : null}
         </aside>
 
         <div className={`min-h-0 min-w-0 flex-col ${mobilePane === 'inbox' ? 'hidden md:flex' : 'flex'}`}>
