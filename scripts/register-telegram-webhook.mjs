@@ -7,7 +7,7 @@ if (!token) {
   console.error('Set TELEGRAM_BOT_TOKEN in the environment.')
   process.exit(1)
 }
-if (!/^\\d+:[A-Za-z0-9_-]+$/.test(token)) {
+if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) {
   console.error('TELEGRAM_BOT_TOKEN has an invalid format. Copy the current API token from BotFather.')
   process.exit(1)
 }
