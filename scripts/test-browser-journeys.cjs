@@ -251,10 +251,13 @@ async function verifySavedSearch(browser) {
 
 async function verifyNotificationButtons(browser) {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for notification browser tests.');
-  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+  const [prismaModule, adapterModule] = await Promise.all([
     import('@prisma/client'),
     import('@prisma/adapter-pg'),
   ]);
+  const PrismaClient = prismaModule.PrismaClient || prismaModule.default?.PrismaClient;
+  const PrismaPg = adapterModule.PrismaPg || adapterModule.default?.PrismaPg;
+  if (!PrismaClient || !PrismaPg) throw new Error('Could not load Prisma for notification browser tests.');
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 5 }) });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
   const page = await context.newPage();
