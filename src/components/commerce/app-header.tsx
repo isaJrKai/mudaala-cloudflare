@@ -23,6 +23,7 @@ import { copy } from '@/lib/copy'
 import { apiGet, type NotificationT } from '@/lib/client'
 import { BasketGlyph } from './basket-icon'
 import { useBellShake } from '@/hooks/use-bell-shake'
+import { TelegramIcon } from '@/components/ui/telegram-icon'
 
 export function AppHeader() {
   const { view, navigate, setAuthOpen } = useAppStore()
@@ -234,6 +235,11 @@ export function AppHeader() {
                 <DropdownMenuItem onClick={() => navigate({ name: "saved" })}><Bookmark className="size-4" aria-hidden /> Saved</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "account" })}>
                   <User className="size-4" aria-hidden /> Account & profile
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href="https://t.me/MudaalaMerchantbot" target="_blank" rel="noopener noreferrer">
+                    <TelegramIcon className="size-4 text-[#229ED9]" /> Open Telegram bot
+                  </a>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/contact">
