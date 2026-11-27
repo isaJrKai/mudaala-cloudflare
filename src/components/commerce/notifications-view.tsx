@@ -48,7 +48,9 @@ function matchesNotificationTab(notification: NotificationT, tab: InboxTab, now:
   const reminderIsPending = reminderTime > now
   if (tab === 'scheduled') return reminderIsPending
   if (notification.completedAt || reminderIsPending) return false
-  if (tab === 'action') return Boolean(notification.actionUrl)
+  // Legacy alerts can carry only a listingId; the notification card still
+  // opens that listing, so they belong in Action needed too.
+  if (tab === 'action') return Boolean(notification.actionUrl || notification.listingId)
   return !notification.read
 }
 
