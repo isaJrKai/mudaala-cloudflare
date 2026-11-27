@@ -58,7 +58,7 @@ async function createListing(userId: string, phone: string, index: number) {
       county: 'Kampala',
       country: 'UG',
       contactPhone: phone,
-      photos: '[]',
+      photos: JSON.stringify(['https://mudaala.store/uploads/test-telegram-product.jpg']),
       expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
     },
     select: { id: true },
@@ -571,12 +571,14 @@ async function run() {
   assertStatus(inlineSearch.status, 200, 'inline search webhook')
   const inlineAnswer = telegramRequests.filter((item) => item.method === 'answerInlineQuery' && item.body.inline_query_id === 'inline-search-' + suffix).at(-1)
   assert.ok(inlineAnswer, 'inline query is answered through answerInlineQuery')
-  const inlineResults = inlineAnswer.body.results as Array<{ type?: string; id?: string; title?: string; description?: string; input_message_content?: { message_text?: string }; reply_markup?: { inline_keyboard?: Array<Array<{ url?: string }>> } }>
+  const inlineResults = inlineAnswer.body.results as Array<{ type?: string; id?: string; title?: string; description?: string; photo_url?: string; thumbnail_url?: string; caption?: string; input_message_content?: { message_text?: string }; reply_markup?: { inline_keyboard?: Array<Array<{ url?: string }>> } }>
   assert.ok(Array.isArray(inlineResults) && inlineResults.length >= 1, 'inline search returns real active listings')
   const inlineHit = inlineResults.find((result) => result.id === merchantListing.id)
   assert.ok(inlineHit, 'inline results include the matching active listing')
-  assert.equal(inlineHit.type, 'article', 'inline results are article results')
-  assert.ok(String(inlineHit.input_message_content?.message_text).includes('https://mudaala.store/l/' + encodeURIComponent(merchantListing.id)), 'inline result message links to the public listing')
+  assert.equal(inlineHit.type, 'photo', 'listings with photos use visual photo results')
+  assert.equal(inlineHit.photo_url, 'https://mudaala.store/uploads/test-telegram-product.jpg', 'photo result uses the listing image as its full-size photo')
+  assert.equal(inlineHit.thumbnail_url, inlineHit.photo_url, 'photo result provides Telegram a thumbnail URL')
+  assert.ok(String(inlineHit.caption).includes('https://mudaala.store/l/' + encodeURIComponent(merchantListing.id)), 'photo caption links to the public listing')
   assert.equal(inlineHit.reply_markup?.inline_keyboard?.[0]?.[0]?.url, 'https://mudaala.store/l/' + encodeURIComponent(merchantListing.id), 'inline result has a View listing link button')
   assert.equal(inlineAnswer.body.is_personal, false, 'inline results are public and not personalised')
   assert.ok(!JSON.stringify(inlineAnswer.body).includes(merchant.phone), 'inline results never expose the seller phone number')
