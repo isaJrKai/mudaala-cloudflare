@@ -6,7 +6,7 @@ describe('tenant query cache isolation', () => {
   it('removes all previous-account dashboard and product data before installing the new session', () => {
     const queryClient = new QueryClient()
     const oldUser = { id: 'user-a', name: 'User A', phone: '+256700000001', country: 'UG', createdAt: '2026-01-01T00:00:00.000Z' }
-    const newUser = { id: 'user-b', name: 'User B', phone: '+256700000002', country: 'UG', createdAt: '2026-01-02T00:00:00.000Z' }
+    const newUser = { id: 'user-b', name: 'User B', phone: '+256700000002', country: 'UG', createdAt: '2026-01-02T00:00:00.000Z', isAdmin: false }
 
     queryClient.setQueryData(['session'], { user: oldUser })
     queryClient.setQueryData(['home'], { user: { firstName: 'User A' }, stats: { activeListings: 99 } })
