@@ -307,6 +307,14 @@ async function verifyNotificationButtons(browser) {
     }
     await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
 
+    // Back must return to Browse, then the Alerts navigation can reopen the inbox.
+    const backButton = page.getByRole('button', { name: /^Back$/ });
+    await backButton.waitFor({ state: 'visible', timeout });
+    await backButton.click();
+    await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+
     // The test environment deliberately has no VAPID keys. Verify the recovery
     // control performs a fresh configuration request and remains available.
     const retryButton = page.getByRole('button', { name: 'Retry setup', exact: true });
@@ -405,7 +413,7 @@ async function verifyNotificationButtons(browser) {
 
     // Read all updates the complete account, not just the notifications loaded in the browser.
     await page.getByRole('tab', { name: /Action needed/ }).click();
-    const readAllButton = page.getByRole('button', { name: /Read all/ });
+    const readAllButton = page.getByRole('button', { name: 'Mark all notifications as read', exact: true });
     await readAllButton.waitFor({ state: 'visible', timeout });
     const readAllResponsePromise = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/notifications/mark-read', { timeout });
     await readAllButton.click();
