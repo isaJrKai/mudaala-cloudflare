@@ -1331,7 +1331,7 @@ async function main() {
     ok('dismissed notification can be restored', restoreDismissed.status === 200)
     const completeLifecycle = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'complete' }, ss)
     const completedState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { completedAt: true, read: true } })
-    ok('mark done persists completion and read state', completeLifecycle.status === 200 && Boolean(completedState?.completedAt) && completedState.read === true)
+    ok('mark done persists completion and read state', completeLifecycle.status === 200 && Boolean(completedState?.completedAt) && completedState?.read === true)
     const snoozeCompleted = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'snooze', minutes: 15 }, ss)
     ok('completed notification cannot be snoozed again → 409', snoozeCompleted.status === 409)
     const foreignLifecycle = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'archive' }, bob)
