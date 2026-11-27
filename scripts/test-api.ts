@@ -1311,9 +1311,14 @@ async function main() {
     ok('Social notification snooze persists read state and due time', snooze.status === 200 && snoozedState?.read === true && Boolean(snoozedState.snoozedUntil && snoozedState.snoozedUntil > new Date()))
     const invalidSnooze = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'snooze', minutes: 5 }, ss)
     ok('unsupported snooze duration is rejected → 400', invalidSnooze.status === 400)
-    const cancelSnooze = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'read' }, ss)
+    const cancelSnooze = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'unsnooze' }, ss)
     const unsnoozedState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true } })
-    ok('read action cancels an existing reminder', cancelSnooze.status === 200 && unsnoozedState?.read === true && unsnoozedState.snoozedUntil === null)
+    ok('cancel reminder restores the notification to unread New state', cancelSnooze.status === 200 && unsnoozedState?.read === false && unsnoozedState.snoozedUntil === null)
+
+    const snoozeAgain = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'snooze', minutes: 15 }, ss)
+    const readScheduled = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'read' }, ss)
+    const readScheduledState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { read: true, snoozedUntil: true } })
+    ok('opening a scheduled reminder acknowledges and cancels its timer', snoozeAgain.status === 200 && readScheduled.status === 200 && readScheduledState?.read === true && readScheduledState.snoozedUntil === null)
 
     const archiveLifecycle = await call('PATCH', `/api/notifications/${lifecycleFixture.id}/lifecycle`, { action: 'archive' }, ss)
     const archivedState = await db.notification.findUnique({ where: { id: lifecycleFixture.id }, select: { archivedAt: true, snoozedUntil: true } })
