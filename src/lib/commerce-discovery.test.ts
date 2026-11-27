@@ -2,6 +2,7 @@
 // @ts-nocheck
 import { describe, expect, it } from 'bun:test'
 import { rankDiscoveryCandidates } from './discovery-ranking'
+import { listingQuerySchema, savedSearchCreateSchema } from './validation'
 import { findTaxonomyNode, isValidTaxonomyAttributes, isValidTaxonomyPath, taxonomyAncestors, taxonomyChildren } from './product-taxonomy'
 
 const now = new Date('2026-11-17T12:00:00.000Z')
@@ -40,6 +41,31 @@ describe('product taxonomy', () => {
     expect(isValidTaxonomyAttributes('electronics-smartphones', { brand: 'Samsung', model: 'Galaxy S24', storage: '128GB' })).toBe(true)
     expect(isValidTaxonomyAttributes('electronics-smartphones', { storage: '2TB' })).toBe(false)
     expect(isValidTaxonomyAttributes('electronics-smartphones', { unknownField: 'value' })).toBe(false)
+  })
+})
+
+describe('geographic discovery context', () => {
+  it('accepts supported buyer-selected districts and rejects unknown locations', () => {
+    expect(listingQuerySchema.safeParse({ localCounty: 'Kampala' }).success).toBe(true)
+    expect(listingQuerySchema.safeParse({ localCounty: 'Atlantis' }).success).toBe(false)
+  })
+
+  it('keeps a buyer browsing location out of saved-search criteria', () => {
+    const saved = savedSearchCreateSchema.parse({ name: 'My products', query: { q: 'phone', localCounty: 'Kampala' } })
+    expect(saved.query).not.toHaveProperty('localCounty')
+    expect(saved.query.q).toBe('phone')
+  })
+
+  it('ranks the selected district higher without excluding nationwide products', () => {
+    const result = rankDiscoveryCandidates([
+      candidate({ id: 'jinja', county: 'Jinja', area: 'Main Street' }),
+      candidate({ id: 'kampala', county: 'Kampala', area: 'Ntinda' }),
+      candidate({ id: 'gulu', county: 'Gulu', area: 'City Centre' }),
+    ], { now, county: 'Kampala', limit: 10 })
+    expect(result.map((item) => item.candidate.id)).toContain('jinja')
+    expect(result.map((item) => item.candidate.id)).toContain('gulu')
+    expect(result[0]?.candidate.id).toBe('kampala')
+    expect(result[0]?.reasons).toContain('Available near you')
   })
 })
 
