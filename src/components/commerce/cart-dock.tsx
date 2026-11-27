@@ -91,9 +91,15 @@ function focusWhenVisible(el: HTMLElement | null, depth = 0) {
 }
 
 function CartDock() {
+  // A portal cannot be rendered into document.body during server rendering.
+  // Wait until the first client effect so the initial server and client trees
+  // match, avoiding a hydration mismatch on every buyer-facing route.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+
   // Keep fixed cart controls outside page-level stacking contexts. The page's
   // decorative/visual wrappers must never intercept a real mobile tap.
-  if (typeof document === 'undefined') return null
+  if (!mounted || typeof document === 'undefined') return null
   return createPortal(<CartDockContent />, document.body)
 }
 
