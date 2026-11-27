@@ -176,6 +176,11 @@ jobs:
               cat "$header_file"
               exit 1
             fi
+            if ! grep -Eiq '^cdn-cache-control:.*no-store' "$header_file"; then
+              echo "Auth response is missing CDN-Cache-Control: no-store"
+              cat "$header_file"
+              exit 1
+            fi
           }
           assert_auth_cache_headers /tmp/mudaala-cookie-no-cookie.headers
           cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 15 \
