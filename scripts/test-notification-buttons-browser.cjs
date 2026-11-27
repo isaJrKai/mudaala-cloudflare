@@ -163,6 +163,15 @@ async function main() {
         sessionUserId: sessionPayload.user.id,
         inboxStatus: inboxResponse.status(),
         bodyText: bodyText.slice(0, 1400),
+        headingElements: await page.locator('h1,h2,h3').evaluateAll((nodes) => nodes.map((node) => ({
+          tag: node.tagName,
+          text: node.textContent?.trim() ?? '',
+          ariaHidden: node.getAttribute('aria-hidden'),
+          hidden: node.getAttribute('hidden') !== null,
+          html: node.outerHTML.slice(0, 500),
+        }))),
+        headingRoleMatches: await page.getByRole('heading').allTextContents(),
+        exactTextMatches: await page.getByText('Your notifications', { exact: true }).count(),
         browserErrors: browserErrors.slice(-12),
         cause: error instanceof Error ? error.message : String(error),
       }))
