@@ -7,17 +7,25 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const PAGE_SIZE = 40
+const filters = ['all', 'unread', 'archived', 'needs_reply'] as const
+type InboxFilter = typeof filters[number]
 
 type InboxCursor = { at: Date; key: string }
 type ProductInboxRow = {
   id: string
   status: string
+  contactChannel: string
   followUpConsentAt: Date | null
   merchantId: string
   shopperId: string | null
   listingId: string
   listingTitle: string
   listingStatus: string
+  listingPhotos: string
+  listingPrice: number | null
+  listingCurrency: string
+  listingUnit: string | null
+  variantSnapshot: unknown
   sellerPhone: string
   shopName: string | null
   shopPhotoUrl: string | null
@@ -30,6 +38,9 @@ type ProductInboxRow = {
   messageCreatedAt: Date | null
   messageDeliveryStatus: string | null
   lastMessageAt: Date
+  archivedAt: Date | null
+  deletedAt: Date | null
+  unreadAt: Date | null
 }
 
 function readCursor(value: string | null): InboxCursor | null {
@@ -54,6 +65,19 @@ function encodeCursor(item: { lastMessageAt: Date | string; cursorKey: string })
   }), 'utf8').toString('base64url')
 }
 
+function parsePhotos(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string' && item.length > 0).slice(0, 8) : []
+  } catch {
+    return []
+  }
+}
+
+function searchPattern(value: string): string {
+  return '%' + value.replace(/[\\%_]/g, (match) => '\\' + match) + '%'
+}
+
 export async function GET(request: Request) {
   return route(async () => {
     const user = await requireUser()
@@ -61,6 +85,11 @@ export async function GET(request: Request) {
     const rawLimit = Number(url.searchParams.get('limit') ?? PAGE_SIZE)
     const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(PAGE_SIZE, rawLimit)) : PAGE_SIZE
     const cursor = readCursor(url.searchParams.get('cursor'))
+    const filterValue = url.searchParams.get('filter') ?? 'all'
+    if (!filters.includes(filterValue as InboxFilter)) throw new ApiError(400, 'Choose a valid inbox filter.')
+    const filter = filterValue as InboxFilter
+    const search = (url.searchParams.get('q') ?? '').trim().slice(0, 80)
+    if (filter === 'needs_reply') await requireSeller()
 
     const productCursor = cursor
       ? Prisma.sql`AND (
@@ -68,24 +97,56 @@ export async function GET(request: Request) {
           OR (e."lastMessageAt" = ${cursor.at} AND ('P:' || e."id") < ${cursor.key})
         )`
       : Prisma.empty
+    const productStateFilter = filter === 'archived'
+      ? Prisma.sql`AND inboxState."archivedAt" IS NOT NULL AND inboxState."deletedAt" IS NULL`
+      : filter === 'unread'
+        ? Prisma.sql`AND inboxState."archivedAt" IS NULL AND inboxState."deletedAt" IS NULL AND inboxState."unreadAt" IS NOT NULL`
+        : filter === 'needs_reply'
+          ? Prisma.sql`AND inboxState."archivedAt" IS NULL AND inboxState."deletedAt" IS NULL AND e."merchantId" = ${user.id} AND e."status" = 'OPEN' AND latest."senderType" = 'SHOPPER'`
+          : Prisma.sql`AND inboxState."archivedAt" IS NULL AND inboxState."deletedAt" IS NULL`
+    const pattern = search ? searchPattern(search) : null
+    const productSearch = pattern
+      ? Prisma.sql`AND (
+          l."title" ILIKE ${pattern} OR
+          COALESCE(bp."businessName", '') ILIKE ${pattern} OR
+          COALESCE(shopper."name", '') ILIKE ${pattern} OR
+          COALESCE(shopperProfile."businessName", '') ILIKE ${pattern} OR
+          COALESCE(latest."body", '') ILIKE ${pattern}
+        )`
+      : Prisma.empty
 
-    // Keep this to one indexed SQL query with a lateral latest-message lookup.
-    // Do not build nested per-enquiry message arrays in the Worker.
+    // One bounded product query with indexed participant-state lookup and
+    // lateral latest-message lookup. Hidden threads are not read into memory.
     const productRows = await db.$queryRaw<ProductInboxRow[]>(Prisma.sql`
       SELECT
-        e."id", e."status", e."followUpConsentAt", e."merchantId", e."shopperId",
-        e."listingId", l."title" AS "listingTitle", l."status" AS "listingStatus",
-        l."contactPhone" AS "sellerPhone", bp."businessName" AS "shopName", bp."photoUrl" AS "shopPhotoUrl",
-        shopper."name" AS "shopperName", shopperProfile."photoUrl" AS "shopperPhotoUrl",\n        shopperProfile."businessName" AS "shopperShopName", shopperProfile."photoUrl" AS "shopperShopPhotoUrl",
-        latest."body" AS "messageBody", latest."senderType" AS "messageSenderType",
+        e."id", e."status", e."contactChannel", e."followUpConsentAt",
+        e."merchantId", e."shopperId", e."listingId",
+        l."title" AS "listingTitle", l."status" AS "listingStatus",
+        l."photos" AS "listingPhotos", l."price" AS "listingPrice",
+        l."currency" AS "listingCurrency", l."unit" AS "listingUnit",
+        e."variantSnapshot",
+        l."contactPhone" AS "sellerPhone",
+        bp."businessName" AS "shopName", bp."photoUrl" AS "shopPhotoUrl",
+        shopper."name" AS "shopperName",
+        shopperProfile."photoUrl" AS "shopperPhotoUrl",
+        shopperProfile."businessName" AS "shopperShopName",
+        shopperProfile."photoUrl" AS "shopperShopPhotoUrl",
+        latest."body" AS "messageBody",
+        latest."senderType" AS "messageSenderType",
         latest."createdAt" AS "messageCreatedAt",
-        latest."deliveryStatus" AS "messageDeliveryStatus", e."lastMessageAt"
+        latest."deliveryStatus" AS "messageDeliveryStatus",
+        e."lastMessageAt",
+        inboxState."archivedAt",
+        inboxState."deletedAt",
+        inboxState."unreadAt"
       FROM "Enquiry" e
       INNER JOIN "Listing" l ON l."id" = e."listingId"
       INNER JOIN "User" merchant ON merchant."id" = e."merchantId"
       LEFT JOIN "BusinessProfile" bp ON bp."userId" = merchant."id"
       LEFT JOIN "User" shopper ON shopper."id" = e."shopperId"
       LEFT JOIN "BusinessProfile" shopperProfile ON shopperProfile."userId" = shopper."id"
+      LEFT JOIN "EnquiryInboxState" inboxState
+        ON inboxState."enquiryId" = e."id" AND inboxState."userId" = ${user.id}
       LEFT JOIN LATERAL (
         SELECT m."body", m."senderType", m."createdAt", m."deliveryStatus"
         FROM "EnquiryMessage" m
@@ -94,6 +155,8 @@ export async function GET(request: Request) {
         LIMIT 1
       ) latest ON TRUE
       WHERE (e."merchantId" = ${user.id} OR e."shopperId" = ${user.id})
+      ${productStateFilter}
+      ${productSearch}
       ${productCursor}
       ORDER BY e."lastMessageAt" DESC, ('P:' || e."id") DESC
       LIMIT ${limit + 1}
@@ -114,6 +177,36 @@ export async function GET(request: Request) {
       ],
     } : undefined
 
+    const activeWholesaleState = {
+      OR: [
+        { inboxStates: { none: { userId: user.id } } },
+        { inboxStates: { some: { userId: user.id, archivedAt: null, deletedAt: null } } },
+      ],
+    }
+    const wholesaleStateFilter = filter === 'archived'
+      ? { inboxStates: { some: { userId: user.id, archivedAt: { not: null }, deletedAt: null } } }
+      : filter === 'unread'
+        ? { inboxStates: { some: { userId: user.id, archivedAt: null, deletedAt: null, unreadAt: { not: null } } } }
+        : filter === 'needs_reply'
+          ? {
+              AND: [
+                activeWholesaleState,
+                { lastMessageSenderUserId: { not: null } },
+                { NOT: { lastMessageSenderUserId: user.id } },
+              ],
+            }
+          : activeWholesaleState
+
+    const wholesaleSearch = pattern ? {
+      OR: [
+        { application: { is: { businessNameSnapshot: { contains: search, mode: 'insensitive' } } } },
+        { application: { is: { programme: { is: { title: { contains: search, mode: 'insensitive' } } } } },
+        { application: { is: { retailer: { is: { name: { contains: search, mode: 'insensitive' } } } } },
+        { application: { is: { programme: { is: { wholesaler: { is: { name: { contains: search, mode: 'insensitive' } } } } } } },
+        { messages: { some: { body: { contains: search, mode: 'insensitive' } } } },
+      ],
+    } : {}
+
     const wholesaleThreads = await db.wholesaleConversation.findMany({
       where: {
         application: {
@@ -124,9 +217,16 @@ export async function GET(request: Request) {
             ],
           },
         },
-        ...(wholesaleCursor ? { AND: [wholesaleCursor] } : {}),
+        ...wholesaleStateFilter,
+        ...wholesaleSearch,
+        ...(wholesaleCursor ? { AND: [wholesaleCursor, ...(Array.isArray(wholesaleStateFilter.AND) ? wholesaleStateFilter.AND : [])] } : {}),
       },
       include: {
+        inboxStates: {
+          where: { userId: user.id },
+          take: 1,
+          select: { archivedAt: true, deletedAt: true, lastReadAt: true, unreadAt: true },
+        },
         application: {
           select: {
             id: true,
@@ -171,7 +271,17 @@ export async function GET(request: Request) {
         role: isShopper ? 'SHOPPER' as const : 'MERCHANT' as const,
         contextRole: null,
         contextLabel: 'Product enquiry',
-        listing: { id: item.listingId, title: item.listingTitle, status: item.listingStatus },
+        listing: {
+          id: item.listingId,
+          title: item.listingTitle,
+          status: item.listingStatus,
+          photos: parsePhotos(item.listingPhotos),
+          currentPrice: item.listingPrice,
+          currency: item.listingCurrency,
+          unit: item.listingUnit,
+          variantSnapshot: item.variantSnapshot,
+        },
+        contactChannel: item.contactChannel,
         shopName: item.shopName || 'Mudaala shop',
         counterpart: isShopper
           ? { id: item.merchantId, name: item.shopName?.trim() || 'Mudaala shop', photoUrl: item.shopPhotoUrl, profileHref: `#/member/${encodeURIComponent(item.merchantId)}`, profileType: 'SHOP' as const }
@@ -186,6 +296,8 @@ export async function GET(request: Request) {
         },
         lastMessageAt: item.lastMessageAt,
         canSend: item.status === 'OPEN',
+        isUnread: Boolean(item.unreadAt),
+        isArchived: Boolean(item.archivedAt),
         applicationStatus: null,
         partnershipStatus: null,
       }
@@ -194,7 +306,6 @@ export async function GET(request: Request) {
     const wholesaleItems = wholesaleThreads.map((thread) => {
       const application = thread.application
       const role = application.retailerId === user.id ? 'RETAILER' as const : 'WHOLESALER' as const
-      const contextRole = role
       const otherPartyName = role === 'RETAILER'
         ? application.programme.wholesaler.profile?.businessName?.trim() || application.programme.wholesaler.name
         : application.businessNameSnapshot
@@ -217,23 +328,18 @@ export async function GET(request: Request) {
               createdAt: latestEvent.createdAt,
               deliveryStatus: 'SENT',
             }
-          : latestMessage
-            ? {
-                body: latestMessage.body,
-                senderType: latestMessage.senderUserId === user.id ? (role === 'RETAILER' ? 'SHOPPER' : 'MERCHANT') : (role === 'RETAILER' ? 'MERCHANT' : 'SHOPPER'),
-                createdAt: latestMessage.createdAt,
-                deliveryStatus: 'SENT',
-              }
-            : null
+          : null
+      const inboxState = thread.inboxStates[0]
       return {
         cursorKey: 'W:' + thread.id,
         id: application.id,
         kind: 'WHOLESALE_APPLICATION' as const,
         status: application.status,
         role: role === 'RETAILER' ? 'SHOPPER' as const : 'MERCHANT' as const,
-        contextRole,
+        contextRole: role,
         contextLabel: application.partnership ? 'Wholesale partnership' : 'Retailer application',
-        listing: { id: application.id, title: application.programme.title, status: application.status },
+        listing: { id: application.id, title: application.programme.title, status: application.status, photos: [], currentPrice: null, currency: 'UGX', unit: null, variantSnapshot: null },
+        contactChannel: 'WEB',
         shopName: otherPartyName,
         counterpart: role === 'RETAILER'
           ? { id: application.programme.wholesaler.id, name: otherPartyName, photoUrl: application.programme.wholesaler.profile?.photoUrl ?? null, profileHref: `#/member/${encodeURIComponent(application.programme.wholesaler.id)}`, profileType: 'SHOP' as const }
@@ -243,6 +349,8 @@ export async function GET(request: Request) {
         lastMessage,
         lastMessageAt: thread.lastMessageAt,
         canSend: canSendWholesaleConversation(application.status, application.partnership?.status ?? null),
+        isUnread: Boolean(inboxState?.unreadAt),
+        isArchived: Boolean(inboxState?.archivedAt),
         applicationStatus: application.status,
         partnershipStatus: application.partnership?.status ?? null,
       }
