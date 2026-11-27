@@ -454,7 +454,6 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       viewport.scrollTop = viewport.scrollHeight
       nearBottomRef.current = true
       scrollToBottomRef.current = false
-      setHasNewMessages(false)
     }
   }, [messages, messagesFor, selectedId])
 
