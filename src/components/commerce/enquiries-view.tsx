@@ -154,6 +154,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const selectedIdRef = useRef(selectedId)
   const userIdRef = useRef(userId)
+  const selectedSnapshotRef = useRef<Enquiry | null>(null)
   const itemsRef = useRef<Enquiry[]>([])
   const loadedOlderRef = useRef(false)
   const requestSequenceRef = useRef(0)
@@ -170,6 +171,10 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   useEffect(() => {
     messagesRef.current = messages
   }, [messages])
+
+  useEffect(() => {
+    selectedSnapshotRef.current = selectedSnapshot
+  }, [selectedSnapshot])
 
   // First-page loads respond to search and filters; periodic refreshes merge into
   // already loaded pages rather than replacing older conversations.
@@ -329,7 +334,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
             if (nearBottomRef.current) {
               scrollToBottomRef.current = true
               const active = itemsRef.current.find((item) => conversationKey(item) === selectedId)
-              if (active) void updateInboxState(active, 'MARK_READ')
+                ?? selectedSnapshotRef.current
+              if (active && conversationKey(active) === selectedId) void updateInboxState(active, 'MARK_READ')
             } else {
               setHasNewMessages(true)
             }
@@ -781,7 +787,12 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               const viewport = messageViewportRef.current
               if (!viewport) return
               nearBottomRef.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 90
-              if (nearBottomRef.current) setHasNewMessages(false)
+              if (nearBottomRef.current) {
+                setHasNewMessages(false)
+                const active = itemsRef.current.find((item) => conversationKey(item) === selectedId)
+                  ?? selectedSnapshotRef.current
+                if (active && conversationKey(active) === selectedId && active.isUnread) void updateInboxState(active, 'MARK_READ')
+              }
             }} className="relative min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
               {messagesLoading ? <p className="text-sm text-muted-foreground">Loading conversation…</p> : null}
               {!messagesLoading && messageCursor ? <div className="flex justify-center"><Button type="button" variant="ghost" size="sm" onClick={() => void loadEarlierMessages()} disabled={loadingEarlier}>{loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}</Button></div> : null}
