@@ -30,6 +30,10 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Re-encode legacy public PNG/WebP photos for Telegram inline search.
+  "images": { "binding": "IMAGES" },
+  // Cache immutable image derivatives so a Telegram re-fetch does not re-transform.
+  "cache": { "enabled": true },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

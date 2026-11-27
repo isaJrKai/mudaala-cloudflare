@@ -50,6 +50,11 @@ Typing `@MudaalaMerchantbot sneakers` in any Telegram chat searches Mudaala list
 - Public data only: title, price, area, shop name, seller-reported availability and the public listing link. Seller phone numbers and Telegram identifiers are never included.
 - An empty query (just `@MudaalaMerchantbot`) shows the newest listings; a query with no searchable word (for example one letter) returns nothing.
 - Listings with a secure public photo are returned as visual Telegram photo cards, with product title, price, availability and location in the caption and a direct View listing link. Listings without a usable public photo retain a text-result fallback.
+- Telegram accepts JPEG only for inline photo results. New web uploads are encoded as JPEG in the browser; older public PNG/WebP uploads are converted on demand by `GET /api/telegram/photo/<token>.jpg`. The endpoint accepts only original `photos/` objects, not quarantine files or generated thumbnails, and uses the Cloudflare Images binding `IMAGES` in `wrangler.jsonc`. Converted images are cached as immutable derivatives. Images binding transformations are billed by unique source/parameter combination; repeat transformations for the same combination within a calendar month are not billed again.
+
+## Photos in the bot chat
+
+`/search` sends up to three product photo cards followed by the remaining text results. `/products`, collection product views, and shopper enquiry confirmation also show best-effort photo cards. A photo conversion or send failure never blocks the ordinary text response.
 - Up to 10 results per query, rate-limited to 40 queries per Telegram user per minute. Results are marked non-personal and cached by Telegram for 30–60 seconds, so brand-new listings can take up to a minute to appear.
 - Enabling it takes two steps after deploy: in BotFather, send `/setinline`, select `@MudaalaMerchantbot` and set a placeholder such as “Search Mudaala listings…”; then dispatch the *Register Telegram Merchant Assistant webhook* workflow so Telegram subscribes to `inline_query` updates. The workflow verifies the bot identity and synchronizes the same token and webhook secret used by the production Worker.
 
