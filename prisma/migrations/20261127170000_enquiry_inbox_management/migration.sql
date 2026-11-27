@@ -12,7 +12,7 @@ CREATE TABLE "EnquiryInboxState" (
   "archivedAt" TIMESTAMP(3),
   "deletedAt" TIMESTAMP(3),
   "lastReadAt" TIMESTAMP(3),
-  "forceUnreadAt" TIMESTAMP(3),
+  "unreadAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "EnquiryInboxState_pkey" PRIMARY KEY ("id")
@@ -25,7 +25,7 @@ CREATE TABLE "WholesaleConversationInboxState" (
   "archivedAt" TIMESTAMP(3),
   "deletedAt" TIMESTAMP(3),
   "lastReadAt" TIMESTAMP(3),
-  "forceUnreadAt" TIMESTAMP(3),
+  "unreadAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "WholesaleConversationInboxState_pkey" PRIMARY KEY ("id")
@@ -35,15 +35,15 @@ CREATE UNIQUE INDEX "EnquiryInboxState_enquiryId_userId_key"
   ON "EnquiryInboxState"("enquiryId", "userId");
 CREATE INDEX "EnquiryInboxState_userId_archivedAt_deletedAt_idx"
   ON "EnquiryInboxState"("userId", "archivedAt", "deletedAt");
-CREATE INDEX "EnquiryInboxState_userId_forceUnreadAt_lastReadAt_idx"
-  ON "EnquiryInboxState"("userId", "forceUnreadAt", "lastReadAt");
+CREATE INDEX "EnquiryInboxState_userId_unreadAt_lastReadAt_idx"
+  ON "EnquiryInboxState"("userId", "unreadAt", "lastReadAt");
 
 CREATE UNIQUE INDEX "WholesaleConversationInboxState_conversationId_userId_key"
   ON "WholesaleConversationInboxState"("conversationId", "userId");
 CREATE INDEX "WholesaleConversationInboxState_userId_archivedAt_deletedAt_idx"
   ON "WholesaleConversationInboxState"("userId", "archivedAt", "deletedAt");
-CREATE INDEX "WholesaleConversationInboxState_userId_forceUnreadAt_lastReadAt_idx"
-  ON "WholesaleConversationInboxState"("userId", "forceUnreadAt", "lastReadAt");
+CREATE INDEX "WholesaleConversationInboxState_userId_unreadAt_lastReadAt_idx"
+  ON "WholesaleConversationInboxState"("userId", "unreadAt", "lastReadAt");
 
 ALTER TABLE "EnquiryInboxState"
   ADD CONSTRAINT "EnquiryInboxState_enquiryId_fkey"
