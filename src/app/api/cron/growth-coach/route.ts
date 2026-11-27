@@ -130,6 +130,7 @@ export async function POST() {
           where: {
             id: { in: deliverableDueNotifications.map((item) => item.id) },
             snoozedUntil: null,
+            read: false,
             archivedAt: null,
             dismissedAt: null,
             completedAt: null,
