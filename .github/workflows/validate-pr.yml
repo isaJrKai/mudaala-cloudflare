@@ -1038,7 +1038,7 @@ jobs:
           $roles$;
           DROP TABLE IF EXISTS public."EnquiryInboxState", public."WholesaleConversationInboxState" CASCADE;
           ALTER TABLE public."EnquiryMessage" DROP COLUMN IF EXISTS "clientMessageId";
-          ALTER TABLE public."WholesaleConversation" DROP COLUMN IF EXISTS "lastMessageSenderUserId";
+          ALTER TABLE public."WholesaleConversation" DROP COLUMN IF EXISTS "lastActivityActorUserId";
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261127170000_enquiry_inbox_management/migration.sql
 
@@ -1047,7 +1047,7 @@ jobs:
           runtime_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EnquiryInboxState','WholesaleConversationInboxState') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")"
           direct_api_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EnquiryInboxState','WholesaleConversationInboxState') AND grantee IN ('anon','authenticated')")"
           client_key_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")"
-          wholesale_author_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='WholesaleConversation' AND column_name='lastMessageSenderUserId'")"
+          wholesale_author_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='WholesaleConversation' AND column_name='lastActivityActorUserId'")"
           if [ "$rls_tables" != "2" ] || [ "$state_policies" != "4" ] || [ "$runtime_grants" != "8" ] || [ "$direct_api_grants" != "0" ] || [ "$client_key_index" != "1" ] || [ "$wholesale_author_column" != "1" ]; then
             echo "Enquiry inbox migration failed: rls=$rls_tables policies=$state_policies runtime_grants=$runtime_grants direct_api_grants=$direct_api_grants client_key_index=$client_key_index wholesale_author_column=$wholesale_author_column"
             exit 1
