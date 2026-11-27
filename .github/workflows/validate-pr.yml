@@ -72,6 +72,9 @@ jobs:
       - name: Test notification lifecycle, delivery policy and deep links
         run: npm run test:notifications
 
+      - name: Test workers.dev migration page isolation and responses
+        run: npm run test:workers-dev-migration
+
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
