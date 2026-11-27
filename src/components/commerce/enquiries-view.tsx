@@ -387,28 +387,51 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   }
 
   async function loadEarlierMessages() {
-    if (!selected || !messageCursor || loadingEarlier) return
+    if (!selected || !selectedId || !messageCursor || loadingEarlier) return
+    const viewport = messageViewportRef.current
+    if (viewport) prependPositionRef.current = { id: selectedId, height: viewport.scrollHeight, top: viewport.scrollTop }
     setLoadingEarlier(true)
     try {
       const historyUrl = selected.kind === 'WHOLESALE_APPLICATION'
-        ? `/api/conversations/wholesale/${encodeURIComponent(selected.id)}/messages`
-        : `/api/enquiries/${encodeURIComponent(selected.id)}/messages`
+        ? '/api/conversations/wholesale/' + encodeURIComponent(selected.id) + '/messages'
+        : '/api/enquiries/' + encodeURIComponent(selected.id) + '/messages'
       const result = await apiFetch<{ messages: EnquiryMessage[]; nextCursor: string | null }>(
-        `${historyUrl}?limit=50&cursor=${encodeURIComponent(messageCursor)}`,
+        historyUrl + '?limit=50&cursor=' + encodeURIComponent(messageCursor),
       )
-      if (selectedIdRef.current !== conversationKey(selected) || userIdRef.current !== userId) return
+      if (selectedIdRef.current !== selectedId || userIdRef.current !== userId) return
       setMessages((current) => mergeMessages(current, result.messages))
       setMessageCursor(result.nextCursor)
-      setMessagesFor({ userId: userId!, enquiryId: conversationKey(selected) })
+      setMessagesFor({ userId: userId!, enquiryId: selectedId })
       setMessageError('')
     } catch (err) {
-      if (selectedIdRef.current === selected.id && userIdRef.current === userId) {
+      prependPositionRef.current = null
+      if (selectedIdRef.current === selectedId && userIdRef.current === userId) {
         setMessageError(err instanceof Error ? err.message : 'Could not load earlier messages.')
       }
     } finally {
       setLoadingEarlier(false)
     }
   }
+
+  useEffect(() => {
+    const viewport = messageViewportRef.current
+    if (!viewport) return
+    if (prependPositionRef.current) {
+      const previous = prependPositionRef.current
+      prependPositionRef.current = null
+      if (previous.id === selectedId) {
+        viewport.scrollTop = previous.top + (viewport.scrollHeight - previous.height)
+        nearBottomRef.current = false
+      }
+      return
+    }
+    if (scrollToBottomRef.current) {
+      viewport.scrollTop = viewport.scrollHeight
+      nearBottomRef.current = true
+      scrollToBottomRef.current = false
+      setHasNewMessages(false)
+    }
+  }, [messages, messagesFor, selectedId])
 
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
