@@ -112,7 +112,7 @@ function CounterpartyAvatar({ name, photoUrl, size = 'md' }: { name: string; pho
 function timeLabel(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(date)
 }
 
 export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }) {
@@ -757,20 +757,67 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
                 </div>
               ) : null}
             </header>
-            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+            <div ref={messageViewportRef} onScroll={() => {
+              const viewport = messageViewportRef.current
+              if (!viewport) return
+              nearBottomRef.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 90
+              if (nearBottomRef.current) setHasNewMessages(false)
+            }} className="relative min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
               {messagesLoading ? <p className="text-sm text-muted-foreground">Loading conversation…</p> : null}
               {!messagesLoading && messageCursor ? <div className="flex justify-center"><Button type="button" variant="ghost" size="sm" onClick={() => void loadEarlierMessages()} disabled={loadingEarlier}>{loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}</Button></div> : null}
-              {!messagesLoading && messageError ? <p role="alert" className="text-sm text-destructive">{messageError}</p> : null}
-              {!messagesLoading && !messageError ? visibleMessages.map((message) => {
-                if (message.senderType === 'SYSTEM') {
-                  return <div key={message.id} className="flex justify-center"><div className="max-w-[92%] rounded-full border bg-background px-3 py-1.5 text-center text-xs text-muted-foreground"><span>{message.body}</span><span className="ml-2 text-[10px]">{timeLabel(message.createdAt)}</span></div></div>
-                }
-                const mine = selected.role === 'MERCHANT'
-                  ? message.senderType === 'MERCHANT'
-                  : message.senderType === 'SHOPPER'
-                return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[85%] rounded-lg px-3 py-2 ${mine ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'}`}><p className="whitespace-pre-wrap break-words text-sm">{message.body}</p><p className={`mt-1 text-[10px] ${mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{timeLabel(message.createdAt)}{mine && message.deliveryStatus === 'PENDING' ? <span className="ml-1 inline-flex items-center gap-1"><TelegramIcon className="size-3 text-[#229ED9]" /> Telegram delivery pending</span> : mine && message.deliveryStatus === 'FAILED' ? <span className="ml-1 inline-flex items-center gap-1"><TelegramIcon className="size-3 text-[#229ED9]" /> Telegram delivery failed</span> : ''}</p></div></div>
-              }) : null}
+              {!messagesLoading && messageError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive"><span>{messageError}</span><Button type="button" variant="link" size="sm" onClick={() => {
+                if (!selectedId) return
+                setMessagesFor(null)
+                void apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl(selectedId))
+                  .then((result) => {
+                    setMessages(result.messages)
+                    setMessageCursor(result.nextCursor ?? null)
+                    setMessagesFor({ userId: userId!, enquiryId: selectedId })
+                    setMessageError('')
+                  })
+                  .catch((err) => setMessageError(err instanceof Error ? err.message : 'Could not reload messages.'))
+              }}>Retry</Button></div> : null}
+              {!messagesLoading && !messageError ? (() => {
+                let previousDay = ''
+                return visibleMessages.map((message) => {
+                  const day = dayLabel(message.createdAt)
+                  const showDay = day !== previousDay
+                  previousDay = day
+                  if (message.senderType === 'SYSTEM') return <div key={message.id} className="space-y-2">
+                    {showDay ? <div className="flex justify-center"><span className="rounded-full bg-background px-2 py-1 text-[10px] text-muted-foreground">{day}</span></div> : null}
+                    <div className="flex justify-center"><div className="max-w-[92%] rounded-full border bg-background px-3 py-1.5 text-center text-xs text-muted-foreground"><span>{message.body}</span><span className="ml-2 text-[10px]">{timeLabel(message.createdAt)}</span></div></div>
+                  </div>
+                  const mine = selected.role === 'MERCHANT'
+                    ? message.senderType === 'MERCHANT'
+                    : message.senderType === 'SHOPPER'
+                  const deliveryLabel = selected.kind === 'WHOLESALE_APPLICATION' || selected.contactChannel === 'WEB'
+                    ? 'Saved on Mudaala'
+                    : message.deliveryStatus === 'PENDING'
+                      ? 'Telegram delivery pending'
+                      : message.deliveryStatus === 'FAILED'
+                        ? 'Telegram delivery failed'
+                        : 'Delivered on Telegram'
+                  return <div key={message.id} className="space-y-2" data-message-side={mine ? 'outgoing' : 'incoming'}>
+                    {showDay ? <div className="flex justify-center"><span className="rounded-full bg-background px-2 py-1 text-[10px] text-muted-foreground">{day}</span></div> : null}
+                    <div className={mine ? 'flex justify-end' : 'flex justify-start'}>
+                      <div className={mine ? 'max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-primary-foreground' : 'max-w-[85%] rounded-2xl rounded-bl-md bg-secondary px-3 py-2 text-foreground'}>
+                        <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
+                        <p className={mine ? 'mt-1 text-[10px] text-primary-foreground/70' : 'mt-1 text-[10px] text-muted-foreground'}>
+                          {timeLabel(message.createdAt)}
+                          {mine ? <span className="ml-2">{deliveryLabel}</span> : null}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                })
+              })() : null}
               {!messagesLoading && !messageError && visibleMessages.length === 0 ? <p className="text-sm text-muted-foreground">No messages in this conversation yet.</p> : null}
+              {hasNewMessages ? <div className="sticky bottom-1 flex justify-center"><Button type="button" size="sm" variant="secondary" className="rounded-full shadow-sm" onClick={() => {
+                const viewport = messageViewportRef.current
+                if (viewport) viewport.scrollTop = viewport.scrollHeight
+                setHasNewMessages(false)
+                nearBottomRef.current = true
+              }}><ArrowDown className="mr-1 size-3.5" aria-hidden /> New messages</Button></div> : null}
             </div>
             {selected.canSend ? <form onSubmit={sendMessage} className="border-t p-3">
               <div className="flex items-end gap-2"><Textarea value={draft} onChange={(event) => { setDraft(event.target.value); setDraftRequestId(window.crypto.randomUUID()) }} rows={2} maxLength={1200} placeholder={selected.kind === 'WHOLESALE_APPLICATION' ? 'Write about this supplier application…' : 'Write a reply…'} className="min-h-11 resize-y" /><Button type="submit" disabled={!draft.trim() || sending}>{sending ? 'Sending…' : 'Send reply'}</Button></div>
