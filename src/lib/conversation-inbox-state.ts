@@ -31,3 +31,17 @@ export async function restoreWholesaleInboxForIncoming(
     update: { archivedAt: null, deletedAt: null, unreadAt: receivedAt },
   })
 }
+
+export async function restoreWholesaleInboxForApplicationIncoming(
+  tx: Transaction,
+  applicationId: string,
+  recipientUserId: string,
+  receivedAt: Date = new Date(),
+): Promise<void> {
+  const conversation = await tx.wholesaleConversation.findUnique({
+    where: { applicationId },
+    select: { id: true },
+  })
+  if (!conversation) return
+  await restoreWholesaleInboxForIncoming(tx, conversation.id, recipientUserId, receivedAt)
+}
