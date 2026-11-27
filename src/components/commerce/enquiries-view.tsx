@@ -819,10 +819,16 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
                 nearBottomRef.current = true
               }}><ArrowDown className="mr-1 size-3.5" aria-hidden /> New messages</Button></div> : null}
             </div>
-            {selected.canSend ? <form onSubmit={sendMessage} className="border-t p-3">
-              <div className="flex items-end gap-2"><Textarea value={draft} onChange={(event) => { setDraft(event.target.value); setDraftRequestId(window.crypto.randomUUID()) }} rows={2} maxLength={1200} placeholder={selected.kind === 'WHOLESALE_APPLICATION' ? 'Write about this supplier application…' : 'Write a reply…'} className="min-h-11 resize-y" /><Button type="submit" disabled={!draft.trim() || sending}>{sending ? 'Sending…' : 'Send reply'}</Button></div>
-              <p className="mt-1 text-[11px] text-muted-foreground">Private to this retailer and supplier. Application decisions and agreed terms stay in Partnerships.</p>
-            </form> : <div className="border-t px-4 py-4 text-center text-xs text-muted-foreground">This conversation is read-only. Its history remains available to both parties.</div>}
+            {selected.canSend ? <form onSubmit={sendMessage} className="sticky bottom-0 shrink-0 border-t bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div className="flex items-end gap-2">
+                <Textarea value={draft} onChange={(event) => {
+                  const key = userId + '|' + selectedId
+                  setDrafts((current) => ({ ...current, [key]: { body: event.target.value, clientMessageId: window.crypto.randomUUID() } }))
+                }} rows={2} maxLength={1200} placeholder={selected.kind === 'WHOLESALE_APPLICATION' ? 'Write about this supplier application…' : 'Write a reply…'} className="min-h-11 max-h-36 resize-y" />
+                <Button type="submit" disabled={!draft.trim() || sending}>{sending ? 'Sending…' : 'Send reply'}</Button>
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">{selected.kind === 'WHOLESALE_APPLICATION' ? 'Private to this retailer and supplier. Application decisions and agreed terms stay in Partnerships.' : 'Your messages are private to you and this shop.'}</p>
+            </form> : <div className="shrink-0 border-t px-4 py-4 text-center text-xs text-muted-foreground">This conversation is read-only. Its history remains available to both parties.</div>}
           </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select a conversation</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'Choose a shop or supplier conversation to read and reply.' : 'Choose a customer or retailer conversation to read and reply.'}</p></div></div>}
         </div>
       </div>
