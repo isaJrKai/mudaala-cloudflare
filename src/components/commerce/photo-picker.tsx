@@ -64,22 +64,22 @@ async function preparePhoto(file: File): Promise<File> {
     canvas.height = Math.max(1, Math.round(height * scale))
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Could not prepare this photo. Please try again.')
+
+    // JPEG has no alpha channel, so flatten transparent PNGs onto white first
+    // (otherwise transparent pixels turn black).
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(drawSource, 0, 0, canvas.width, canvas.height)
 
-    // WebP is smaller, but not every browser/canvas implementation supports
-    // encoding it. Fall back to JPEG rather than blocking the entire upload.
-    const blob = await canvasToBlob(canvas, 'image/webp', 0.84)
-      .then((result) => result.type === 'image/webp' ? result : null)
-      .catch(() => null)
-      ?? await canvasToBlob(canvas, 'image/jpeg', 0.86)
+    // Always encode JPEG. Telegram only accepts JPEG for inline photo results,
+    // so WebP originals could never appear in the bot; every browser can encode
+    // JPEG, and at the 1200px cap above a photo stays far below Telegram's 5MB
+    // URL limit. The feed thumbnail below stays WebP because the bot never uses it.
+    const blob = await canvasToBlob(canvas, 'image/jpeg', 0.86)
+    if (blob.type !== 'image/jpeg') throw new Error('Could not prepare this photo. Please try again.')
 
     const stem = file.name.replace(/\.[^.]+$/, '') || 'photo'
-    const isJpeg = blob.type === 'image/jpeg'
-    const extension = isJpeg ? 'jpg' : 'webp'
-    return new File([blob], `${stem}.${extension}`, {
-      type: isJpeg ? 'image/jpeg' : 'image/webp',
-      lastModified: Date.now(),
-    })
+    return new File([blob], `${stem}.jpg`, { type: 'image/jpeg', lastModified: Date.now() })
   } finally {
     bitmap?.close()
     if (objectUrl) URL.revokeObjectURL(objectUrl)

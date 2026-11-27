@@ -6,6 +6,7 @@ import { replyToTelegramMerchant } from '@/lib/telegram-assistant'
 import { merchantKnowledgeAnswer } from '@/lib/telegram-merchant-kb'
 import { recordTelegramActivation } from '@/lib/telegram-merchant'
 import { telegramApiUrl } from '@/lib/telegram-api'
+import { CHAT_PHOTO_FORMATS, INLINE_PHOTO_FORMATS, telegramListingPhotoUrl } from '@/lib/telegram-listing-photo'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
 import { CATEGORY_KEYS } from '@/lib/constants'
 import { listingCreateSchema } from '@/lib/validation'
@@ -110,6 +111,20 @@ async function sendMessage(chatId: number, text: string, replyMarkup?: Record<st
   if (!response.ok) throw new Error('Telegram sendMessage failed with HTTP ' + response.status)
   const result = await response.json() as { ok?: boolean }
   if (!result.ok) throw new Error('Telegram rejected sendMessage')
+}
+
+async function sendPhoto(chatId: number, photoUrl: string, caption: string, replyMarkup?: Record<string, unknown>): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN
+  if (!token) throw new Error('Telegram bot is not configured')
+  const response = await fetch(telegramApiUrl(token, 'sendPhoto'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, photo: photoUrl, caption: caption.slice(0, 1024), ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
+    signal: AbortSignal.timeout(6000),
+  })
+  if (!response.ok) throw new Error('Telegram sendPhoto failed with HTTP ' + response.status)
+  const result = await response.json() as { ok?: boolean }
+  if (!result.ok) throw new Error('Telegram rejected sendPhoto')
 }
 
 async function setShopMenuButton(chatId: number): Promise<void> {
@@ -317,19 +332,42 @@ type ActiveListing = Awaited<ReturnType<typeof findActiveListings>>[number]
 // Telegram fetches inline-result images from its own servers, so give it an
 // absolute, HTTPS URL. Our upload paths are stored relative to the canonical
 // Mudaala origin; externally hosted photos must already be public HTTPS URLs.
-function listingPhotoUrl(item: ActiveListing): string | null {
-  let photos: unknown
-  try { photos = JSON.parse(item.photos) as unknown } catch { return null }
-  if (!Array.isArray(photos)) return null
-  const first = photos.find((photo): photo is string => typeof photo === 'string' && photo.length > 0 && photo.length <= 500)
-  if (!first) return null
-  try {
-    const url = new URL(first, 'https://mudaala.store')
-    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null
-    if (url.hostname === 'localhost' || url.hostname.endsWith('.localhost') || url.hostname.endsWith('.local')) return null
-    return url.toString()
-  } catch {
-    return null
+function listingSummaryText(item: ActiveListing): string {
+  const location = listingLocationText(item)
+  const shop = item.user.profile?.businessName
+  return item.title + '\n' + listingPriceText(item) + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
+}
+
+// Inline photo results are JPEG-only on Telegram's side, and Telegram rejects
+// the entire answer if one result is unusable, so only JPEG photos qualify.
+// Everything else stays discoverable as a text result.
+function inlineListingResult(item: ActiveListing, includePhoto: boolean): Record<string, unknown> {
+  const location = listingLocationText(item)
+  const shop = item.user.profile?.businessName
+  const url = listingUrl(item)
+  const description = [listingPriceText(item), location, shop].filter(Boolean).join(' · ').slice(0, 200)
+  const caption = listingSummaryText(item) + '\n\n' + url
+  const photoUrl = includePhoto ? telegramListingPhotoUrl(item.photos, INLINE_PHOTO_FORMATS) : null
+  const reply_markup = { inline_keyboard: [[{ text: 'View listing', url }]] }
+  if (photoUrl) {
+    return {
+      type: 'photo',
+      id: item.id.slice(0, 64),
+      photo_url: photoUrl,
+      thumbnail_url: photoUrl,
+      title: item.title.slice(0, 100),
+      description,
+      caption: caption.slice(0, 1024),
+      reply_markup,
+    }
+  }
+  return {
+    type: 'article',
+    id: item.id.slice(0, 64),
+    title: item.title.slice(0, 100),
+    description,
+    input_message_content: { message_text: caption },
+    reply_markup,
   }
 }
 
@@ -388,38 +426,20 @@ async function handleInlineQuery(inlineQuery: TelegramInlineQuery): Promise<void
     return
   }
   const listings = await findActiveListings(terms, 10)
-  const results = listings.map((item) => {
-    const location = listingLocationText(item)
-    const shop = item.user.profile?.businessName
-    const url = listingUrl(item)
-    const price = listingPriceText(item)
-    const description = [price, location, shop].filter(Boolean).join(' · ').slice(0, 200)
-    const caption = item.title + '\n' + price + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '') + '\n\n' + url
-    const photoUrl = listingPhotoUrl(item)
-    if (photoUrl) {
-      return {
-        type: 'photo',
-        id: item.id.slice(0, 64),
-        photo_url: photoUrl,
-        thumbnail_url: photoUrl,
-        title: item.title.slice(0, 100),
-        description,
-        caption: caption.slice(0, 1024),
-        reply_markup: { inline_keyboard: [[{ text: 'View listing', url }]] },
-      }
-    }
-    // Listings without a usable public HTTPS photo remain discoverable.
-    return {
-      type: 'article',
-      id: item.id.slice(0, 64),
-      title: item.title.slice(0, 100),
-      description,
-      input_message_content: { message_text: caption },
-      reply_markup: { inline_keyboard: [[{ text: 'View listing', url }]] },
-    }
-  })
-  await answerInlineQuery(inlineQueryId, results, query ? 30 : 60)
+  const cacheTime = query ? 30 : 60
+  const results = listings.map((item) => inlineListingResult(item, true))
+  try {
+    await answerInlineQuery(inlineQueryId, results, cacheTime)
+  } catch (error) {
+    if (!results.some((result) => result.type === 'photo')) throw error
+    // A photo Telegram cannot fetch (too large, host unreachable) rejects the
+    // whole answer. Retry once as text so the person still gets results.
+    console.error('[telegram-inline] photo results rejected, retrying as text', error instanceof Error ? error.message : 'unknown')
+    await answerInlineQuery(inlineQueryId, listings.map((item) => inlineListingResult(item, false)), cacheTime)
+  }
 }
+
+const MAX_SEARCH_PHOTO_CARDS = 3
 
 async function searchListings(chatId: number, rawQuery: string): Promise<void> {
   const query = rawQuery.trim().slice(0, 120)
@@ -442,17 +462,34 @@ async function searchListings(chatId: number, rawQuery: string): Promise<void> {
     await sendMessage(chatId, 'I could not find an active Mudaala listing matching “' + query + '”. Try fewer or different words. You can also browse at https://mudaala.store.')
     return
   }
-  const lines = listings.map((item, index) => {
-    const location = listingLocationText(item)
-    const shop = item.user.profile?.businessName
-    return (index + 1) + '. ' + item.title + '\n' + listingPriceText(item) + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
-  })
-  const inline_keyboard: Array<Array<Record<string, string>>> = listings.map((item) => [{
+  // Photo cards first (best effort). A failure falls back to the text list, and
+  // the first failure stops further attempts so a bad media host cannot stall search.
+  const withPhotoCard = new Set<string>()
+  for (const item of listings) {
+    if (withPhotoCard.size >= MAX_SEARCH_PHOTO_CARDS) break
+    const photoUrl = telegramListingPhotoUrl(item.photos, CHAT_PHOTO_FORMATS)
+    if (!photoUrl) continue
+    try {
+      await sendPhoto(chatId, photoUrl, listingSummaryText(item), { inline_keyboard: [[{ text: 'View listing', url: listingUrl(item) }]] })
+      withPhotoCard.add(item.id)
+    } catch (error) {
+      console.error('[telegram-search] photo card failed', error instanceof Error ? error.message : 'unknown')
+      break
+    }
+  }
+  const textListings = listings.filter((item) => !withPhotoCard.has(item.id))
+  const inline_keyboard: Array<Array<Record<string, string>>> = textListings.map((item) => [{
     text: 'View ' + item.title.slice(0, 32),
     url: listingUrl(item),
   }])
   inline_keyboard.push([{ text: 'Main menu', callback_data: 'menu:home' }])
-  await sendMessage(chatId, 'Active Mudaala listings for “' + query + '”:\n\n' + lines.join('\n\n') + '\n\nOpen a listing to see its details and contact the seller.', { inline_keyboard })
+  if (!textListings.length) {
+    await sendMessage(chatId, 'That is everything I found for “' + query + '”. Open a listing to see its details and contact the seller.', { inline_keyboard })
+    return
+  }
+  const lines = textListings.map((item, index) => (index + 1) + '. ' + listingSummaryText(item))
+  const heading = withPhotoCard.size ? 'More active Mudaala listings for “' : 'Active Mudaala listings for “'
+  await sendMessage(chatId, heading + query + '”:\n\n' + lines.join('\n\n') + '\n\nOpen a listing to see its details and contact the seller.', { inline_keyboard })
 }
 
 
