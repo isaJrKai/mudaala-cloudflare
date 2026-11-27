@@ -54,6 +54,9 @@ jobs:
       - name: Test marketplace content policy
         run: npm run test:content-policy
 
+      - name: Test WhatsApp webhook security helpers
+        run: npm run test:whatsapp
+
       - name: Test standalone showroom template catalogue
         run: npm run test:showroom-templates
 
