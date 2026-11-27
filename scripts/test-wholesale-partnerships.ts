@@ -219,8 +219,11 @@ async function run() {
 
   const wholesalerInbox = await requestJson('/api/conversations?limit=40', {}, wholesaler.token)
   assertStatus(wholesalerInbox.status, 200, 'wholesaler can view their unified Conversations inbox')
-  const wholesalerThread = wholesalerInbox.body.conversations.find((item: { id: string; kind: string }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
+  const wholesalerThread = wholesalerInbox.body.conversations.find((item: { id: string; kind: string; isUnread: boolean }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
   assert.ok(wholesalerThread, 'wholesaler sees an application under their own programme')
+  assert.equal(wholesalerThread.isUnread, true, 'new retailer application appears unread for the wholesaler')
+  const newApplicationUnread = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(newApplicationUnread.body.conversations.some((item: { id: string }) => item.id === applicationId), 'application submission is included in the supplier unread inbox')
   assert.equal(wholesalerThread.contextRole, 'WHOLESALER', 'wholesaler is identified as the supplier side')
   assert.equal(wholesalerThread.shopName, 'Wholesale test retailer shop ' + suffix, 'wholesaler sees the applying retailer business identity')
   const outsiderInbox = await requestJson('/api/conversations?limit=40', {}, outsider.token)
@@ -475,6 +478,8 @@ async function run() {
   const threadTextAfterDecision = JSON.stringify(threadAfterDecision.body)
   assert.equal(threadTextAfterDecision.includes('PRIVATE INTERNAL REVIEW NOTE'), false, 'internal reviewer notes never enter the retailer conversation')
   assert.ok(threadAfterDecision.body.messages.some((item: { senderType: string; body: string }) => item.senderType === 'SYSTEM' && item.body.includes('approved with conditions')), 'public supplier decisions are visible in the conversation timeline')
+  const retailerUnreadAfterDecision = await requestJson('/api/conversations?limit=40&filter=unread', {}, retailer.token)
+  assert.ok(retailerUnreadAfterDecision.body.conversations.some((item: { id: string }) => item.id === applicationId), 'public supplier decisions mark the retailer inbox unread')
 
   const retailerHome = await requestJson('/api/my/retailer-applications', {}, retailer.token)
   assertStatus(retailerHome.status, 200, 'retailer can view their own application status')
@@ -515,6 +520,8 @@ async function run() {
   assertStatus(acceptance.status, 200, 'retailer explicitly accepts the proposed wholesale terms')
   assert.equal(acceptance.body.partnership.status, 'CONDITIONAL', 'accepted conditional offer activates only its approved product scope')
   assert.ok(acceptance.body.partnership.acceptedTermsAt, 'retailer acceptance timestamp is recorded')
+  const wholesalerUnreadAfterAcceptance = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(wholesalerUnreadAfterAcceptance.body.conversations.some((item: { id: string }) => item.id === applicationId), 'retailer terms acceptance marks the supplier inbox unread')
 
   const duplicateAfterApproval = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id) + '/applications', {
     method: 'POST',
