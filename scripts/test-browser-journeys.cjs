@@ -434,7 +434,7 @@ async function verifyNotificationButtons(browser) {
     // Clear is destructive only after its confirmation, and removes the full history.
     const clearButton = page.getByRole('button', { name: 'Clear all alerts', exact: true });
     await clearButton.click();
-    const clearDialog = page.getByRole('dialog');
+    const clearDialog = page.getByRole('alertdialog');
     await clearDialog.waitFor({ state: 'visible', timeout });
     const clearResponsePromise = page.waitForResponse((response) => response.request().method() === 'DELETE' && new URL(response.url()).pathname === '/api/notifications', { timeout });
     await clearDialog.getByRole('button', { name: 'Clear alerts', exact: true }).click();
