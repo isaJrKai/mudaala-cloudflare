@@ -15,9 +15,14 @@ export const CHAT_PHOTO_FORMATS = ['jpg', 'jpeg', 'png'] as const
 /**
  * First photo in the listing's JSON photo array that is an absolute public
  * HTTPS URL in one of `formats`, or null. Relative upload paths resolve against
- * the canonical Mudaala origin.
+ * the canonical Mudaala origin. Unsupported formats can be converted to JPEG
+ * by the callback (used only for Mudaala-owned public storage objects).
  */
-export function telegramListingPhotoUrl(photosJson: string, formats: readonly string[]): string | null {
+export function telegramListingPhotoUrl(
+  photosJson: string,
+  formats: readonly string[],
+  convert?: (absoluteUrl: string) => string | null,
+): string | null {
   let photos: unknown
   try { photos = JSON.parse(photosJson) as unknown } catch { return null }
   if (!Array.isArray(photos)) return null
@@ -28,8 +33,9 @@ export function telegramListingPhotoUrl(photosJson: string, formats: readonly st
       if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) continue
       if (url.hostname === 'localhost' || url.hostname.endsWith('.localhost') || url.hostname.endsWith('.local')) continue
       const extension = /\.([a-z0-9]+)$/i.exec(url.pathname)?.[1]?.toLowerCase()
-      if (!extension || !formats.includes(extension)) continue
-      return url.toString()
+      if (extension && formats.includes(extension)) return url.toString()
+      const converted = convert?.(url.toString())
+      if (converted) return converted
     } catch {
       continue
     }
