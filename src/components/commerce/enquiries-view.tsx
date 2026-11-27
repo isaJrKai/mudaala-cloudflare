@@ -166,52 +166,71 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     userIdRef.current = userId
   }, [selectedId, userId])
 
-  // Load the current account inbox. State updates happen in the asynchronous
-  // response callback, and stale responses are discarded after account changes.
+  // First-page loads respond to search and filters; periodic refreshes merge into
+  // already loaded pages rather than replacing older conversations.
   useEffect(() => {
     if (!userId) return
     let cancelled = false
-    apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>('/api/conversations?limit=40')
+    const requestId = ++requestSequenceRef.current
+    loadedOlderRef.current = false
+    setNextCursor(null)
+    if (loadedForUserId !== userId) {
+      setItems([])
+      itemsRef.current = []
+    }
+    setRefreshing(true)
+    apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(conversationsUrl(filter, searchTerm))
       .then((result) => {
-        if (cancelled) return
-        const accountItems = shopperOnly ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER') : result.conversations
-        setNextCursor(result.nextCursor)
+        if (cancelled || requestId !== requestSequenceRef.current) return
+        const accountItems = shopperOnly
+          ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
+          : result.conversations
+        itemsRef.current = accountItems
         setItems(accountItems)
-        setSelectedId((current) => current && accountItems.some((item) => item.id === current)
+        setNextCursor(result.nextCursor)
+        setSelectedId((current) => current && accountItems.some((item) => conversationKey(item) === current)
           ? current
-          : accountItems[0]?.id ?? null)
+          : accountItems[0] ? conversationKey(accountItems[0]) : null)
         setError('')
         setLoadedForUserId(userId)
       })
       .catch((err) => {
-        if (cancelled) return
+        if (cancelled || requestId !== requestSequenceRef.current) return
         setItems([])
+        itemsRef.current = []
         setSelectedId(null)
         setError(err instanceof Error ? err.message : 'Could not load enquiries.')
         setLoadedForUserId(userId)
       })
+      .finally(() => {
+        if (!cancelled && requestId === requestSequenceRef.current) setRefreshing(false)
+      })
     return () => { cancelled = true }
-  }, [userId, shopperOnly])
+  }, [userId, shopperOnly, filter, searchTerm])
 
   const refresh = useCallback(async () => {
     if (!userId) return
     setRefreshing(true)
     setError('')
     try {
-      const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>('/api/conversations?limit=40')
-      const accountItems = shopperOnly ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER') : result.conversations
-      setNextCursor(result.nextCursor)
-      setItems(accountItems)
-      setSelectedId((current) => current && accountItems.some((item) => item.id === current)
+      const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(conversationsUrl(filter, searchTerm))
+      const accountItems = shopperOnly
+        ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
+        : result.conversations
+      const merged = mergeInbox(itemsRef.current, accountItems)
+      itemsRef.current = merged
+      setItems(merged)
+      setSelectedId((current) => current && merged.some((item) => conversationKey(item) === current)
         ? current
-        : accountItems[0]?.id ?? null)
+        : merged[0] ? conversationKey(merged[0]) : null)
+      if (!loadedOlderRef.current) setNextCursor(result.nextCursor)
       setLoadedForUserId(userId)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load enquiries.')
     } finally {
       setRefreshing(false)
     }
-  }, [userId, shopperOnly])
+  }, [userId, shopperOnly, filter, searchTerm])
 
   const loadMore = useCallback(async () => {
     if (!userId || !nextCursor || loadingMore) return
