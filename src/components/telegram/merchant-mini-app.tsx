@@ -387,7 +387,7 @@ export function TelegramMerchantMiniApp() {
               <div><p className="text-sm font-semibold">Your Mudaala shop</p><p className="text-[10px] text-muted-foreground">Buy and sell near you</p></div>
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => go('/#/browse')} className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold text-primary">Discover <ArrowUpRight className="size-3.5" /></button>
+              <button type="button" onClick={() => go('/#/browse')} className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold text-primary">Browse <ArrowUpRight className="size-3.5" /></button>
               {!loading && !onboarding && !error ? <button type="button" onClick={() => void loadShop()} disabled={refreshing} aria-label="Refresh shop" className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-primary disabled:opacity-50"><RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} /></button> : null}
             </div>
           </header>
