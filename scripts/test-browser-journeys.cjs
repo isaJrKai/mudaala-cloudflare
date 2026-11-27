@@ -282,13 +282,6 @@ async function verifyNotificationButtons(browser) {
     const dismiss = await createFixture('DISMISS');
     const complete = await createFixture('COMPLETE', { actionUrl: '/#/publish', actionLabel: 'Open completion test' });
     const retry = await createFixture('PUSH_RETRY_SETUP');
-    await prisma.notification.createMany({
-      data: Array.from({ length: 55 }, (_, index) => ({
-        userId, type: 'NOTIFICATION_BUTTON_PAGINATION', category: 'SOCIAL',
-        title: prefix + 'PAGINATION_' + index, body: 'Disposable older notification.',
-        actionUrl: '/#/publish', actionLabel: 'Open pagination item',
-      })),
-    });
 
     await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
     const setupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
@@ -298,6 +291,12 @@ async function verifyNotificationButtons(browser) {
       if (await later.isVisible().catch(() => false)) await later.click();
       await setupDialog.waitFor({ state: 'hidden', timeout }).catch(() => undefined);
     }
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+
+    const backButton = page.getByRole('button', { name: /Back/ });
+    await backButton.click();
+    await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
 
     // The test environment deliberately has no VAPID keys. Verify the recovery
@@ -406,6 +405,20 @@ async function verifyNotificationButtons(browser) {
     if (!(await readAllResponsePromise).ok()) throw new Error('Read all button API request failed.');
     const unreadAfterReadAll = await prisma.notification.count({ where: { userId, read: false } });
     if (unreadAfterReadAll !== 0) throw new Error('Read all left ' + unreadAfterReadAll + ' unread notifications.');
+
+    // Create the pagination fixture only after testing the named action cards,
+    // so the newest 55 rows cannot push those controls off the first page.
+    await prisma.notification.createMany({
+      data: Array.from({ length: 55 }, (_, index) => ({
+        userId, type: 'NOTIFICATION_BUTTON_PAGINATION', category: 'SOCIAL',
+        title: prefix + 'PAGINATION_' + index, body: 'Disposable older notification.',
+        read: true,
+        actionUrl: '/#/publish', actionLabel: 'Open pagination item',
+      })),
+    });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('tab', { name: /Action needed/ }).click();
 
     // Load older notifications is a real cursor request and appends results once.
     const beforeLoadMore = await page.locator('article').count();
