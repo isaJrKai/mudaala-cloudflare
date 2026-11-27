@@ -747,7 +747,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
                   {selected.kind === 'PRODUCT_ENQUIRY' ? <>
                     <p className="text-xs font-medium">Later follow-up permission</p>
                     {selected.role === 'SHOPPER' ? <>
-                      <p className="text-xs leading-relaxed text-muted-foreground">This allows the shop to contact you later about this enquiry. It does not control ordinary replies while the enquiry is open, and it is not permission for unrelated promotions.</p>
+                      <p className="text-xs leading-relaxed text-muted-foreground">This records whether you would permit a later, enquiry-specific follow-up. Mudaala does not send automatic check-ins in this release. It does not control ordinary replies while the enquiry is open and is not permission for unrelated promotions.</p>
                       <p className="text-xs">{selected.followUpConsentAt ? 'You have allowed a later follow-up.' : 'You have not allowed a later follow-up.'}</p>
                       {selected.status === 'OPEN'
                         ? <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => void updateFollowUpConsent(selected)} disabled={consentSaving}>{consentSaving ? 'Saving…' : selected.followUpConsentAt ? 'Turn off follow-ups' : 'Allow one later follow-up'}</Button>
