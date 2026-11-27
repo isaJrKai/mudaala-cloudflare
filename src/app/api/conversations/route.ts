@@ -173,6 +173,9 @@ export async function GET(request: Request) {
         contextLabel: 'Product enquiry',
         listing: { id: item.listingId, title: item.listingTitle, status: item.listingStatus },
         shopName: item.shopName || 'Mudaala shop',
+        counterpart: isShopper
+          ? { id: item.merchantId, name: item.shopName?.trim() || 'Mudaala shop', photoUrl: item.shopPhotoUrl, profileHref: `#/shop/${encodeURIComponent(item.merchantId)}`, profileType: 'SHOP' as const }
+          : { id: item.shopperId, name: item.shopperShopName?.trim() || item.shopperName || 'Customer', photoUrl: item.shopperPhotoUrl, profileHref: item.shopperShopName ? `#/shop/${encodeURIComponent(item.shopperId ?? '')}` : null, profileType: item.shopperShopName ? 'SHOP' as const : 'MEMBER' as const },
         sellerPhone: isShopper ? item.sellerPhone : null,
         followUpConsentAt: item.followUpConsentAt,
         lastMessage: item.messageBody === null ? null : {
@@ -232,6 +235,9 @@ export async function GET(request: Request) {
         contextLabel: application.partnership ? 'Wholesale partnership' : 'Retailer application',
         listing: { id: application.id, title: application.programme.title, status: application.status },
         shopName: otherPartyName,
+        counterpart: role === 'RETAILER'
+          ? { id: application.programme.wholesaler.id, name: otherPartyName, photoUrl: application.programme.wholesaler.profile?.photoUrl ?? null, profileHref: `#/shop/${encodeURIComponent(application.programme.wholesaler.id)}`, profileType: 'SHOP' as const }
+          : { id: application.retailerId, name: otherPartyName, photoUrl: application.retailer.profile?.photoUrl ?? null, profileHref: application.retailer.profile?.businessName ? `#/shop/${encodeURIComponent(application.retailerId)}` : null, profileType: application.retailer.profile?.businessName ? 'SHOP' as const : 'MEMBER' as const },
         sellerPhone: null,
         followUpConsentAt: null,
         lastMessage,
