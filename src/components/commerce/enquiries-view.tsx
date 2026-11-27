@@ -583,8 +583,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
 
       {loadedForUserId === userId && error ? <p role="alert" className="rounded-md border border-destructive/30 px-3 py-2 text-sm text-destructive">{error}</p> : null}
 
-      <div className="grid min-h-[460px] overflow-hidden rounded-lg border bg-card md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.6fr)]">
-        <aside className={`min-w-0 border-b md:border-b-0 md:border-r ${mobilePane === 'conversation' ? 'hidden md:block' : 'block'}`}>
+      <div className="grid h-[min(78dvh,820px)] min-h-[560px] overflow-hidden rounded-lg border bg-card md:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.6fr)]">
+        <aside className={`flex min-h-0 min-w-0 flex-col border-b md:border-b-0 md:border-r ${mobilePane === 'conversation' ? 'hidden md:flex' : 'flex'}`}>
           <div className="shrink-0 space-y-3 border-b px-3 py-3">
             <p className="text-sm font-semibold">Inbox <span className="ml-1 text-muted-foreground">({visibleItems.length})</span></p>
             <form onSubmit={(event) => {
@@ -619,7 +619,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
           </div>
           {loading && visibleItems.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Loading enquiries…</p> : null}
           {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No conversations yet</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'When you contact a shop or supplier, the conversation will appear here.' : 'Customer enquiries and retailer applications will appear here.'}</p></div> : null}
-          <div className="max-h-[520px] overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {visibleItems.map((item) => {
               const key = conversationKey(item)
               return (
@@ -666,7 +666,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
           {nextCursor ? <div className="border-t p-3"><Button type="button" variant="outline" size="sm" className="w-full" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load older conversations'}</Button></div> : null}
         </aside>
 
-        <div className={`min-w-0 flex min-h-[460px] flex-col ${mobilePane === 'inbox' ? 'hidden md:flex' : 'flex'}`}>
+        <div className={`min-h-0 min-w-0 flex-col ${mobilePane === 'inbox' ? 'hidden md:flex' : 'flex'}`}>
           {selected ? <>
             <header className="border-b px-4 py-3">
               <div className="mb-2 flex items-center gap-2 md:hidden">
