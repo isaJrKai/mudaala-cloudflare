@@ -1270,6 +1270,15 @@ jobs:
         env:
           APP_URL: http://localhost:3000
 
+      - name: Verify notification buttons end to end in a mobile browser
+        run: node scripts/test-notification-buttons-browser.cjs
+        env:
+          APP_URL: http://localhost:3000
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
+      - name: Validate dependency-free service worker syntax
+        run: node --check public/sw.js
 
       - name: Check Browse for horizontal overflow on mobile viewports
         run: node scripts/test-mobile-viewport.cjs
