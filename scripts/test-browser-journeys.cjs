@@ -454,6 +454,14 @@ async function verifyNotificationButtons(browser) {
     await clearButton.click();
     const clearDialog = page.getByRole('alertdialog');
     await clearDialog.waitFor({ state: 'visible', timeout });
+    const rowsBeforeCancel = await prisma.notification.count({ where: { userId } });
+    await clearDialog.getByRole('button', { name: 'Keep them', exact: true }).click();
+    await clearDialog.waitFor({ state: 'hidden', timeout });
+    const rowsAfterCancel = await prisma.notification.count({ where: { userId } });
+    if (rowsAfterCancel !== rowsBeforeCancel) throw new Error('Keep them confirmation unexpectedly deleted notifications.');
+
+    await clearButton.click();
+    await clearDialog.waitFor({ state: 'visible', timeout });
     const clearResponsePromise = page.waitForResponse((response) => response.request().method() === 'DELETE' && new URL(response.url()).pathname === '/api/notifications', { timeout });
     await clearDialog.getByRole('button', { name: 'Clear alerts', exact: true }).click();
     const clearResponse = await clearResponsePromise;
