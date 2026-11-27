@@ -12,6 +12,7 @@ const HomeDashboard = lazy(() => import('./home-view').then((module) => ({ defau
 const ListingDetail = lazy(() => import('./listing-detail').then((module) => ({ default: module.ListingDetail })))
 const RecentlyAddedView = lazy(() => import('./recently-added-view').then((module) => ({ default: module.RecentlyAddedView })))
 const ShopView = lazy(() => import('./shop-view').then((module) => ({ default: module.ShopView })))
+const MemberProfileView = lazy(() => import('./member-profile-view').then((module) => ({ default: module.MemberProfileView })))
 const BasketView = lazy(() => import('./basket-view').then((module) => ({ default: module.BasketView })))
 const PublishForm = lazy(() => import('./publish-form').then((module) => ({ default: module.PublishForm })))
 const EditListingForm = lazy(() => import('./publish-form').then((module) => ({ default: module.EditListingForm })))
@@ -79,6 +80,8 @@ function CurrentViewContent() {
           <Suspense fallback={<ViewLoading />}><ShopFollowBar shopId={view.id} /></Suspense>
         </div>
       ) : <ListingsBrowse />
+    case 'member':
+      return view.id ? <Suspense fallback={<ViewLoading label="Loading member profile..." />}><MemberProfileView key={view.id} id={view.id} /></Suspense> : <ListingsBrowse />
     case 'basket':
       return <Suspense fallback={<ViewLoading label="Loading basket..." />}><BasketView /></Suspense>
     case 'publish':

@@ -21,6 +21,7 @@ type Enquiry = {
   canSend: boolean
   listing: { id: string; title: string; status: string }
   shopName: string
+  counterpart: { id: string | null; name: string; photoUrl: string | null; profileHref: string | null; profileType: 'SHOP' | 'MEMBER' }
   sellerPhone: string | null
   lastMessage: { body: string; senderType: string; createdAt: string; deliveryStatus: string } | null
   lastMessageAt: string
@@ -45,6 +46,19 @@ function mergeMessages(current: EnquiryMessage[], incoming: EnquiryMessage[]): E
     if (b.senderType === 'SYSTEM' && a.senderType !== 'SYSTEM') return 1
     return a.id.localeCompare(b.id)
   })
+}
+
+function initials(name: string): string {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'M'
+}
+
+function CounterpartyAvatar({ name, photoUrl, size = 'md' }: { name: string; photoUrl: string | null; size?: 'sm' | 'md' | 'lg' }) {
+  const dimensions = size === 'sm' ? 'size-9 text-xs' : size === 'lg' ? 'size-12 text-base' : 'size-10 text-sm'
+  return (
+    <span className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary font-semibold text-muted-foreground ${dimensions}`} aria-hidden="true">
+      {photoUrl ? <img src={photoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" /> : initials(name)}
+    </span>
+  )
 }
 
 function timeLabel(value: string): string {
@@ -297,7 +311,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
           <div className="max-h-[520px] overflow-y-auto">
             {visibleItems.map((item) => (
               <button key={item.id} type="button" onClick={() => { setSelectedId(item.id); setMobilePane('conversation') }} className={`block w-full border-b px-4 py-3 text-left transition-colors hover:bg-secondary/60 ${selectedId === item.id ? 'bg-secondary' : ''}`}>
-                <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{item.kind === 'PRODUCT_ENQUIRY' && item.role === 'MERCHANT' ? 'Customer' : item.shopName || 'Shop'}</span><span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span></span>
+                <span className="flex min-w-0 items-center gap-3"><CounterpartyAvatar name={item.counterpart.name} photoUrl={item.counterpart.photoUrl} size="sm" /><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{item.counterpart.name}</span><span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel(item.lastMessageAt)}</span></span><span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.counterpart.profileType === 'SHOP' ? 'Mudaala shop' : 'Mudaala member'}</span></span></span>
                 <span className="mt-1 block truncate text-xs text-muted-foreground">{item.contextLabel} · {item.listing.title}</span>
                 <span className="mt-1 block truncate text-xs text-muted-foreground">{item.lastMessage?.body ?? (item.kind === 'WHOLESALE_APPLICATION' ? 'Application activity' : 'New enquiry')}</span>
               </button>
@@ -312,8 +326,15 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               <div className="mb-2 flex items-center gap-2 md:hidden">
                 <Button type="button" size="sm" variant="ghost" className="-ml-2 h-8 px-2" onClick={() => setMobilePane('inbox')}>← Back to inbox</Button>
               </div>
-              <p className="text-sm font-semibold">{selected.listing.title}</p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{selected.contextLabel} · {selected.kind === 'WHOLESALE_APPLICATION' || selected.role === 'SHOPPER' ? 'with ' + selected.shopName : 'Customer'} · {selected.status.toLowerCase()}</p>{selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'SHOPPER' && selected.sellerPhone ? <Button asChild size="sm" variant="outline" className="h-8 gap-1.5"><a href={telLink(selected.sellerPhone)} aria-label={`Call ${selected.shopName} at ${formatPhonePretty(selected.sellerPhone)}`}><Phone className="size-3.5" aria-hidden /> Call shop</a></Button> : null}</div>
+              <div className="flex items-center gap-3">
+                {selected.counterpart.profileHref ? <a href={selected.counterpart.profileHref} aria-label={`View ${selected.counterpart.name} profile`} className="rounded-full outline-offset-2 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><CounterpartyAvatar name={selected.counterpart.name} photoUrl={selected.counterpart.photoUrl} size="lg" /></a> : <CounterpartyAvatar name={selected.counterpart.name} photoUrl={selected.counterpart.photoUrl} size="lg" />}
+                <div className="min-w-0 flex-1">
+                  {selected.counterpart.profileHref ? <a href={selected.counterpart.profileHref} className="truncate text-sm font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{selected.counterpart.name}</a> : <p className="truncate text-sm font-semibold">{selected.counterpart.name}</p>}
+                  <p className="text-xs text-muted-foreground">{selected.counterpart.profileType === 'SHOP' ? 'View member & shop profile' : 'View member profile'}</p>
+                </div>
+              </div>
+              <p className="mt-3 text-sm font-semibold">{selected.listing.title}</p>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{selected.contextLabel} · {selected.status.toLowerCase()}</p>{selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'SHOPPER' && selected.sellerPhone ? <Button asChild size="sm" variant="outline" className="h-8 gap-1.5"><a href={telLink(selected.sellerPhone)} aria-label={`Call ${selected.shopName} at ${formatPhonePretty(selected.sellerPhone)}`}><Phone className="size-3.5" aria-hidden /> Call shop</a></Button> : null}</div>
               {selected.kind === 'WHOLESALE_APPLICATION' ? <button type="button" className="mt-2 text-xs font-medium text-primary hover:underline" onClick={() => navigate({ name: 'partnerships' })}>View partnership details</button> : null}
               {selected.kind === 'PRODUCT_ENQUIRY' && selected.role === 'SHOPPER' ? <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">Allow seller to send a later follow-up?</span><Button size="sm" variant={selected.followUpConsentAt ? 'outline' : 'secondary'} onClick={async () => { try { const result = await apiFetch<{ followUpConsentAt: string | null }>(`/api/enquiries/${encodeURIComponent(selected.id)}/follow-up-consent`, { method: 'PATCH', body: JSON.stringify({ consent: !selected.followUpConsentAt }) }); setItems((current) => current.map((item) => item.id === selected.id ? { ...item, followUpConsentAt: result.followUpConsentAt } : item)) } catch (err) { setError(err instanceof Error ? err.message : 'Could not update consent.') } }}>{selected.followUpConsentAt ? 'Turn off follow-ups' : 'Allow follow-up'}</Button></div> : null}
             </header>

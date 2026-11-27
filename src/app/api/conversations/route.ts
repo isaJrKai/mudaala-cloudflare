@@ -20,6 +20,11 @@ type ProductInboxRow = {
   listingStatus: string
   sellerPhone: string
   shopName: string | null
+  shopPhotoUrl: string | null
+  shopperName: string | null
+  shopperPhotoUrl: string | null
+  shopperShopName: string | null
+  shopperShopPhotoUrl: string | null
   messageBody: string | null
   messageSenderType: string | null
   messageCreatedAt: Date | null
@@ -70,7 +75,8 @@ export async function GET(request: Request) {
       SELECT
         e."id", e."status", e."followUpConsentAt", e."merchantId", e."shopperId",
         e."listingId", l."title" AS "listingTitle", l."status" AS "listingStatus",
-        l."contactPhone" AS "sellerPhone", bp."businessName" AS "shopName",
+        l."contactPhone" AS "sellerPhone", bp."businessName" AS "shopName", bp."photoUrl" AS "shopPhotoUrl",
+        shopper."name" AS "shopperName", shopperProfile."photoUrl" AS "shopperPhotoUrl",\n        shopperProfile."businessName" AS "shopperShopName", shopperProfile."photoUrl" AS "shopperShopPhotoUrl",
         latest."body" AS "messageBody", latest."senderType" AS "messageSenderType",
         latest."createdAt" AS "messageCreatedAt",
         latest."deliveryStatus" AS "messageDeliveryStatus", e."lastMessageAt"
@@ -78,6 +84,8 @@ export async function GET(request: Request) {
       INNER JOIN "Listing" l ON l."id" = e."listingId"
       INNER JOIN "User" merchant ON merchant."id" = e."merchantId"
       LEFT JOIN "BusinessProfile" bp ON bp."userId" = merchant."id"
+      LEFT JOIN "User" shopper ON shopper."id" = e."shopperId"
+      LEFT JOIN "BusinessProfile" shopperProfile ON shopperProfile."userId" = shopper."id"
       LEFT JOIN LATERAL (
         SELECT m."body", m."senderType", m."createdAt", m."deliveryStatus"
         FROM "EnquiryMessage" m
@@ -125,13 +133,13 @@ export async function GET(request: Request) {
             status: true,
             retailerId: true,
             businessNameSnapshot: true,
-            retailer: { select: { name: true, profile: { select: { businessName: true } } } },
+            retailer: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true } } } },
             programme: {
               select: {
                 id: true,
                 title: true,
                 wholesalerId: true,
-                wholesaler: { select: { name: true, profile: { select: { businessName: true } } } },
+                wholesaler: { select: { id: true, name: true, profile: { select: { businessName: true, photoUrl: true } } } },
               },
             },
             partnership: { select: { status: true } },
@@ -165,6 +173,9 @@ export async function GET(request: Request) {
         contextLabel: 'Product enquiry',
         listing: { id: item.listingId, title: item.listingTitle, status: item.listingStatus },
         shopName: item.shopName || 'Mudaala shop',
+        counterpart: isShopper
+          ? { id: item.merchantId, name: item.shopName?.trim() || 'Mudaala shop', photoUrl: item.shopPhotoUrl, profileHref: `#/member/${encodeURIComponent(item.merchantId)}`, profileType: 'SHOP' as const }
+          : { id: item.shopperId, name: item.shopperShopName?.trim() || item.shopperName || 'Customer', photoUrl: item.shopperPhotoUrl, profileHref: item.shopperId ? `#/member/${encodeURIComponent(item.shopperId)}` : null, profileType: item.shopperShopName ? 'SHOP' as const : 'MEMBER' as const },
         sellerPhone: isShopper ? item.sellerPhone : null,
         followUpConsentAt: item.followUpConsentAt,
         lastMessage: item.messageBody === null ? null : {
@@ -224,6 +235,9 @@ export async function GET(request: Request) {
         contextLabel: application.partnership ? 'Wholesale partnership' : 'Retailer application',
         listing: { id: application.id, title: application.programme.title, status: application.status },
         shopName: otherPartyName,
+        counterpart: role === 'RETAILER'
+          ? { id: application.programme.wholesaler.id, name: otherPartyName, photoUrl: application.programme.wholesaler.profile?.photoUrl ?? null, profileHref: `#/member/${encodeURIComponent(application.programme.wholesaler.id)}`, profileType: 'SHOP' as const }
+          : { id: application.retailerId, name: otherPartyName, photoUrl: application.retailer.profile?.photoUrl ?? null, profileHref: `#/member/${encodeURIComponent(application.retailerId)}`, profileType: application.retailer.profile?.businessName ? 'SHOP' as const : 'MEMBER' as const },
         sellerPhone: null,
         followUpConsentAt: null,
         lastMessage,
