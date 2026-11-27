@@ -89,6 +89,13 @@ function mergeInbox(current: Enquiry[], incoming: Enquiry[]): Enquiry[] {
   })
 }
 
+function conversationsUrl(filter: InboxFilter, search: string, cursor?: string | null): string {
+  const params = new URLSearchParams({ limit: '40', filter })
+  if (search) params.set('q', search)
+  if (cursor) params.set('cursor', cursor)
+  return '/api/conversations?' + params.toString()
+}
+
 function initials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'M'
 }
