@@ -316,9 +316,9 @@ async function verifyNotificationButtons(browser) {
     await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
 
     // Back must return to Browse, then the Alerts navigation can reopen the inbox.
-    const backButton = page.getByRole('button', { name: /^Back$/ });
-    await backButton.waitFor({ state: 'visible', timeout });
-    await backButton.click();
+    const inboxBackButton = page.getByRole('button', { name: /^Back$/ });
+    await inboxBackButton.waitFor({ state: 'visible', timeout });
+    await inboxBackButton.click();
     await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
     await page.getByRole('button', { name: 'Alerts', exact: true }).click();
     await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
