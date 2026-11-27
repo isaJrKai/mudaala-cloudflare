@@ -1,8 +1,7 @@
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const vm = require('node:vm')
+let assert
+let vm
+let source
 
-const source = fs.readFileSync('public/sw.js', 'utf8')
 
 function createHarness(fetchImplementation, clients = []) {
   const handlers = {}
@@ -33,6 +32,12 @@ function createHarness(fetchImplementation, clients = []) {
 }
 
 async function run() {
+  const assertModule = await import('node:assert/strict')
+  const fsModule = await import('node:fs')
+  vm = await import('node:vm')
+  assert = assertModule.default
+  source = fsModule.readFileSync('public/sw.js', 'utf8')
+
   const payloadHarness = createHarness(async () => ({ ok: true }))
   let pushPromise
   payloadHarness.handlers.push({
