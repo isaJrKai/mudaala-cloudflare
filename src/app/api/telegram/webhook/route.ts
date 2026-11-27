@@ -439,6 +439,8 @@ async function handleInlineQuery(inlineQuery: TelegramInlineQuery): Promise<void
   }
 }
 
+const MAX_SEARCH_PHOTO_CARDS = 3
+
 async function searchListings(chatId: number, rawQuery: string): Promise<void> {
   const query = rawQuery.trim().slice(0, 120)
   if (!query) {
