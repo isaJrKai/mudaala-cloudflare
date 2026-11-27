@@ -56,7 +56,7 @@ jobs:
             .update('mudaala:telegram:webhook-secret:v1', 'utf8')
             .digest('hex');
           console.log('::add-mask::' + value);
-          appendFileSync(process.env.GITHUB_OUTPUT, 'value=' + value + '\\n');
+          appendFileSync(process.env.GITHUB_OUTPUT, 'value=' + value + '\n');
           console.log('Derived stable webhook secret for @MudaalaMerchantbot.');
           NODE
 
