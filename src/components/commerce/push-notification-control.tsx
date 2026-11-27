@@ -177,7 +177,21 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
       const status = error && typeof error === 'object' && 'status' in error
         ? (error as { status?: number }).status
         : undefined
-      if (status === 503) setConfigured(false)
+      if (status === 503) {
+        setConfigured(false)
+        setEnabled(false)
+      } else if (status === 404 || status === 410) {
+        setEnabled(false)
+        try {
+          const registration = await navigator.serviceWorker.getRegistration('/')
+          const staleSubscription = await registration?.pushManager.getSubscription()
+          await staleSubscription?.unsubscribe()
+        } catch {
+          // A stale browser endpoint can be cleaned up on the next setup attempt.
+        }
+        setMessage('This device connection has expired. Turn alerts on again to reconnect it.')
+        return
+      }
       setMessage(error instanceof Error ? error.message : 'Mudaala could not send the test alert. Try again.')
     } finally {
       setTesting(false)
