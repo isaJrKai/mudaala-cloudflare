@@ -1350,11 +1350,12 @@ async function main() {
     const anonClear = await call('DELETE', '/api/notifications?ids=all')
     ok('clear notifications without sign-in → 401', anonClear.status === 401)
 
-    const carolCount = afterRead.json.notifications.length
+    const carolCount = await db.notification.count({ where: { userId: ss.user!.id } })
     const bobClearAll = await call('DELETE', '/api/notifications?ids=all', undefined, bob)
     ok('another user clearing their own alerts is 200', bobClearAll.status === 200)
     const afterForeignClear = await call('GET', '/api/notifications', undefined, ss)
-    ok("another user's clear-all never touches my alerts", afterForeignClear.json.notifications.length === carolCount && carolCount > 0)
+    const carolCountAfterForeignClear = await db.notification.count({ where: { userId: ss.user!.id } })
+    ok("another user's clear-all never touches my alerts", carolCountAfterForeignClear === carolCount && afterForeignClear.json.notifications.length === Math.min(carolCount, 50) && carolCount > 0)
 
     const clearMalformed = await call('DELETE', '/api/notifications', undefined, ss)
     ok('clear without ids parameter → 400', clearMalformed.status === 400)
