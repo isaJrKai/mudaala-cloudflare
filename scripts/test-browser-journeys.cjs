@@ -320,7 +320,7 @@ async function verifyNotificationButtons(browser) {
     await inboxBackButton.waitFor({ state: 'visible', timeout });
     await inboxBackButton.click();
     await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
-    await page.getByRole('button', { name: 'Alerts', exact: true }).click();
+    await page.getByRole('button', { name: /^Alerts(?:, \\d+ unread)?$/ }).click();
     await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout });
 
     // The desktop header bell must reach the same notification centre.
