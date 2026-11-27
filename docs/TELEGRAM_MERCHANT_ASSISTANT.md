@@ -4,7 +4,7 @@
 
 This opt-in channel reuses Mudaala's existing user, shop and listing records. It does not create a second inventory database or replace in-app chat, phone or WhatsApp contact.
 
-Current bot commands include `/start`, `/help`, `/link CODE`, `/unlink`, `/shop`, `/products`, `/post`, `/collections`, `/enquiries`, `/publicshop`, `/search` and `/feedback`. The `/post` flow supports new product creation from a Telegram photo: it collects product details, then uses Mudaala's existing listing validation, prohibited-item checks, upload quarantine and image moderation pipeline before publishing. It does not create a separate catalogue or bypass the normal listing publisher. Richer catalogue editing and shop-profile management remain in the secure Mudaala workspace.
+Current bot commands include `/start`, `/help`, `/link CODE`, `/unlink`, `/shop`, `/products`, `/post`, `/collections`, `/enquiries`, `/publicshop`, `/search`, `/browse` and `/feedback`. The `/post` flow supports new product creation from a Telegram photo: it collects product details, then uses Mudaala's existing listing validation, prohibited-item checks, upload quarantine and image moderation pipeline before publishing. It does not create a separate catalogue or bypass the normal listing publisher. Richer catalogue editing and shop-profile management remain in the secure Mudaala workspace.
 
 ## Product-quality guardrails
 
@@ -32,6 +32,16 @@ Merchant enquiry handling is button-driven: open Customer enquiries, tap the rel
 
 Product posting still requires the merchant to send a product photo and enter the product details because Telegram buttons cannot supply those inputs. Inline Cancel and Main menu actions remain available during the guided flow. Existing listing validation, prohibited-item checks, photo quarantine and moderation, and the shared listing publisher remain authoritative.
 
+## Public Browse and Mini App entry
+
+The private-chat menu keeps public shopping separate from shop operations:
+
+- **Browse Mudaala** opens `https://mudaala.store/#/browse`; shoppers do not need to create an account.
+- **Open My Shop** launches the merchant Mini App at `https://mudaala.store/telegram` as a Telegram Web App.
+- **Find products** starts a short in-chat product search, while `/browse` opens the public Mudaala marketplace directly.
+
+The Mini App uses the existing Mudaala account, shop profile, MU-CODE, listing catalogue, photo storage and analytics. A new seller registers or signs in, completes a small shop-identity form through the existing profile API and then adds products using the established Mudaala publish flow. It is not a second marketplace or stock database.
+
 ## Inline mode (search from any chat)
 
 Typing `@MudaalaMerchantbot sneakers` in any Telegram chat searches Mudaala listings and lets the person pick one to send into that chat. It uses the same query as `/search` (active, non-seed, unexpired offers), so inline results and bot results always match.
@@ -39,6 +49,7 @@ Typing `@MudaalaMerchantbot sneakers` in any Telegram chat searches Mudaala list
 - Read-only and stateless: no linked account is needed, and nothing about the person or the query is stored. Inline updates skip the per-update dedupe row that messages use, and a failed inline query is logged but not retried.
 - Public data only: title, price, area, shop name, seller-reported availability and the public listing link. Seller phone numbers and Telegram identifiers are never included.
 - An empty query (just `@MudaalaMerchantbot`) shows the newest listings; a query with no searchable word (for example one letter) returns nothing.
+- Listings with a secure public photo are returned as visual Telegram photo cards, with product title, price, availability and location in the caption and a direct View listing link. Listings without a usable public photo retain a text-result fallback.
 - Up to 10 results per query, rate-limited to 40 queries per Telegram user per minute. Results are marked non-personal and cached by Telegram for 30–60 seconds, so brand-new listings can take up to a minute to appear.
 - Enabling it takes two steps after deploy: in BotFather, send `/setinline`, select `@MudaalaMerchantbot` and set a placeholder such as “Search Mudaala listings…”; then dispatch the *Register Telegram Merchant Assistant webhook* workflow so Telegram subscribes to `inline_query` updates. The workflow verifies the bot identity and synchronizes the same token and webhook secret used by the production Worker.
 
