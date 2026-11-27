@@ -70,18 +70,22 @@ async function handleFetch(...args: Parameters<typeof handler.fetch>): Promise<R
   if (migrationResponse) return migrationResponse
 
   const response = await handler.fetch(...args)
-  if (new URL(request.url).pathname !== '/api/auth/me') return response
+  const pathname = new URL(request.url).pathname
+  const hasAuthCredential = request.headers.has('cookie') || request.headers.has('authorization')
+  if (pathname !== '/api/auth/me' && !(pathname.startsWith('/api/') && hasAuthCredential)) return response
 
   // Next.js/OpenNext can rewrite framework Vary headers after the App Router
-  // handler returns. Enforce auth cache policy at the outer Worker boundary,
-  // after the framework response has been fully produced.
+  // handler returns. Enforce private cache policy at the outer Worker boundary
+  // for every authenticated API response, not just the session endpoint.
   const headers = new Headers(response.headers)
   headers.set('Cache-Control', 'private, no-store, max-age=0, must-revalidate')
+  headers.set('CDN-Cache-Control', 'no-store')
   const vary = (headers.get('Vary') ?? '')
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean)
   if (!vary.some((value) => value.toLowerCase() === 'cookie')) vary.push('Cookie')
+  if (request.headers.has('authorization') && !vary.some((value) => value.toLowerCase() === 'authorization')) vary.push('Authorization')
   headers.set('Vary', vary.join(', '))
 
   return new Response(response.body, {
