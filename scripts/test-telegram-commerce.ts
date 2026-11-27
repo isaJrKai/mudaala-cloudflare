@@ -489,7 +489,7 @@ async function run() {
   assert.ok(await db.appSetting.findUnique({ where: { key: merchantChatKey } }), 'merchant /start creates a private chat route')
 
   const browseCommand = await postTelegramUpdate({
-    update_id: updateBase + 21,
+    update_id: updateBase + 204,
     message: { text: '/browse', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
   })
   assertStatus(browseCommand.status, 200, 'public Browse command')
