@@ -9,6 +9,7 @@ import { telegramApiUrl } from '@/lib/telegram-api'
 import { CHAT_PHOTO_FORMATS, INLINE_PHOTO_FORMATS, telegramListingPhotoUrl } from '@/lib/telegram-listing-photo'
 import { isProxyablePhotoKey, telegramPhotoProxyUrl } from '@/lib/telegram-photo-proxy'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
+import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
 import { CATEGORY_KEYS } from '@/lib/constants'
 import { listingCreateSchema } from '@/lib/validation'
 import { publishListingForSeller } from '@/lib/listing-publisher'
@@ -655,6 +656,7 @@ async function confirmListingEnquiry(query: TelegramCallbackQuery): Promise<void
       },
       include: { messages: true },
     })
+    await restoreEnquiryInboxForIncoming(tx, enquiry.id, capability.merchantId, enquiry.messages[0]!.createdAt)
     return { kind: 'created' as const, enquiry, merchantChatId, listingTitle: capability.listing.title }
   }, { isolationLevel: 'Serializable' })
 
@@ -912,7 +914,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       }
       const enquiry = await db.enquiry.findFirst({
         where: { id: state.enquiryId, merchantId: linkedUserId, status: 'OPEN' },
-        select: { id: true, listing: { select: { title: true } } },
+        select: { id: true, shopperId: true, listing: { select: { title: true } } },
       })
       if (!enquiry) {
         await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
@@ -931,6 +933,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
         },
       })
       await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
+      if (enquiry.shopperId) await restoreEnquiryInboxForIncoming(db, enquiry.id, enquiry.shopperId, created.createdAt)
       const delivery = await processEnquiryMessageDelivery(created.id)
       await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
       await sendMessage(chatId, delivery.delivered
@@ -1418,6 +1421,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       },
     })
     await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
+    await restoreEnquiryInboxForIncoming(db, enquiry.id, enquiry.merchantId, created.createdAt)
     const delivery = await processEnquiryMessageDelivery(created.id)
     await sendMessage(chatId, delivery.delivered
       ? 'Your reply was sent.'
@@ -1654,7 +1658,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
         status: 'OPEN',
         ...(isMerchant ? { merchantId: user.id } : { buyerTelegramHash: buyerIdentityHash(telegramUserId) }),
       },
-      select: { id: true, merchantId: true, buyerTelegramHash: true, listing: { select: { title: true } } },
+      select: { id: true, merchantId: true, shopperId: true, buyerTelegramHash: true, listing: { select: { title: true } } },
     })
     if (!enquiry) {
       await sendMessage(chatId, 'That open enquiry was not found for your account. Check the enquiry reference and try again.')
@@ -1671,6 +1675,8 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       },
     })
     await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
+    const recipientId = isMerchant ? enquiry.shopperId : enquiry.merchantId
+    if (recipientId) await restoreEnquiryInboxForIncoming(db, enquiry.id, recipientId, created.createdAt)
     const delivery = await processEnquiryMessageDelivery(created.id)
     await sendMessage(chatId, delivery.delivered
       ? 'Your reply was sent.'

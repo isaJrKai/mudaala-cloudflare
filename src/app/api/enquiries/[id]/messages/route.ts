@@ -3,6 +3,7 @@ import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
+import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -90,7 +91,10 @@ export async function POST(request: Request, { params }: Params) {
     const { id } = await params
     const limit = await hit('enquiry:message:user:' + user.id, 20, 5 * 60 * 1000)
     if (!limit.ok) throw new ApiError(429, 'You are sending messages too quickly. Please wait a few minutes.')
-    const body = await parseBody(request, z.object({ message: z.string().trim().min(1).max(1200) }))
+    const body = await parseBody(request, z.object({
+      message: z.string().trim().min(1).max(1200),
+      clientMessageId: z.string().uuid().optional(),
+    }))
     const enquiry = await db.enquiry.findFirst({
       where: { id, status: 'OPEN', OR: [{ merchantId: user.id }, { shopperId: user.id }] },
       select: {
@@ -104,23 +108,59 @@ export async function POST(request: Request, { params }: Params) {
     })
     if (!enquiry) throw new ApiError(404, 'Open enquiry not found.')
     const senderType = enquiry.merchantId === user.id ? 'MERCHANT' : 'SHOPPER'
-    const inApp = enquiry.contactChannel === 'WEB'
-    const created = await db.enquiryMessage.create({
-      data: {
-        enquiryId: id,
-        senderType,
-        senderUserId: user.id,
-        body: body.message,
-        // WEB messages are delivered to the durable Mudaala conversation;
-        // Telegram transport status is relevant only to Telegram enquiries.
-        deliveryStatus: inApp ? 'SENT' : 'PENDING',
-        ...(!inApp ? { nextDeliveryAt: new Date() } : {}),
-      },
-      select: { id: true, senderType: true, body: true, createdAt: true },
-    })
-    await db.enquiry.update({ where: { id }, data: { lastMessageAt: created.createdAt } })
-
     const recipientId = senderType === 'MERCHANT' ? enquiry.shopperId : enquiry.merchantId
+    const inApp = enquiry.contactChannel === 'WEB'
+
+    const findPrior = () => body.clientMessageId
+      ? db.enquiryMessage.findUnique({
+          where: {
+            enquiryId_senderUserId_clientMessageId: {
+              enquiryId: id,
+              senderUserId: user.id,
+              clientMessageId: body.clientMessageId,
+            },
+          },
+          select: { id: true, senderType: true, body: true, deliveryStatus: true, createdAt: true },
+        })
+      : Promise.resolve(null)
+
+    const prior = await findPrior()
+    if (prior) {
+      if (prior.body !== body.message) throw new ApiError(409, 'This message reference was already used for different content.')
+      return jsonOk({ message: prior, replayed: true }, 200)
+    }
+
+    let created: { id: string; senderType: string; body: string; deliveryStatus: string; createdAt: Date }
+    try {
+      created = await db.$transaction(async (tx) => {
+        const message = await tx.enquiryMessage.create({
+          data: {
+            enquiryId: id,
+            senderType,
+            senderUserId: user.id,
+            body: body.message,
+            ...(body.clientMessageId ? { clientMessageId: body.clientMessageId } : {}),
+            // WEB means durably saved in Mudaala; Telegram status tracks transport.
+            deliveryStatus: inApp ? 'SENT' : 'PENDING',
+            ...(!inApp ? { nextDeliveryAt: new Date() } : {}),
+          },
+          select: { id: true, senderType: true, body: true, deliveryStatus: true, createdAt: true },
+        })
+        await tx.enquiry.update({ where: { id }, data: { lastMessageAt: message.createdAt } })
+        if (recipientId) {
+          await restoreEnquiryInboxForIncoming(tx, id, recipientId, message.createdAt)
+        }
+        return message
+      })
+    } catch (error) {
+      if (body.clientMessageId && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+        const duplicate = await findPrior()
+        if (duplicate && duplicate.body === body.message) return jsonOk({ message: duplicate, replayed: true }, 200)
+        if (duplicate) throw new ApiError(409, 'This message reference was already used for different content.')
+      }
+      throw error
+    }
+
     if (recipientId) {
       await db.notification.create({
         data: {
@@ -137,11 +177,12 @@ export async function POST(request: Request, { params }: Params) {
       }).catch(() => undefined)
     }
 
-    if (inApp) {
-      return jsonOk({ message: { ...created, deliveryStatus: 'SENT' } }, 201)
-    }
+    if (inApp) return jsonOk({ message: created, replayed: false }, 201)
 
     const delivery = await processEnquiryMessageDelivery(created.id)
-    return jsonOk({ message: { ...created, deliveryStatus: delivery.status === 'NOT_CLAIMED' ? 'PENDING' : delivery.status } }, 201)
+    return jsonOk({
+      message: { ...created, deliveryStatus: delivery.status === 'NOT_CLAIMED' ? 'PENDING' : delivery.status },
+      replayed: false,
+    }, 201)
   })
 }
