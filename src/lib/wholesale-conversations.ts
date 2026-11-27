@@ -45,8 +45,11 @@ export async function touchWholesaleConversation(
 ): Promise<void> {
   await tx.$executeRaw`
     UPDATE "WholesaleConversation"
-    SET "lastMessageAt" = GREATEST("lastMessageAt", ${activityAt}),
-        "lastActivityActorUserId" = ${activityActorUserId},
+    SET "lastActivityActorUserId" = CASE
+          WHEN ${activityAt} >= "lastMessageAt" THEN ${activityActorUserId}
+          ELSE "lastActivityActorUserId"
+        END,
+        "lastMessageAt" = GREATEST("lastMessageAt", ${activityAt}),
         "updatedAt" = CURRENT_TIMESTAMP
     WHERE "applicationId" = ${applicationId}
   `
