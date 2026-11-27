@@ -177,7 +177,7 @@ export function NotificationsView() {
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {unreadCount > 0 ? (
-            <Button size="sm" variant="outline" className="gap-1.5 press" onClick={() => markRead.mutate('all')} disabled={markRead.isPending}>
+            <Button size="sm" variant="outline" aria-label="Mark all notifications as read" className="gap-1.5 press" onClick={() => markRead.mutate('all')} disabled={markRead.isPending}>
               <CheckCheck className="size-4" aria-hidden /> <span className="hidden sm:inline">Read all</span>
             </Button>
           ) : null}
