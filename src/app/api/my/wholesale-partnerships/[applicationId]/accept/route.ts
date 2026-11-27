@@ -40,7 +40,7 @@ export async function POST(request: Request, context: Context) {
     const acceptedAt = new Date()
     const updated = await db.$transaction(async (tx) => {
       const result = await tx.wholesalePartnership.update({
-        where: { id: partnership.id },
+        where: { id: partnership.id, applicationId, retailerId: retailer.id },
         data: { status: acceptedStatus, acceptedTermsAt: acceptedAt },
         select: { id: true, status: true, acceptedTermsAt: true },
       })
