@@ -173,6 +173,8 @@ jobs:
           let uploadPassed = false;
           let publicImageAttempted = false;
           let publicImagePassed = false;
+          let telegramPhotoConversionAttempted = false;
+          let telegramPhotoConversionPassed = false;
           let cleanupPassed = false;
           let operationFailure = null;
           let cleanupFailure = null;
@@ -273,6 +275,25 @@ jobs:
               throw new Error('Published photo could not be fetched from its public URL');
             }
             publicImagePassed = true;
+
+            // Exercise the same JPEG derivative Telegram receives for a legacy PNG/WebP object.
+            const uploadedPath = decodeURIComponent(new URL(payload.url).pathname);
+            const objectMatch = /\/(photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(?:png|webp))$/.exec(uploadedPath);
+            if (!objectMatch) throw new Error('Published image URL does not point to an eligible public PNG/WebP object');
+            const proxyToken = Buffer.from(objectMatch[1], 'utf8').toString('base64url') + '.jpg';
+            telegramPhotoConversionAttempted = true;
+            const converted = await fetch(`${base}/api/telegram/photo/${proxyToken}`);
+            const convertedBytes = Buffer.from(await converted.arrayBuffer());
+            if (
+              !converted.ok ||
+              converted.headers.get('content-type') !== 'image/jpeg' ||
+              convertedBytes.length < 4 ||
+              convertedBytes[0] !== 0xff ||
+              convertedBytes[1] !== 0xd8
+            ) {
+              throw new Error(`Telegram JPEG photo conversion failed: HTTP ${converted.status}`);
+            }
+            telegramPhotoConversionPassed = true;
           } catch (error) {
             operationFailure = error instanceof Error ? error : new Error(String(error));
           } finally {
@@ -302,6 +323,7 @@ jobs:
             authenticatedPhotoUpload: uploadPassed ? 'pass' : uploadAttempted ? 'fail' : 'not_reached',
             moderation: uploadPassed ? 'pass' : uploadAttempted ? 'fail' : 'not_reached',
             publicImageRetrieval: publicImagePassed ? 'pass' : publicImageAttempted ? 'fail' : 'not_reached',
+            telegramJpegPhotoConversion: telegramPhotoConversionPassed ? 'pass' : telegramPhotoConversionAttempted ? 'fail' : 'not_reached',
             disposableAccountCleanup: cleanupPassed ? 'pass' : registered ? 'fail' : 'not_required',
           }));
           if (operationFailure) console.error(`Smoke operation failed: ${operationFailure.message}`);
