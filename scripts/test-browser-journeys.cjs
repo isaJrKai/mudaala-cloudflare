@@ -281,6 +281,11 @@ async function verifyNotificationButtons(browser) {
     });
     const openAction = await createFixture('OPEN_ACTION', { actionUrl: '/#/publish', actionLabel: 'Open test action' });
     const openCard = await createFixture('OPEN_CARD', { actionUrl: '/#/business', actionLabel: 'Open business' });
+    const confirmationToken = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH';
+    const purchaseConfirmation = await createFixture('PURCHASE_CONFIRMATION', {
+      actionUrl: 'https://mudaala.store/sale-confirmation/' + confirmationToken,
+      actionLabel: 'Confirm purchase',
+    });
     const snooze = await createFixture('SNOOZE', { actionUrl: '/#/publish', actionLabel: 'Open snooze test' });
     const cancelSnooze = await createFixture('CANCEL_SNOOZE');
     const archive = await createFixture('ARCHIVE');
@@ -355,6 +360,24 @@ async function verifyNotificationButtons(browser) {
     const openCardRow = page.locator('article').filter({ hasText: prefix + 'OPEN_CARD' });
     await openCardRow.locator('button').first().click();
     await page.waitForFunction(() => window.location.hash === '#/business', null, { timeout });
+
+    // The canonical absolute purchase-confirmation URL must open its secure
+    // capability page instead of falling back to the notification centre.
+    const confirmationRoute = 'https://mudaala.store/sale-confirmation/' + confirmationToken;
+    await page.route(confirmationRoute, (route) => route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><title>Confirmation route test</title>',
+    }));
+    await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const confirmationRow = page.locator('article').filter({ hasText: prefix + 'PURCHASE_CONFIRMATION' });
+    const confirmationReadPromise = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/notifications/mark-read', { timeout });
+    await confirmationRow.getByRole('button', { name: 'Confirm purchase', exact: true }).click();
+    const confirmationRead = await confirmationReadPromise;
+    if (!confirmationRead.ok()) throw new Error('Purchase confirmation notification did not mark itself read.');
+    await page.waitForURL(confirmationRoute, { timeout });
+    if (!page.url().startsWith(confirmationRoute)) throw new Error('Purchase confirmation action did not reach its canonical URL.');
 
     // The Remind me chooser and Cancel must not write a snooze.
     await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 });
