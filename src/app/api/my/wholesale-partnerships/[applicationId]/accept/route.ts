@@ -52,7 +52,7 @@ export async function POST(request: Request, context: Context) {
         },
         select: { createdAt: true },
       })
-      await touchWholesaleConversation(tx, applicationId, publicEvent.createdAt)
+      await touchWholesaleConversation(tx, applicationId, publicEvent.createdAt, retailer.id)
       await restoreWholesaleInboxForApplicationIncoming(tx, applicationId, partnership.programme.wholesalerId, publicEvent.createdAt)
       await tx.notification.create({
         data: {
