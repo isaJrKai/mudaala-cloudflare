@@ -1271,7 +1271,7 @@ jobs:
           APP_URL: http://localhost:3000
 
       - name: Verify notification buttons end to end in a mobile browser
-        run: node scripts/test-notification-buttons-browser.cjs
+        run: npm run test:notification-buttons-browser
         env:
           APP_URL: http://localhost:3000
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
