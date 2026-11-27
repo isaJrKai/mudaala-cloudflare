@@ -17,6 +17,7 @@ export async function PATCH(request: Request, { params }: Params) {
         archivedAt: true,
         dismissedAt: true,
         completedAt: true,
+        snoozedUntil: true,
       },
     })
     if (!notification) throw new ApiError(404, 'Notification not found')
@@ -52,6 +53,13 @@ export async function PATCH(request: Request, { params }: Params) {
         data = { read: true, snoozedUntil: new Date(now.getTime() + body.minutes * 60_000) }
         break
       }
+      case 'unsnooze':
+        if (!notification.snoozedUntil) throw new ApiError(409, 'This notification has no scheduled reminder.')
+        if (notification.archivedAt || notification.dismissedAt || notification.completedAt) {
+          throw new ApiError(409, 'Restore this notification before cancelling its reminder.')
+        }
+        data = { read: false, snoozedUntil: null }
+        break
       case 'archive':
         if (notification.dismissedAt || notification.completedAt) {
           throw new ApiError(409, 'This notification is no longer active.')
