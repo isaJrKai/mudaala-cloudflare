@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
+import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -213,6 +214,7 @@ export async function POST(request: Request) {
           variantSnapshot: selectedVariant ? variantSnapshot : Prisma.DbNull,
         },
       })
+      await restoreEnquiryInboxForIncoming(tx, enquiry.id, listing.userId, message.createdAt)
       await tx.notification.create({
         data: {
           userId: listing.userId,
