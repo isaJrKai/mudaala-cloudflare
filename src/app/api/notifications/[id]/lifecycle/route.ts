@@ -11,7 +11,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const { id } = await params
     const notification = await db.notification.findFirst({
       where: { id, userId: user.id },
-      select: { id: true, archivedAt: true, dismissedAt: true, completedAt: true },
+      select: { id: true, archivedAt: true, dismissedAt: true, completedAt: true, snoozedUntil: true },
     })
     if (!notification) throw new ApiError(404, 'Notification not found')
 
@@ -33,7 +33,12 @@ export async function PATCH(request: Request, { params }: Params) {
 
     switch (body.action) {
       case 'read':
-        data = { read: true }
+        // A user opening a reminder after its due time wins over a concurrent
+        // scheduled reactivation. Clearing the due snooze prevents it replaying.
+        data = {
+          read: true,
+          ...(notification.snoozedUntil && notification.snoozedUntil <= now ? { snoozedUntil: null } : {}),
+        }
         break
       case 'snooze': {
         if (!('minutes' in body) || typeof body.minutes !== 'number' || !snoozeMinutes.has(body.minutes)) {
