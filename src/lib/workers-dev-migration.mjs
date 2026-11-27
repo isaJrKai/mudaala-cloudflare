@@ -217,7 +217,10 @@ const MIGRATION_PAGE = `<!doctype html>
 
 const PAGE_HEADERS = {
   'content-type': 'text/html; charset=utf-8',
-  'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=60',
+  // This host-specific notice must never be shared or cached across domains.
+  'cache-control': 'private, no-store, max-age=0, must-revalidate',
+  'cdn-cache-control': 'no-store',
+  'vary': 'Host',
   'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
