@@ -13,6 +13,22 @@ type NotificationForPush = {
 export const PUSH_DELIVERY_MAX_ATTEMPTS = 4
 export const PUSH_DELIVERY_RETRY_DELAY_MS = 15 * 60_000
 
+function pushDestination(actionUrl: string | null): string {
+  if (actionUrl?.startsWith('/#/')) return actionUrl
+  if (actionUrl) {
+    try {
+      const destination = new URL(actionUrl)
+      if (
+        destination.origin === 'https://mudaala.store'
+        && /^\/sale-confirmation\/[A-Za-z0-9_-]{40,50}$/.test(destination.pathname)
+      ) return destination.pathname
+    } catch {
+      // Invalid or external notification destinations fall back to the inbox.
+    }
+  }
+  return '/#/notifications'
+}
+
 export type PushDeliveryResult = {
   subscriptions: number
   accepted: number
@@ -30,6 +46,11 @@ export async function deliverPushNotification(userId: string, notification: Noti
     where: {
       id: notification.id,
       userId,
+      read: false,
+      archivedAt: null,
+      dismissedAt: null,
+      completedAt: null,
+      snoozedUntil: null,
       OR: [
         {
           pushDeliveryStatus: 'NOT_ATTEMPTED',
@@ -71,7 +92,7 @@ export async function deliverPushNotification(userId: string, notification: Noti
     const payload: PushPayload = {
       title: notification.title,
       body: notification.body,
-      url: notification.actionUrl?.startsWith('/#/') ? notification.actionUrl : '/#/notifications',
+      url: pushDestination(notification.actionUrl),
       notificationId: notification.id,
       actionLabel: notification.actionLabel || 'Open Mudaala',
       priority: notification.priority === 'HIGH' ? 'HIGH' : 'NORMAL',
