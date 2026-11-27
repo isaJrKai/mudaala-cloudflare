@@ -12,9 +12,10 @@ export async function restoreEnquiryInboxForIncoming(
   recipientUserId: string,
   receivedAt: Date = new Date(),
 ): Promise<void> {
-  await tx.enquiryInboxState.updateMany({
-    where: { enquiryId, userId: recipientUserId },
-    data: { archivedAt: null, deletedAt: null, unreadAt: receivedAt },
+  await tx.enquiryInboxState.upsert({
+    where: { enquiryId_userId: { enquiryId, userId: recipientUserId } },
+    create: { enquiryId, userId: recipientUserId, unreadAt: receivedAt },
+    update: { archivedAt: null, deletedAt: null, unreadAt: receivedAt },
   })
 }
 
@@ -24,8 +25,9 @@ export async function restoreWholesaleInboxForIncoming(
   recipientUserId: string,
   receivedAt: Date = new Date(),
 ): Promise<void> {
-  await tx.wholesaleConversationInboxState.updateMany({
-    where: { conversationId, userId: recipientUserId },
-    data: { archivedAt: null, deletedAt: null, unreadAt: receivedAt },
+  await tx.wholesaleConversationInboxState.upsert({
+    where: { conversationId_userId: { conversationId, userId: recipientUserId } },
+    create: { conversationId, userId: recipientUserId, unreadAt: receivedAt },
+    update: { archivedAt: null, deletedAt: null, unreadAt: receivedAt },
   })
 }
