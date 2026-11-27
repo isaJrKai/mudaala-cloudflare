@@ -46,7 +46,7 @@ export async function PATCH(request: Request, { params }: Params) {
         data = { read: true, archivedAt: now, snoozedUntil: null }
         break
       case 'restore':
-        data = { archivedAt: null, dismissedAt: null, read: false }
+        data = { archivedAt: null, dismissedAt: null, completedAt: null, snoozedUntil: null, read: false }
         break
       case 'dismiss':
         data = { read: true, dismissedAt: now, snoozedUntil: null }
