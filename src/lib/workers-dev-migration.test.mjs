@@ -91,6 +91,7 @@ describe('workers.dev migration landing page', () => {
   it('routes the homepage through the Worker before static assets are served', () => {
     const wranglerConfig = readFileSync(new URL('../../wrangler.jsonc', import.meta.url), 'utf8')
     expect(wranglerConfig).toMatch(/"run_worker_first"\s*:\s*\[\s*"\/"\s*,\s*"\/index\.html"/)
+    expect(wranglerConfig).toContain('"html_handling": "none"')
   })
 
 })
