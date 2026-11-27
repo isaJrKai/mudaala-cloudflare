@@ -332,6 +332,60 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const messagesLoading = Boolean(selectedId && (messagesFor?.userId !== userId || messagesFor?.enquiryId !== selectedId))
   const visibleMessages = messagesLoading ? [] : messages
 
+  async function updateInboxState(item: Enquiry, action: InboxAction) {
+    const key = conversationKey(item)
+    try {
+      await apiFetch('/api/conversations/inbox-state', {
+        method: 'POST',
+        body: JSON.stringify({ kind: item.kind, id: item.id, action }),
+      })
+      const shouldRemove = action === 'DELETE_FROM_INBOX' ||
+        (action === 'ARCHIVE' && filter !== 'archived') ||
+        (action === 'UNARCHIVE' && filter === 'archived') ||
+        (action === 'MARK_READ' && filter === 'unread')
+      if (shouldRemove) {
+        const remaining = itemsRef.current.filter((entry) => conversationKey(entry) !== key)
+        itemsRef.current = remaining
+        setItems(remaining)
+        if (action !== 'MARK_READ' && selectedIdRef.current === key) {
+          const next = remaining[0] ?? null
+          setSelectedSnapshot(next)
+          setSelectedId(next ? conversationKey(next) : null)
+          setMobilePane('inbox')
+        }
+      } else {
+        const updated = itemsRef.current.map((entry) => conversationKey(entry) !== key ? entry : ({
+          ...entry,
+          isUnread: action === 'MARK_UNREAD' ? true : action === 'MARK_READ' ? false : entry.isUnread,
+          isArchived: action === 'ARCHIVE' ? true : action === 'UNARCHIVE' ? false : entry.isArchived,
+        }))
+        itemsRef.current = updated
+        setItems(updated)
+        if (selectedIdRef.current === key) {
+          setSelectedSnapshot((current) => current && conversationKey(current) === key
+            ? { ...current, isUnread: action === 'MARK_UNREAD' ? true : action === 'MARK_READ' ? false : current.isUnread, isArchived: action === 'ARCHIVE' ? true : action === 'UNARCHIVE' ? false : current.isArchived }
+            : current)
+        }
+      }
+      setError('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update this conversation.')
+    }
+  }
+
+  function selectConversation(item: Enquiry) {
+    const key = conversationKey(item)
+    selectedIdRef.current = key
+    setSelectedSnapshot(item)
+    setSelectedId(key)
+    setMobilePane('conversation')
+    setSaleOpen(false)
+    setSaleNotice('')
+    setSaleError('')
+    setHasNewMessages(false)
+    if (item.isUnread) void updateInboxState(item, 'MARK_READ')
+  }
+
   async function loadEarlierMessages() {
     if (!selected || !messageCursor || loadingEarlier) return
     setLoadingEarlier(true)
