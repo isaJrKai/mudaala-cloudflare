@@ -24,6 +24,7 @@ self.addEventListener('push', (event) => {
       { action: 'snooze15', title: '15 min' },
       { action: 'snooze30', title: '30 min' },
       { action: 'snooze60', title: '1 hour' },
+      { action: 'snooze1440', title: 'Tomorrow' },
     ],
   }
 
@@ -33,37 +34,69 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const data = event.notification.data || {}
-  const snoozeMinutes = { snooze15: 15, snooze30: 30, snooze60: 60 }[event.action]
+  const snoozeMinutes = { snooze15: 15, snooze30: 30, snooze60: 60, snooze1440: 1440 }[event.action]
 
   if (snoozeMinutes && data.notificationId) {
-    event.waitUntil(fetch('/api/notifications/' + encodeURIComponent(data.notificationId) + '/lifecycle', {
-      method: 'PATCH',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'snooze', minutes: snoozeMinutes }),
-    }).catch(() => undefined))
+    event.waitUntil((async () => {
+      try {
+        const response = await fetch('/api/notifications/' + encodeURIComponent(data.notificationId) + '/lifecycle', {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'snooze', minutes: snoozeMinutes }),
+        })
+        if (!response.ok) throw new Error('Snooze request was rejected')
+      } catch {
+        // The original alert is already closed. Replace it with an actionable
+        // error so the user's snooze choice is never silently discarded.
+        await self.registration.showNotification('Reminder not changed', {
+          body: 'Mudaala could not save that reminder. Open your notification centre and try again.',
+          icon: '/mudaala-icon-v3.svg',
+          badge: '/mudaala-icon-v3.svg',
+          tag: 'mudaala-snooze-error-' + data.notificationId,
+          data: { url: '/#/notifications', notificationId: null },
+          actions: [{ action: 'open', title: 'Open notifications' }],
+        })
+      }
+    })())
     return
   }
 
-  const target = new URL(data.url || '/#/home', self.location.origin)
-  if (target.origin !== self.location.origin) return
+  let target
+  try {
+    target = new URL(data.url || '/#/home', self.location.origin)
+  } catch {
+    target = new URL('/#/notifications', self.location.origin)
+  }
+  if (target.origin !== self.location.origin) target = new URL('/#/notifications', self.location.origin)
+
   event.waitUntil((async () => {
     if (data.notificationId) {
-      await fetch('/api/notifications/' + encodeURIComponent(data.notificationId) + '/lifecycle', {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'read' }),
-      }).catch(() => undefined)
-    }
-    return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
-    for (const client of windows) {
-      if ('focus' in client) {
-        client.navigate(target.href)
-        return client.focus()
+      try {
+        const response = await fetch('/api/notifications/' + encodeURIComponent(data.notificationId) + '/lifecycle', {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'read' }),
+        })
+        // Opening the destination remains useful even if marking as read fails;
+        // the inbox will show the unchanged unread state on the next refresh.
+        if (!response.ok) console.warn('[mudaala-sw] could not mark notification as read')
+      } catch {
+        console.warn('[mudaala-sw] could not reach notification lifecycle API')
       }
     }
-      return self.clients.openWindow(target.href)
-    })
+
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of windows) {
+      if (!('focus' in client)) continue
+      try {
+        await client.navigate(target.href)
+      } catch {
+        // Fall through to opening a fresh same-origin window.
+      }
+      return client.focus()
+    }
+    return self.clients.openWindow(target.href)
   })())
 })
