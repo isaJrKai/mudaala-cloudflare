@@ -1,4 +1,4 @@
-import { ApiError, jsonOk, route } from '@/lib/api'
+import { ApiError, jsonOk, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 
 export const runtime = 'nodejs'
@@ -11,6 +11,37 @@ type Params = { params: Promise<{ id: string }> }
 export async function GET(_request: Request, { params }: Params) {
   return route(async () => {
     const { id } = await params
+    const viewer = await requireUser()
+    const [productConversation, wholesaleConversation] = viewer.id === id
+      ? [true, true]
+      : await Promise.all([
+          db.enquiry.findFirst({
+            where: {
+              OR: [
+                { merchantId: viewer.id, shopperId: id },
+                { merchantId: id, shopperId: viewer.id },
+              ],
+            },
+            select: { id: true },
+          }),
+          db.wholesaleConversation.findFirst({
+            where: {
+              application: {
+                is: {
+                  OR: [
+                    { retailerId: viewer.id, programme: { is: { wholesalerId: id } } },
+                    { retailerId: id, programme: { is: { wholesalerId: viewer.id } } },
+                  ],
+                },
+              },
+            },
+            select: { id: true },
+          }),
+        ])
+    if (!productConversation && !wholesaleConversation) {
+      throw new ApiError(403, 'You can only view profiles of people you have a conversation with.')
+    }
+
     const member = await db.user.findFirst({
       where: { id, suspendedAt: null, isSeed: false },
       select: {
