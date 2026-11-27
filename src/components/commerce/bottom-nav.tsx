@@ -71,6 +71,7 @@ export function BottomNav() {
               type="button"
               onClick={() => navigate({ name: item.name, ...(item.destinationId ? { id: item.destinationId } : {}) })}
               aria-current={active ? 'page' : undefined}
+              aria-label={item.name === 'notifications' ? (unread > 0 ? `Alerts, ${unread} unread` : 'Alerts') : undefined}
               className={cn(
                 'relative flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                 active ? 'text-primary' : 'text-muted-foreground',
