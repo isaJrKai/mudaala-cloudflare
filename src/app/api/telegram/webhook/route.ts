@@ -302,7 +302,7 @@ async function findActiveListings(terms: string[], take: number) {
       } : {}),
     },
     select: {
-      id: true, title: true, price: true, currency: true, county: true, area: true, availabilityStatus: true, availabilityUpdatedAt: true,
+      id: true, title: true, photos: true, price: true, currency: true, county: true, area: true, availabilityStatus: true, availabilityUpdatedAt: true,
       user: { select: { profile: { select: { businessName: true } } } },
     },
     orderBy: [{ refreshedAt: 'desc' }, { publishedAt: 'desc' }],
@@ -311,6 +311,25 @@ async function findActiveListings(terms: string[], take: number) {
 }
 
 type ActiveListing = Awaited<ReturnType<typeof findActiveListings>>[number]
+
+// Telegram fetches inline-result images from its own servers, so give it an
+// absolute, HTTPS URL. Our upload paths are stored relative to the canonical
+// Mudaala origin; externally hosted photos must already be public HTTPS URLs.
+function listingPhotoUrl(item: ActiveListing): string | null {
+  let photos: unknown
+  try { photos = JSON.parse(item.photos) as unknown } catch { return null }
+  if (!Array.isArray(photos)) return null
+  const first = photos.find((photo): photo is string => typeof photo === 'string' && photo.length > 0 && photo.length <= 500)
+  if (!first) return null
+  try {
+    const url = new URL(first, 'https://mudaala.store')
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null
+    if (url.hostname === 'localhost' || url.hostname.endsWith('.localhost') || url.hostname.endsWith('.local')) return null
+    return url.toString()
+  } catch {
+    return null
+  }
+}
 
 function listingPriceText(item: ActiveListing): string {
   return item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')
@@ -372,14 +391,28 @@ async function handleInlineQuery(inlineQuery: TelegramInlineQuery): Promise<void
     const shop = item.user.profile?.businessName
     const url = listingUrl(item)
     const price = listingPriceText(item)
+    const description = [price, location, shop].filter(Boolean).join(' · ').slice(0, 200)
+    const caption = item.title + '\n' + price + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '') + '\n\n' + url
+    const photoUrl = listingPhotoUrl(item)
+    if (photoUrl) {
+      return {
+        type: 'photo',
+        id: item.id.slice(0, 64),
+        photo_url: photoUrl,
+        thumbnail_url: photoUrl,
+        title: item.title.slice(0, 100),
+        description,
+        caption: caption.slice(0, 1024),
+        reply_markup: { inline_keyboard: [[{ text: 'View listing', url }]] },
+      }
+    }
+    // Listings without a usable public HTTPS photo remain discoverable.
     return {
       type: 'article',
       id: item.id.slice(0, 64),
       title: item.title.slice(0, 100),
-      description: [price, location, shop].filter(Boolean).join(' · ').slice(0, 200),
-      input_message_content: {
-        message_text: item.title + '\n' + price + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '') + '\n\n' + url,
-      },
+      description,
+      input_message_content: { message_text: caption },
       reply_markup: { inline_keyboard: [[{ text: 'View listing', url }]] },
     }
   })
