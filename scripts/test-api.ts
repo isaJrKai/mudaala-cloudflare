@@ -1237,7 +1237,15 @@ async function main() {
       endpoint: foreignPushEndpoint,
     }, ss)
     ok('a user cannot send a test alert to another account device', foreignPushTest.status === 404)
-    await db.pushSubscription.delete({ where: { id: foreignPush.id } })
+
+    const foreignPushRemove = await call('DELETE', '/api/push-subscriptions', { endpoint: foreignPushEndpoint }, ss)
+    const stillOwnedByAlice = await db.pushSubscription.findUnique({ where: { id: foreignPush.id }, select: { userId: true } })
+    ok('a user cannot remove another account device subscription', foreignPushRemove.status === 200 && foreignPushRemove.json?.unsubscribed === false && stillOwnedByAlice?.userId === alice.user?.id)
+
+    const ownerPushRemove = await call('DELETE', '/api/push-subscriptions', { endpoint: foreignPushEndpoint }, alice)
+    const removedOwnerPush = await db.pushSubscription.findUnique({ where: { id: foreignPush.id } })
+    ok('the owning account can turn off its device subscription', ownerPushRemove.status === 200 && ownerPushRemove.json?.unsubscribed === true && removedOwnerPush === null)
+
 
     const create = await call(
       'POST',
