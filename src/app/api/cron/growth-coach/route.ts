@@ -91,8 +91,8 @@ export async function POST() {
     if (!secretMatches(hdrs.get('x-cron-secret'), configured)) return jsonError(403, 'Invalid cron secret')
 
     const now = new Date()
-    // Re-activate due snoozed Growth Coach reminders. The quarter-hour cron
-    // keeps 15-minute snoozes useful without a separate queue service.
+    // Re-activate due reminders across notification categories. The
+    // quarter-hour cron also handles the shortest 15-minute snooze.
     const dueNotifications = await db.notification.findMany({
       where: {
         snoozedUntil: { lte: now },
@@ -137,10 +137,14 @@ export async function POST() {
             pushDeliveryAttempts: 0,
           },
           orderBy: { id: 'asc' },
-          select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+          select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true, category: true },
         })
       : []
     for (const notification of reactivatedSnoozes) {
+      // Device push is intentionally enabled for Growth and Social alerts.
+      // Other categories are reactivated in the inbox without being newly
+      // promoted to device push by this shared snooze scheduler.
+      if (notification.category !== 'GROWTH' && notification.category !== 'SOCIAL') continue
       await deliverPushNotification(notification.userId, notification).catch((error) =>
         console.warn('[growth-coach] snooze push delivery failed', error instanceof Error ? error.message : 'unknown error'),
       )
@@ -148,6 +152,7 @@ export async function POST() {
 
     const retryCandidates = await db.notification.findMany({
       where: {
+        category: { in: ['GROWTH', 'SOCIAL'] },
         id: { notIn: dueNotifications.map((item) => item.id) },
         read: false,
         archivedAt: null,
