@@ -57,6 +57,8 @@ model User {
   merchantEnquiries Enquiry[] @relation("EnquiryMerchant")
   sentEnquiryMessages EnquiryMessage[] @relation("EnquiryMessageSender")
   sentWholesaleConversationMessages WholesaleConversationMessage[] @relation("WholesaleConversationMessageSender")
+  enquiryInboxStates EnquiryInboxState[]
+  wholesaleConversationInboxStates WholesaleConversationInboxState[]
   telegramContactTokens EnquiryContactToken[]
   shopperTelegramContactTokens EnquiryContactToken[] @relation("EnquiryContactTokenShopper")
   savedSearches  SavedSearch[]
@@ -751,6 +753,7 @@ model WholesaleConversation {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   messages      WholesaleConversationMessage[]
+  inboxStates   WholesaleConversationInboxState[]
 
   @@index([lastMessageAt, id])
 }
@@ -1249,6 +1252,7 @@ model Enquiry {
   merchant           User     @relation("EnquiryMerchant", fields: [merchantId], references: [id], onDelete: Cascade)
   shopper            User?    @relation("EnquiryShopper", fields: [shopperId], references: [id], onDelete: SetNull)
   messages           EnquiryMessage[]
+  inboxStates        EnquiryInboxState[]
 
   @@index([merchantId, status, lastMessageAt])
   @@index([shopperId, status, lastMessageAt])
@@ -1274,10 +1278,12 @@ model EnquiryMessage {
   deliveredAt DateTime?
   deliveryLastError String?
   telegramUpdateId BigInt? @unique
+  clientMessageId String? @db.Uuid // optional idempotency key for authenticated in-app retries
   createdAt     DateTime @default(now())
   enquiry       Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
   sender        User?    @relation("EnquiryMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
 
+  @@unique([enquiryId, senderUserId, clientMessageId])
   @@index([enquiryId, createdAt, id])
   @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil], map: "EnquiryMessage_delivery_retry_idx")
   @@index([senderUserId])
@@ -1285,6 +1291,47 @@ model EnquiryMessage {
 
 // Opaque, single-use Telegram deep-link capability, bound to one listing.
 // Only the SHA-256 token digest is stored; the raw token is returned once.
+
+// Participant-owned inbox state. These rows hide or mark a thread only for
+// one participant; they never mutate the enquiry, messages, sales or reports.
+model EnquiryInboxState {
+  id           String   @id @default(cuid())
+  enquiryId    String
+  enquiry      Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  archivedAt   DateTime?
+  deletedAt    DateTime?
+  lastReadAt   DateTime?
+  forceUnreadAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([enquiryId, userId])
+  @@index([userId, archivedAt, deletedAt])
+  @@index([userId, forceUnreadAt, lastReadAt])
+}
+
+// Wholesale inbox state is anchored to the typed WholesaleConversation FK,
+// not a generic conversation kind/id pair.
+model WholesaleConversationInboxState {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   WholesaleConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  archivedAt     DateTime?
+  deletedAt      DateTime?
+  lastReadAt     DateTime?
+  forceUnreadAt  DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([conversationId, userId])
+  @@index([userId, archivedAt, deletedAt])
+  @@index([userId, forceUnreadAt, lastReadAt])
+}
+
 model EnquiryContactToken {
   id          String   @id @default(cuid())
   tokenHash   String   @unique
