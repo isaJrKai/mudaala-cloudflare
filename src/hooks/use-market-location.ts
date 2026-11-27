@@ -1,39 +1,51 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { COUNTIES } from '@/lib/constants'
 
 const STORAGE_KEY = 'mudaala_market_county'
+const MARKET_LOCATION_EVENT = 'mudaala:market-location-change'
 
 /**
  * A voluntarily selected browsing district. This is a coarse market preference,
  * not the visitor's home address or live device location. It stays on this
  * browser so guests can benefit without creating an account.
  */
+function getMarketCountySnapshot(): string {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    return saved && COUNTIES.includes(saved) ? saved : ''
+  } catch {
+    // Private browsing/storage restrictions simply leave the market at All Uganda.
+    return ''
+  }
+}
+
+function subscribeToMarketLocation(onChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  window.addEventListener('storage', onChange)
+  window.addEventListener(MARKET_LOCATION_EVENT, onChange)
+  return () => {
+    window.removeEventListener('storage', onChange)
+    window.removeEventListener(MARKET_LOCATION_EVENT, onChange)
+  }
+}
+
 export function useMarketLocation() {
-  const [county, setCountyState] = useState('')
-  const [ready, setReady] = useState(false)
+  // A server snapshot of '' avoids a hydration mismatch; the browser preference
+  // is read by the external-store snapshot after hydration without an effect.
+  const county = useSyncExternalStore(subscribeToMarketLocation, getMarketCountySnapshot, () => '')
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved && COUNTIES.includes(saved)) setCountyState(saved)
-    } catch {
-      // Private browsing/storage restrictions simply leave the market at All Uganda.
-    }
-    setReady(true)
-  }, [])
-
-  function setCounty(value: string) {
+  const setCounty = useCallback((value: string) => {
     const next = COUNTIES.includes(value) ? value : ''
-    setCountyState(next)
     try {
       if (next) localStorage.setItem(STORAGE_KEY, next)
       else localStorage.removeItem(STORAGE_KEY)
     } catch {
-      // The in-memory preference still applies for this visit.
+      // If storage is unavailable, this browser preference cannot persist.
     }
-  }
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(MARKET_LOCATION_EVENT))
+  }, [])
 
-  return { county, setCounty, ready }
+  return { county, setCounty }
 }
