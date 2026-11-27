@@ -330,7 +330,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
                 {selected.counterpart.profileHref ? <a href={selected.counterpart.profileHref} aria-label={`View ${selected.counterpart.name} profile`} className="rounded-full outline-offset-2 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><CounterpartyAvatar name={selected.counterpart.name} photoUrl={selected.counterpart.photoUrl} size="lg" /></a> : <CounterpartyAvatar name={selected.counterpart.name} photoUrl={selected.counterpart.photoUrl} size="lg" />}
                 <div className="min-w-0 flex-1">
                   {selected.counterpart.profileHref ? <a href={selected.counterpart.profileHref} className="truncate text-sm font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{selected.counterpart.name}</a> : <p className="truncate text-sm font-semibold">{selected.counterpart.name}</p>}
-                  <p className="text-xs text-muted-foreground">{selected.counterpart.profileType === 'SHOP' ? 'View shop profile' : 'Mudaala member'}</p>
+                  <p className="text-xs text-muted-foreground">{selected.counterpart.profileType === 'SHOP' ? 'View member & shop profile' : 'View member profile'}</p>
                 </div>
               </div>
               <p className="mt-3 text-sm font-semibold">{selected.listing.title}</p>
