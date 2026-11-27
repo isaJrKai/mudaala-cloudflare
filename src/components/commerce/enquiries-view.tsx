@@ -137,6 +137,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [hasNewMessages, setHasNewMessages] = useState(false)
+  const messagesRef = useRef<EnquiryMessage[]>([])
   const [consentSaving, setConsentSaving] = useState(false)
   const [saleOpen, setSaleOpen] = useState(false)
   const [saleProducts, setSaleProducts] = useState<BusinessProduct[]>([])
@@ -166,6 +167,10 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     selectedIdRef.current = selectedId
     userIdRef.current = userId
   }, [selectedId, userId])
+
+  useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
 
   // First-page loads respond to search and filters; periodic refreshes merge into
   // already loaded pages rather than replacing older conversations.
@@ -319,14 +324,23 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       void apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl(selectedId))
         .then((result) => {
           if (cancelled || selectedIdRef.current !== selectedId || userIdRef.current !== userId) return
-          setMessages((current) => {
-            const merged = mergeMessages(current, result.messages)
-            if (merged.length > current.length) {
-              if (nearBottomRef.current) scrollToBottomRef.current = true
-              else setHasNewMessages(true)
+          const knownIds = new Set(messagesRef.current.map((message) => message.id))
+          const mine = selected?.role === 'MERCHANT' ? 'MERCHANT' : 'SHOPPER'
+          const hasNewPeerMessage = result.messages.some((message) =>
+            !knownIds.has(message.id) && message.senderType !== mine && message.senderType !== 'SYSTEM',
+          )
+          const merged = mergeMessages(messagesRef.current, result.messages)
+          messagesRef.current = merged
+          setMessages(merged)
+          if (hasNewPeerMessage) {
+            if (nearBottomRef.current) {
+              scrollToBottomRef.current = true
+              const active = itemsRef.current.find((item) => conversationKey(item) === selectedId)
+              if (active) void updateInboxState(active, 'MARK_READ')
+            } else {
+              setHasNewMessages(true)
             }
-            return merged
-          })
+          }
           setMessagesFor({ userId, enquiryId: selectedId })
           setMessageError('')
         })
@@ -336,7 +350,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       cancelled = true
       window.clearInterval(interval)
     }
-  }, [selectedId, userId])
+  }, [selectedId, userId, selected?.role])
 
   const messagesLoading = Boolean(selectedId && (messagesFor?.userId !== userId || messagesFor?.enquiryId !== selectedId))
   const visibleMessages = messagesLoading ? [] : messages
