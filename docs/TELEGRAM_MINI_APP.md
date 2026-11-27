@@ -42,12 +42,26 @@ The Telegram Web App SDK supplies raw initData. Both Mini App endpoints validate
 
 The Mini App provides four seller-focused areas:
 
-- **Home:** shop identity, MU-CODE, active listing count, recorded views, customer contact taps, shop visits, recent listings and common merchant actions.
+- **Home:** shop identity, MU-CODE, the practical shop-to-customer journey, active listing count, recorded views, customer contact taps, shop visits, recent listings and common merchant actions.
 - **Products:** the merchant's own catalogue, listing status, recorded views, price and edit/add actions. Existing Mudaala publishing and editing flows remain the write boundary.
 - **Insights:** existing business analytics, including recorded listing/shop views, call and WhatsApp taps, shares, top listings and seller-recorded sales. Labels explicitly distinguish taps/views from confirmed calls, messages, unique reach or payment-verified sales.
-- **My shop:** existing business profile details, edit route and public shop link sharing. Customer browsing is not embedded as a buyer marketplace.
+- **My shop:** existing business profile details, edit route, the live public shop preview, a QR code tied to the same public shop URL, and native sharing with a copy-link fallback. The QR is a doorway to the existing public shop, not a second catalogue.
 
 Product create/edit actions open existing Mudaala routes in the same Telegram webview. This preserves the established validation, prohibited-item moderation, upload quarantine, storage, listing lifecycle and ownership rules. It is intentionally not a parallel product editor or direct database-write path.
+
+## Shop identity and sharing flow
+
+The merchant experience should communicate Mudaala's real operating sequence:
+
+1. Establish the shop's public identity and permanent MU-CODE.
+2. Publish products into the existing Mudaala catalogue.
+3. Share the shop through its public URL or a QR code that resolves to that same URL.
+4. Let customers discover products and the shop on Mudaala.
+5. Let customers choose to call, WhatsApp or visit the merchant.
+
+The Mini App's QR code is generated from the authenticated merchant's existing public shop URL. It does not contain a private account identifier beyond the public shop route, and it does not create a new QR identity or tracking system. The "View customer-facing shop" action opens the actual public Mudaala shop. "Customer enquiries" opens the existing Mudaala enquiries workspace.
+
+The home screen describes the customer journey and offers only the next practical merchant actions. It must not imply that views are customers, contact taps are completed conversations, or seller-recorded sales are payment-verified. Customers retain guest browsing; merchant authentication is only for operating the shop.
 
 ## Brand and product rules
 
@@ -83,4 +97,5 @@ The bot's reply-keyboard Web App button also provides an in-chat entry point and
 - Test upload, photo quarantine/moderation and public retrieval through the existing production workflow.
 - Test no initData or stale/invalid initData cannot create a session or link.
 - Test small Android viewport, safe-area insets, keyboard behavior and slow network states.
+- Test the merchant QR resolves to the same public shop as the customer-facing preview, and that native sharing falls back to a copyable URL.
 - Test the actual Mini App from Telegram mobile after BotFather configuration. A successful CI/deploy run alone does not prove the Telegram client experience.
