@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { BellRing, BellOff, CheckCircle2, CircleAlert, LoaderCircle, Send, Smartphone } from 'lucide-react'
+import { BellRing, BellOff, CheckCircle2, CircleAlert, LoaderCircle, RefreshCw, Send, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { apiGet, apiPost, apiFetch } from '@/lib/client'
 
@@ -146,13 +146,38 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
     }
   }, [])
 
+  async function retryConfiguration() {
+    setBusy(true)
+    setMessage('')
+    try {
+      await apiGet<PublicKeyResponse>('/api/push-subscriptions')
+      setConfigured(true)
+      setPermission(Notification.permission)
+      setMessage(Notification.permission === 'granted'
+        ? 'Secure device-alert setup is available again. Finish setup to reconnect this device.'
+        : 'Secure device-alert setup is available again. You can now turn on alerts.')
+    } catch (error) {
+      const status = error && typeof error === 'object' && 'status' in error
+        ? (error as { status?: number }).status
+        : undefined
+      setConfigured(status === 503 ? false : true)
+      setMessage(error instanceof Error ? error.message : 'Mudaala could not check device-alert setup. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function sendTestAlert(endpoint: string) {
     setTesting(true)
     setMessage('')
     try {
       await apiPost('/api/push-subscriptions/test', { endpoint })
-      setMessage('A test alert was sent to this device. Check your notification area; Focus or Do Not Disturb can hide the pop-up.')
+      setMessage('A test alert was accepted by the browser notification service. Check your notification area; Focus or Do Not Disturb can hide the pop-up.')
     } catch (error) {
+      const status = error && typeof error === 'object' && 'status' in error
+        ? (error as { status?: number }).status
+        : undefined
+      if (status === 503) setConfigured(false)
       setMessage(error instanceof Error ? error.message : 'Mudaala could not send the test alert. Try again.')
     } finally {
       setTesting(false)
@@ -228,6 +253,11 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
       setMessage('Device alerts are on. Sending a test pop-up…')
       await sendTestAlert(subscription.endpoint)
     } catch (error) {
+      const status = error && typeof error === 'object' && 'status' in error
+        ? (error as { status?: number }).status
+        : undefined
+      if (status === 503) setConfigured(false)
+      setEnabled(false)
       setMessage(error instanceof Error ? error.message : 'Could not enable device alerts. Please try again.')
     } finally {
       setBusy(false)
@@ -276,6 +306,10 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
           <p className="text-xs font-semibold text-[#174a35]">Device alerts</p>
           <p className="mt-0.5 text-[11px] leading-relaxed text-[#6b6c60]">Mudaala cannot confirm the secure push setup right now. Your alerts will still appear in the in-app notification centre. Please try again later.</p>
           {message ? <p className="mt-1 text-[11px] text-[#6b6c60]" aria-live="polite">{message}</p> : null}
+          <Button type="button" size="sm" variant="outline" className="mt-2 h-8 gap-1.5 border-[#174a35]/25 text-[#174a35]" onClick={() => { void retryConfiguration() }} disabled={busy}>
+            {busy ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <RefreshCw className="size-3.5" aria-hidden />}
+            {busy ? 'Checking setup…' : 'Retry setup'}
+          </Button>
         </div>
       </div>
     )
