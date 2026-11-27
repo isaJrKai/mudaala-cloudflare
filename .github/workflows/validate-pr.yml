@@ -1021,6 +1021,47 @@ jobs:
           print("SQLite showroom migration passed: owner foreign key, title/description, availability and indexes.")
           PY
 
+      - name: Apply and verify enquiry inbox state migration in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          # db:push has already applied the Prisma schema; remove only these new
+          # objects so CI proves the committed additive migration itself.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mudaala_runtime') THEN
+              CREATE ROLE mudaala_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+            END IF;
+          END
+          $roles$;
+          DROP TABLE IF EXISTS public."EnquiryInboxState", public."WholesaleConversationInboxState" CASCADE;
+          ALTER TABLE public."EnquiryMessage" DROP COLUMN IF EXISTS "clientMessageId";
+          ALTER TABLE public."WholesaleConversation" DROP COLUMN IF EXISTS "lastMessageSenderUserId";
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261127170000_enquiry_inbox_management/migration.sql
+
+          rls_tables="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('EnquiryInboxState','WholesaleConversationInboxState') AND c.relrowsecurity")"
+          state_policies="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('EnquiryInboxState','WholesaleConversationInboxState') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")"
+          runtime_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EnquiryInboxState','WholesaleConversationInboxState') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")"
+          direct_api_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EnquiryInboxState','WholesaleConversationInboxState') AND grantee IN ('anon','authenticated')")"
+          client_key_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")"
+          wholesale_author_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='WholesaleConversation' AND column_name='lastMessageSenderUserId'")"
+          if [ "$rls_tables" != "2" ] || [ "$state_policies" != "4" ] || [ "$runtime_grants" != "8" ] || [ "$direct_api_grants" != "0" ] || [ "$client_key_index" != "1" ] || [ "$wholesale_author_column" != "1" ]; then
+            echo "Enquiry inbox migration failed: rls=$rls_tables policies=$state_policies runtime_grants=$runtime_grants direct_api_grants=$direct_api_grants client_key_index=$client_key_index wholesale_author_column=$wholesale_author_column"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE mudaala_runtime;
+          SELECT count(*) FROM public."EnquiryInboxState";
+          SELECT count(*) FROM public."WholesaleConversationInboxState";
+          RESET ROLE;
+          SQL
+          echo "Enquiry inbox migration passed: participant state tables, idempotency index, RLS and restricted-role grants verified."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Seed development fixtures into disposable PostgreSQL
         run: npx tsx scripts/seed.ts
         env:
