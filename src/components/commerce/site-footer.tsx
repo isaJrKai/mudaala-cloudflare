@@ -35,8 +35,15 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
           </p>
         </div>
         <nav aria-label="Site links" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <a href="https://t.me/MudaalaMerchantbot" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-foreground/80 hover:text-foreground hover:underline">
-            <TelegramIcon className="size-4 text-[#229ED9]" /> Telegram bot
+          <a
+            href="https://t.me/MudaalaMerchantbot"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open Mudaala Telegram bot"
+            title="Telegram"
+            className="inline-flex size-9 items-center justify-center rounded-full text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <TelegramIcon className="size-5 text-[#229ED9]" />
           </a>
           <Link href="/contact" className="font-medium text-foreground/80 hover:text-foreground hover:underline">
             Contact & help
