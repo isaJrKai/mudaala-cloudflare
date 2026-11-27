@@ -22,6 +22,9 @@ import { unlove, useLovedIds } from '@/lib/loved'
 import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
+import { LocalProductsShelf } from './local-products-shelf'
+import { MarketLocationSelect } from './market-location-select'
+import { useMarketLocation } from '@/hooks/use-market-location'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
 import { PlaceholderTile } from './placeholder-tile'
@@ -82,7 +85,7 @@ export function ListingsBrowse() {
   const [lovedOnly, setLovedOnly] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [searchInput, setSearchInput] = useState(filters.q)
-  const [recentCounty, setRecentCounty] = useState('')
+  const { county: marketCounty, setCounty: setMarketCounty } = useMarketLocation()
   const [nearMe, setNearMe] = useState<NearMeState>(NEARME_IDLE)
   const nearOn = nearMe.status === 'on' && nearMe.lat !== null && nearMe.lng !== null
 
@@ -152,9 +155,10 @@ export function ListingsBrowse() {
   // of the cache key so toggling Near me refetches in the new order.
   const nearParams =
     nearOn && nearMe.lat !== null && nearMe.lng !== null ? `&lat=${nearMe.lat}&lng=${nearMe.lng}` : ''
+  const localParams = marketCounty ? `&localCounty=${encodeURIComponent(marketCounty)}` : ''
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ['listings', query, nearParams],
-    queryFn: () => apiGet<ListingsPage>(`/api/listings?${query}${nearParams}`),
+    queryKey: ['listings', query, nearParams, localParams],
+    queryFn: () => apiGet<ListingsPage>(`/api/listings?${query}${nearParams}${localParams}`),
     // Retry transient transport/edge/server failures, not client errors such as
     // invalid filters or an expired session. This helps cold Browse loads recover
     // without forcing the user to refresh the whole page.
@@ -438,6 +442,10 @@ export function ListingsBrowse() {
         </Select>
         </div>
         <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border" />
+        <div role="group" aria-label="Shopping location" className="flex shrink-0 items-center gap-2">
+          <MarketLocationSelect county={marketCounty} onChange={setMarketCounty} />
+        </div>
+        <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border" />
         <div role="group" aria-label="Discovery preferences" className="flex shrink-0 items-center gap-2">
         <Button
           type="button"
@@ -599,11 +607,18 @@ export function ListingsBrowse() {
             </div>
             {showDiscoverySections ? (
               <>
+                {marketCounty ? (
+                  <LocalProductsShelf
+                    county={marketCounty}
+                    onOpen={(id) => navigate({ name: 'listing', id })}
+                    onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
+                    onAdd={addToBasket}
+                  />
+                ) : null}
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
                 <RecentlyAddedShelf
-                  county={recentCounty}
-                  onCountyChange={setRecentCounty}
-                  onSeeAll={() => navigate({ name: 'recently-added', id: recentCounty || undefined })}
+                  county={marketCounty}
+                  onSeeAll={() => navigate({ name: 'recently-added', id: marketCounty || undefined })}
                   onOpen={(id) => navigate({ name: 'listing', id })}
                   onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
                   onAdd={addToBasket}
