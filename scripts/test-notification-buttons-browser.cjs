@@ -193,6 +193,8 @@ async function main() {
     await snoozeCard.getByRole('button', { name: 'Cancel reminder' }).click()
     const cancelResponse = await cancelReminderResponse
     if (!cancelResponse.ok()) throw new Error('Cancel reminder failed: HTTP ' + cancelResponse.status())
+    const cancelledReminder = await prisma.notification.findFirst({ where: { userId, type: 'BROWSER_SNOOZE_TEST' } })
+    if (cancelledReminder?.snoozedUntil || cancelledReminder?.read) throw new Error('Cancel reminder did not restore the alert to unread New state')
     await snoozeCard.waitFor({ state: 'detached', timeout })
 
     // Archive and Restore must move the same row between tabs.
