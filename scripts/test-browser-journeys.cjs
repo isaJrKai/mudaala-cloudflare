@@ -288,7 +288,7 @@ async function verifyAccountDropdown(browser) {
         'Help & support',
         'Sign out',
       ]) {
-        await menu.getByRole('menuitem', { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\async function verifyTelegramMiniAppJourney(browser) {')) }).waitFor({ state: 'visible', timeout });
+        await menu.getByRole('menuitem').filter({ hasText: label }).first().waitFor({ state: 'visible', timeout });
       }
 
       for (const removed of ['My products', 'Partnerships', 'Become an MVP', 'Account & profile', 'Telegram bot']) {
