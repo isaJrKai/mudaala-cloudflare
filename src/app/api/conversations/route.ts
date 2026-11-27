@@ -206,8 +206,8 @@ export async function GET(request: Request) {
           ? {
               AND: [
                 activeWholesaleState,
-                { lastMessageSenderUserId: { not: null } },
-                { NOT: { lastMessageSenderUserId: user.id } },
+                { lastActivityActorUserId: { not: null } },
+                { NOT: { lastActivityActorUserId: user.id } },
               ],
             }
           : activeWholesaleState
