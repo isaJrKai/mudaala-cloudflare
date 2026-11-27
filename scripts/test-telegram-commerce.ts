@@ -123,6 +123,7 @@ async function run() {
   const webhookWorkflow = await readFile(new URL('../.github/workflows/register-telegram-webhook.yml', import.meta.url), 'utf8')
   assert.match(webhookWorkflow, /--verify-only/, 'Webhook workflow must preflight the Telegram token before changing Worker secrets')
   assert.match(webhookWorkflow, /secret put TELEGRAM_BOT_TOKEN/, 'Webhook workflow must keep the production Worker token synchronized with GitHub Actions')
+  assert.match(webhookWorkflow, /createHmac\('sha256', token\)/, 'Webhook workflow must derive a stable secret so retries do not desynchronize the Worker and Telegram')
   const merchant = await createUser('merchant')
   const shopper = await createUser('shopper')
   const stranger = await createUser('stranger')
