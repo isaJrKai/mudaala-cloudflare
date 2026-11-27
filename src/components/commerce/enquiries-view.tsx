@@ -178,11 +178,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     let cancelled = false
     const requestId = ++requestSequenceRef.current
     loadedOlderRef.current = false
-    setNextCursor(null)
-    if (loadedForUserId !== userId) {
-      setItems([])
-      itemsRef.current = []
-    }
+    if (loadedForUserId !== userId) itemsRef.current = []
     setRefreshing(true)
     apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(conversationsUrl(filter, searchTerm))
       .then((result) => {
@@ -247,11 +243,11 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   }, [userId, shopperOnly, filter, searchTerm])
 
   const loadMore = useCallback(async () => {
-    if (!userId || !nextCursor || loadingMore) return
+    if (!userId || !visibleNextCursor || loadingMore) return
     setLoadingMore(true)
     try {
       const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(
-        conversationsUrl(filter, searchTerm, nextCursor),
+        conversationsUrl(filter, searchTerm, visibleNextCursor),
       )
       const accountItems = shopperOnly
         ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
@@ -266,12 +262,15 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     } finally {
       setLoadingMore(false)
     }
-  }, [userId, nextCursor, loadingMore, shopperOnly, filter, searchTerm])
+  }, [userId, visibleNextCursor, loadingMore, shopperOnly, filter, searchTerm])
 
   // The previous account's inbox stays hidden until this account's response
   // arrives. This avoids briefly showing another account's private messages.
   const visibleItems = loadedForUserId === userId ? items : []
-  const selected = visibleItems.find((item) => conversationKey(item) === selectedId) ?? (selectedSnapshot && conversationKey(selectedSnapshot) === selectedId ? selectedSnapshot : null)
+  const selected = loadedForUserId === userId
+    ? visibleItems.find((item) => conversationKey(item) === selectedId) ?? (selectedSnapshot && conversationKey(selectedSnapshot) === selectedId ? selectedSnapshot : null)
+    : null
+  const visibleNextCursor = loadedForUserId === userId ? nextCursor : null
   const draftKey = userId && selectedId ? userId + '|' + selectedId : ''
   const currentDraft = draftKey ? drafts[draftKey] : undefined
   const draft = currentDraft?.body ?? ''
@@ -285,13 +284,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
   useEffect(() => {
     if (!selectedId || !userId) return
     let cancelled = false
-    setMessagesFor(null)
-    setMessages([])
-    setMessageError('')
-    setMessageCursor(null)
     nearBottomRef.current = true
     scrollToBottomRef.current = true
-    setHasNewMessages(false)
     apiFetch<{ messages: EnquiryMessage[]; nextCursor?: string | null }>(messageUrl(selectedId))
       .then((result) => {
         if (cancelled || selectedIdRef.current !== selectedId || userIdRef.current !== userId) return
