@@ -29,6 +29,11 @@ async function main() {
   const browser = await chromium.launch({ headless: true })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
+  const browserErrors = []
+  page.on('pageerror', (error) => browserErrors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') browserErrors.push(message.text())
+  })
   const phone = '+2567' + String(randomInt(10000000, 100000000))
   let userId = null
   let userCreated = false
@@ -137,13 +142,31 @@ async function main() {
       ],
     })
 
+    const sessionCheck = await context.request.get(base + '/api/auth/me', { timeout })
+    const sessionPayload = sessionCheck.ok() ? await sessionCheck.json() : null
+    if (!sessionCheck.ok() || sessionPayload?.user?.id !== userId) {
+      throw new Error('Disposable browser-test session was not recognized by /api/auth/me: HTTP ' + sessionCheck.status() + ' ' + JSON.stringify(sessionPayload).slice(0, 300))
+    }
+
     const inboxResponsePromise = page.waitForResponse((response) =>
       response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/notifications',
     { timeout })
     await page.goto(base + '/#/notifications', { waitUntil: 'domcontentloaded', timeout: 60000 })
     const inboxResponse = await inboxResponsePromise
     if (!inboxResponse.ok()) throw new Error('Notification inbox failed to load: HTTP ' + inboxResponse.status())
-    await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout })
+    try {
+      await page.getByRole('heading', { name: 'Your notifications', exact: true }).waitFor({ state: 'visible', timeout })
+    } catch (error) {
+      const bodyText = await page.locator('body').innerText().catch(() => '[body text unavailable]')
+      throw new Error('Notification view did not render its inbox heading. ' + JSON.stringify({
+        url: page.url(),
+        sessionUserId: sessionPayload.user.id,
+        inboxStatus: inboxResponse.status(),
+        bodyText: bodyText.slice(0, 1400),
+        browserErrors: browserErrors.slice(-12),
+        cause: error instanceof Error ? error.message : String(error),
+      }))
+    }
 
     // The production-like CI environment intentionally has no VAPID secrets.
     // A configured error state must expose a working Retry setup control.
