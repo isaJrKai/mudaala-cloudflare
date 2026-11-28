@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ApiError, jsonOk, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { isAdminIdentity } from '@/lib/admin'
 import { hit, UPLOAD_HOUR_MAX, UPLOAD_WINDOW_MS } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import {
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
       where: { userId: user.id },
       select: { status: true, startsAt: true, endsAt: true },
     })
-    if (!profile || profile.moderationStatus !== 'ACTIVE' || !hasActiveMediaEntitlement({ verified: profile.verified, entitlement })) {
+    if (!testAdmin && (!profile || profile.moderationStatus !== 'ACTIVE' || !hasActiveMediaEntitlement({ verified: profile.verified, entitlement }))) {
       throw new ApiError(403, 'Shop media publishing is reserved for active premium verified shops')
     }
 
