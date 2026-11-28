@@ -1,6 +1,6 @@
 import { jsonOk } from '@/lib/api'
 import { db } from '@/lib/db'
-import { verifyStreamWebhookSignature, SHOP_VIDEO_MAX_DURATION_SECONDS } from '@/lib/merchant-media'
+import { verifyStreamWebhookSignature, SHOP_VIDEO_MAX_DURATION_SECONDS, mediaPublishingEnabled } from '@/lib/merchant-media'
 
 interface StreamWebhookPayload {
   uid?: unknown
@@ -18,6 +18,7 @@ export async function POST(request: Request) {
   if (!secret || !verifyStreamWebhookSignature(rawBody, request.headers.get('Webhook-Signature'), secret)) {
     return jsonOk({ error: 'Invalid webhook signature' }, 401)
   }
+  if (!mediaPublishingEnabled()) return jsonOk({ accepted: true, ignored: true }, 202)
 
   let payload: StreamWebhookPayload
   try {
