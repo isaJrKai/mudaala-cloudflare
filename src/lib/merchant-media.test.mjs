@@ -5,6 +5,10 @@ import {
   advertisingEnabled,
   isAllowedShopVideoMime,
   mediaPublishingEnabled,
+  mediaTestingModeEnabled,
+  isMediaTestAdmin,
+  canUseMediaFeatures,
+  canUseAdvertisingFeatures,
   verifyStreamWebhookSignature,
   SHOP_VIDEO_MAX_DURATION_SECONDS,
 } from './merchant-media'
@@ -14,6 +18,37 @@ describe('merchant media policy', () => {
     expect(mediaPublishingEnabled({})).toBe(false)
     expect(mediaPublishingEnabled({ MEDIA_PUBLISHING_ENABLED: 'false' })).toBe(false)
     expect(mediaPublishingEnabled({ MEDIA_PUBLISHING_ENABLED: 'true' })).toBe(true)
+  })
+
+  it('requires an explicit admin ID allowlist for private test mode', () => {
+    const env = {
+      MEDIA_TESTING_ENABLED: 'true',
+      MEDIA_TEST_ADMIN_USER_IDS: 'admin-test-123',
+      MEDIA_PUBLISHING_ENABLED: 'false',
+      ADVERTISING_ENABLED: 'false',
+    }
+    expect(mediaTestingModeEnabled(env)).toBe(true)
+    expect(isMediaTestAdmin('admin-test-123', true, env)).toBe(true)
+    expect(isMediaTestAdmin('other-admin', true, env)).toBe(false)
+    expect(isMediaTestAdmin('admin-test-123', false, env)).toBe(false)
+    expect(isMediaTestAdmin('admin-test-123', true, { ...env, MEDIA_TEST_ADMIN_USER_IDS: '' })).toBe(false)
+    expect(isMediaTestAdmin('admin-test-123', true, { ...env, MEDIA_TESTING_ENABLED: 'false' })).toBe(false)
+  })
+
+  it('makes private test mode override public rollout flags and fail closed', () => {
+    const env = {
+      MEDIA_TESTING_ENABLED: 'true',
+      MEDIA_TEST_ADMIN_USER_IDS: 'admin-test-123',
+      MEDIA_PUBLISHING_ENABLED: 'true',
+      ADVERTISING_ENABLED: 'true',
+    }
+    expect(canUseMediaFeatures('admin-test-123', true, env)).toBe(true)
+    expect(canUseAdvertisingFeatures('admin-test-123', true, env)).toBe(true)
+    expect(canUseMediaFeatures('ordinary-user', false, env)).toBe(false)
+    expect(canUseAdvertisingFeatures('ordinary-user', false, env)).toBe(false)
+    expect(canUseMediaFeatures('other-admin', true, env)).toBe(false)
+    expect(canUseAdvertisingFeatures('other-admin', true, env)).toBe(false)
+    expect(canUseMediaFeatures('admin-test-123', true, { MEDIA_TESTING_ENABLED: 'true' })).toBe(false)
   })
 
   it('requires verified shop and active in-date entitlement', () => {
