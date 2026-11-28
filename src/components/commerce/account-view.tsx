@@ -241,6 +241,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const queryClient = useQueryClient()
 
   const { data, isLoading, isError, error, refetch } = useQuery({
+    // Profile data is session-bound: never reuse one merchant's cache for another account.
     queryKey: ['profile', user.id],
     queryFn: () => apiGet<{ profile: BusinessProfileT | null }>('/api/profile'),
   })
