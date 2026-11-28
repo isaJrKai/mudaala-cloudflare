@@ -7,8 +7,10 @@ import { isAdminIdentity } from '@/lib/admin'
 export async function GET() {
   return route(async () => {
     if (mediaTestingModeEnabled()) {
-      const user = await requireUser()
-      if (!canUseMediaFeatures(user.id, isAdminIdentity(user))) return jsonOk({ videos: [] })
+      try {
+        const user = await requireUser()
+        if (!canUseMediaFeatures(user.id, isAdminIdentity(user))) return jsonOk({ videos: [] })
+      } catch { return jsonOk({ videos: [] }) }
     } else if (!mediaPublishingEnabled()) return jsonOk({ videos: [] })
     const videos = await db.merchantMedia.findMany({
       where: {
