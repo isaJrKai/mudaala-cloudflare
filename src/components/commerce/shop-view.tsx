@@ -488,7 +488,7 @@ function ShopMediaSection({
   media,
 }: {
   shopId: string
-  media: Array<{ id: string; caption: string | null; durationSeconds: number | null; visibility: 'SHOP_ONLY' | 'DISCOVERY'; createdAt: string }>
+  media: Array<{ id: string; kind: 'IMAGE' | 'VIDEO'; canonicalUrl: string | null; caption: string | null; durationSeconds: number | null; visibility: 'SHOP_ONLY' | 'DISCOVERY'; createdAt: string }>
 }) {
   const [active, setActive] = useState<string | null>(null)
   const [playbackUrl, setPlaybackUrl] = useState('')
@@ -525,7 +525,9 @@ function ShopMediaSection({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {media.map((item) => (
           <article key={item.id} className="overflow-hidden rounded-lg border bg-card">
-            {active === item.id && playbackUrl ? (
+            {item.kind === 'IMAGE' && item.canonicalUrl ? (
+              <img src={item.canonicalUrl} alt={item.caption || 'Shop photo'} loading="lazy" className="aspect-video w-full object-cover" />
+            ) : active === item.id && playbackUrl ? (
               <iframe
                 src={playbackUrl}
                 title={item.caption || 'Shop video'}
@@ -542,9 +544,9 @@ function ShopMediaSection({
             <div className="space-y-2 p-3">
               <p className="line-clamp-2 text-sm">{item.caption || 'Shop video'}</p>
               <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span>{item.durationSeconds ? item.durationSeconds + ' seconds' : 'Short video'}</span>
+                <span>{item.kind === 'IMAGE' ? 'Shop photo' : item.durationSeconds ? item.durationSeconds + ' seconds' : 'Short video'}</span>
                 <button type="button" onClick={() => void play(item.id)} className="font-semibold text-primary hover:underline">
-                  {active === item.id && playbackUrl ? 'Reload video' : 'Play video'}
+                  {item.kind === 'IMAGE' ? 'Photo' : active === item.id && playbackUrl ? 'Reload video' : 'Play video'}
                 </button>
               </div>
               {active === item.id && loading ? <p role="status" className="text-xs text-muted-foreground">Preparing video…</p> : null}

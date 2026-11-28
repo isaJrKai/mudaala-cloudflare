@@ -326,6 +326,8 @@ export interface ShopListingPagination {
 
 export interface ShopMediaItemT {
   id: string
+  kind: 'IMAGE' | 'VIDEO'
+  canonicalUrl: string | null
   caption: string | null
   durationSeconds: number | null
   visibility: 'SHOP_ONLY' | 'DISCOVERY'

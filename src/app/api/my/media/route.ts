@@ -19,6 +19,7 @@ export async function GET() {
         select: {
           id: true,
           kind: true,
+          canonicalUrl: true,
           status: true,
           moderationStatus: true,
           visibility: true,

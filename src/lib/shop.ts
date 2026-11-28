@@ -48,7 +48,7 @@ export interface ShopShowroomItem {
 }
 
 interface ShopPageData {
-  media: { id: string; caption: string | null; durationSeconds: number | null; visibility: string; createdAt: string }[]
+  media: { id: string; kind: string; canonicalUrl: string | null; caption: string | null; durationSeconds: number | null; visibility: string; createdAt: string }[]
   showroomItems: ShopShowroomItem[]
   standaloneShowrooms: { slug: string; title: string; headline: string | null; coverPhotoUrl: string | null }[]
   shop: {
@@ -215,7 +215,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
       where: { ownerId: userId, scope: 'SHOP', status: 'PUBLISHED', moderationStatus: 'APPROVED' },
       orderBy: { publishedAt: 'desc' },
       take: 12,
-      select: { id: true, caption: true, durationSeconds: true, visibility: true, createdAt: true },
+      select: { id: true, kind: true, canonicalUrl: true, caption: true, durationSeconds: true, visibility: true, createdAt: true },
     }),
   ])
 

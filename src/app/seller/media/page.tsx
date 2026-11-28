@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/client'
 type MediaItem = {
   id: string
   kind: string
+  canonicalUrl: string | null
   status: string
   moderationStatus: string
   visibility: string
@@ -64,6 +65,7 @@ export default function SellerMediaPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
 
   const mediaQuery = useQuery({
     queryKey: ['my-shop-media'],
@@ -115,6 +117,37 @@ export default function SellerMediaPage() {
     }
   }
 
+  async function uploadPhoto(file?: File) {
+    if (!file) return
+    setError('')
+    setNotice('')
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 8 * 1024 * 1024) {
+      setError('Choose a JPEG, PNG or WebP photo up to 8 MB.')
+      return
+    }
+    setBusy(true)
+    try {
+      const session = await apiFetch<{ key: string; uploadURL: string }>('/api/media/photos', {
+        method: 'POST',
+        body: JSON.stringify({ file: { size: file.size, type: file.type } }),
+      })
+      const response = await fetch(session.uploadURL, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file })
+      if (!response.ok) throw new Error('The photo upload did not finish. Please try again.')
+      await apiFetch('/api/media/photos/complete', {
+        method: 'POST',
+        body: JSON.stringify({ key: session.key, caption }),
+      })
+      setCaption('')
+      setNotice('Photo received. It will appear in your shop after review.')
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The photo could not be uploaded.')
+    } finally {
+      setBusy(false)
+      if (photoInputRef.current) photoInputRef.current.value = ''
+    }
+  }
+
   async function publish(id: string, visibility: 'SHOP_ONLY' | 'DISCOVERY') {
     setError('')
     try {
@@ -160,13 +193,16 @@ export default function SellerMediaPage() {
         <section className="mt-7 rounded-2xl border border-[#ded8ce] bg-[#fffdf8] p-5 sm:p-7">
           <div className="max-w-2xl">
             <h2 className="font-serif text-xl">Add a short shop video</h2>
-            <p className="mt-2 text-sm leading-6 text-[#6d6b62]">Videos are limited to 30 seconds and 200 MB. They stay private to your shop until processing and review are complete.</p>
+            <p className="mt-2 text-sm leading-6 text-[#6d6b62]">Photos are limited to 8 MB. Videos are limited to 30 seconds and 200 MB. Everything stays private to your shop until processing and review are complete.</p>
           </div>
           {data?.canPublish ? (
             <div className="mt-5 flex flex-col gap-3 sm:max-w-xl">
               <label className="text-xs font-semibold text-[#57564d]" htmlFor="media-caption">Caption (optional)</label>
               <textarea id="media-caption" value={caption} onChange={(event) => setCaption(event.target.value.slice(0, 500))} rows={2} maxLength={500} className="w-full rounded-lg border border-[#d8d2c8] bg-white px-3 py-2 text-sm outline-none focus:border-[#47734d]" placeholder="A little about this video" />
-              <input ref={inputRef} type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy} onChange={(event) => void upload(event.target.files?.[0])} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#47734d] file:px-4 file:py-2.5 file:font-semibold file:text-white hover:file:bg-[#3b6241] disabled:opacity-50" />
+              <label className="text-xs font-semibold text-[#57564d]" htmlFor="shop-photo-upload">Add a shop photo</label>
+              <input ref={photoInputRef} id="shop-photo-upload" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => void uploadPhoto(event.target.files?.[0])} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#dfa02c] file:px-4 file:py-2.5 file:font-semibold file:text-[#20251f] disabled:opacity-50" />
+              <label className="text-xs font-semibold text-[#57564d]" htmlFor="shop-video-upload">Add a short shop video</label>
+              <input ref={inputRef} id="shop-video-upload" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy} onChange={(event) => void upload(event.target.files?.[0])} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#47734d] file:px-4 file:py-2.5 file:font-semibold file:text-white hover:file:bg-[#3b6241] disabled:opacity-50" />
               {busy && <p role="status" className="text-sm text-[#47734d]">Uploading your video… Keep this page open.</p>}
             </div>
           ) : (
@@ -195,7 +231,8 @@ export default function SellerMediaPage() {
                     <span className="text-xs font-semibold uppercase tracking-wide text-[#777368]">{item.kind}</span>
                     <span className="rounded-full bg-[#f1eee7] px-2.5 py-1 text-[11px] text-[#555349]">{statusLabel(item.status)}</span>
                   </div>
-                  <p className="mt-3 line-clamp-2 min-h-10 text-sm">{item.caption || 'Shop video'}</p>
+                  {item.kind === 'IMAGE' && item.canonicalUrl ? <img src={item.canonicalUrl} alt={item.caption || 'Shop photo'} loading="lazy" className="mt-3 aspect-video w-full rounded-md object-cover" /> : null}
+                  <p className="mt-3 line-clamp-2 min-h-10 text-sm">{item.caption || (item.kind === 'IMAGE' ? 'Shop photo' : 'Shop video')}</p>
                   <p className="mt-2 text-xs text-[#777368]">{item.durationSeconds ? item.durationSeconds + ' seconds · ' : ''}{new Date(item.createdAt).toLocaleDateString()}</p>
                   <div className="mt-4 flex flex-wrap items-center gap-3">
                     {item.status === 'APPROVED' && data.canPublish && (

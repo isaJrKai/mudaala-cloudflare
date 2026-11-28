@@ -1,5 +1,6 @@
 import { ApiError, jsonOk, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { chooseStorage, S3Storage } from '@/lib/storage'
 
 interface RouteContext { params: Promise<{ id: string }> }
 
@@ -13,6 +14,11 @@ export async function DELETE(_request: Request, context: RouteContext) {
     })
     if (!media) throw new ApiError(404, 'Shop media was not found')
 
+    if (media.provider === 'SUPABASE_STORAGE' && media.canonicalUrl) {
+      const storage = chooseStorage()
+      if (!(storage instanceof S3Storage)) throw new ApiError(503, 'Photo storage is unavailable. The media has not been deleted.')
+      await storage.remove(media.canonicalUrl).catch(() => { throw new ApiError(502, 'The photo could not be deleted from storage. Please try again.') })
+    }
     if (media.provider === 'CLOUDFLARE_STREAM' && media.providerAssetId) {
       const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim()
       const apiToken = process.env.CLOUDFLARE_STREAM_API_TOKEN?.trim()
