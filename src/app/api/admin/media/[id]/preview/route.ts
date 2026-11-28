@@ -13,7 +13,13 @@ export async function GET(_request: Request, context: RouteContext) {
     if (!canUseMediaFeatures(admin.id, true)) throw new ApiError(404, 'Pending media was not found')
     const { id } = await context.params
     const media = await db.merchantMedia.findFirst({
-      where: { id, status: 'PENDING_REVIEW', moderationStatus: 'PENDING' },
+      where: {
+        id,
+        OR: [
+          { status: 'PENDING_REVIEW', moderationStatus: 'PENDING' },
+          { status: 'APPROVED', moderationStatus: 'APPROVED' },
+        ],
+      },
       select: { kind: true, provider: true, providerAssetId: true },
     })
     if (!media || !media.providerAssetId) throw new ApiError(404, 'Pending media was not found')
