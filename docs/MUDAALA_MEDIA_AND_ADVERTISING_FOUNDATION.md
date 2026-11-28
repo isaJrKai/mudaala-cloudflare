@@ -97,9 +97,18 @@ The feature branch now contains the first application workflows, not just the sc
 - `GET /api/media/:id/playback`: five-minute signed Stream playback tokens; a shop-only video requires the matching shop owner id.
 - Admin-only campaign creation/review APIs, a live-campaign endpoint for `DESKTOP_RIGHT_RAIL`, and a tracked HTTPS click redirect. The right-rail ad card is only rendered when a valid active campaign exists.
 
-### Required secrets and configuration before a controlled staging test
+### Admin-only test mode
 
-- `MEDIA_PUBLISHING_ENABLED=true` and `ADVERTISING_ENABLED=true` only for a controlled staging test (keep both false in production until verification, entitlement, moderation, billing and frequency controls are ready).
+The feature branch includes a separate, fail-closed test gate. For a controlled test deployment:
+
+- Keep `MEDIA_PUBLISHING_ENABLED=false` and `ADVERTISING_ENABLED=false`.
+- Set `MEDIA_TESTING_ENABLED=true` only after a dedicated test administrator has been designated.
+- Set `MEDIA_TEST_ADMIN_USER_IDS` to the stable database user ID of that account. The same ID must also be in the existing `ADMIN_USER_IDS` administrator allowlist. Do not use an email, phone number, request parameter or client-provided identity.
+- Leave the allowlist empty until the test account exists. If the test flag or allowlist is missing, access fails closed.
+- The admin test account can use the private media workspace, review queue, discovery preview and sponsored right-rail preview. Other signed-in accounts and anonymous shoppers receive no experimental media or ads and retain the existing experience.
+- Keep the test allowlist in Worker runtime configuration, never in browser code. Do not add the test account to the allowlist until its identity and admin privileges have been independently verified.
+
+This private mode is distinct from public feature activation. Do not turn on the global media or advertising flags for this test.
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_STREAM_API_TOKEN` with only Stream write/read/delete permissions required by the implemented endpoints.
 - `CLOUDFLARE_STREAM_WEBHOOK_SECRET` returned by the Stream webhook subscription API.
