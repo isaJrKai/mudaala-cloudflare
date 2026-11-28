@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { apiFetch } from '@/lib/client'
+import { Providers } from '@/components/commerce/providers'
 
 type MediaItem = {
   id: string
@@ -59,7 +60,7 @@ function statusLabel(status: string) {
   return labels[status] || 'In progress'
 }
 
-export default function SellerMediaPage() {
+function SellerMediaContent() {
   const [caption, setCaption] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -251,4 +252,9 @@ export default function SellerMediaPage() {
       </div>
     </main>
   )
+}
+
+
+export default function SellerMediaPage() {
+  return <Providers><SellerMediaContent /></Providers>
 }

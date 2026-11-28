@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { apiGet, apiPost } from '@/lib/client'
+import { Providers } from '@/components/commerce/providers'
 
 type PendingMedia = {
   id: string
@@ -17,7 +18,7 @@ type PendingMedia = {
 type QueueResponse = { media: PendingMedia[] }
 type Preview = { kind: 'IMAGE' | 'VIDEO'; previewUrl: string; expiresInSeconds: number }
 
-export default function AdminMediaReviewPage() {
+function AdminMediaReviewContent() {
   const queue = useQuery({
     queryKey: ['admin-media-review'],
     queryFn: () => apiGet<QueueResponse>('/api/admin/media'),
@@ -102,4 +103,9 @@ export default function AdminMediaReviewPage() {
       </div>
     </main>
   )
+}
+
+
+export default function AdminMediaReviewPage() {
+  return <Providers><AdminMediaReviewContent /></Providers>
 }
