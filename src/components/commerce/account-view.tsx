@@ -215,7 +215,7 @@ export function AccountView() {
 
       <Separator />
 
-      <BusinessProfileSection user={user} />
+      <BusinessProfileSection key={user.id} user={user} />
 
       {/* Legal - the same three doors the footer carries, reachable inside
           the app where the footer sits below the fold. */}
@@ -241,7 +241,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const queryClient = useQueryClient()
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['profile'],
+    queryKey: ['profile', user.id],
     queryFn: () => apiGet<{ profile: BusinessProfileT | null }>('/api/profile'),
   })
 
@@ -426,7 +426,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
     setBusy(true)
     try {
       await apiPut('/api/profile', parsed.data)
-      await queryClient.invalidateQueries({ queryKey: ['profile'] })
+      await queryClient.invalidateQueries({ queryKey: ['profile', user.id] })
       // The public shop page is cached separately from the seller's profile.
       // Invalidate it after saving so a newly uploaded cover photo is fetched
       // again when the owner opens their public shop in the same session.
@@ -672,7 +672,7 @@ function ShopLocationBlock({ profile }: { profile: BusinessProfileT | null }) {
     setPhase('saving')
     try {
       await apiPut('/api/profile/location', { lat, lng })
-      await queryClient.invalidateQueries({ queryKey: ['profile'] })
+      await queryClient.invalidateQueries({ queryKey: ['profile', profile?.userId] })
       toast({
         title: lat === null ? 'Location removed' : 'Shop location saved',
         description: lat === null ? 'Buyers can still find you by your area and shop code.' : 'Buyers near your shop will see it first.',

@@ -72,13 +72,13 @@ export function BusinessDashboard() {
   }, [userId])
 
   const listingsQuery = useQuery({
-    queryKey: ['my-listings'],
+    queryKey: ['my-listings', userId],
     enabled: Boolean(user),
     queryFn: () => apiGet<{ listings: Listing[] }>('/api/my/listings'),
     staleTime: 30_000,
   })
   const profileQuery = useQuery({
-    queryKey: ['profile'],
+    queryKey: ['profile', userId],
     enabled: Boolean(user),
     queryFn: () => apiGet<{ profile: BusinessProfileT | null }>('/api/profile'),
     staleTime: 60_000,
