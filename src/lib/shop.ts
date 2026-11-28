@@ -185,7 +185,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
     try { currentUser = await getSessionUser() } catch { currentUser = null }
   }
   const canViewPrivateTestMedia = Boolean(currentUser && isMediaTestAdmin(currentUser.id, isAdminUser(currentUser)))
-  const canLoadMedia = mediaPublishingEnabled() || canViewPrivateTestMedia
+  const canLoadMedia = mediaTestingModeEnabled() ? canViewPrivateTestMedia : mediaPublishingEnabled()
 
   const now = new Date()
   const activeListingsWhere = { userId, status: 'ACTIVE' as const, ...activeListingExpiryFilter(now) }
