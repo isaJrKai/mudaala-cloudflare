@@ -1,6 +1,7 @@
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
 import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
+import { advertisingEnabled } from '@/lib/merchant-media'
 import { z } from 'zod'
 
 const schema = z.object({ decision: z.enum(['APPROVE', 'REJECT']) })
@@ -9,6 +10,7 @@ interface RouteContext { params: Promise<{ id: string }> }
 export async function POST(request: Request, context: RouteContext) {
   return route(async () => {
     await requireAdmin('Only Mudaala administrators can review advertising campaigns')
+    if (!advertisingEnabled()) throw new ApiError(503, 'Advertising is not available yet')
     const { id } = await context.params
     const input = await parseBody(request, schema)
     const campaign = await db.adCampaign.findUnique({

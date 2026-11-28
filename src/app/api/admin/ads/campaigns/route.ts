@@ -1,6 +1,7 @@
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
 import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
+import { advertisingEnabled } from '@/lib/merchant-media'
 import { z } from 'zod'
 
 const schema = z.object({
@@ -30,6 +31,7 @@ function safeDestination(value: string): string | null {
 export async function POST(request: Request) {
   return route(async () => {
     await requireAdmin('Only Mudaala administrators can create advertising campaigns')
+    if (!advertisingEnabled()) throw new ApiError(503, 'Advertising is not available yet')
     const input = await parseBody(request, schema)
     const destinationUrl = safeDestination(input.destinationUrl)
     if (!destinationUrl) throw new ApiError(400, 'Ad destinations must be valid HTTPS links')
