@@ -139,6 +139,7 @@ export async function lookupShopByCode(raw: string): Promise<ShopLookupResult | 
     select: {
       businessName: true,
       photoUrl: true,
+      coverPhotoUrl: true,
       area: true,
       county: true,
       shopCode: true,
@@ -149,7 +150,7 @@ export async function lookupShopByCode(raw: string): Promise<ShopLookupResult | 
   return {
     id: row.user.id,
     name: row.businessName?.trim() || row.user.name,
-    photoUrl: row.photoUrl ?? null,
+    photoUrl: row.photoUrl ?? row.coverPhotoUrl ?? null,
     area: row.area ?? null,
     county: row.county ?? null,
     country: row.user.country ?? 'UG',
