@@ -188,7 +188,7 @@ export function ListingDetail({ id }: { id: string }) {
     ? getListingPriceSummary(listing.price, listing.compareAtPrice)
     : null
   const shopDisplayName = listing.user.profile?.businessName?.trim() || listing.user.name
-  const shopPhoto = listing.user.profile?.photoUrl ?? null
+  const shopPhoto = listing.user.profile?.photoUrl ?? listing.user.profile?.coverPhotoUrl ?? null
   const directionsUrl = mapsSearchUrl({
     area: listing.area,
     county: listing.county,

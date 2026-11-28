@@ -205,7 +205,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const shop = listing.user
   const shopDisplayName = shopLabel ?? (shop?.profile?.businessName?.trim() || shop?.name)
-  const shopPhoto = shop?.profile?.photoUrl ?? null
+  const shopPhoto = shop?.profile?.photoUrl ?? shop?.profile?.coverPhotoUrl ?? null
   const [added, flashAdded] = useAddedFlash()
 
   return (

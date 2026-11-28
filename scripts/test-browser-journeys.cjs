@@ -448,7 +448,7 @@ async function verifyListingLifecycle(browser) {
       data: {
         businessName: 'Browser Lifecycle Shop',
         photoUrl: null,
-        coverPhotoUrl: null,
+        coverPhotoUrl: base + '/logo.svg',
         category: null,
         description: 'Temporary browser regression fixture for public shop QR rendering.',
         county: null,
@@ -463,6 +463,9 @@ async function verifyListingLifecycle(browser) {
     if (profileSave.status() !== 200) {
       throw new Error('Could not create disposable named shop profile: HTTP ' + profileSave.status());
     }
+    const savedProfilePayload = await profileSave.json();
+    const publicShopCode = savedProfilePayload?.profile?.shopCode;
+    if (!publicShopCode) throw new Error('Listing lifecycle shop did not receive its public MU-CODE');
 
     const sessionResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/me' && response.request().method() === 'GET', { timeout });
     const profileResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/profile' && response.request().method() === 'GET', { timeout });
@@ -569,6 +572,35 @@ async function verifyListingLifecycle(browser) {
     }
     await page.waitForFunction(() => window.location.hash.startsWith('#/listing/'), null, { timeout });
     await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });
+
+    // Verify the canonical public shop-code page, not only the in-app shop API.
+    // This seller intentionally has no profile photo but does have a cover image.
+    const listingRoute = new URL(page.url()).hash;
+    const publicShopResponse = await context.request.get(base + '/s/' + encodeURIComponent(publicShopCode), {
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (!publicShopResponse.ok()) throw new Error('Public MU-CODE shop page failed: HTTP ' + publicShopResponse.status());
+    await page.goto(base + '/s/' + encodeURIComponent(publicShopCode), { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Browser Lifecycle Shop', exact: true }).waitFor({ state: 'visible', timeout });
+    const fallbackAvatar = page.locator('img[alt="Browser Lifecycle Shop shop photo"]');
+    await fallbackAvatar.waitFor({ state: 'visible', timeout });
+    if (!(await fallbackAvatar.evaluate((image) => image.complete && image.naturalWidth > 0))) {
+      throw new Error('Public MU-CODE page did not render the cover image as its profile-photo fallback');
+    }
+    const shopSearch = page.getByRole('searchbox', { name: 'Search this shop' });
+    await shopSearch.fill(title);
+    await page.getByText('1 of 1', { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });
+    await shopSearch.fill('no matching browser product');
+    await page.getByText('No products match that search. Try another word or clear the filters.', { exact: true }).waitFor({ state: 'visible', timeout });
+    const publicMobileViewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+    if (publicMobileViewport.scrollWidth > publicMobileViewport.width + 1) {
+      throw new Error('Public MU-CODE shop page overflows mobile viewport: ' + JSON.stringify(publicMobileViewport));
+    }
+    await page.goto(base + '/' + listingRoute, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });
+
 
     const gallery = page.locator('[aria-roledescription="carousel"]');
     const gallerySection = gallery.locator('xpath=..');
@@ -730,6 +762,7 @@ async function verifyListingLifecycle(browser) {
     await page.getByText(editedTitle, { exact: true }).waitFor({ state: 'detached', timeout });
 
     console.log(JSON.stringify({
+      publicShopCodePage: 'pass (cover fallback, real product search and mobile layout)',
       listingLifecycle: 'pass',
       create: 'listing published and opened',
       edit: 'updated title persisted',
@@ -771,13 +804,22 @@ async function verifyOpeningHoursSchedule(browser) {
     const profileResponse = await profileResponsePromise;
     if (!profileResponse.ok()) throw new Error('Opening-hours profile request failed: HTTP ' + profileResponse.status());
 
+    // A freshly registered account has an incomplete shop, so the first-run
+    // setup dialog is expected. Wait for it explicitly: checking visibility
+    // immediately after the API response races React Query hydration, and the
+    // modal can appear later and intercept the opening-hours control.
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    if (await shopSetupDialog.isVisible().catch(() => false)) {
-      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
-    }
+    await shopSetupDialog.waitFor({ state: 'visible', timeout });
+    await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+    await shopSetupDialog.waitFor({ state: 'hidden', timeout });
 
-    await page.getByRole('button', { name: 'Build a weekly schedule', exact: true }).click();
+    // The profile API response can arrive before React Query data has been
+    // hydrated into the form. Wait for the actual hours control (which is
+    // rendered only after hydration) before looking for its schedule action.
+    await page.locator('#bp-hours').waitFor({ state: 'visible', timeout });
+    const scheduleToggle = page.locator('button[aria-controls="bp-weekly-schedule"]');
+    await scheduleToggle.waitFor({ state: 'visible', timeout });
+    await scheduleToggle.click();
     const builder = page.getByRole('group', { name: 'Weekly opening schedule' });
     await builder.waitFor({ state: 'visible', timeout });
     await builder.getByRole('button', { name: 'Daily', exact: true }).click();

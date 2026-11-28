@@ -50,6 +50,7 @@ export function ShopProductBrowser({ products }: Props) {
   const priced = products.map((product) => product.price).filter((price): price is number => typeof price === 'number' && Number.isFinite(price))
   const floor = priced.length ? Math.min(...priced) : 0
   const ceiling = priced.length ? Math.max(...priced) : 0
+  const [searchTerm, setSearchTerm] = useState('')
   const [minPrice, setMinPrice] = useState(floor)
   const [maxPrice, setMaxPrice] = useState(ceiling)
   const [priceActive, setPriceActive] = useState(false)
@@ -70,6 +71,14 @@ export function ShopProductBrowser({ products }: Props) {
   const groups = useMemo(() => [...new Set(products.map((p) => p.group))].sort((a, b) => a.localeCompare(b)), [products])
 
   const filtered = products.filter((product) => {
+    const query = searchTerm.trim().toLocaleLowerCase()
+    if (query) {
+      const searchable = [
+        product.title, product.place, product.group, product.brand ?? '', product.model ?? '',
+        ...Object.entries(product.attributes ?? {}).map(([key, value]) => `${key} ${String(value)}`),
+      ].join(' ').toLocaleLowerCase()
+      if (!searchable.includes(query)) return false
+    }
     if (group && product.group !== group) return false
     if (brand && product.brand !== brand) return false
     if (priceActive && (product.price === null || product.price < minPrice || product.price > maxPrice)) return false
@@ -85,8 +94,10 @@ export function ShopProductBrowser({ products }: Props) {
     grouped.set(product.group, groupMap)
   }
   const activeFilters = Number(Boolean(group)) + Number(Boolean(brand)) + Number(priceActive) + Object.values(attributes).filter(Boolean).length
+  const hasUsefulFilters = groups.length > 1 || brands.length > 1 || filterableAttributes.length > 0 || (priced.length > 1 && ceiling > floor)
 
   function clearFilters() {
+    setSearchTerm('')
     setGroup('')
     setBrand('')
     setMinPrice(floor)
@@ -97,29 +108,39 @@ export function ShopProductBrowser({ products }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border bg-card p-3 space-y-3">
+      <div className="space-y-3 rounded-lg border bg-card p-3">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold">Find something in this shop</p>
-          <span className="text-xs text-muted-foreground">{filtered.length} of {products.length}</span>
+          <label htmlFor="shop-product-search" className="text-sm font-semibold">Search this shop</label>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{filtered.length} of {products.length}</span>
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="space-y-1 text-xs text-muted-foreground">
-            Product type
-            <select value={group} onChange={(event) => { setGroup(event.target.value); setAttributes({}) }} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground">
-              <option value="">All types</option>
-              {groups.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">
-            Brand
-            <select value={brand} onChange={(event) => { setBrand(event.target.value); setAttributes({}) }} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground">
-              <option value="">All brands</option>
-              {brands.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>
-        </div>
-        {filterableAttributes.length > 0 ? (
-          <div className="grid grid-cols-2 gap-2">
+        <input
+          id="shop-product-search"
+          type="search"
+          value={searchTerm}
+          onChange={(event) => setSearchTerm(event.target.value)}
+          placeholder="Product name, type or detail"
+          className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        {hasUsefulFilters ? (
+          <div className="grid grid-cols-2 gap-2 border-t pt-3">
+            {groups.length > 1 ? (
+              <label className="space-y-1 text-xs text-muted-foreground">
+                Product type
+                <select value={group} onChange={(event) => { setGroup(event.target.value); setAttributes({}) }} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground">
+                  <option value="">All types</option>
+                  {groups.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </label>
+            ) : null}
+            {brands.length > 1 ? (
+              <label className="space-y-1 text-xs text-muted-foreground">
+                Brand
+                <select value={brand} onChange={(event) => { setBrand(event.target.value); setAttributes({}) }} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground">
+                  <option value="">All brands</option>
+                  {brands.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </label>
+            ) : null}
             {filterableAttributes.map((item) => (
               <label key={item.key} className="space-y-1 text-xs text-muted-foreground">
                 {item.label}
@@ -129,36 +150,32 @@ export function ShopProductBrowser({ products }: Props) {
                 </select>
               </label>
             ))}
+            {priced.length > 1 && ceiling > floor ? (
+              <div className="col-span-2 space-y-2 border-t pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <input type="checkbox" checked={priceActive} onChange={(event) => setPriceActive(event.target.checked)} className="size-4 accent-primary" />
+                    Filter by price
+                  </label>
+                  <span className="text-xs text-muted-foreground">{money(minPrice, products.find((p) => p.price !== null)?.currency ?? 'UGX')} - {money(maxPrice, products.find((p) => p.price !== null)?.currency ?? 'UGX')}</span>
+                </div>
+                {priceActive ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1 text-xs text-muted-foreground">Minimum
+                      <input type="number" min={floor} max={maxPrice} value={minPrice} onChange={(event) => setMinPrice(Math.min(maxPrice, Math.max(floor, Number(event.target.value) || 0)))} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground" />
+                    </label>
+                    <label className="space-y-1 text-xs text-muted-foreground">Maximum
+                      <input type="number" min={minPrice} max={ceiling} value={maxPrice} onChange={(event) => setMaxPrice(Math.max(minPrice, Math.min(ceiling, Number(event.target.value) || 0)))} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground" />
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
-        {priced.length > 0 ? (
-          <div className="space-y-2 border-t pt-3">
-            <div className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input type="checkbox" checked={priceActive} onChange={(event) => setPriceActive(event.target.checked)} className="size-4 accent-primary" />
-                Filter by price
-              </label>
-              <span className="text-xs text-muted-foreground">{money(minPrice, products.find((p) => p.price !== null)?.currency ?? 'UGX')} - {money(maxPrice, products.find((p) => p.price !== null)?.currency ?? 'UGX')}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="space-y-1 text-xs text-muted-foreground">Minimum price
-                <input type="number" min={floor} max={maxPrice} value={minPrice} onChange={(event) => { setMinPrice(Math.min(maxPrice, Math.max(floor, Number(event.target.value) || 0))); setPriceActive(true) }} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground" />
-              </label>
-              <label className="space-y-1 text-xs text-muted-foreground">Maximum price
-                <input type="number" min={minPrice} max={ceiling} value={maxPrice} onChange={(event) => { setMaxPrice(Math.max(minPrice, Math.min(ceiling, Number(event.target.value) || 0))); setPriceActive(true) }} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground" />
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="space-y-1 text-xs text-muted-foreground">Min
-                <input aria-label="Minimum price slider" type="range" min={floor} max={ceiling} step="any" value={minPrice} onChange={(event) => { setMinPrice(Math.min(Number(event.target.value), maxPrice)); setPriceActive(true) }} className="w-full accent-primary" />
-              </label>
-              <label className="space-y-1 text-xs text-muted-foreground">Max
-                <input aria-label="Maximum price slider" type="range" min={floor} max={ceiling} step="any" value={maxPrice} onChange={(event) => { setMaxPrice(Math.max(Number(event.target.value), minPrice)); setPriceActive(true) }} className="w-full accent-primary" />
-              </label>
-            </div>
-          </div>
+        {activeFilters > 0 || searchTerm ? (
+          <button type="button" onClick={clearFilters} className="text-xs font-medium text-primary underline underline-offset-2">Clear search and filters</button>
         ) : null}
-        {activeFilters > 0 ? <button type="button" onClick={clearFilters} className="text-xs font-medium text-primary underline underline-offset-2">Clear filters</button> : null}
       </div>
 
       {filtered.length ? (
@@ -207,7 +224,7 @@ export function ShopProductBrowser({ products }: Props) {
           </section>
         ))
       ) : (
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">No products match these filters. Try widening the price range or clearing a filter.</p>
+        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">No products match that search. Try another word or clear the filters.</p>
       )}
     </div>
   )

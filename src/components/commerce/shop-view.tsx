@@ -256,8 +256,8 @@ export function ShopView({ id }: { id: string }) {
       <section className="overflow-hidden rounded-lg border bg-card" aria-label={`Shop: ${shop.name}`}>
         {shop.coverPhotoUrl ? <div className="relative h-24 overflow-hidden sm:h-32"><img src={shop.coverPhotoUrl} alt={`${shop.name} shop cover`} className="size-full object-cover" /></div> : null}
         <div className="flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
-          {shop.photoUrl ? (
-            <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label={`Enlarge ${shop.name} profile photo`} className="size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary sm:size-16"><img src={shop.photoUrl} alt={`${shop.name} profile`} className="size-full object-cover" /></button>
+          {shop.photoUrl || shop.coverPhotoUrl ? (
+            <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label={`Enlarge ${shop.name} profile photo`} className="size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary sm:size-16"><img src={shop.photoUrl || shop.coverPhotoUrl || ''} alt={`${shop.name} profile`} className="size-full object-cover" /></button>
           ) : <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent font-display text-xl font-semibold text-primary sm:size-16">{shop.name.slice(0,1).toUpperCase()}</div>}
           <div className="min-w-0 flex-1">
             <h1 className="flex flex-wrap items-center gap-2 font-display text-xl font-semibold leading-tight text-primary sm:text-2xl">
@@ -477,6 +477,6 @@ function shopOwnerFrom(shop: ShopPageT['shop']): ListingShopOwner {
   return {
     id: shop.id,
     name: shop.name,
-    profile: { businessName: shop.name, photoUrl: shop.photoUrl, category: shop.category, area: shop.area, county: shop.county, lat: null, lng: null },
+    profile: { businessName: shop.name, photoUrl: shop.photoUrl, coverPhotoUrl: shop.coverPhotoUrl, category: shop.category, area: shop.area, county: shop.county, lat: null, lng: null },
   }
 }
