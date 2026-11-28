@@ -43,23 +43,11 @@ export async function POST(request: Request, context: RouteContext) {
       return jsonOk({ reviewed: true, status: 'REJECTED' })
     }
 
-    let canonicalUrl: string | null = null
-    let providerAssetId = media.providerAssetId
-    if (media.kind === 'IMAGE' && media.provider === 'SUPABASE_STORAGE' && media.providerAssetId?.startsWith('pending/')) {
-      const storage = chooseStorage()
-      if (!(storage instanceof S3Storage)) throw new ApiError(503, 'Secure photo storage is unavailable; the image remains private')
-      const ext = media.providerAssetId.endsWith('.jpg') ? 'jpg' : media.providerAssetId.endsWith('.png') ? 'png' : media.providerAssetId.endsWith('.webp') ? 'webp' : null
-      if (!ext || !/^pending\/[a-zA-Z0-9_-]+\/media-[a-f0-9-]{36}\.(jpg|png|webp)$/.test(media.providerAssetId)) {
-        throw new ApiError(409, 'The quarantined image path is invalid')
-      }
-      const publicKey = 'photos/shop-' + randomUUID() + '.' + ext
-      canonicalUrl = await storage.promoteQuarantineObject(
-        media.providerAssetId,
-        publicKey,
-        ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp',
-      )
-      providerAssetId = publicKey
-    }
+    // Keep approved test images in the private quarantine bucket. Do not
+    // promote them to the public photos bucket while private test mode is used.
+    // Public publication requires a separately reviewed private-delivery design.
+    const canonicalUrl: string | null = null
+    const providerAssetId = media.providerAssetId
     await db.merchantMedia.update({
       where: { id },
       data: { status: 'APPROVED', moderationStatus: 'APPROVED', canonicalUrl, providerAssetId },
