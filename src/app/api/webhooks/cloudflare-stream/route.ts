@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     await db.$transaction([
       db.merchantMedia.update({
         where: { id: media.id },
-        data: { status: 'REJECTED', moderationStatus: 'UNAVAILABLE', durationSeconds: duration === null ? null : Math.ceil(duration), byteSize: typeof payload.size === 'number' && Number.isFinite(payload.size) ? BigInt(Math.max(0, Math.floor(payload.size))) : null },
+        data: { status: 'REJECTED', moderationStatus: 'UNAVAILABLE', durationSeconds: duration === null ? null : Math.ceil(duration), byteSize: typeof payload.size === 'number' && Number.isSafeInteger(payload.size) && payload.size >= 0 ? BigInt(payload.size) : null },
       }),
       db.mediaUploadIntent.update({
         where: { id: intent.id },
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
         status: 'PENDING_REVIEW',
         moderationStatus: 'PENDING',
         durationSeconds: duration === null ? null : Math.ceil(duration),
-        byteSize: typeof payload.size === 'number' && Number.isFinite(payload.size) && payload.size >= 0 ? BigInt(Math.floor(payload.size)) : null,
+        byteSize: typeof payload.size === 'number' && Number.isSafeInteger(payload.size) && payload.size >= 0 ? BigInt(payload.size) : null,
         width,
         height,
         thumbnailUrl,
