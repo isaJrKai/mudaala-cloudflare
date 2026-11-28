@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
 import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
@@ -31,7 +32,7 @@ export async function POST(request: Request, context: RouteContext) {
       // from Stream as a best-effort cleanup after the database takedown.
       const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim()
       const apiToken = process.env.CLOUDFLARE_STREAM_API_TOKEN?.trim()
-      if (accountId && apiToken && media.providerAssetId) {
+      if (media.provider === 'CLOUDFLARE_STREAM' && accountId && apiToken && media.providerAssetId) {
         await fetch('https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(accountId) + '/stream/' + encodeURIComponent(media.providerAssetId), {
           method: 'DELETE', headers: { authorization: 'Bearer ' + apiToken }, signal: AbortSignal.timeout(8_000),
         }).catch(() => undefined)
