@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
       name: true,
       country: true,
       profile: {
-        select: { businessName: true, photoUrl: true, area: true, county: true },
+        select: { businessName: true, photoUrl: true, coverPhotoUrl: true, area: true, county: true },
       },
     } as const
 
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
         const shop = {
           id: row.id,
           name: businessName || row.name,
-          photoUrl: row.profile?.photoUrl ?? null,
+          photoUrl: row.profile?.photoUrl ?? row.profile?.coverPhotoUrl ?? null,
           area: row.profile?.area ?? null,
           county: row.profile?.county ?? null,
           country: row.country ?? 'UG',
