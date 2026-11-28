@@ -9,7 +9,11 @@ export const dynamic = 'force-dynamic'
 
 export default async function AdminAdvertisingPage() {
   const user = await withRequestDb(() => getSessionUser())
-  if (!user || !isAdminUser(user)) forbidden()
-  if (mediaTestingModeEnabled() && !isMediaTestAdmin(user.id, isAdminUser(user))) forbidden()
+  if (!user) forbidden()
+  if (mediaTestingModeEnabled()) {
+    if (!isMediaTestAdmin(user.id, false)) forbidden()
+  } else if (!isAdminUser(user)) {
+    forbidden()
+  }
   return <AdminAdvertisingClientPage />
 }
