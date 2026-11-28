@@ -36,6 +36,22 @@ export async function POST(request: Request) {
   })
   if (!intent) return jsonOk({ accepted: true, ignored: true }, 202)
 
+  const now = new Date()
+  if (intent.status !== 'CREATED') return jsonOk({ accepted: true, ignored: true }, 202)
+  if (intent.expiresAt.getTime() <= now.getTime()) {
+    await db.$transaction(async (tx) => {
+      await tx.merchantMedia.updateMany({
+        where: { ownerId: intent.ownerId, provider: 'CLOUDFLARE_STREAM', providerAssetId: payload.uid as string, status: 'PROCESSING' },
+        data: { status: 'REJECTED', moderationStatus: 'UNAVAILABLE', visibility: 'SHOP_ONLY', discoveryEligible: false },
+      })
+      await tx.mediaUploadIntent.updateMany({
+        where: { id: intent.id, status: 'CREATED' },
+        data: { status: 'EXPIRED', completedAt: now },
+      })
+    })
+    return jsonOk({ accepted: true, expired: true }, 202)
+  }
+
   const media = await db.merchantMedia.findFirst({
     where: { ownerId: intent.ownerId, provider: 'CLOUDFLARE_STREAM', providerAssetId: payload.uid },
     select: { id: true, status: true },
@@ -48,10 +64,12 @@ export async function POST(request: Request) {
     ? Number(payload.status.pctComplete)
     : 0
   const ready = payload.readyToStream === true && state === 'ready' && pct >= 100
-  const tooLong = duration !== null && duration > SHOP_VIDEO_MAX_DURATION_SECONDS
-  const tooLarge = typeof payload.size === 'number' && Number.isFinite(payload.size) && payload.size > 200 * 1024 * 1024
+  const validDuration = duration !== null && duration >= 0 && duration <= SHOP_VIDEO_MAX_DURATION_SECONDS
+  const validSize = typeof payload.size === 'number' && Number.isSafeInteger(payload.size) && payload.size > 0 && payload.size <= 200 * 1024 * 1024
 
-  if (state === 'error' || tooLong || tooLarge) {
+  // Provider metadata is authoritative. Missing duration/size is not a pass:
+  // fail closed rather than allowing an unbounded asset into human review.
+  if (state === 'error' || !validDuration || !validSize) {
     const rejected = await db.$transaction(async (tx) => {
       const result = await tx.merchantMedia.updateMany({
         where: { id: media.id, status: 'PROCESSING' },
@@ -83,8 +101,8 @@ export async function POST(request: Request) {
       data: {
         status: 'PENDING_REVIEW',
         moderationStatus: 'PENDING',
-        durationSeconds: duration === null ? null : Math.ceil(duration),
-        byteSize: typeof payload.size === 'number' && Number.isSafeInteger(payload.size) && payload.size >= 0 ? BigInt(payload.size) : null,
+        durationSeconds: Math.ceil(duration as number),
+        byteSize: BigInt(payload.size as number),
         width,
         height,
         thumbnailUrl,
