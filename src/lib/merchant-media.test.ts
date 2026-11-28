@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, it } from 'bun:test'
 import {
   hasActiveMediaEntitlement,
   isAllowedShopVideoMime,
@@ -9,13 +9,13 @@ import {
 } from './merchant-media'
 
 describe('merchant media policy', () => {
-  test('publishing is disabled unless explicitly enabled', () => {
+  it('publishing is disabled unless explicitly enabled', () => {
     expect(mediaPublishingEnabled({})).toBe(false)
     expect(mediaPublishingEnabled({ MEDIA_PUBLISHING_ENABLED: 'false' })).toBe(false)
     expect(mediaPublishingEnabled({ MEDIA_PUBLISHING_ENABLED: 'true' })).toBe(true)
   })
 
-  test('requires verified shop and active in-date entitlement', () => {
+  it('requires verified shop and active in-date entitlement', () => {
     const now = new Date('2026-11-28T10:00:00Z')
     const active = { status: 'ACTIVE', startsAt: new Date('2026-11-01T00:00:00Z'), endsAt: new Date('2026-12-01T00:00:00Z') }
     expect(hasActiveMediaEntitlement({ verified: true, entitlement: active, now })).toBe(true)
@@ -25,7 +25,7 @@ describe('merchant media policy', () => {
     expect(hasActiveMediaEntitlement({ verified: true, entitlement: null, now })).toBe(false)
   })
 
-  test('accepts only the intended video mime allowlist', () => {
+  it('accepts only the intended video mime allowlist', () => {
     expect(isAllowedShopVideoMime('video/mp4')).toBe(true)
     expect(isAllowedShopVideoMime('video/webm')).toBe(true)
     expect(isAllowedShopVideoMime('video/quicktime')).toBe(true)
@@ -33,7 +33,7 @@ describe('merchant media policy', () => {
     expect(isAllowedShopVideoMime('image/jpeg')).toBe(false)
   })
 
-  test('verifies exact-body Cloudflare HMAC signature and rejects replay/stale signatures', () => {
+  it('verifies exact-body Cloudflare HMAC signature and rejects replay/stale signatures', () => {
     const raw = '{"uid":"0123456789abcdef0123456789abcdef","readyToStream":true}'
     const timestamp = '1795860000'
     const secret = 'unit-test-webhook-secret'
@@ -46,7 +46,7 @@ describe('merchant media policy', () => {
     expect(verifyStreamWebhookSignature(raw, header, 'wrong-secret', now)).toBe(false)
   })
 
-  test('caps shop stories at 30 seconds', () => {
+  it('caps shop stories at 30 seconds', () => {
     expect(SHOP_VIDEO_MAX_DURATION_SECONDS).toBe(30)
   })
 })
