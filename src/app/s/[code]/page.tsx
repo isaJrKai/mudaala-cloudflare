@@ -217,19 +217,21 @@ export default async function ShopPage({ params, searchParams }: PageProps) {
               {shop.category ? <p className="mt-1 text-xs text-muted-foreground">{categoryLabel(shop.category)}</p> : null}
             </div>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Shop code{' '}
-            <span className="rounded border bg-secondary px-1.5 py-0.5 text-[13px] font-semibold tracking-widest text-foreground tabular-nums">
-              {shop.shopCode}
-            </span>{' '}
-            Type it into Mudaala search to find this shop again.
-          </p>
-          {shop.description ? <p className="mt-2 text-sm leading-relaxed text-foreground/90">{shop.description}</p> : null}
-          {shop.hours ? (
-            <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Clock className="size-4" aria-hidden /> {shop.hours}
+          <div className="space-y-2 px-4 pb-4 sm:px-5">
+            <p className="text-sm text-muted-foreground">
+              Shop code{' '}
+              <span className="rounded border bg-secondary px-1.5 py-0.5 text-[13px] font-semibold tracking-widest text-foreground tabular-nums">
+                {shop.shopCode}
+              </span>{' '}
+              Type it into Mudaala search to find this shop again.
             </p>
-          ) : null}
+            {shop.description ? <p className="text-sm leading-relaxed text-foreground/90">{shop.description}</p> : null}
+            {shop.hours ? (
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Clock className="size-4" aria-hidden /> {shop.hours}
+              </p>
+            ) : null}
+          </div>
         </section>
 
         {visibleShopCollections.length > 0 ? (
