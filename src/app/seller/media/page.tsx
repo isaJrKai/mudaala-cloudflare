@@ -11,7 +11,7 @@ export default async function SellerMediaPage() {
   const user = await withRequestDb(() => getSessionUser())
   if (!user) forbidden()
   if (mediaTestingModeEnabled()) {
-    if (!isMediaTestAdmin(user.id, isAdminUser(user))) forbidden()
+    if (!isMediaTestAdmin(user.id, false)) forbidden()
   } else if (!mediaPublishingEnabled()) {
     notFound()
   }
