@@ -13,17 +13,17 @@ export function mediaTestingModeEnabled(env: Record<string, string | undefined> 
 }
 
 /**
- * A testing identity must be both an administrator and explicitly allowlisted
- * by stable database user ID. Missing configuration, email/phone values, and
- * non-admin accounts fail closed. This is deliberately separate from the
- * global production feature flags.
+ * A test identity is explicitly allowlisted by stable database user ID.
+ * This grants authority only to the media/advertising test surface, not to
+ * general administrator routes. Missing configuration and non-allowlisted
+ * identities fail closed.
  */
 export function isMediaTestAdmin(
   userId: string,
   isAdmin: boolean,
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  if (!mediaTestingModeEnabled(env) || !isAdmin || !userId) return false
+  if (!mediaTestingModeEnabled(env) || !userId) return false
   const allowlist = (env.MEDIA_TEST_ADMIN_USER_IDS ?? '')
     .split(',')
     .map((value) => value.trim())
