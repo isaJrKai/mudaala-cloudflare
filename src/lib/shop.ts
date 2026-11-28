@@ -180,7 +180,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
   })
   if (!user || user.suspendedAt || (user.profile && (user.profile.moderationStatus !== 'ACTIVE' || !user.profile.retailStorefrontEnabled))) return null
 
-  let currentUser = null
+  let currentUser: Awaited<ReturnType<typeof getSessionUser>> = null
   if (mediaTestingModeEnabled()) {
     try { currentUser = await getSessionUser() } catch { currentUser = null }
   }
