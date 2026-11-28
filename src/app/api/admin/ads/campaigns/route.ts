@@ -13,6 +13,10 @@ const schema = z.object({
   headline: z.string().trim().max(90).optional(),
   body: z.string().trim().max(240).optional(),
   destinationUrl: z.string().url().max(2048),
+}).superRefine((value, context) => {
+  if (value.startsAt && value.endsAt && new Date(value.endsAt).getTime() <= new Date(value.startsAt).getTime()) {
+    context.addIssue({ code: 'custom', path: ['endsAt'], message: 'Campaign end must be after its start' })
+  }
 })
 
 function safeDestination(value: string): string | null {

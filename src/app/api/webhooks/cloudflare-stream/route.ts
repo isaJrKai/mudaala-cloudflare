@@ -6,6 +6,7 @@ interface StreamWebhookPayload {
   uid?: unknown
   readyToStream?: unknown
   duration?: unknown
+  size?: unknown
   thumbnail?: unknown
   status?: { state?: unknown; pctComplete?: unknown }
   input?: { width?: unknown; height?: unknown }
@@ -47,12 +48,13 @@ export async function POST(request: Request) {
     : 0
   const ready = payload.readyToStream === true && state === 'ready' && pct >= 100
   const tooLong = duration !== null && duration > SHOP_VIDEO_MAX_DURATION_SECONDS
+  const tooLarge = typeof payload.size === 'number' && Number.isFinite(payload.size) && payload.size > 200 * 1024 * 1024
 
-  if (state === 'error' || tooLong) {
+  if (state === 'error' || tooLong || tooLarge) {
     await db.$transaction([
       db.merchantMedia.update({
         where: { id: media.id },
-        data: { status: 'REJECTED', moderationStatus: 'UNAVAILABLE', durationSeconds: duration === null ? null : Math.ceil(duration) },
+        data: { status: 'REJECTED', moderationStatus: 'UNAVAILABLE', durationSeconds: duration === null ? null : Math.ceil(duration), byteSize: typeof payload.size === 'number' && Number.isFinite(payload.size) ? BigInt(Math.max(0, Math.floor(payload.size))) : null },
       }),
       db.mediaUploadIntent.update({
         where: { id: intent.id },
@@ -79,6 +81,7 @@ export async function POST(request: Request) {
         status: 'PENDING_REVIEW',
         moderationStatus: 'PENDING',
         durationSeconds: duration === null ? null : Math.ceil(duration),
+        byteSize: typeof payload.size === 'number' && Number.isFinite(payload.size) && payload.size >= 0 ? BigInt(Math.floor(payload.size)) : null,
         width,
         height,
         thumbnailUrl,

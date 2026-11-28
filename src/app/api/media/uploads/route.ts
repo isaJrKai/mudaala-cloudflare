@@ -112,7 +112,6 @@ export async function POST(request: Request) {
             caption: caption || null,
             provider: 'CLOUDFLARE_STREAM',
             providerAssetId: uid,
-            byteSize: BigInt(fileSize),
             discoveryEligible: false,
           },
         }),
