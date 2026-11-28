@@ -82,7 +82,7 @@ export function verifyStreamWebhookSignature(
   }
   const timestamp = fields.get('time')
   const signature = fields.get('sig1')
-  if (!timestamp || !/^\\d{1,12}$/.test(timestamp) || !signature || !/^[a-f0-9]{64}$/i.test(signature)) return false
+  if (!timestamp || !/^\d{1,12}$/.test(timestamp) || !signature || !/^[a-f0-9]{64}$/i.test(signature)) return false
   const parsedTimestamp = Number(timestamp)
   if (!Number.isSafeInteger(parsedTimestamp) || Math.abs(nowSeconds - parsedTimestamp) > toleranceSeconds) return false
   const expected = createHmac('sha256', secret).update(timestamp + '.' + rawBody, 'utf8').digest()
