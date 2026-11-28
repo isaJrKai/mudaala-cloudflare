@@ -9,7 +9,7 @@ interface RouteContext { params: Promise<{ id: string }> }
 export async function DELETE(_request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireSeller('Sign in to manage your shop media')
-    if (!mediaPublishingEnabled()) throw new ApiError(503, 'Shop media publishing is not available yet')
+    if (!canUseMediaFeatures(user.id, isAdminIdentity(user))) throw new ApiError(404, 'This feature is not available')
     const { id } = await context.params
     const media = await db.merchantMedia.findFirst({
       where: { id, ownerId: user.id, scope: 'SHOP', status: { not: 'DELETED' } },
