@@ -57,7 +57,8 @@ export function isAdminUser(user: Pick<User, 'id' | 'phone'>): boolean {
  * Outside test mode this preserves the existing administrator policy.
  */
 export async function requireMediaTestAdmin(message = 'This feature is restricted to the designated test administrator'): Promise<User> {
-  const user = await requireAdmin(message)
-  if (mediaTestingModeEnabled() && !isMediaTestAdmin(user.id, true)) throw new ApiError(404, 'This feature is not available')
+  if (!mediaTestingModeEnabled()) throw new ApiError(404, 'Private media testing is not enabled')
+  const user = await requireUser('Sign in to access private media testing')
+  if (!isMediaTestAdmin(user.id, false)) throw new ApiError(404, 'This feature is not available')
   return user
 }
