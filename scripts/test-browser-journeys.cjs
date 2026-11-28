@@ -804,11 +804,14 @@ async function verifyOpeningHoursSchedule(browser) {
     const profileResponse = await profileResponsePromise;
     if (!profileResponse.ok()) throw new Error('Opening-hours profile request failed: HTTP ' + profileResponse.status());
 
+    // A freshly registered account has an incomplete shop, so the first-run
+    // setup dialog is expected. Wait for it explicitly: checking visibility
+    // immediately after the API response races React Query hydration, and the
+    // modal can appear later and intercept the opening-hours control.
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    if (await shopSetupDialog.isVisible().catch(() => false)) {
-      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
-    }
+    await shopSetupDialog.waitFor({ state: 'visible', timeout });
+    await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+    await shopSetupDialog.waitFor({ state: 'hidden', timeout });
 
     // The profile API response can arrive before React Query data has been
     // hydrated into the form. Wait for the actual hours control (which is
