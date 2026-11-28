@@ -324,8 +324,19 @@ export interface ShopListingPagination {
   total: number
 }
 
+export interface ShopMediaItemT {
+  id: string
+  kind: 'IMAGE' | 'VIDEO'
+  canonicalUrl: string | null
+  caption: string | null
+  durationSeconds: number | null
+  visibility: 'SHOP_ONLY' | 'DISCOVERY'
+  createdAt: string
+}
+
 export interface ShopPage {
   shop: ShopInfo
+  media: ShopMediaItemT[]
   listings: Listing[]
   listingPagination: ShopListingPagination
   showroomItems: ShopShowroomItemT[]

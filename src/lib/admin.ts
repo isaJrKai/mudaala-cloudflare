@@ -6,6 +6,7 @@
 import { ApiError, requireUser } from './api'
 import { phoneCandidates } from './validation'
 import type { User } from '@prisma/client'
+import { isMediaTestAdmin, mediaTestingModeEnabled } from './merchant-media'
 
 function configuredAdminIds(env: Record<string, string | undefined>): string[] {
   return (env.ADMIN_USER_IDS ?? '')
@@ -49,4 +50,15 @@ export async function requireAdmin(message = 'Only the shop admin can change dep
  * public listing API lets admins see their own hidden listings back. */
 export function isAdminUser(user: Pick<User, 'id' | 'phone'>): boolean {
   return isAdminIdentity(user)
+}
+
+/** Feature-specific admin gate. During private testing, only the explicitly
+ * allowlisted administrator may use media or advertising administration.
+ * Outside test mode this preserves the existing administrator policy.
+ */
+export async function requireMediaTestAdmin(message = 'This feature is restricted to the designated test administrator'): Promise<User> {
+  if (!mediaTestingModeEnabled()) throw new ApiError(404, 'Private media testing is not enabled')
+  const user = await requireUser('Sign in to access private media testing')
+  if (!isMediaTestAdmin(user.id, false)) throw new ApiError(404, 'This feature is not available')
+  return user
 }

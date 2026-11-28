@@ -284,6 +284,13 @@ export function ListingsBrowse() {
     queryFn: () => apiGet<ShopDiscoveryResponse>('/api/shops/discover?directory=1'),
   })
   // Reuse the buyer's saved category order to prioritize relevant shop circles.
+  const mediaDiscoveryQuery = useQuery({
+    queryKey: ['merchant-media-discovery'],
+    enabled: showDiscoverySections,
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: () => apiGet<MediaDiscoveryResponse>('/api/media/discovery'),
+  })
   const discoveryShops = useMemo(() => {
     const rank = new Map<string, number>()
     orderedCategories.forEach((category, index) => rank.set(category.key, index))
@@ -600,6 +607,7 @@ export function ListingsBrowse() {
             {showDiscoverySections ? (
               <>
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
+                <ExploreMerchantVideosSection videos={mediaDiscoveryQuery.data?.videos ?? []} loading={mediaDiscoveryQuery.isLoading} />
                 <RecentlyAddedShelf
                   county={recentCounty}
                   onCountyChange={setRecentCounty}
@@ -624,6 +632,10 @@ export function ListingsBrowse() {
       ) : null}
     </div>
   )
+}
+
+type MediaDiscoveryResponse = {
+  videos: Array<{ id: string; kind: 'IMAGE' | 'VIDEO'; canonicalUrl: string | null; caption: string | null; durationSeconds: number | null; createdAt: string; shop: { id: string; name: string; photoUrl: string | null; area: string | null; county: string | null } }>
 }
 
 type ShopDiscoveryResponse = {
@@ -901,12 +913,35 @@ function FeaturedShopPanel({ items }: { items: ListingsPage['items'] }) {
     queryFn: () => apiGet<ShopPageT>(`/api/shops/${shopId}`),
   })
   const shop = shopQuery.data?.shop ?? null
+  const adQuery = useQuery({
+    queryKey: ['desktop-right-rail-ad'],
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: () => apiGet<{ ad: null | { campaignId: string; creativeId: string; headline: string | null; body: string | null; imageUrl: string; altText: string } }>('/api/ads/desktop-right-rail'),
+  })
+  const sponsoredAd = adQuery.data?.ad ?? null
   const shopUrl = useMemo(() => (origin && shop ? `${origin}/#/shop/${shop.id}` : ''), [origin, shop])
   const sideProducts = items.filter((item) => item.type === 'OFFER').slice(0, 4)
-  if (!shop && !shopQuery.isLoading && sideProducts.length === 0) return null
+  if (!shop && !shopQuery.isLoading && sideProducts.length === 0 && !sponsoredAd && !adQuery.isLoading) return null
 
   return (
-    <aside className="hidden min-w-0 space-y-3 lg:block" aria-label="Featured shop from your results">
+    <aside className="hidden min-w-0 space-y-3 lg:block" aria-label="Featured shops and sponsored promotions">
+      {sponsoredAd ? (
+        <section className="overflow-hidden rounded-lg border bg-card" aria-label="Sponsored promotion">
+          <div className="flex items-center justify-between border-b px-3 py-2.5">
+            <h2 className="text-xs font-semibold">Sponsored</h2>
+            <span className="text-[10px] text-muted-foreground">Promotion</span>
+          </div>
+          <a href={'/api/ads/' + encodeURIComponent(sponsoredAd.creativeId) + '/click'} target="_blank" rel="sponsored nofollow noopener" className="block hover:bg-secondary/30">
+            <img src={sponsoredAd.imageUrl} alt={sponsoredAd.altText} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+            <div className="space-y-1.5 p-3">
+              {sponsoredAd.headline ? <p className="text-sm font-semibold leading-snug">{sponsoredAd.headline}</p> : null}
+              {sponsoredAd.body ? <p className="line-clamp-3 text-xs leading-5 text-muted-foreground">{sponsoredAd.body}</p> : null}
+              <span className="inline-block pt-1 text-xs font-semibold text-primary">Learn more →</span>
+            </div>
+          </a>
+        </section>
+      ) : null}
       {shop ? (
         <div className="overflow-hidden rounded-lg border bg-card">
           {shop.photoUrl ? <img src={shop.photoUrl} alt="" loading="lazy" className="h-32 w-full object-cover" /> : (
@@ -1339,5 +1374,69 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
         Still having trouble? <a href="/contact" className="font-semibold text-primary underline underline-offset-4 hover:no-underline">Get help from Mudaala</a>.
       </p>
     </div>
+  )
+}
+
+
+function ExploreMerchantVideosSection({
+  videos,
+  loading,
+}: {
+  videos: MediaDiscoveryResponse['videos']
+  loading: boolean
+}) {
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [playbackUrl, setPlaybackUrl] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function play(id: string) {
+    setActiveId(id)
+    setPlaybackUrl('')
+    setError('')
+    setBusy(true)
+    try {
+      const result = await apiGet<{ iframeUrl: string }>('/api/media/' + encodeURIComponent(id) + '/playback')
+      setPlaybackUrl(result.iframeUrl)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'This video is not available right now.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!loading && videos.length === 0) return null
+  return (
+    <section className="min-w-0 space-y-3 py-1" aria-labelledby="merchant-videos-heading">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 id="merchant-videos-heading" className="text-base font-semibold tracking-tight">From local shops</h2>
+          <p className="text-[11px] text-muted-foreground">Short videos shared by verified merchants</p>
+        </div>
+        <span className="text-xs text-muted-foreground">{videos.length ? videos.length + ' videos' : 'Loading'}</span>
+      </div>
+      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2 scrollbar-slim">
+        {videos.map((video) => (
+          <article key={video.id} className="w-60 shrink-0 overflow-hidden rounded-lg border bg-card">
+            {video.kind === 'IMAGE' && video.canonicalUrl ? (
+              <img src={video.canonicalUrl} alt={video.caption || 'Merchant shared photo'} loading="lazy" className="aspect-video w-full object-cover" />
+            ) : activeId === video.id && playbackUrl ? (
+              <iframe src={playbackUrl} title={video.caption || video.shop.name + ' video'} className="aspect-video w-full" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowFullScreen loading="lazy" />
+            ) : (
+              <button type="button" onClick={() => void play(video.id)} className="flex aspect-video w-full items-center justify-center bg-[#e9e3d7] text-[#315b3b]" aria-label={'Play video from ' + video.shop.name}>
+                <span className="flex size-12 items-center justify-center rounded-full border border-current/30 bg-white/70 text-lg">▶</span>
+              </button>
+            )}
+            <div className="space-y-1.5 p-3">
+              <p className="line-clamp-2 min-h-9 text-xs font-medium">{video.caption || 'A look inside the shop'}</p>
+              <p className="truncate text-[11px] text-muted-foreground">{video.shop.name} · {[video.shop.area, video.shop.county].filter(Boolean).join(', ') || 'Local shop'}</p>
+              {activeId === video.id && busy ? <p role="status" className="text-[11px] text-muted-foreground">Preparing video…</p> : null}
+              {activeId === video.id && error ? <p role="alert" className="text-[11px] text-destructive">{error}</p> : null}
+              {video.kind === 'VIDEO' ? <button type="button" onClick={() => void play(video.id)} className="text-[11px] font-semibold text-primary hover:underline">Play video</button> : null}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
   )
 }

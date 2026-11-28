@@ -199,7 +199,7 @@ export function ShopView({ id }: { id: string }) {
     )
   }
 
-  const { shop, listings, showroomItems, listingPagination } = data
+  const { shop, listings, showroomItems, listingPagination, media } = data
   const trackShopEngagement = (event: 'CALL_CLICK' | 'WHATSAPP_CLICK' | 'SHARE_CLICK') => {
     void apiFetch(`/api/shops/${encodeURIComponent(shop.id)}/engagement`, {
       method: 'POST',
@@ -412,6 +412,7 @@ export function ShopView({ id }: { id: string }) {
 
       <PublicShopCollections shopId={shop.id} onOpenListing={(listingId) => navigate({ name: 'listing', id: listingId })} />
       <ShopShowroom shopId={shop.id} items={showroomItems ?? []} isOwner={isOwner} />
+      <ShopMediaSection shopId={shop.id} media={media ?? []} />
 
       {/* Shareable shop poster: real shop photos, stable QR destination and Mudaala brand assets. */}
       {posterOpen ? (
@@ -479,4 +480,81 @@ function shopOwnerFrom(shop: ShopPageT['shop']): ListingShopOwner {
     name: shop.name,
     profile: { businessName: shop.name, photoUrl: shop.photoUrl, coverPhotoUrl: shop.coverPhotoUrl, category: shop.category, area: shop.area, county: shop.county, lat: null, lng: null },
   }
+}
+
+
+function ShopMediaSection({
+  shopId,
+  media,
+}: {
+  shopId: string
+  media: Array<{ id: string; kind: 'IMAGE' | 'VIDEO'; canonicalUrl: string | null; caption: string | null; durationSeconds: number | null; visibility: 'SHOP_ONLY' | 'DISCOVERY'; createdAt: string }>
+}) {
+  const [active, setActive] = useState<string | null>(null)
+  const [playbackUrl, setPlaybackUrl] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  async function play(id: string) {
+    setActive(id)
+    setPlaybackUrl('')
+    setError('')
+    setLoading(true)
+    try {
+      const result = await apiGet<{ iframeUrl: string }>(
+        '/api/media/' + encodeURIComponent(id) + '/playback?shopId=' + encodeURIComponent(shopId),
+      )
+      setPlaybackUrl(result.iframeUrl)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'This video is not available right now.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (media.length === 0) return null
+  return (
+    <section className="space-y-3 border-t border-border/60 pt-4" aria-labelledby="shop-media-heading">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 id="shop-media-heading" className="text-base font-semibold tracking-tight">Inside the shop</h2>
+          <p className="text-xs text-muted-foreground">Short videos from this merchant</p>
+        </div>
+        <span className="text-[11px] text-muted-foreground">{media.length} {media.length === 1 ? 'video' : 'videos'}</span>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {media.map((item) => (
+          <article key={item.id} className="overflow-hidden rounded-lg border bg-card">
+            {item.kind === 'IMAGE' && item.canonicalUrl ? (
+              <img src={item.canonicalUrl} alt={item.caption || 'Shop photo'} loading="lazy" className="aspect-video w-full object-cover" />
+            ) : active === item.id && playbackUrl ? (
+              <iframe
+                src={playbackUrl}
+                title={item.caption || 'Shop video'}
+                className="aspect-video w-full"
+                allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
+                allowFullScreen
+                loading="lazy"
+              />
+            ) : (
+              <button type="button" onClick={() => void play(item.id)} className="flex aspect-video w-full items-center justify-center bg-[#e9e3d7] text-[#315b3b] hover:bg-[#e2dacb]" aria-label={'Play ' + (item.caption || 'shop video')}>
+                <span className="flex size-12 items-center justify-center rounded-full border border-current/30 bg-white/70 text-lg">▶</span>
+              </button>
+            )}
+            <div className="space-y-2 p-3">
+              <p className="line-clamp-2 text-sm">{item.caption || 'Shop video'}</p>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>{item.kind === 'IMAGE' ? 'Shop photo' : item.durationSeconds ? item.durationSeconds + ' seconds' : 'Short video'}</span>
+                <button type="button" onClick={() => void play(item.id)} className="font-semibold text-primary hover:underline">
+                  {item.kind === 'IMAGE' ? 'Photo' : active === item.id && playbackUrl ? 'Reload video' : 'Play video'}
+                </button>
+              </div>
+              {active === item.id && loading ? <p role="status" className="text-xs text-muted-foreground">Preparing video…</p> : null}
+              {active === item.id && error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
 }

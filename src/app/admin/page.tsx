@@ -5,6 +5,7 @@ import type { Metadata } from 'next'
 import { forbidden } from 'next/navigation'
 import { getSessionUser } from '@/lib/auth'
 import { isAdminUser } from '@/lib/admin'
+import { isMediaTestAdmin, mediaTestingModeEnabled } from '@/lib/merchant-media'
 import { withRequestDb } from '@/lib/db'
 import { AdminAnalytics } from './analytics-dashboard'
 import { ReportsDashboard } from './reports-dashboard'
@@ -77,6 +78,8 @@ export default async function AdminPage() {
         <a href="#appeals-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Appeals</a>
         <a href="#feedback-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Feedback</a>
         <a href="#audit-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">History</a>
+        {(!mediaTestingModeEnabled() || isMediaTestAdmin(user.id, isAdminUser(user))) ? <Link href="/admin/media" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Shop media review</Link> : null}
+        {isMediaTestAdmin(user.id, isAdminUser(user)) ? <><Link href="/seller/media" className="shrink-0 rounded-full border border-[#47734d]/30 px-3 py-2 text-xs font-medium text-[#47734d] hover:bg-accent">Test merchant media</Link><Link href="/admin/advertising" className="shrink-0 rounded-full border border-[#47734d]/30 px-3 py-2 text-xs font-medium text-[#47734d] hover:bg-accent">Test advertising</Link></> : null}
       </nav>
 
       <section aria-labelledby="directory-heading" className="mt-8 scroll-mt-20 border-t pt-6">
