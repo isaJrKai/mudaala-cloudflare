@@ -1,7 +1,7 @@
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
 import { requireMediaTestAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
-import { canUseAdvertisingFeatures } from '@/lib/merchant-media'
+import { canUseAdvertisingFeatures, mediaTestingModeEnabled } from '@/lib/merchant-media'
 import { z } from 'zod'
 
 const schema = z.object({
@@ -36,6 +36,8 @@ export async function POST(request: Request) {
     const destinationUrl = safeDestination(input.destinationUrl)
     if (!destinationUrl) throw new ApiError(400, 'Ad destinations must be valid HTTPS links')
 
+    const privateTestMode = mediaTestingModeEnabled()
+    if (privateTestMode && input.advertiserId !== admin.id) throw new ApiError(403, 'Private test campaigns must belong to the designated test administrator')
     const [advertiser, media] = await Promise.all([
       db.user.findUnique({
         where: { id: input.advertiserId },
@@ -54,7 +56,7 @@ export async function POST(request: Request) {
         select: { id: true },
       }),
     ])
-    if (!advertiser || advertiser.suspendedAt || !advertiser.profile || !advertiser.profile.verified || advertiser.profile.moderationStatus !== 'ACTIVE') {
+    if (!advertiser || advertiser.suspendedAt || (!privateTestMode && (!advertiser.profile || !advertiser.profile.verified || advertiser.profile.moderationStatus !== 'ACTIVE'))) {
       throw new ApiError(403, 'Advertising is reserved for active verified shops')
     }
     if (!media) throw new ApiError(400, 'Choose an approved shared-discovery shop image owned by this advertiser')
