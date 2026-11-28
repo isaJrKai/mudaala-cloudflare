@@ -1,10 +1,11 @@
-import { jsonOk } from '@/lib/api'
+import { ApiError, jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
 
 interface RouteContext { params: Promise<{ id: string }> }
 interface TokenResponse { success?: boolean; result?: { token?: string } }
 
 export async function GET(request: Request, context: RouteContext) {
+  return route(async () => {
   const { id } = await context.params
   const url = new URL(request.url)
   const shopId = url.searchParams.get('shopId')
@@ -45,5 +46,6 @@ export async function GET(request: Request, context: RouteContext) {
   return jsonOk({
     iframeUrl: 'https://customer-' + customerCode + '.cloudflarestream.com/' + token + '/iframe',
     expiresInSeconds: 300,
+  })
   })
 }

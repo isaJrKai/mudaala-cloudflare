@@ -284,6 +284,13 @@ export function ListingsBrowse() {
     queryFn: () => apiGet<ShopDiscoveryResponse>('/api/shops/discover?directory=1'),
   })
   // Reuse the buyer's saved category order to prioritize relevant shop circles.
+  const mediaDiscoveryQuery = useQuery({
+    queryKey: ['merchant-media-discovery'],
+    enabled: showDiscoverySections,
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: () => apiGet<MediaDiscoveryResponse>('/api/media/discovery'),
+  })
   const discoveryShops = useMemo(() => {
     const rank = new Map<string, number>()
     orderedCategories.forEach((category, index) => rank.set(category.key, index))
@@ -600,6 +607,7 @@ export function ListingsBrowse() {
             {showDiscoverySections ? (
               <>
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
+                <ExploreMerchantVideosSection videos={mediaDiscoveryQuery.data?.videos ?? []} loading={mediaDiscoveryQuery.isLoading} />
                 <RecentlyAddedShelf
                   county={recentCounty}
                   onCountyChange={setRecentCounty}
@@ -624,6 +632,10 @@ export function ListingsBrowse() {
       ) : null}
     </div>
   )
+}
+
+type MediaDiscoveryResponse = {
+  videos: Array<{ id: string; caption: string | null; durationSeconds: number | null; createdAt: string; shop: { id: string; name: string; photoUrl: string | null; area: string | null; county: string | null } }>
 }
 
 type ShopDiscoveryResponse = {
@@ -1339,5 +1351,67 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
         Still having trouble? <a href="/contact" className="font-semibold text-primary underline underline-offset-4 hover:no-underline">Get help from Mudaala</a>.
       </p>
     </div>
+  )
+}
+
+
+function ExploreMerchantVideosSection({
+  videos,
+  loading,
+}: {
+  videos: MediaDiscoveryResponse['videos']
+  loading: boolean
+}) {
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [playbackUrl, setPlaybackUrl] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function play(id: string) {
+    setActiveId(id)
+    setPlaybackUrl('')
+    setError('')
+    setBusy(true)
+    try {
+      const result = await apiGet<{ iframeUrl: string }>('/api/media/' + encodeURIComponent(id) + '/playback')
+      setPlaybackUrl(result.iframeUrl)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'This video is not available right now.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!loading && videos.length === 0) return null
+  return (
+    <section className="min-w-0 space-y-3 py-1" aria-labelledby="merchant-videos-heading">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 id="merchant-videos-heading" className="text-base font-semibold tracking-tight">From local shops</h2>
+          <p className="text-[11px] text-muted-foreground">Short videos shared by verified merchants</p>
+        </div>
+        <span className="text-xs text-muted-foreground">{videos.length ? videos.length + ' videos' : 'Loading'}</span>
+      </div>
+      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2 scrollbar-slim">
+        {videos.map((video) => (
+          <article key={video.id} className="w-60 shrink-0 overflow-hidden rounded-lg border bg-card">
+            {activeId === video.id && playbackUrl ? (
+              <iframe src={playbackUrl} title={video.caption || video.shop.name + ' video'} className="aspect-video w-full" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowFullScreen loading="lazy" />
+            ) : (
+              <button type="button" onClick={() => void play(video.id)} className="flex aspect-video w-full items-center justify-center bg-[#e9e3d7] text-[#315b3b]" aria-label={'Play video from ' + video.shop.name}>
+                <span className="flex size-12 items-center justify-center rounded-full border border-current/30 bg-white/70 text-lg">▶</span>
+              </button>
+            )}
+            <div className="space-y-1.5 p-3">
+              <p className="line-clamp-2 min-h-9 text-xs font-medium">{video.caption || 'A look inside the shop'}</p>
+              <p className="truncate text-[11px] text-muted-foreground">{video.shop.name} · {[video.shop.area, video.shop.county].filter(Boolean).join(', ') || 'Local shop'}</p>
+              {activeId === video.id && busy ? <p role="status" className="text-[11px] text-muted-foreground">Preparing video…</p> : null}
+              {activeId === video.id && error ? <p role="alert" className="text-[11px] text-destructive">{error}</p> : null}
+              <button type="button" onClick={() => void play(video.id)} className="text-[11px] font-semibold text-primary hover:underline">Play video</button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
   )
 }
