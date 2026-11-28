@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     where: { ownerId: intent.ownerId, provider: 'CLOUDFLARE_STREAM', providerAssetId: payload.uid },
     select: { id: true, status: true },
   })
-  if (!media) return jsonOk({ accepted: true, ignored: true }, 202)
+  if (!media || media.status !== 'PROCESSING') return jsonOk({ accepted: true, ignored: true }, 202)
 
   const state = typeof payload.status?.state === 'string' ? payload.status.state : ''
   const duration = typeof payload.duration === 'number' && Number.isFinite(payload.duration) ? payload.duration : null
