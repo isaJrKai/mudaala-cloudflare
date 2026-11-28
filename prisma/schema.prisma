@@ -103,6 +103,7 @@ model User {
   merchantMedia MerchantMedia[]
   mediaUploadIntents MediaUploadIntent[]
   adCampaigns AdCampaign[]
+  mediaEntitlement MerchantMediaEntitlement?
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -1529,4 +1530,19 @@ model AdDailyStat {
 
   @@unique([campaignId, day])
   @@index([day])
+}
+
+model MerchantMediaEntitlement {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    String   @default("INACTIVE") // INACTIVE | ACTIVE | SUSPENDED | EXPIRED
+  startsAt  DateTime @default(now())
+  endsAt    DateTime?
+  grantedAt DateTime?
+  grantedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, startsAt, endsAt])
 }
