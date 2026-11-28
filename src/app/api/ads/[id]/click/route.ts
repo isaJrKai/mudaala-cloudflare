@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { ApiError, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { hit } from '@/lib/rate-limit'
+import { getClientIp } from '@/lib/client-ip'
 
 interface RouteContext { params: Promise<{ id: string }> }
 
@@ -37,12 +39,15 @@ export async function GET(_request: Request, context: RouteContext) {
     })
     const destination = creative?.destinationUrl ? safeDestination(creative.destinationUrl) : null
     if (!creative || !destination) throw new ApiError(404, 'This sponsored promotion is no longer available')
-    const day = now.toISOString().slice(0, 10)
-    await db.adDailyStat.upsert({
+    const verdict = await hit('ad-click:ip:' + getClientIp(_request) + ':' + creative.id, 30, 60 * 60 * 1000)
+    if (verdict.ok) {
+      const day = now.toISOString().slice(0, 10)
+      await db.adDailyStat.upsert({
       where: { campaignId_day: { campaignId: creative.campaignId, day } },
       create: { campaignId: creative.campaignId, day, clicks: 1n },
-      update: { clicks: { increment: 1n } },
-    })
+        update: { clicks: { increment: 1n } },
+      })
+    }
     return NextResponse.redirect(destination, 302)
   })
 }
