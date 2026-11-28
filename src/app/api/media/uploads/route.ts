@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       visibility?: string
     } | null
     const fileSize = payload?.file?.size
-    if (!Number.isSafeInteger(fileSize) || !fileSize || fileSize < 1 || fileSize > SHOP_VIDEO_MAX_BYTES) {
+    if (typeof fileSize !== 'number' || !Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > SHOP_VIDEO_MAX_BYTES) {
       throw new ApiError(413, 'Choose a video up to 200 MB')
     }
     if (!isAllowedShopVideoMime(payload?.file?.type)) {
