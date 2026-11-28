@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
             select: {
               businessName: true,
               photoUrl: true,
+              coverPhotoUrl: true,
               category: true,
               area: true,
               county: true,
@@ -100,7 +101,7 @@ export async function GET(request: NextRequest) {
         shops: directoryRows.map((row) => ({
           id: row.id,
           name: row.profile?.businessName?.trim() || row.name,
-          photoUrl: row.profile?.photoUrl ?? null,
+          photoUrl: row.profile?.photoUrl ?? row.profile?.coverPhotoUrl ?? null,
           category: row.profile?.category ?? null,
           area: row.profile?.area ?? null,
           county: row.profile?.county ?? null,
@@ -121,6 +122,7 @@ export async function GET(request: NextRequest) {
           select: {
             businessName: true,
             photoUrl: true,
+            coverPhotoUrl: true,
             category: true,
             area: true,
             county: true,
