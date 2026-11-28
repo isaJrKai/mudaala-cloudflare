@@ -10,7 +10,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     const { id } = await context.params
     const media = await db.merchantMedia.findFirst({
       where: { id, ownerId: user.id, scope: 'SHOP', status: { not: 'DELETED' } },
-      select: { id: true, provider: true, providerAssetId: true },
+      select: { id: true, provider: true, providerAssetId: true, canonicalUrl: true },
     })
     if (!media) throw new ApiError(404, 'Shop media was not found')
 
