@@ -913,12 +913,35 @@ function FeaturedShopPanel({ items }: { items: ListingsPage['items'] }) {
     queryFn: () => apiGet<ShopPageT>(`/api/shops/${shopId}`),
   })
   const shop = shopQuery.data?.shop ?? null
+  const adQuery = useQuery({
+    queryKey: ['desktop-right-rail-ad'],
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: () => apiGet<{ ad: null | { campaignId: string; creativeId: string; headline: string | null; body: string | null; imageUrl: string; altText: string } }>('/api/ads/desktop-right-rail'),
+  })
+  const sponsoredAd = adQuery.data?.ad ?? null
   const shopUrl = useMemo(() => (origin && shop ? `${origin}/#/shop/${shop.id}` : ''), [origin, shop])
   const sideProducts = items.filter((item) => item.type === 'OFFER').slice(0, 4)
   if (!shop && !shopQuery.isLoading && sideProducts.length === 0) return null
 
   return (
-    <aside className="hidden min-w-0 space-y-3 lg:block" aria-label="Featured shop from your results">
+    <aside className="hidden min-w-0 space-y-3 lg:block" aria-label="Featured shops and sponsored promotions">
+      {sponsoredAd ? (
+        <section className="overflow-hidden rounded-lg border bg-card" aria-label="Sponsored promotion">
+          <div className="flex items-center justify-between border-b px-3 py-2.5">
+            <h2 className="text-xs font-semibold">Sponsored</h2>
+            <span className="text-[10px] text-muted-foreground">Promotion</span>
+          </div>
+          <a href={'/api/ads/' + encodeURIComponent(sponsoredAd.creativeId) + '/click'} target="_blank" rel="sponsored nofollow noopener" className="block hover:bg-secondary/30">
+            <img src={sponsoredAd.imageUrl} alt={sponsoredAd.altText} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+            <div className="space-y-1.5 p-3">
+              {sponsoredAd.headline ? <p className="text-sm font-semibold leading-snug">{sponsoredAd.headline}</p> : null}
+              {sponsoredAd.body ? <p className="line-clamp-3 text-xs leading-5 text-muted-foreground">{sponsoredAd.body}</p> : null}
+              <span className="inline-block pt-1 text-xs font-semibold text-primary">Learn more →</span>
+            </div>
+          </a>
+        </section>
+      ) : null}
       {shop ? (
         <div className="overflow-hidden rounded-lg border bg-card">
           {shop.photoUrl ? <img src={shop.photoUrl} alt="" loading="lazy" className="h-32 w-full object-cover" /> : (
