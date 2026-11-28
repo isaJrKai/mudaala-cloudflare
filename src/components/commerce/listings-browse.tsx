@@ -922,7 +922,7 @@ function FeaturedShopPanel({ items }: { items: ListingsPage['items'] }) {
   const sponsoredAd = adQuery.data?.ad ?? null
   const shopUrl = useMemo(() => (origin && shop ? `${origin}/#/shop/${shop.id}` : ''), [origin, shop])
   const sideProducts = items.filter((item) => item.type === 'OFFER').slice(0, 4)
-  if (!shop && !shopQuery.isLoading && sideProducts.length === 0) return null
+  if (!shop && !shopQuery.isLoading && sideProducts.length === 0 && !sponsoredAd && !adQuery.isLoading) return null
 
   return (
     <aside className="hidden min-w-0 space-y-3 lg:block" aria-label="Featured shops and sponsored promotions">
