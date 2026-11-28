@@ -136,7 +136,6 @@ export function ShopView({ id }: { id: string }) {
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['shop', id, listingPage],
     queryFn: () => apiGet<ShopPageT>(`/api/shops/${encodeURIComponent(id)}?page=${listingPage}`),
-    placeholderData: (previousData) => previousData,
   })
 
   useEffect(() => {
@@ -176,7 +175,9 @@ export function ShopView({ id }: { id: string }) {
     }).catch(() => undefined)
   }, [posterOpen, posterFileReady, posterFile, isOwner, id])
 
-  if (isLoading) {
+  // Never render a previous shop's cached/placeholder payload under a new shop URL.
+  // This is a strict identity boundary: the response owner must match the route owner.
+  if (isLoading || data?.shop.id !== id) {
     return (
       <div className="space-y-3">
         <Button variant="ghost" size="sm" className="-ml-2 gap-1" onClick={() => navigate({ name: 'browse' })}>
