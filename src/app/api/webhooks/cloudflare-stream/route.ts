@@ -51,17 +51,19 @@ export async function POST(request: Request) {
   const tooLarge = typeof payload.size === 'number' && Number.isFinite(payload.size) && payload.size > 200 * 1024 * 1024
 
   if (state === 'error' || tooLong || tooLarge) {
-    await db.$transaction([
-      db.merchantMedia.update({
-        where: { id: media.id },
+    const rejected = await db.$transaction(async (tx) => {
+      const result = await tx.merchantMedia.updateMany({
+        where: { id: media.id, status: 'PROCESSING' },
         data: { status: 'REJECTED', moderationStatus: 'UNAVAILABLE', durationSeconds: duration === null ? null : Math.ceil(duration), byteSize: typeof payload.size === 'number' && Number.isSafeInteger(payload.size) && payload.size >= 0 ? BigInt(payload.size) : null },
-      }),
-      db.mediaUploadIntent.update({
+      })
+      if (result.count !== 1) return false
+      await tx.mediaUploadIntent.update({
         where: { id: intent.id },
         data: { status: 'REJECTED', completedAt: new Date() },
-      }),
-    ])
-    return jsonOk({ accepted: true, rejected: true })
+      })
+      return true
+    })
+    return jsonOk({ accepted: true, rejected })
   }
 
   if (!ready) return jsonOk({ accepted: true, processing: true })
@@ -74,9 +76,9 @@ export async function POST(request: Request) {
 
   // Encoding completion is NOT moderation approval. Keep the video private
   // and shop-only until a human review workflow explicitly approves it.
-  await db.$transaction([
-    db.merchantMedia.update({
-      where: { id: media.id },
+  const queuedForReview = await db.$transaction(async (tx) => {
+    const result = await tx.merchantMedia.updateMany({
+      where: { id: media.id, status: 'PROCESSING' },
       data: {
         status: 'PENDING_REVIEW',
         moderationStatus: 'PENDING',
@@ -86,11 +88,13 @@ export async function POST(request: Request) {
         height,
         thumbnailUrl,
       },
-    }),
-    db.mediaUploadIntent.update({
+    })
+    if (result.count !== 1) return false
+    await tx.mediaUploadIntent.update({
       where: { id: intent.id },
       data: { status: 'COMPLETED', completedAt: new Date() },
-    }),
-  ])
-  return jsonOk({ accepted: true, pendingReview: true })
+    })
+    return true
+  })
+  return jsonOk({ accepted: true, pendingReview: queuedForReview })
 }
