@@ -12,6 +12,11 @@ export function mediaTestingModeEnabled(env: Record<string, string | undefined> 
   return env.MEDIA_TESTING_ENABLED?.trim().toLowerCase() === 'true'
 }
 
+/** Private test mode must never turn an approved test asset into public content. */
+export function canPublishMedia(env: Record<string, string | undefined> = process.env): boolean {
+  return mediaPublishingEnabled(env) && !mediaTestingModeEnabled(env)
+}
+
 /**
  * A test identity is explicitly allowlisted by stable database user ID.
  * This grants authority only to the media/advertising test surface, not to
