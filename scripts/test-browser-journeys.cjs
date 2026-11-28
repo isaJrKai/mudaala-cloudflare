@@ -406,6 +406,73 @@ async function verifyTelegramMiniAppJourney(browser) {
   }
 }
 
+async function verifyPublicShopCodePage(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const phone = uniquePhone();
+  const password = 'password321';
+  const shopName = 'Public Shop Page Tester';
+
+  try {
+    const registration = await context.request.post(base + '/api/auth/register', {
+      data: { phone, name: shopName, password, country: 'UG', acceptTerms: true },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (registration.status() !== 201) throw new Error('Could not create public-shop browser-test account: HTTP ' + registration.status());
+    await syncSessionCookie(context, registration);
+
+    const profileSave = await context.request.put(base + '/api/profile', {
+      data: {
+        businessName: shopName,
+        photoUrl: null,
+        coverPhotoUrl: base + '/logo.svg',
+        category: 'textiles-clothing',
+        description: 'Disposable public shop page browser fixture.',
+        county: 'Kampala',
+        area: 'Ntinda',
+        phone,
+        whatsapp: null,
+        hours: null,
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (profileSave.status() !== 200) throw new Error('Could not create cover-only public shop profile: HTTP ' + profileSave.status());
+    const saved = await profileSave.json();
+    const code = saved?.profile?.shopCode;
+    if (!code) throw new Error('Public shop profile did not receive a MU-CODE');
+
+    const response = await context.request.get(base + '/s/' + encodeURIComponent(code), { headers: { origin: base, referer: base + '/' }, timeout });
+    if (!response.ok()) throw new Error('Public MU-CODE route failed: HTTP ' + response.status());
+
+    await page.goto(base + '/s/' + encodeURIComponent(code), { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: shopName, exact: true }).waitFor({ state: 'visible', timeout });
+    const avatar = page.locator('img[alt="' + shopName + ' shop photo"]');
+    await avatar.waitFor({ state: 'visible', timeout });
+    const avatarLoaded = await avatar.evaluate((image) => image.complete && image.naturalWidth > 0);
+    if (!avatarLoaded) throw new Error('Public shop page did not show the cover image as the profile-photo fallback');
+
+    await page.getByRole('searchbox', { name: 'Search this shop' }).fill('logo');
+    const searchResults = await page.locator('text=0 of 0').count();
+    if (searchResults > 0) throw new Error('Empty shop search count was inconsistent');
+    const viewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+    if (viewport.scrollWidth > viewport.width + 1) throw new Error('Public MU-CODE page overflows the 390px mobile viewport: ' + JSON.stringify(viewport));
+
+    console.log(JSON.stringify({
+      publicShopCodePage: 'pass (active MU-CODE resolves, cover-only shop identity renders)',
+      mobileShopLayout: 'pass (390px viewport, no horizontal overflow)',
+    }, null, 2));
+  } finally {
+    await context.request.delete(base + '/api/account', {
+      data: { password },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    }).catch(() => undefined);
+    await context.close();
+  }
+}
+
 async function verifyListingLifecycle(browser) {
   const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
   const page = await context.newPage();
@@ -1528,6 +1595,7 @@ async function verifyWholesalePartnerships(browser) {
     await verifySavedSearch(browser);
     await verifyAccountDropdown(browser);
     await verifyTelegramMiniAppJourney(browser);
+    await verifyPublicShopCodePage(browser);
     await verifyListingLifecycle(browser);
     await verifyOpeningHoursSchedule(browser);
     await verifyMobileCart(browser);
