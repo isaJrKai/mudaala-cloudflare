@@ -5,7 +5,8 @@
 // actually filled in, and the badge says exactly that.
 
 import { db } from '@/lib/db'
-import { mediaPublishingEnabled } from '@/lib/merchant-media'
+import { mediaPublishingEnabled, mediaTestingModeEnabled, isMediaTestAdmin } from '@/lib/merchant-media'
+import { getSessionUser } from '@/lib/auth'
 import type { BusinessProfile } from '@prisma/client'
 import { SHOP_OWNER_INCLUDE, serializeListing } from '@/lib/listings'
 import { activeListingExpiryFilter } from '@/lib/listing-visibility'
@@ -179,6 +180,10 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
   })
   if (!user || user.suspendedAt || (user.profile && (user.profile.moderationStatus !== 'ACTIVE' || !user.profile.retailStorefrontEnabled))) return null
 
+  const currentUser = mediaTestingModeEnabled() ? await getSessionUser() : null
+  const canViewPrivateTestMedia = Boolean(currentUser && isMediaTestAdmin(currentUser.id, isAdminUser(currentUser)))
+  const canLoadMedia = mediaPublishingEnabled() || canViewPrivateTestMedia
+
   const now = new Date()
   const activeListingsWhere = { userId, status: 'ACTIVE' as const, ...activeListingExpiryFilter(now) }
   const [listings, activeCount, showroomItems, standaloneShowrooms, media] = await Promise.all([
@@ -212,7 +217,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
       take: 6,
       select: { slug: true, title: true, headline: true, coverPhotoUrl: true },
     }),
-    mediaPublishingEnabled() ? db.merchantMedia.findMany({
+    canLoadMedia ? db.merchantMedia.findMany({
       where: { ownerId: userId, scope: 'SHOP', status: 'PUBLISHED', moderationStatus: 'APPROVED' },
       orderBy: { publishedAt: 'desc' },
       take: 12,
