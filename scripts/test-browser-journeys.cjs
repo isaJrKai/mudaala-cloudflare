@@ -810,6 +810,10 @@ async function verifyOpeningHoursSchedule(browser) {
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
 
+    // The profile API response can arrive before React Query data has been
+    // hydrated into the form. Wait for the actual hours control (which is
+    // rendered only after hydration) before looking for its schedule action.
+    await page.locator('#bp-hours').waitFor({ state: 'visible', timeout });
     await page.getByRole('button', { name: 'Build a weekly schedule', exact: true }).click();
     const builder = page.getByRole('group', { name: 'Weekly opening schedule' });
     await builder.waitFor({ state: 'visible', timeout });
