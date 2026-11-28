@@ -1,10 +1,15 @@
 import { jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
-import { mediaPublishingEnabled } from '@/lib/merchant-media'
+import { canUseMediaFeatures, mediaPublishingEnabled, mediaTestingModeEnabled } from '@/lib/merchant-media'
+import { requireUser } from '@/lib/api'
+import { isAdminIdentity } from '@/lib/admin'
 
 export async function GET() {
   return route(async () => {
-    if (!mediaPublishingEnabled()) return jsonOk({ videos: [] })
+    if (mediaTestingModeEnabled()) {
+      const user = await requireUser()
+      if (!canUseMediaFeatures(user.id, isAdminIdentity(user))) return jsonOk({ videos: [] })
+    } else if (!mediaPublishingEnabled()) return jsonOk({ videos: [] })
     const videos = await db.merchantMedia.findMany({
       where: {
         status: 'PUBLISHED',
