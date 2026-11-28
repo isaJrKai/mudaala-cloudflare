@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { ApiError, jsonOk, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { isAdminIdentity } from '@/lib/admin'
 import { moderateImageUrl } from '@/lib/image-moderation'
 import { chooseStorage, S3Storage } from '@/lib/storage'
 import { hit, UPLOAD_HOUR_MAX, UPLOAD_WINDOW_MS } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
-import { hasActiveMediaEntitlement, mediaPublishingEnabled } from '@/lib/merchant-media'
+import { canUseMediaFeatures, hasActiveMediaEntitlement, isMediaTestAdmin } from '@/lib/merchant-media'
 
 const MAX_BYTES = 8 * 1024 * 1024
 const EXT_TO_MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const
@@ -18,13 +19,14 @@ function validHeader(bytes: Uint8Array, ext: keyof typeof EXT_TO_MIME): boolean 
 
 export async function POST(request: Request) {
   return route(async () => {
-    if (!mediaPublishingEnabled()) throw new ApiError(503, 'Shop media publishing is not available yet')
     const user = await requireSeller('Sign in to finish uploading shop photos')
+    const testAdmin = isMediaTestAdmin(user.id, isAdminIdentity(user))
+    if (!canUseMediaFeatures(user.id, isAdminIdentity(user))) throw new ApiError(404, 'This feature is not available')
     const [profile, entitlement] = await Promise.all([
       db.businessProfile.findUnique({ where: { userId: user.id }, select: { verified: true, moderationStatus: true } }),
       db.merchantMediaEntitlement.findUnique({ where: { userId: user.id }, select: { status: true, startsAt: true, endsAt: true } }),
     ])
-    if (!profile || profile.moderationStatus !== 'ACTIVE' || !hasActiveMediaEntitlement({ verified: profile.verified, entitlement })) {
+    if (!testAdmin && (!profile || profile.moderationStatus !== 'ACTIVE' || !hasActiveMediaEntitlement({ verified: profile.verified, entitlement }))) {
       throw new ApiError(403, 'Shop media publishing is reserved for active premium verified shops')
     }
 
