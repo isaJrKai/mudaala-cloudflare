@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet, apiPost } from '@/lib/client'
 import { Providers } from '@/components/commerce/providers'
@@ -34,7 +34,7 @@ function AdvertisingContent() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  async function createCampaign(event: React.FormEvent<HTMLFormElement>) {
+  async function createCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!inventory.data?.advertiserId) {
       setError('The designated test advertiser is not available.')
