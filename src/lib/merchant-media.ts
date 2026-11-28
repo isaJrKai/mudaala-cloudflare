@@ -50,3 +50,7 @@ export function verifyStreamWebhookSignature(
 export function isAllowedShopVideoMime(mime: unknown): mime is 'video/mp4' | 'video/webm' | 'video/quicktime' {
   return mime === 'video/mp4' || mime === 'video/webm' || mime === 'video/quicktime'
 }
+
+export function advertisingEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.ADVERTISING_ENABLED?.trim().toLowerCase() === 'true'
+}

@@ -1,10 +1,12 @@
 import { jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { getClientIp } from '@/lib/client-ip'
+import { advertisingEnabled } from '@/lib/merchant-media'
 import { hit } from '@/lib/rate-limit'
 
 export async function GET(request: Request) {
   return route(async () => {
+    if (!advertisingEnabled()) return jsonOk({ ad: null })
     const now = new Date()
     const campaigns = await db.adCampaign.findMany({
       where: {

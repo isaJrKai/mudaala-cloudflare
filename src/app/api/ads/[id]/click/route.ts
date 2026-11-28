@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { ApiError, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { advertisingEnabled } from '@/lib/merchant-media'
 import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 
@@ -16,6 +17,7 @@ function safeDestination(value: string): string | null {
 
 export async function GET(_request: Request, context: RouteContext) {
   return route(async () => {
+    if (!advertisingEnabled()) throw new ApiError(404, 'This sponsored promotion is not available')
     const { id } = await context.params
     const now = new Date()
     const creative = await db.adCreative.findFirst({

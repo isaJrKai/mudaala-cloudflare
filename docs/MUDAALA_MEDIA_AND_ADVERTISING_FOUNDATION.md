@@ -99,7 +99,7 @@ The feature branch now contains the first application workflows, not just the sc
 
 ### Required secrets and configuration before a controlled staging test
 
-- `MEDIA_PUBLISHING_ENABLED=true` (keep unset/false in production until verification, entitlement and review operations are ready).
+- `MEDIA_PUBLISHING_ENABLED=true` and `ADVERTISING_ENABLED=true` only for a controlled staging test (keep both false in production until verification, entitlement, moderation, billing and frequency controls are ready).
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_STREAM_API_TOKEN` with only Stream write/read/delete permissions required by the implemented endpoints.
 - `CLOUDFLARE_STREAM_WEBHOOK_SECRET` returned by the Stream webhook subscription API.

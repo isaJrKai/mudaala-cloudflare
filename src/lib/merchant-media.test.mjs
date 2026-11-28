@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
 import {
   hasActiveMediaEntitlement,
+  advertisingEnabled,
   isAllowedShopVideoMime,
   mediaPublishingEnabled,
   verifyStreamWebhookSignature,
@@ -44,6 +45,12 @@ describe('merchant media policy', () => {
     expect(verifyStreamWebhookSignature(raw + ' ', header, secret, now)).toBe(false)
     expect(verifyStreamWebhookSignature(raw, header, secret, now + 301)).toBe(false)
     expect(verifyStreamWebhookSignature(raw, header, 'wrong-secret', now)).toBe(false)
+  })
+
+  it('keeps paid ad serving disabled unless explicitly enabled', () => {
+    expect(advertisingEnabled({})).toBe(false)
+    expect(advertisingEnabled({ ADVERTISING_ENABLED: 'false' })).toBe(false)
+    expect(advertisingEnabled({ ADVERTISING_ENABLED: 'true' })).toBe(true)
   })
 
   it('caps shop stories at 30 seconds', () => {
