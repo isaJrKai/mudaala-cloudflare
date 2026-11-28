@@ -48,6 +48,7 @@ export interface ShopShowroomItem {
 }
 
 interface ShopPageData {
+  media: { id: string; caption: string | null; durationSeconds: number | null; visibility: string; createdAt: string }[]
   showroomItems: ShopShowroomItem[]
   standaloneShowrooms: { slug: string; title: string; headline: string | null; coverPhotoUrl: string | null }[]
   shop: {
@@ -179,7 +180,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
 
   const now = new Date()
   const activeListingsWhere = { userId, status: 'ACTIVE' as const, ...activeListingExpiryFilter(now) }
-  const [listings, activeCount, showroomItems, standaloneShowrooms] = await Promise.all([
+  const [listings, activeCount, showroomItems, standaloneShowrooms, media] = await Promise.all([
     db.listing.findMany({
       where: activeListingsWhere,
       orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
@@ -210,6 +211,12 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
       take: 6,
       select: { slug: true, title: true, headline: true, coverPhotoUrl: true },
     }),
+    db.merchantMedia.findMany({
+      where: { ownerId: userId, scope: 'SHOP', status: 'PUBLISHED', moderationStatus: 'APPROVED' },
+      orderBy: { publishedAt: 'desc' },
+      take: 12,
+      select: { id: true, caption: true, durationSeconds: true, visibility: true, createdAt: true },
+    }),
   ])
 
   const profile = user.profile
@@ -217,6 +224,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
   const country = user.country ?? 'UG'
 
   return {
+    media: media.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
     standaloneShowrooms,
     showroomItems: showroomItems.map((item) => ({
       ...item,
