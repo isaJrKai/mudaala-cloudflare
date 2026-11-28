@@ -28,6 +28,42 @@ function safeDestination(value: string): string | null {
   } catch { return null }
 }
 
+
+export async function GET() {
+  return route(async () => {
+    const admin = await requireMediaTestAdmin('Only Mudaala administrators can manage advertising campaigns')
+    if (!canUseAdvertisingFeatures(admin.id, true)) return jsonOk({ campaigns: [], media: [], advertiserId: null })
+    const privateTestMode = mediaTestingModeEnabled()
+    const [campaigns, media] = await Promise.all([
+      db.adCampaign.findMany({
+        where: privateTestMode ? { advertiserId: admin.id } : {},
+        select: {
+          id: true, advertiserId: true, name: true, status: true, objective: true,
+          startsAt: true, endsAt: true, createdAt: true,
+          creatives: { select: { id: true, status: true, headline: true, body: true, placement: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      db.merchantMedia.findMany({
+        where: {
+          ...(privateTestMode ? { ownerId: admin.id } : {}),
+          kind: 'IMAGE', status: 'PUBLISHED', moderationStatus: 'APPROVED',
+          visibility: 'DISCOVERY', discoveryEligible: true, canonicalUrl: { not: null },
+        },
+        select: { id: true, caption: true, canonicalUrl: true, ownerId: true },
+        orderBy: { publishedAt: 'desc' },
+        take: 100,
+      }),
+    ])
+    return jsonOk({
+      campaigns,
+      media,
+      advertiserId: privateTestMode ? admin.id : null,
+    })
+  })
+}
+
 export async function POST(request: Request) {
   return route(async () => {
     const admin = await requireMediaTestAdmin('Only Mudaala administrators can create advertising campaigns')
