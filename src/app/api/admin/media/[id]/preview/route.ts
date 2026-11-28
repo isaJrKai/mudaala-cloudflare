@@ -2,6 +2,7 @@ import { ApiError, jsonOk, route } from '@/lib/api'
 import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { chooseStorage, S3Storage } from '@/lib/storage'
+import { mediaPublishingEnabled } from '@/lib/merchant-media'
 
 interface TokenResponse { success?: boolean; result?: { token?: string } }
 interface RouteContext { params: Promise<{ id: string }> }
@@ -9,6 +10,7 @@ interface RouteContext { params: Promise<{ id: string }> }
 export async function GET(_request: Request, context: RouteContext) {
   return route(async () => {
     await requireAdmin('Only Mudaala administrators can preview pending media')
+    if (!mediaPublishingEnabled()) throw new ApiError(404, 'Pending media was not found')
     const { id } = await context.params
     const media = await db.merchantMedia.findFirst({
       where: { id, status: 'PENDING_REVIEW', moderationStatus: 'PENDING' },

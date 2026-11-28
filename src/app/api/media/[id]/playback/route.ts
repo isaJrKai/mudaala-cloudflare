@@ -1,11 +1,13 @@
 import { jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { mediaPublishingEnabled } from '@/lib/merchant-media'
 
 interface RouteContext { params: Promise<{ id: string }> }
 interface TokenResponse { success?: boolean; result?: { token?: string } }
 
 export async function GET(request: Request, context: RouteContext) {
   return route(async () => {
+  if (!mediaPublishingEnabled()) throw new ApiError(404, 'This video is not available')
   const { id } = await context.params
   const url = new URL(request.url)
   const shopId = url.searchParams.get('shopId')
