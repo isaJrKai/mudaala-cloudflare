@@ -1,6 +1,5 @@
 import { forbidden, notFound } from 'next/navigation'
 import { getSessionUser } from '@/lib/auth'
-import { isAdminUser } from '@/lib/admin'
 import { withRequestDb } from '@/lib/db'
 import { isMediaTestAdmin, mediaTestingModeEnabled, mediaPublishingEnabled } from '@/lib/merchant-media'
 import SellerMediaClientPage from './seller-media-client'
