@@ -87,7 +87,7 @@ Track per-owner stored video minutes, delivered minutes, upload attempts, failed
 
 The feature branch now contains the first application workflows, not just the schema:
 
-- `POST /api/media/photos` and `POST /api/media/photos/complete`: short-lived signed quarantine upload, stored-object/header validation, image moderation, promotion and a pending human-review record.
+- `POST /api/media/photos` and `POST /api/media/photos/complete`: short-lived signed quarantine upload, stored-object/header validation, image moderation and a pending human-review record. Private test mode does not promote photos into public storage.
 - `POST /api/media/uploads`: creates a Cloudflare Stream direct-creator upload for a 30-second shop video, private playback, allowed Mudaala origins, and a short-lived upload URL.
 - `POST /api/webhooks/cloudflare-stream`: verifies the exact raw-body HMAC signature with a five-minute timestamp tolerance, reconciles the stored upload intent, and moves fully encoded video to pending human review. It never auto-approves content.
 - `GET /api/my/media`, `DELETE /api/my/media/:id`, and the `/seller/media` workspace: owner-scoped media listing, upload entry points and deletion.
@@ -103,9 +103,9 @@ The feature branch includes a separate, fail-closed test gate. For a controlled 
 
 - Keep `MEDIA_PUBLISHING_ENABLED=false` and `ADVERTISING_ENABLED=false`.
 - Set `MEDIA_TESTING_ENABLED=true` only after a dedicated test administrator has been designated.
-- Set `MEDIA_TEST_ADMIN_USER_IDS` to the stable database user ID of that account. The same ID must also be in the existing `ADMIN_USER_IDS` administrator allowlist. Do not use an email, phone number, request parameter or client-provided identity.
+- Set `MEDIA_TEST_ADMIN_USER_IDS` to the stable database user ID of that account. This dedicated feature allowlist is independent of `ADMIN_USER_IDS`; it grants access only to the private media/advertising test surfaces and never grants general administrator privileges. Do not use an email, phone number, request parameter or client-provided identity.
 - Leave the allowlist empty until the test account exists. If the test flag or allowlist is missing, access fails closed.
-- The admin test account can use the private media workspace, review queue, discovery preview, and `/admin/advertising` campaign builder/review page for the sponsored right-rail preview. Other signed-in accounts and anonymous shoppers receive no experimental media or ads and retain the existing experience.
+- The allowlisted test account can use the private media workspace, review queue, private preview (including approved assets still held in quarantine), and `/admin/advertising` campaign builder/review page. Test mode never permits media publication or public ad serving. Other signed-in accounts and anonymous shoppers receive no experimental media or ads and retain the existing experience.
 - Keep the test allowlist in Worker runtime configuration, never in browser code. Do not add the test account to the allowlist until its identity and admin privileges have been independently verified.
 
 This private mode is distinct from public feature activation. Do not turn on the global media or advertising flags for this test.
