@@ -8,6 +8,49 @@ export function mediaPublishingEnabled(env: Record<string, string | undefined> =
   return env.MEDIA_PUBLISHING_ENABLED?.trim().toLowerCase() === 'true'
 }
 
+export function mediaTestingModeEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.MEDIA_TESTING_ENABLED?.trim().toLowerCase() === 'true'
+}
+
+/**
+ * A testing identity must be both an administrator and explicitly allowlisted
+ * by stable database user ID. Missing configuration, email/phone values, and
+ * non-admin accounts fail closed. This is deliberately separate from the
+ * global production feature flags.
+ */
+export function isMediaTestAdmin(
+  userId: string,
+  isAdmin: boolean,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!mediaTestingModeEnabled(env) || !isAdmin || !userId) return false
+  const allowlist = (env.MEDIA_TEST_ADMIN_USER_IDS ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+  return allowlist.length > 0 && allowlist.includes(userId)
+}
+
+/** In test mode, the allowlisted admin is the ONLY account with access. */
+export function canUseMediaFeatures(
+  userId: string,
+  isAdmin: boolean,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (mediaTestingModeEnabled(env)) return isMediaTestAdmin(userId, isAdmin, env)
+  return mediaPublishingEnabled(env)
+}
+
+/** In test mode, ads are private to the allowlisted admin too. */
+export function canUseAdvertisingFeatures(
+  userId: string,
+  isAdmin: boolean,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (mediaTestingModeEnabled(env)) return isMediaTestAdmin(userId, isAdmin, env)
+  return advertisingEnabled(env)
+}
+
 export function hasActiveMediaEntitlement(input: {
   verified: boolean
   entitlement: { status: string; startsAt: Date; endsAt: Date | null } | null
@@ -39,7 +82,7 @@ export function verifyStreamWebhookSignature(
   }
   const timestamp = fields.get('time')
   const signature = fields.get('sig1')
-  if (!timestamp || !/^\d{1,12}$/.test(timestamp) || !signature || !/^[a-f0-9]{64}$/i.test(signature)) return false
+  if (!timestamp || !/^\\d{1,12}$/.test(timestamp) || !signature || !/^[a-f0-9]{64}$/i.test(signature)) return false
   const parsedTimestamp = Number(timestamp)
   if (!Number.isSafeInteger(parsedTimestamp) || Math.abs(nowSeconds - parsedTimestamp) > toleranceSeconds) return false
   const expected = createHmac('sha256', secret).update(timestamp + '.' + rawBody, 'utf8').digest()
