@@ -326,6 +326,8 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
 
   if (isLoading) return <ListingListSkeleton count={1} />
   if (isError) return <ErrorState message={error instanceof Error ? error.message : 'Could not load profile'} onRetry={() => refetch()} />
+  // Do not expose or allow saving another account's form while this user's profile hydrates.
+  if (hydratedUserId !== user.id) return <ListingListSkeleton count={1} />
 
   const nameClash = checkedName !== '' && nameCheck?.taken === true
   const clashPlace = [nameCheck?.matches?.[0]?.area, nameCheck?.matches?.[0]?.county].filter(Boolean).join(', ')
