@@ -1,13 +1,18 @@
 import { ApiError, jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
-import { mediaPublishingEnabled } from '@/lib/merchant-media'
+import { canUseMediaFeatures, mediaPublishingEnabled, mediaTestingModeEnabled } from '@/lib/merchant-media'
+import { requireUser } from '@/lib/api'
+import { isAdminIdentity } from '@/lib/admin'
 
 interface RouteContext { params: Promise<{ id: string }> }
 interface TokenResponse { success?: boolean; result?: { token?: string } }
 
 export async function GET(request: Request, context: RouteContext) {
   return route(async () => {
-  if (!mediaPublishingEnabled()) throw new ApiError(404, 'This video is not available')
+  if (mediaTestingModeEnabled()) {
+    const user = await requireUser()
+    if (!canUseMediaFeatures(user.id, isAdminIdentity(user))) throw new ApiError(404, 'This video is not available')
+  } else if (!mediaPublishingEnabled()) throw new ApiError(404, 'This video is not available')
   const { id } = await context.params
   const url = new URL(request.url)
   const shopId = url.searchParams.get('shopId')
