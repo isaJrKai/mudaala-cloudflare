@@ -814,7 +814,7 @@ async function verifyOpeningHoursSchedule(browser) {
     // hydrated into the form. Wait for the actual hours control (which is
     // rendered only after hydration) before looking for its schedule action.
     await page.locator('#bp-hours').waitFor({ state: 'visible', timeout });
-    await page.getByRole('button', { name: 'Build a weekly schedule', exact: true }).click();
+    await page.getByRole('button', { name: /^(Build a weekly schedule|Edit weekly schedule)$/ }).click();
     const builder = page.getByRole('group', { name: 'Weekly opening schedule' });
     await builder.waitFor({ state: 'visible', timeout });
     await builder.getByRole('button', { name: 'Daily', exact: true }).click();
