@@ -50,8 +50,8 @@ export async function GET(request: Request) {
       const day = now.toISOString().slice(0, 10)
       await db.adDailyStat.upsert({
         where: { campaignId_day: { campaignId: campaign.id, day } },
-        create: { campaignId: campaign.id, day, impressions: 1n },
-        update: { impressions: { increment: 1n } },
+        create: { campaignId: campaign.id, day, impressions: BigInt(1) },
+        update: { impressions: { increment: BigInt(1) } },
       })
     }
     return jsonOk({

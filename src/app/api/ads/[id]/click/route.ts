@@ -44,8 +44,8 @@ export async function GET(_request: Request, context: RouteContext) {
       const day = now.toISOString().slice(0, 10)
       await db.adDailyStat.upsert({
       where: { campaignId_day: { campaignId: creative.campaignId, day } },
-      create: { campaignId: creative.campaignId, day, clicks: 1n },
-        update: { clicks: { increment: 1n } },
+      create: { campaignId: creative.campaignId, day, clicks: BigInt(1) },
+        update: { clicks: { increment: BigInt(1) } },
       })
     }
     return NextResponse.redirect(destination, 302)
