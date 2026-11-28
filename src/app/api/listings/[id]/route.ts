@@ -31,6 +31,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
               select: {
                 businessName: true,
                 photoUrl: true,
+                coverPhotoUrl: true,
                 area: true,
                 county: true,
                 description: true,
