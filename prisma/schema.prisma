@@ -100,6 +100,9 @@ model User {
   retailerApplications RetailerApplication[] @relation("RetailerApplicationRetailer")
   wholesalePartnerships WholesalePartnership[] @relation("WholesalePartnershipRetailer")
   retailerApplicationEvents RetailerApplicationEvent[] @relation("RetailerApplicationEventActor")
+  merchantMedia MerchantMedia[]
+  mediaUploadIntents MediaUploadIntent[]
+  adCampaigns AdCampaign[]
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -250,6 +253,7 @@ model Listing {
   affiliateOffers AffiliateOffer[]
   affiliateConversions AffiliateConversion[]
   wholesaleProgrammeProducts WholesaleProgrammeProduct[]
+  merchantMedia MerchantMedia[]
 }
 
 // Shop-owned curated groups for seasonal edits, new arrivals and themed collections.
