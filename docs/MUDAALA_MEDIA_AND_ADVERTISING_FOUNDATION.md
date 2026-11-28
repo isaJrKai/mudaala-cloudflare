@@ -83,6 +83,31 @@ Keep `MEDIA_PUBLISHING_ENABLED` and `ADVERTISING_ENABLED` false/unset until acti
 
 Track per-owner stored video minutes, delivered minutes, upload attempts, failed moderation and discovery plays. Establish merchant quotas and global monthly spend alerts before public activation. Recalculate provider pricing and quotas against live analytics before release.
 
+## Implemented behind the closed publishing gate
+
+The feature branch now contains the first application workflows, not just the schema:
+
+- `POST /api/media/photos` and `POST /api/media/photos/complete`: short-lived signed quarantine upload, stored-object/header validation, image moderation, promotion and a pending human-review record.
+- `POST /api/media/uploads`: creates a Cloudflare Stream direct-creator upload for a 30-second shop video, private playback, allowed Mudaala origins, and a short-lived upload URL.
+- `POST /api/webhooks/cloudflare-stream`: verifies the exact raw-body HMAC signature with a five-minute timestamp tolerance, reconciles the stored upload intent, and moves fully encoded video to pending human review. It never auto-approves content.
+- `GET /api/my/media`, `DELETE /api/my/media/:id`, and the `/seller/media` workspace: owner-scoped media listing, upload entry points and deletion.
+- `GET /api/admin/media` and `POST /api/admin/media/:id/review`: admin-only review queue and explicit approval/rejection.
+- `POST /api/my/media/:id/publish`: owner publishing after review, with separate `SHOP_ONLY` and `DISCOVERY` choices.
+- Public shop pages show published photos and videos; the shared Explore discovery shelf shows approved shared media.
+- `GET /api/media/:id/playback`: five-minute signed Stream playback tokens; a shop-only video requires the matching shop owner id.
+- Admin-only campaign creation/review APIs, a live-campaign endpoint for `DESKTOP_RIGHT_RAIL`, and a tracked HTTPS click redirect. The right-rail ad card is only rendered when a valid active campaign exists.
+
+### Required secrets and configuration before a controlled staging test
+
+- `MEDIA_PUBLISHING_ENABLED=true` (keep unset/false in production until verification, entitlement and review operations are ready).
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_STREAM_API_TOKEN` with only Stream write/read/delete permissions required by the implemented endpoints.
+- `CLOUDFLARE_STREAM_WEBHOOK_SECRET` returned by the Stream webhook subscription API.
+- `CLOUDFLARE_STREAM_CUSTOMER_CODE` for the Stream playback hostname.
+- Configure the Stream webhook notification URL to `https://mudaala.store/api/webhooks/cloudflare-stream`.
+
+Do not activate the feature gate until those secrets are set, the webhook subscription is verified, and the entitlement grant/revocation and moderation operations have been tested in staging. The current business-profile verification flag is still a placeholder, so no existing merchant should be treated as verified merely because the field exists.
+
 ## Explicit non-goals for this phase
 
 - No public video uploads or playback enabled.
