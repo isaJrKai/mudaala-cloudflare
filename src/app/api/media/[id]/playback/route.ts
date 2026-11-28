@@ -1,4 +1,4 @@
-import { ApiError, jsonOk, route } from '@/lib/api'
+import { jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
 
 interface RouteContext { params: Promise<{ id: string }> }
