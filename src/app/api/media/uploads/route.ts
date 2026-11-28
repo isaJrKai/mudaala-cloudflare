@@ -7,7 +7,8 @@ import { getClientIp } from '@/lib/client-ip'
 import {
   hasActiveMediaEntitlement,
   isAllowedShopVideoMime,
-  mediaPublishingEnabled,
+  canUseMediaFeatures,
+  isMediaTestAdmin,
   SHOP_VIDEO_MAX_BYTES,
   SHOP_VIDEO_MAX_DURATION_SECONDS,
   SHOP_VIDEO_UPLOAD_TTL_MS,
@@ -20,8 +21,9 @@ interface StreamDirectUploadResponse {
 
 export async function POST(request: Request) {
   return route(async () => {
-    if (!mediaPublishingEnabled()) throw new ApiError(503, 'Shop video publishing is not available yet')
     const user = await requireSeller('Sign in to manage your shop media')
+    const testAdmin = isMediaTestAdmin(user.id, isAdminIdentity(user))
+    if (!canUseMediaFeatures(user.id, isAdminIdentity(user))) throw new ApiError(404, 'This feature is not available')
 
     const profile = await db.businessProfile.findUnique({
       where: { userId: user.id },
