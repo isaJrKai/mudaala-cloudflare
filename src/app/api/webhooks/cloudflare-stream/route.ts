@@ -1,6 +1,7 @@
 import { jsonOk } from '@/lib/api'
 import { db } from '@/lib/db'
-import { verifyStreamWebhookSignature, SHOP_VIDEO_MAX_DURATION_SECONDS, mediaPublishingEnabled } from '@/lib/merchant-media'
+import { verifyStreamWebhookSignature, SHOP_VIDEO_MAX_DURATION_SECONDS, mediaPublishingEnabled, mediaTestingModeEnabled, isMediaTestAdmin } from '@/lib/merchant-media'
+import { isAdminIdentity } from '@/lib/admin'
 
 interface StreamWebhookPayload {
   uid?: unknown
@@ -18,7 +19,8 @@ export async function POST(request: Request) {
   if (!secret || !verifyStreamWebhookSignature(rawBody, request.headers.get('Webhook-Signature'), secret)) {
     return jsonOk({ error: 'Invalid webhook signature' }, 401)
   }
-  if (!mediaPublishingEnabled()) return jsonOk({ accepted: true, ignored: true }, 202)
+  const privateTestMode = mediaTestingModeEnabled()
+  if (!privateTestMode && !mediaPublishingEnabled()) return jsonOk({ accepted: true, ignored: true }, 202)
 
   let payload: StreamWebhookPayload
   try {
@@ -35,6 +37,12 @@ export async function POST(request: Request) {
     select: { id: true, ownerId: true, status: true, expiresAt: true },
   })
   if (!intent) return jsonOk({ accepted: true, ignored: true }, 202)
+  if (privateTestMode) {
+    const owner = await db.user.findUnique({ where: { id: intent.ownerId }, select: { id: true, phone: true } })
+    if (!owner || !isAdminIdentity(owner) || !isMediaTestAdmin(owner.id, true)) {
+      return jsonOk({ accepted: true, ignored: true }, 202)
+    }
+  }
 
   const now = new Date()
   if (intent.status !== 'CREATED') return jsonOk({ accepted: true, ignored: true }, 202)
