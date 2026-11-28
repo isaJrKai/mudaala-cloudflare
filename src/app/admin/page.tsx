@@ -77,6 +77,7 @@ export default async function AdminPage() {
         <a href="#appeals-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Appeals</a>
         <a href="#feedback-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Feedback</a>
         <a href="#audit-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">History</a>
+        <Link href="/admin/media" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Shop media review</Link>
       </nav>
 
       <section aria-labelledby="directory-heading" className="mt-8 scroll-mt-20 border-t pt-6">
