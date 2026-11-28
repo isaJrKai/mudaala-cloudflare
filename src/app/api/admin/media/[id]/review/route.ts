@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
 import { requireMediaTestAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
