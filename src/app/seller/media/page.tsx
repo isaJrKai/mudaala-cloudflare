@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { apiFetch } from '@/lib/client'
 
@@ -58,21 +59,20 @@ function statusLabel(status: string) {
 }
 
 export default function SellerMediaPage() {
-  const [data, setData] = useState<MediaResponse | null>(null)
   const [caption, setCaption] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const refresh = useCallback(async () => {
-    const result = await apiFetch<MediaResponse>('/api/my/media')
-    setData(result)
-  }, [])
-
-  useEffect(() => {
-    void refresh().catch(() => setError('Your shop media could not be loaded. Refresh and try again.'))
-  }, [refresh])
+  const mediaQuery = useQuery({
+    queryKey: ['my-shop-media'],
+    queryFn: () => apiFetch<MediaResponse>('/api/my/media'),
+    staleTime: 15_000,
+    retry: 1,
+  })
+  const data = mediaQuery.data
+  const refresh = () => mediaQuery.refetch()
 
   async function upload(file?: File) {
     if (!file) return
@@ -185,7 +185,7 @@ export default function SellerMediaPage() {
             </div>
             <button type="button" onClick={() => void refresh()} className="rounded-lg border border-[#d8d2c8] bg-[#fffdf8] px-3 py-2 text-xs font-semibold hover:border-[#47734d]">Refresh</button>
           </div>
-          {!data ? <p className="mt-5 text-sm text-[#777368]">Loading shop media…</p> : data.media.length === 0 ? (
+          {mediaQuery.isLoading ? <p className="mt-5 text-sm text-[#777368]">Loading shop media…</p> : mediaQuery.isError || !data ? <p className="mt-5 text-sm text-[#777368]">Your shop media could not be loaded. <button type="button" onClick={() => void refresh()} className="font-semibold text-[#47734d] underline">Try again</button></p> : data.media.length === 0 ? (
             <div className="mt-4 rounded-xl border border-dashed border-[#d3ccbf] px-5 py-10 text-center text-sm text-[#777368]">Your shop media will appear here when you start publishing.</div>
           ) : (
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

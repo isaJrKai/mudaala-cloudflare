@@ -1,4 +1,5 @@
-import { ApiError, jsonOk, parseBody, requireAdmin, route } from '@/lib/api'
+import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
+import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { z } from 'zod'
 

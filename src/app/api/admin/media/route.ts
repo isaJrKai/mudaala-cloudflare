@@ -1,4 +1,5 @@
-import { jsonOk, requireAdmin, route } from '@/lib/api'
+import { jsonOk, route } from '@/lib/api'
+import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 
 export async function GET() {
