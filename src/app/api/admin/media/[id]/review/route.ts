@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
-import { requireAdmin } from '@/lib/admin'
+import { requireMediaTestAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { chooseStorage, S3Storage } from '@/lib/storage'
-import { mediaPublishingEnabled } from '@/lib/merchant-media'
+import { canUseMediaFeatures } from '@/lib/merchant-media'
 import { z } from 'zod'
 
 const schema = z.object({ decision: z.enum(['APPROVE', 'REJECT']), reason: z.string().trim().max(500).optional() })
@@ -11,8 +11,8 @@ interface RouteContext { params: Promise<{ id: string }> }
 
 export async function POST(request: Request, context: RouteContext) {
   return route(async () => {
-    const admin = await requireAdmin('Only Mudaala administrators can review shop media')
-    if (!mediaPublishingEnabled()) throw new ApiError(503, 'Shop media publishing is not available yet')
+    const admin = await requireMediaTestAdmin('Only Mudaala administrators can review shop media')
+    if (!canUseMediaFeatures(admin.id, true)) throw new ApiError(404, 'This feature is not available')
     const { id } = await context.params
     const input = await parseBody(request, schema)
     const media = await db.merchantMedia.findFirst({
