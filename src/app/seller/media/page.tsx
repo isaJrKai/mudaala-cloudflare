@@ -115,6 +115,20 @@ export default function SellerMediaPage() {
     }
   }
 
+  async function publish(id: string, visibility: 'SHOP_ONLY' | 'DISCOVERY') {
+    setError('')
+    try {
+      await apiFetch('/api/my/media/' + encodeURIComponent(id) + '/publish', {
+        method: 'POST',
+        body: JSON.stringify({ visibility }),
+      })
+      await refresh()
+      setNotice(visibility === 'DISCOVERY' ? 'Video published to your shop and shared discovery.' : 'Video published to your shop.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The video could not be published.')
+    }
+  }
+
   async function remove(id: string) {
     if (!window.confirm('Delete this video from your shop?')) return
     setError('')
@@ -183,7 +197,15 @@ export default function SellerMediaPage() {
                   </div>
                   <p className="mt-3 line-clamp-2 min-h-10 text-sm">{item.caption || 'Shop video'}</p>
                   <p className="mt-2 text-xs text-[#777368]">{item.durationSeconds ? item.durationSeconds + ' seconds · ' : ''}{new Date(item.createdAt).toLocaleDateString()}</p>
-                  <button type="button" onClick={() => void remove(item.id)} className="mt-4 text-xs font-semibold text-[#8a3d32] hover:underline">Delete video</button>
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    {item.status === 'APPROVED' && data.canPublish && (
+                      <>
+                        <button type="button" onClick={() => void publish(item.id, 'SHOP_ONLY')} className="text-xs font-semibold text-[#47734d] hover:underline">Publish in shop</button>
+                        <button type="button" onClick={() => void publish(item.id, 'DISCOVERY')} className="text-xs font-semibold text-[#47734d] hover:underline">Share to discovery</button>
+                      </>
+                    )}
+                    <button type="button" onClick={() => void remove(item.id)} className="text-xs font-semibold text-[#8a3d32] hover:underline">Delete video</button>
+                  </div>
                 </article>
               ))}
             </div>
