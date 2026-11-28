@@ -30,7 +30,9 @@ describe('merchant media policy', () => {
     expect(mediaTestingModeEnabled(env)).toBe(true)
     expect(isMediaTestAdmin('admin-test-123', true, env)).toBe(true)
     expect(isMediaTestAdmin('other-admin', true, env)).toBe(false)
-    expect(isMediaTestAdmin('admin-test-123', false, env)).toBe(false)
+    // The dedicated media allowlist grants access only to media test routes;
+    // it does not grant general administrator privileges.
+    expect(isMediaTestAdmin('admin-test-123', false, env)).toBe(true)
     expect(isMediaTestAdmin('admin-test-123', true, { ...env, MEDIA_TEST_ADMIN_USER_IDS: '' })).toBe(false)
     expect(isMediaTestAdmin('admin-test-123', true, { ...env, MEDIA_TESTING_ENABLED: 'false' })).toBe(false)
   })
