@@ -14,10 +14,14 @@ export async function DELETE(_request: Request, context: RouteContext) {
     })
     if (!media) throw new ApiError(404, 'Shop media was not found')
 
-    if (media.provider === 'SUPABASE_STORAGE' && media.canonicalUrl) {
+    if (media.provider === 'SUPABASE_STORAGE' && (media.canonicalUrl || media.providerAssetId?.startsWith('pending/'))) {
       const storage = chooseStorage()
       if (!(storage instanceof S3Storage)) throw new ApiError(503, 'Photo storage is unavailable. The media has not been deleted.')
-      await storage.remove(media.canonicalUrl).catch(() => { throw new ApiError(502, 'The photo could not be deleted from storage. Please try again.') })
+      if (media.canonicalUrl) {
+        await storage.remove(media.canonicalUrl).catch(() => { throw new ApiError(502, 'The photo could not be deleted from storage. Please try again.') })
+      } else if (media.providerAssetId) {
+        await storage.discardQuarantineObject(media.providerAssetId).catch(() => { throw new ApiError(502, 'The pending photo could not be deleted from storage. Please try again.') })
+      }
     }
     if (media.provider === 'CLOUDFLARE_STREAM' && media.providerAssetId) {
       const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim()

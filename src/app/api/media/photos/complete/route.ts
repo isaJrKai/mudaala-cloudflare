@@ -64,8 +64,6 @@ export async function POST(request: Request) {
       throw new ApiError(503, 'Photo safety checks are temporarily unavailable')
     }
 
-    const publicKey = 'photos/shop-' + randomUUID() + '.' + ext
-    const url = await storage.promoteQuarantineObject(key, publicKey, EXT_TO_MIME[ext])
     const caption = typeof payload.caption === 'string' ? payload.caption.trim().slice(0, 500) : ''
     const mediaId = randomUUID()
     try {
@@ -81,8 +79,8 @@ export async function POST(request: Request) {
             visibility: 'SHOP_ONLY',
             caption: caption || null,
             provider: 'SUPABASE_STORAGE',
-            providerAssetId: publicKey,
-            canonicalUrl: url,
+            providerAssetId: key,
+            canonicalUrl: null,
             byteSize: BigInt(meta.size),
           },
         }),
@@ -92,7 +90,7 @@ export async function POST(request: Request) {
         }),
       ])
     } catch (error) {
-      await storage.remove(url).catch(() => undefined)
+      await storage.discardQuarantineObject(key).catch(() => undefined)
       throw error
     }
     return jsonOk({ mediaId, status: 'PENDING_REVIEW' }, 201)

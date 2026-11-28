@@ -1,6 +1,7 @@
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
 import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
+import { chooseStorage, S3Storage } from '@/lib/storage'
 import { z } from 'zod'
 
 const schema = z.object({ decision: z.enum(['APPROVE', 'REJECT']), reason: z.string().trim().max(500).optional() })
@@ -13,11 +14,15 @@ export async function POST(request: Request, context: RouteContext) {
     const input = await parseBody(request, schema)
     const media = await db.merchantMedia.findFirst({
       where: { id, status: 'PENDING_REVIEW', moderationStatus: 'PENDING' },
-      select: { id: true, ownerId: true, providerAssetId: true },
+      select: { id: true, ownerId: true, kind: true, provider: true, providerAssetId: true },
     })
     if (!media) throw new ApiError(404, 'This media item is not awaiting review')
 
     if (input.decision === 'REJECT') {
+      if (media.provider === 'SUPABASE_STORAGE' && media.providerAssetId?.startsWith('pending/')) {
+        const storage = chooseStorage()
+        if (storage instanceof S3Storage) await storage.discardQuarantineObject(media.providerAssetId).catch(() => undefined)
+      }
       await db.merchantMedia.update({
         where: { id },
         data: { status: 'REJECTED', moderationStatus: 'REJECTED', discoveryEligible: false, visibility: 'SHOP_ONLY', publishedAt: null },
@@ -35,9 +40,26 @@ export async function POST(request: Request, context: RouteContext) {
       return jsonOk({ reviewed: true, status: 'REJECTED' })
     }
 
+    let canonicalUrl: string | null = null
+    let providerAssetId = media.providerAssetId
+    if (media.kind === 'IMAGE' && media.provider === 'SUPABASE_STORAGE' && media.providerAssetId?.startsWith('pending/')) {
+      const storage = chooseStorage()
+      if (!(storage instanceof S3Storage)) throw new ApiError(503, 'Secure photo storage is unavailable; the image remains private')
+      const ext = media.providerAssetId.endsWith('.jpg') ? 'jpg' : media.providerAssetId.endsWith('.png') ? 'png' : media.providerAssetId.endsWith('.webp') ? 'webp' : null
+      if (!ext || !/^pending\/[a-zA-Z0-9_-]+\/media-[a-f0-9-]{36}\.(jpg|png|webp)$/.test(media.providerAssetId)) {
+        throw new ApiError(409, 'The quarantined image path is invalid')
+      }
+      const publicKey = 'photos/shop-' + randomUUID() + '.' + ext
+      canonicalUrl = await storage.promoteQuarantineObject(
+        media.providerAssetId,
+        publicKey,
+        ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp',
+      )
+      providerAssetId = publicKey
+    }
     await db.merchantMedia.update({
       where: { id },
-      data: { status: 'APPROVED', moderationStatus: 'APPROVED' },
+      data: { status: 'APPROVED', moderationStatus: 'APPROVED', canonicalUrl, providerAssetId },
     })
     console.info('[media-review] approved', { mediaId: id, ownerId: media.ownerId, adminId: admin.id })
     return jsonOk({ reviewed: true, status: 'APPROVED' })
