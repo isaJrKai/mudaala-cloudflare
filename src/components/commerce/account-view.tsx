@@ -241,7 +241,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const queryClient = useQueryClient()
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['profile'],
+    queryKey: ['profile', user.id],
     queryFn: () => apiGet<{ profile: BusinessProfileT | null }>('/api/profile'),
   })
 
@@ -268,7 +268,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const [closingTime, setClosingTime] = useState('17:00')
   const [hoursScheduleError, setHoursScheduleError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [hydrated, setHydrated] = useState(false)
+  const [hydratedUserId, setHydratedUserId] = useState<string | null>(null)
   const [codeCopied, setCodeCopied] = useState(false)
   const codeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => {
@@ -276,7 +276,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   }, [])
 
   useEffect(() => {
-    if (!data || hydrated) return
+    if (!data || hydratedUserId === user.id) return
     const timer = window.setTimeout(() => {
       const p = data.profile
       setForm({
@@ -301,10 +301,10 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         setOpeningTime(savedSchedule.opening)
         setClosingTime(savedSchedule.closing)
       }
-      setHydrated(true)
+      setHydratedUserId(user.id)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [data, hydrated, user])
+  }, [data, hydratedUserId, user.id, user.name, user.phone])
 
   // Live same-name guard: while the seller types a shop name that another
   // shop already uses, say so gently and point at the fix (add your area).
