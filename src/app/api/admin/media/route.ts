@@ -1,0 +1,19 @@
+import { jsonOk, requireAdmin, route } from '@/lib/api'
+import { db } from '@/lib/db'
+
+export async function GET() {
+  return route(async () => {
+    await requireAdmin('Only Mudaala administrators can review shop media')
+    const media = await db.merchantMedia.findMany({
+      where: { status: 'PENDING_REVIEW', moderationStatus: 'PENDING' },
+      select: {
+        id: true, ownerId: true, kind: true, caption: true, durationSeconds: true,
+        thumbnailUrl: true, createdAt: true,
+        owner: { select: { name: true, profile: { select: { businessName: true, shopCode: true, verified: true } } } },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    })
+    return jsonOk({ media })
+  })
+}
