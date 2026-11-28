@@ -9,6 +9,7 @@ import {
   isMediaTestAdmin,
   canUseMediaFeatures,
   canUseAdvertisingFeatures,
+  canPublishMedia,
   verifyStreamWebhookSignature,
   SHOP_VIDEO_MAX_DURATION_SECONDS,
 } from './merchant-media'
@@ -35,6 +36,12 @@ describe('merchant media policy', () => {
     expect(isMediaTestAdmin('admin-test-123', false, env)).toBe(true)
     expect(isMediaTestAdmin('admin-test-123', true, { ...env, MEDIA_TEST_ADMIN_USER_IDS: '' })).toBe(false)
     expect(isMediaTestAdmin('admin-test-123', true, { ...env, MEDIA_TESTING_ENABLED: 'false' })).toBe(false)
+  })
+
+  it('never permits public publishing while private test mode is active', () => {
+    expect(canPublishMedia({ MEDIA_TESTING_ENABLED: 'true', MEDIA_PUBLISHING_ENABLED: 'true' })).toBe(false)
+    expect(canPublishMedia({ MEDIA_TESTING_ENABLED: 'false', MEDIA_PUBLISHING_ENABLED: 'true' })).toBe(true)
+    expect(canPublishMedia({ MEDIA_PUBLISHING_ENABLED: 'false' })).toBe(false)
   })
 
   it('makes private test mode override public rollout flags and fail closed', () => {
