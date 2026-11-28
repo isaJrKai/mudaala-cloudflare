@@ -1,4 +1,4 @@
-import { jsonOk, route } from '@/lib/api'
+import { ApiError, jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { mediaPublishingEnabled } from '@/lib/merchant-media'
 
