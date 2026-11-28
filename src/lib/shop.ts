@@ -5,6 +5,7 @@
 // actually filled in, and the badge says exactly that.
 
 import { db } from '@/lib/db'
+import { mediaPublishingEnabled } from '@/lib/merchant-media'
 import type { BusinessProfile } from '@prisma/client'
 import { SHOP_OWNER_INCLUDE, serializeListing } from '@/lib/listings'
 import { activeListingExpiryFilter } from '@/lib/listing-visibility'
@@ -211,12 +212,12 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
       take: 6,
       select: { slug: true, title: true, headline: true, coverPhotoUrl: true },
     }),
-    db.merchantMedia.findMany({
+    mediaPublishingEnabled() ? db.merchantMedia.findMany({
       where: { ownerId: userId, scope: 'SHOP', status: 'PUBLISHED', moderationStatus: 'APPROVED' },
       orderBy: { publishedAt: 'desc' },
       take: 12,
       select: { id: true, kind: true, canonicalUrl: true, caption: true, durationSeconds: true, visibility: true, createdAt: true },
-    }),
+    }) : Promise.resolve([]),
   ])
 
   const profile = user.profile

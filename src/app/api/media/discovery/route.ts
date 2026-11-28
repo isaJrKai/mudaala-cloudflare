@@ -1,8 +1,10 @@
 import { jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { mediaPublishingEnabled } from '@/lib/merchant-media'
 
 export async function GET() {
   return route(async () => {
+    if (!mediaPublishingEnabled()) return jsonOk({ videos: [] })
     const videos = await db.merchantMedia.findMany({
       where: {
         status: 'PUBLISHED',

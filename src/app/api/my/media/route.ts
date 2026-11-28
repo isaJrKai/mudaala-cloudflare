@@ -5,6 +5,7 @@ import { hasActiveMediaEntitlement, mediaPublishingEnabled } from '@/lib/merchan
 export async function GET() {
   return route(async () => {
     const user = await requireSeller('Sign in to view your shop media')
+    if (!mediaPublishingEnabled()) return jsonOk({ media: [], publishingEnabled: false, eligible: false, canPublish: false, reason: 'Shop media publishing is being prepared and is not open yet.' })
     const [profile, entitlement, media] = await Promise.all([
       db.businessProfile.findUnique({
         where: { userId: user.id },
