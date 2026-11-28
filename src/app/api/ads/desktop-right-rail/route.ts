@@ -22,7 +22,7 @@ export async function GET(request: Request) {
           { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
           { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
         ],
-        advertiser: { is: { suspendedAt: null, profile: { is: { verified: true, moderationStatus: 'ACTIVE' } } } },
+        advertiser: { is: mediaTestingModeEnabled() ? { suspendedAt: null } : { suspendedAt: null, profile: { is: { verified: true, moderationStatus: 'ACTIVE' } } } },
         creatives: {
           some: {
             placement: 'DESKTOP_RIGHT_RAIL',
