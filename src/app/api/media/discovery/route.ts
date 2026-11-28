@@ -5,7 +5,6 @@ export async function GET() {
   return route(async () => {
     const videos = await db.merchantMedia.findMany({
       where: {
-        kind: 'VIDEO',
         status: 'PUBLISHED',
         moderationStatus: 'APPROVED',
         visibility: 'DISCOVERY',
@@ -14,6 +13,8 @@ export async function GET() {
       },
       select: {
         id: true,
+        kind: true,
+        canonicalUrl: true,
         caption: true,
         durationSeconds: true,
         createdAt: true,
@@ -25,6 +26,8 @@ export async function GET() {
     return jsonOk({
       videos: videos.map((item) => ({
         id: item.id,
+        kind: item.kind,
+        canonicalUrl: item.canonicalUrl,
         caption: item.caption,
         durationSeconds: item.durationSeconds,
         createdAt: item.createdAt.toISOString(),

@@ -635,7 +635,7 @@ export function ListingsBrowse() {
 }
 
 type MediaDiscoveryResponse = {
-  videos: Array<{ id: string; caption: string | null; durationSeconds: number | null; createdAt: string; shop: { id: string; name: string; photoUrl: string | null; area: string | null; county: string | null } }>
+  videos: Array<{ id: string; kind: 'IMAGE' | 'VIDEO'; canonicalUrl: string | null; caption: string | null; durationSeconds: number | null; createdAt: string; shop: { id: string; name: string; photoUrl: string | null; area: string | null; county: string | null } }>
 }
 
 type ShopDiscoveryResponse = {
@@ -1395,7 +1395,9 @@ function ExploreMerchantVideosSection({
       <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2 scrollbar-slim">
         {videos.map((video) => (
           <article key={video.id} className="w-60 shrink-0 overflow-hidden rounded-lg border bg-card">
-            {activeId === video.id && playbackUrl ? (
+            {video.kind === 'IMAGE' && video.canonicalUrl ? (
+              <img src={video.canonicalUrl} alt={video.caption || 'Merchant shared photo'} loading="lazy" className="aspect-video w-full object-cover" />
+            ) : activeId === video.id && playbackUrl ? (
               <iframe src={playbackUrl} title={video.caption || video.shop.name + ' video'} className="aspect-video w-full" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowFullScreen loading="lazy" />
             ) : (
               <button type="button" onClick={() => void play(video.id)} className="flex aspect-video w-full items-center justify-center bg-[#e9e3d7] text-[#315b3b]" aria-label={'Play video from ' + video.shop.name}>
@@ -1407,7 +1409,7 @@ function ExploreMerchantVideosSection({
               <p className="truncate text-[11px] text-muted-foreground">{video.shop.name} · {[video.shop.area, video.shop.county].filter(Boolean).join(', ') || 'Local shop'}</p>
               {activeId === video.id && busy ? <p role="status" className="text-[11px] text-muted-foreground">Preparing video…</p> : null}
               {activeId === video.id && error ? <p role="alert" className="text-[11px] text-destructive">{error}</p> : null}
-              <button type="button" onClick={() => void play(video.id)} className="text-[11px] font-semibold text-primary hover:underline">Play video</button>
+              {video.kind === 'VIDEO' ? <button type="button" onClick={() => void play(video.id)} className="text-[11px] font-semibold text-primary hover:underline">Play video</button> : null}
             </div>
           </article>
         ))}
