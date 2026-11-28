@@ -1,12 +1,19 @@
 import { jsonOk, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { getClientIp } from '@/lib/client-ip'
-import { advertisingEnabled } from '@/lib/merchant-media'
+import { advertisingEnabled, canUseAdvertisingFeatures, mediaTestingModeEnabled } from '@/lib/merchant-media'
+import { requireUser } from '@/lib/api'
+import { isAdminIdentity } from '@/lib/admin'
 import { hit } from '@/lib/rate-limit'
 
 export async function GET(request: Request) {
   return route(async () => {
-    if (!advertisingEnabled()) return jsonOk({ ad: null })
+    if (mediaTestingModeEnabled()) {
+      try {
+        const user = await requireUser()
+        if (!canUseAdvertisingFeatures(user.id, isAdminIdentity(user))) return jsonOk({ ad: null })
+      } catch { return jsonOk({ ad: null }) }
+    } else if (!advertisingEnabled()) return jsonOk({ ad: null })
     const now = new Date()
     const campaigns = await db.adCampaign.findMany({
       where: {
