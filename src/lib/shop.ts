@@ -180,7 +180,10 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
   })
   if (!user || user.suspendedAt || (user.profile && (user.profile.moderationStatus !== 'ACTIVE' || !user.profile.retailStorefrontEnabled))) return null
 
-  const currentUser = mediaTestingModeEnabled() ? await getSessionUser() : null
+  let currentUser = null
+  if (mediaTestingModeEnabled()) {
+    try { currentUser = await getSessionUser() } catch { currentUser = null }
+  }
   const canViewPrivateTestMedia = Boolean(currentUser && isMediaTestAdmin(currentUser.id, isAdminUser(currentUser)))
   const canLoadMedia = mediaPublishingEnabled() || canViewPrivateTestMedia
 
