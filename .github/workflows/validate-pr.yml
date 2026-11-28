@@ -81,6 +81,9 @@ jobs:
       - name: Test wholesale programme and retailer requirement rules
         run: bun test src/lib/wholesale-partnerships.test.mjs
 
+      - name: Test merchant media entitlement, MIME and Stream webhook policy
+        run: npm run test:merchant-media
+
       - name: Test public listing continues when expiry sweep fails
         run: npm run test:public-listing-expiry
 
