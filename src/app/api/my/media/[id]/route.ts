@@ -2,7 +2,7 @@ import { ApiError, jsonOk, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { isAdminIdentity } from '@/lib/admin'
 import { chooseStorage, S3Storage } from '@/lib/storage'
-import { canUseMediaFeatures, isMediaTestAdmin } from '@/lib/merchant-media'
+import { canUseMediaFeatures } from '@/lib/merchant-media'
 
 interface RouteContext { params: Promise<{ id: string }> }
 
