@@ -267,7 +267,7 @@ export function ShopView({ id }: { id: string }) {
                 {shop.name}
                 {shop.isAdmin ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700"><BadgeCheck className="size-3.5" aria-hidden /> Admin</span> : null}
               </h1>
-              {!isOwner ? <ShopFollowBar shopId={shop.id} /> : null}
+              <ShopFollowBar shopId={shop.id} />
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
               {shop.category ? <span>{categoryLabel(shop.category)}</span> : null}
