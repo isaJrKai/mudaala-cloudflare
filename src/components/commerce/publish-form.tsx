@@ -170,8 +170,9 @@ export function PublishForm() {
       ...stockFields,
       currency: form.currency,
       country: user?.country ?? 'UG',
-      county: form.county === 'none' ? undefined : form.county,
-      area: form.area.trim() === '' ? null : form.area.trim(),
+      // Location is inherited from the seller's saved shop profile on the server.
+      county: undefined,
+      area: undefined,
       contactPhone: form.contactPhone,
       contactWhatsapp: form.contactWhatsapp.trim() === '' ? null : form.contactWhatsapp.trim(),
       photos: form.photos,
@@ -532,25 +533,10 @@ export function PublishForm() {
           />
         </Field>
         ) : null}
-        <Field label={copy.browse.district} htmlFor="p-county" error={errors.county}>
-          <Select value={form.county} onValueChange={(v) => set('county', v)}>
-            <SelectTrigger id="p-county" aria-invalid={Boolean(errors.county)}>
-              <SelectValue placeholder="Choose district" />
-            </SelectTrigger>
-            <SelectContent className="max-h-64">
-              {countryDef(user.country ?? 'UG').locations.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      </div>
-
-      <Field label={copy.publish.area} htmlFor="p-area" error={errors.area}>
-        <Input id="p-area" value={form.area} onChange={(e) => set('area', e.target.value)} maxLength={80} placeholder="e.g. Kisenyi" />
-      </Field>
+        <p className="text-xs text-muted-foreground">
+          Product location uses your shop profile.
+          {' '}<a href="/#\/account" className="font-medium text-primary underline-offset-4 hover:underline">Edit shop location</a>
+        </p>
 
       </section>
 
