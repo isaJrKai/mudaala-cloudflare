@@ -15,6 +15,7 @@ import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import { ReportButton } from './report-button'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { apiFetch, apiGet } from '@/lib/client'
 import type { ShopPage as ShopPageT, ListingShopOwner } from '@/lib/client'
 import { formatPhonePretty } from '@/lib/format'
@@ -24,6 +25,7 @@ import { useAddToBasket } from './basket-hooks'
 import { ListingBlock } from './listing-card'
 import { PublicShopCollections } from './public-shop-collections'
 import { ShopShowroom } from './shop-showroom'
+import { ShopFollowBar } from './shop-follow'
 import { ShopTagsPanel } from './shop-tags-panel'
 import { ListingGridSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
@@ -260,10 +262,13 @@ export function ShopView({ id }: { id: string }) {
             <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label={`Enlarge ${shop.name} profile photo`} className="size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary sm:size-16"><img src={shop.photoUrl || shop.coverPhotoUrl || ''} alt={`${shop.name} profile`} className="size-full object-cover" /></button>
           ) : <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent font-display text-xl font-semibold text-primary sm:size-16">{shop.name.slice(0,1).toUpperCase()}</div>}
           <div className="min-w-0 flex-1">
-            <h1 className="flex flex-wrap items-center gap-2 font-display text-xl font-semibold leading-tight text-primary sm:text-2xl">
-              {shop.name}
-              {shop.isAdmin ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700"><BadgeCheck className="size-3.5" aria-hidden /> Admin</span> : null}
-            </h1>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <h1 className="flex min-w-0 flex-wrap items-center gap-2 font-display text-xl font-semibold leading-tight text-primary sm:text-2xl">
+                {shop.name}
+                {shop.isAdmin ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700"><BadgeCheck className="size-3.5" aria-hidden /> Admin</span> : null}
+              </h1>
+              <ShopFollowBar shopId={shop.id} />
+            </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
               {shop.category ? <span>{categoryLabel(shop.category)}</span> : null}
               {shop.area || shop.county ? <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{[shop.area, shop.county].filter(Boolean).join(', ')}</span> : null}
@@ -274,26 +279,45 @@ export function ShopView({ id }: { id: string }) {
               <p className="mt-2 text-xs text-muted-foreground">{copy.shop.writeAboutPrompt} <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => navigate({ name: 'account' })}>{copy.shop.writeAbout}</button></p>
             ) : null}
             {!isOwner ? (
-              <div className="mt-3 space-y-3">
-                {shop.activeCount > 0 ? (
-                  <>
-                    <a href="#shop-catalogue" className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      Browse products to ask the shop
-                    </a>
-                    <p className="text-xs leading-relaxed text-muted-foreground">Choose a product below to send a private enquiry. Your conversation stays attached to that item in Mudaala Messages.</p>
-                  </>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-2">
-                  <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`} className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium text-foreground hover:bg-secondary"><WhatsAppIcon className="size-4" />Prefer WhatsApp?</a>
-                  <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"><Phone className="size-3.5" aria-hidden />Call</a>
-                  {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                  <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
-                  <a href="/contact" className="text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">
-                    Get help from Mudaala
-                  </a>
-                </div>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className="press inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground">
+                      Contact <ChevronRight className="size-3.5 rotate-90" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" sideOffset={6}>
+                    <DropdownMenuItem asChild>
+                      <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`}>
+                        <WhatsAppIcon className="size-4" /> WhatsApp
+                      </a>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')}>
+                        <Phone className="size-3.5" aria-hidden /> Call
+                      </a>
+                    </DropdownMenuItem>
+                    {shop.websiteUrl ? (
+                      <DropdownMenuItem asChild>
+                        <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer">
+                          <ExternalLink className="size-3.5" aria-hidden /> Website
+                        </a>
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className="press inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground">
+                      More <ChevronRight className="size-3.5 rotate-90" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" sideOffset={6} className="min-w-44">
+                    <div className="px-1 py-1">
+                      <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
+                    </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             ) : null}
           </div>

@@ -22,7 +22,6 @@ const NotificationsView = lazy(() => import('./notifications-view').then((module
 const AccountView = lazy(() => import('./account-view').then((module) => ({ default: module.AccountView })))
 const SettingsView = lazy(() => import('./settings-view').then((module) => ({ default: module.SettingsView })))
 const EnquiriesView = lazy(() => import('./enquiries-view').then((module) => ({ default: module.EnquiriesView })))
-const ShopFollowBar = lazy(() => import('./shop-follow').then((module) => ({ default: module.ShopFollowBar })))
 const FollowingView = lazy(() => import('./shop-follow').then((module) => ({ default: module.FollowingView })))
 
 // Business and programme screens were already split; keep those bundles isolated too.
@@ -77,7 +76,6 @@ function CurrentViewContent() {
       return view.id ? (
         <div className="w-full min-w-0 max-w-full space-y-4">
           <Suspense fallback={<ViewLoading label="Loading shop..." />}><ShopView key={view.id} id={view.id} /></Suspense>
-          <Suspense fallback={<ViewLoading />}><ShopFollowBar shopId={view.id} /></Suspense>
         </div>
       ) : <ListingsBrowse />
     case 'member':
