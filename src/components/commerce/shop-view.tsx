@@ -334,7 +334,7 @@ export function ShopView({ id }: { id: string }) {
       <section id="shop-catalogue" aria-label="Shop catalogue" className="space-y-3">
         <div>
           <h2 className="text-lg font-semibold">Products <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{shop.activeCount}</span></h2>
-          <p className="mt-1 text-sm text-muted-foreground">Open a product to ask the shop through Mudaala Enquiries.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Open a product to contact the shop.</p>
           {/* The platform's position, in one line: we host, we never set the
               price. It reads as trust in the seller. */}
           
