@@ -15,6 +15,7 @@ import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import { ReportButton } from './report-button'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { apiFetch, apiGet } from '@/lib/client'
 import type { ShopPage as ShopPageT, ListingShopOwner } from '@/lib/client'
 import { formatPhonePretty } from '@/lib/format'
@@ -279,24 +280,44 @@ export function ShopView({ id }: { id: string }) {
             ) : null}
             {!isOwner ? (
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <details className="group relative">
-                  <summary className="press inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-                    Contact <ChevronRight className="size-3.5 rotate-90 transition-transform group-open:-rotate-90" aria-hidden />
-                  </summary>
-                  <div className="absolute left-0 top-full z-20 mt-1 flex min-w-40 flex-col gap-1 rounded-lg border bg-card p-1.5 shadow-lg">
-                    <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`} className="inline-flex min-h-9 items-center gap-2 rounded-md px-2.5 text-xs font-medium hover:bg-secondary"><WhatsAppIcon className="size-4" />WhatsApp</a>
-                    <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex min-h-9 items-center gap-2 rounded-md px-2.5 text-xs font-medium hover:bg-secondary"><Phone className="size-3.5" aria-hidden />Call</a>
-                    {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-2 rounded-md px-2.5 text-xs font-medium hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
-                  </div>
-                </details>
-                <details className="group relative">
-                  <summary className="press inline-flex min-h-8 cursor-pointer list-none items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-                    More <ChevronRight className="size-3.5 rotate-90 transition-transform group-open:-rotate-90" aria-hidden />
-                  </summary>
-                  <div className="absolute left-0 top-full z-20 mt-1 min-w-40 rounded-lg border bg-card p-2 shadow-lg">
-                    <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
-                  </div>
-                </details>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className="press inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground">
+                      Contact <ChevronRight className="size-3.5 rotate-90" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" sideOffset={6}>
+                    <DropdownMenuItem asChild>
+                      <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`}>
+                        <WhatsAppIcon className="size-4" /> WhatsApp
+                      </a>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')}>
+                        <Phone className="size-3.5" aria-hidden /> Call
+                      </a>
+                    </DropdownMenuItem>
+                    {shop.websiteUrl ? (
+                      <DropdownMenuItem asChild>
+                        <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer">
+                          <ExternalLink className="size-3.5" aria-hidden /> Website
+                        </a>
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className="press inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground">
+                      More <ChevronRight className="size-3.5 rotate-90" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" sideOffset={6} className="min-w-44">
+                    <div className="px-1 py-1">
+                      <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
+                    </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             ) : null}
           </div>
