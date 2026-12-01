@@ -261,10 +261,13 @@ export function ShopView({ id }: { id: string }) {
             <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label={`Enlarge ${shop.name} profile photo`} className="size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary sm:size-16"><img src={shop.photoUrl || shop.coverPhotoUrl || ''} alt={`${shop.name} profile`} className="size-full object-cover" /></button>
           ) : <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent font-display text-xl font-semibold text-primary sm:size-16">{shop.name.slice(0,1).toUpperCase()}</div>}
           <div className="min-w-0 flex-1">
-            <h1 className="flex flex-wrap items-center gap-2 font-display text-xl font-semibold leading-tight text-primary sm:text-2xl">
-              {shop.name}
-              {shop.isAdmin ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700"><BadgeCheck className="size-3.5" aria-hidden /> Admin</span> : null}
-            </h1>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <h1 className="flex min-w-0 flex-wrap items-center gap-2 font-display text-xl font-semibold leading-tight text-primary sm:text-2xl">
+                {shop.name}
+                {shop.isAdmin ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700"><BadgeCheck className="size-3.5" aria-hidden /> Admin</span> : null}
+              </h1>
+              {!isOwner ? <ShopFollowBar shopId={shop.id} /> : null}
+            </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
               {shop.category ? <span>{categoryLabel(shop.category)}</span> : null}
               {shop.area || shop.county ? <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{[shop.area, shop.county].filter(Boolean).join(', ')}</span> : null}
@@ -305,8 +308,6 @@ export function ShopView({ id }: { id: string }) {
           </DialogContent>
         </Dialog>
       </section>
-
-      {!isOwner ? <div className="-mt-2 flex justify-end"><ShopFollowBar shopId={shop.id} /></div> : null}
 
       {/* Products lead the shopfront; secondary shop content follows below. */}
       <section id="shop-catalogue" aria-label="Shop catalogue" className="space-y-3">
