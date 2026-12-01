@@ -101,10 +101,18 @@ async function verifySavedSearch(browser) {
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
     await accountButton.waitFor({ state: 'visible', timeout });
+    // The first-run dialog can briefly race the header during profile hydration.
+    // Wait for the actual Browse search control to be interactable after it closes.
+    const browseSearch = page.getByPlaceholder('Search products, shops or MU-CODE');
+    if (await shopSetupDialog.isVisible().catch(() => false)) {
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
+    await browseSearch.waitFor({ state: 'visible', timeout });
 
     // Give the saved search meaningful filters so Apply is verified as a
     // state-restoring action, not merely a navigation to Browse.
-    await page.getByRole('searchbox', { name: /search/i }).fill(searchTerm);
+    await browseSearch.fill(searchTerm);
     await page.waitForTimeout(500); // matches the UI's 350 ms debounce
 
     const saveButton = page.getByRole('button', { name: /save (this )?search/i });
