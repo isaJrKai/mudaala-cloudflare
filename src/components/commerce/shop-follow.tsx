@@ -52,44 +52,30 @@ export function ShopFollowBar({ shopId }: { shopId: string }) {
   const state = stateQuery.data
   const count = state?.followerCount ?? 0
   return (
-    <section aria-label="Follow shop" className="box-border grid w-full min-w-0 max-w-full grid-cols-1 gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold">Keep this shop close</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {count === 0 ? 'Be the first to follow this shop.' : `${count.toLocaleString('en')} ${count === 1 ? 'person follows' : 'people follow'} this shop.`}
-        </p>
-      </div>
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:justify-end">
-        {user && state?.ownShop ? (
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-secondary px-3 py-2 text-sm font-medium text-muted-foreground">
-            <UserRound className="size-4" aria-hidden /> Your shop
-          </span>
-        ) : (
-          <Button
-            type="button"
-            variant={state?.following ? 'outline' : 'default'}
-            disabled={busy || stateQuery.isLoading || Boolean(state?.ownShop)}
-            onClick={() => {
-              if (!user) {
-                setAuthOpen(true)
-                return
-              }
-              mutation.mutate()
-            }}
-            className="press gap-1.5"
-          >
-            {state?.following ? <Check className="size-4" aria-hidden /> : <Heart className="size-4" aria-hidden />}
-            {state?.following ? 'Following' : 'Follow shop'}
-          </Button>
-        )}
-        {user ? (
-          <Button type="button" variant="ghost" size="sm" onClick={() => navigate({ name: 'following' })}>
-            My following
-          </Button>
-        ) : null}
-      </div>
-    </section>
-  )
+    <div aria-label="Follow shop" className="inline-flex items-center gap-2">
+      {count > 0 ? <span className="text-[11px] tabular-nums text-muted-foreground">{count.toLocaleString('en')}</span> : null}
+      {user && state?.ownShop ? (
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <UserRound className="size-3.5" aria-hidden /> Your shop
+        </span>
+      ) : (
+        <button
+          type="button"
+          disabled={busy || stateQuery.isLoading || Boolean(state?.ownShop)}
+          onClick={() => {
+            if (!user) {
+              setAuthOpen(true)
+              return
+            }
+            mutation.mutate()
+          }}
+          className="press inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-60"
+        >
+          {state?.following ? <Check className="size-3.5" aria-hidden /> : <Heart className="size-3.5" aria-hidden />}
+          {state?.following ? 'Following' : 'Follow'}
+        </button>
+      )}
+    </div>
 }
 
 export function FollowingView() {
