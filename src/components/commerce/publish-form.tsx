@@ -537,6 +537,7 @@ export function PublishForm() {
           Product location uses your shop profile.
           {' '}<a href="/#/account" className="font-medium text-primary underline-offset-4 hover:underline">Edit shop location</a>
         </p>
+        </div>
 
       </section>
 
