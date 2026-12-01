@@ -76,6 +76,7 @@ export function ShopFollowBar({ shopId }: { shopId: string }) {
         </button>
       )}
     </div>
+  )
 }
 
 export function FollowingView() {
