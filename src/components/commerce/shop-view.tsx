@@ -24,6 +24,7 @@ import { useAddToBasket } from './basket-hooks'
 import { ListingBlock } from './listing-card'
 import { PublicShopCollections } from './public-shop-collections'
 import { ShopShowroom } from './shop-showroom'
+import { ShopFollowBar } from './shop-follow'
 import { ShopTagsPanel } from './shop-tags-panel'
 import { ListingGridSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
@@ -274,26 +275,25 @@ export function ShopView({ id }: { id: string }) {
               <p className="mt-2 text-xs text-muted-foreground">{copy.shop.writeAboutPrompt} <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => navigate({ name: 'account' })}>{copy.shop.writeAbout}</button></p>
             ) : null}
             {!isOwner ? (
-              <div className="mt-3 space-y-3">
-                {shop.activeCount > 0 ? (
-                  <>
-                    <a href="#shop-catalogue" className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      Browse products to ask the shop
-                    </a>
-                    <p className="text-xs leading-relaxed text-muted-foreground">Choose a product below to send a private enquiry. Your conversation stays attached to that item in Mudaala Messages.</p>
-                  </>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-2">
-                  <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`} className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium text-foreground hover:bg-secondary"><WhatsAppIcon className="size-4" />Prefer WhatsApp?</a>
-                  <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"><Phone className="size-3.5" aria-hidden />Call</a>
-                  {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                  <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
-                  <a href="/contact" className="text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">
-                    Get help from Mudaala
-                  </a>
-                </div>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <details className="group relative">
+                  <summary className="press inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                    Contact <ChevronRight className="size-3.5 rotate-90 transition-transform group-open:-rotate-90" aria-hidden />
+                  </summary>
+                  <div className="absolute left-0 top-full z-20 mt-1 flex min-w-40 flex-col gap-1 rounded-lg border bg-card p-1.5 shadow-lg">
+                    <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`} className="inline-flex min-h-9 items-center gap-2 rounded-md px-2.5 text-xs font-medium hover:bg-secondary"><WhatsAppIcon className="size-4" />WhatsApp</a>
+                    <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex min-h-9 items-center gap-2 rounded-md px-2.5 text-xs font-medium hover:bg-secondary"><Phone className="size-3.5" aria-hidden />Call</a>
+                    {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-2 rounded-md px-2.5 text-xs font-medium hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
+                  </div>
+                </details>
+                <details className="group relative">
+                  <summary className="press inline-flex min-h-8 cursor-pointer list-none items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                    More <ChevronRight className="size-3.5 rotate-90 transition-transform group-open:-rotate-90" aria-hidden />
+                  </summary>
+                  <div className="absolute left-0 top-full z-20 mt-1 min-w-40 rounded-lg border bg-card p-2 shadow-lg">
+                    <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
+                  </div>
+                </details>
               </div>
             ) : null}
           </div>
@@ -305,6 +305,8 @@ export function ShopView({ id }: { id: string }) {
           </DialogContent>
         </Dialog>
       </section>
+
+      {!isOwner ? <div className="-mt-2 flex justify-end"><ShopFollowBar shopId={shop.id} /></div> : null}
 
       {/* Products lead the shopfront; secondary shop content follows below. */}
       <section id="shop-catalogue" aria-label="Shop catalogue" className="space-y-3">
