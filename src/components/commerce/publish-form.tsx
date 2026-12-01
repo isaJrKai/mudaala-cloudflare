@@ -535,7 +535,7 @@ export function PublishForm() {
         ) : null}
         <p className="text-xs text-muted-foreground">
           Product location uses your shop profile.
-          {' '}<a href="/#\/account" className="font-medium text-primary underline-offset-4 hover:underline">Edit shop location</a>
+          {' '}<a href="/#/account" className="font-medium text-primary underline-offset-4 hover:underline">Edit shop location</a>
         </p>
 
       </section>
