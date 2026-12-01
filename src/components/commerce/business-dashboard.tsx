@@ -157,11 +157,7 @@ export function BusinessDashboard() {
     <div className="space-y-7 sm:space-y-8">
       <header className="flex flex-col gap-4 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Your workspace</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">My business</h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            {profile?.businessName?.trim() || user.name}. Manage your shop, keep products current and see where customers show interest.
-          </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'enquiries' })}>
@@ -223,9 +219,7 @@ export function BusinessDashboard() {
                 <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-secondary text-primary">
                   <Package className="size-5" aria-hidden />
                 </span>
-                <p className="mt-3 text-sm font-semibold">Your first product starts here</p>
-                <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">Add a product or service so nearby customers can find your shop.</p>
-                <Button className="mudaala-money-cta mt-4" onClick={() => navigate({ name: 'publish' })}>Add your first product</Button>
+                <p className="py-5 text-sm text-center text-muted-foreground">No products yet. Add one to get started.</p>
               </div>
             ) : (
               <div className="divide-y divide-border/70">
@@ -260,15 +254,10 @@ export function BusinessDashboard() {
               <Store className="size-4 text-primary" aria-hidden />
             </div>
             <p className="mt-3 text-lg font-semibold tracking-tight">{profile?.businessName?.trim() || user.name}</p>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              {profile ? 'Your public shop profile is ready to review.' : 'Add your shop details so customers know who they are contacting.'}
-            </p>
+            {!profile ? <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Add your shop details so customers know who they are contacting.</p> : null}
             <div className="mt-4 flex flex-col gap-2">
               <Button variant="outline" className="w-full" onClick={() => navigate({ name: 'account' })}>
                 <Settings2 className="mr-2 size-4" aria-hidden /> Edit shop details
-              </Button>
-              <Button variant="ghost" className="w-full" onClick={() => navigate({ name: 'shop', id: user.id })}>
-                View public shop <ArrowRight className="ml-2 size-4" aria-hidden />
               </Button>
               <a href="/contact" className="inline-flex min-h-9 items-center gap-2 px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
                 Need help with your shop?
@@ -281,7 +270,7 @@ export function BusinessDashboard() {
               <Camera className="size-4 text-primary" aria-hidden />
               <h2 className="text-sm font-semibold">Make product photos useful</h2>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Use daylight, show the whole item and photograph real condition. Clear photos help buyers decide whether to contact you.</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Use daylight. Show the whole item and its real condition.</p>
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Mudaala resizes uploaded photos and removes embedded location metadata.</p>
           </section>
         </aside>
