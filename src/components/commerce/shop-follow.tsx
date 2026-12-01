@@ -13,7 +13,7 @@ type FollowState = { followerCount: number; following: boolean; signedIn: boolea
 
 export function ShopFollowBar({ shopId }: { shopId: string }) {
   const { user } = useSession()
-  const { setAuthOpen, navigate } = useAppStore()
+  const { setAuthOpen } = useAppStore()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
