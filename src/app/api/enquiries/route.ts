@@ -5,6 +5,7 @@ import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
+import { deliverPushNotification } from '@/lib/push-delivery'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -215,7 +216,7 @@ export async function POST(request: Request) {
         },
       })
       await restoreEnquiryInboxForIncoming(tx, enquiry.id, listing.userId, message.createdAt)
-      await tx.notification.create({
+      const notification = await tx.notification.create({
         data: {
           userId: listing.userId,
           type: 'NEW_ENQUIRY',
@@ -228,9 +229,14 @@ export async function POST(request: Request) {
           actionLabel: 'Open enquiry',
           dedupeKey: 'enquiry-message:' + message.id,
         },
+        select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
       })
-      return { enquiryId: enquiry.id, messageId: message.id }
+      return { enquiryId: enquiry.id, messageId: message.id, notification }
     }, { isolationLevel: 'Serializable' })
+
+    await deliverPushNotification(listing.userId, created.notification).catch((error) =>
+      console.warn('[notifications] new enquiry push delivery failed', error instanceof Error ? error.message : 'unknown error'),
+    )
 
     return jsonOk({
       enquiry: { id: created.enquiryId, listingId: listing.id, listingTitle: listing.title },
