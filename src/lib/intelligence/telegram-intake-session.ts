@@ -55,6 +55,8 @@ function validEvidence(item: TelegramIntakeEvidence): boolean {
   if (item.text !== undefined && (typeof item.text !== 'string' || item.text.length > 4000)) return false
   if (item.caption !== undefined && (typeof item.caption !== 'string' || item.caption.length > 1000)) return false
   if (item.fileId !== undefined && (typeof item.fileId !== 'string' || item.fileId.length > 512)) return false
+  if (['photo', 'document', 'voice'].includes(item.kind) && (!item.fileId || !item.fileId.trim())) return false
+  if (item.kind === 'text' && (typeof item.text !== 'string' || !item.text.trim())) return false
   if (item.fileUniqueId !== undefined && (typeof item.fileUniqueId !== 'string' || item.fileUniqueId.length > 128)) return false
   if (item.mimeType !== undefined && (typeof item.mimeType !== 'string' || item.mimeType.length > 160)) return false
   if (item.fileName !== undefined && (typeof item.fileName !== 'string' || item.fileName.length > 180)) return false
