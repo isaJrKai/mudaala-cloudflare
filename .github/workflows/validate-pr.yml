@@ -51,6 +51,9 @@ jobs:
       - name: Test tenant query cache isolation
         run: npm run test:tenant-isolation
 
+      - name: Test provider-neutral merchant intelligence contracts
+        run: bun test src/lib/intelligence/merchant-intake.test.ts src/lib/intelligence/gateway.test.ts
+
       - name: Test Telegram merchant knowledge base
         run: npm run test:merchant-kb
 
