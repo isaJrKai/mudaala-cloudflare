@@ -34,6 +34,7 @@ export const dynamic = 'force-dynamic'
 
 type TelegramMessage = {
   message_id?: number
+  date?: number
   text?: string
   caption?: string
   photo?: Array<{ file_id?: string; file_unique_id?: string; file_size?: number; width?: number; height?: number }>
