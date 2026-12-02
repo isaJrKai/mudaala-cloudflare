@@ -764,7 +764,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
   const action = data.slice(5)
   const identitySuffix = createHash('sha256').update(String(telegramUserId)).digest('hex')
   const feedbackStateKey = 'telegram:feedback-state:' + identitySuffix
-  const linkedIntakeOwner = !text.startsWith('/') ? await linkedMudaalaUserId(telegramUserId) : null
+  const linkedIntakeOwner = await linkedMudaalaUserId(telegramUserId)
   if (linkedIntakeOwner) {
     const activeIntake = await getTelegramIntakeSession(telegramUserId, linkedIntakeOwner)
     if (activeIntake?.status === 'collecting') {
@@ -772,7 +772,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
         await sendMessage(chatId, 'Your information intake is still active. Finish it with /intake-finish or cancel it with /intake-cancel before starting a separate product post.')
         return
       }
-      const evidence = telegramIntakeEvidenceFromMessage(message)
+      const evidence = text.startsWith('/') ? null : telegramIntakeEvidenceFromMessage(message)
       if (evidence) {
         const saved = await appendTelegramIntakeSessionEvidence({ telegramUserId, ownerId: linkedIntakeOwner, evidence })
         if (!saved) {
@@ -782,7 +782,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
         const summary = telegramIntakeSummary(saved.session)
         await sendMessage(chatId, saved.added
           ? 'Added to your information intake. ' + summary.total + ' items collected so far. Send more material in any order, or use /intake-finish when you are done.'
-          : 'I already received that Telegram message, so I did not add it twice. Use /intake-status to see your collected material.')
+          : 'I already received that Telegram message, so I did not add it twice. Use /intake-status to see your collected material.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
         return
       }
     }
@@ -794,7 +794,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     const ownerId = await linkedMudaalaUserId(telegramUserId)
     if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account with /link CODE before starting an information intake.'); return }
     const started = await startTelegramIntakeSession(telegramUserId, ownerId)
-    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\\n\\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Use /intake-finish when done or /intake-cancel to discard it.')
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\\n\\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Use /intake-finish when done or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
     return
   }
   if (action === 'home') {
@@ -1000,7 +1000,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   const text = (message.text || message.caption || '').trim()
   if (!chatId || !telegramUserId || (!text && !message.photo?.length && !message.document && !message.voice && !message.location) || message.chat?.type !== 'private') return
 
-  const intakeCommand = text.split(/\\s+/, 1)[0]?.split('@')[0]?.toLowerCase()
+  const intakeCommand = text.split(/\s+/, 1)[0]?.split('@')[0]?.toLowerCase()
   if (intakeCommand === '/intake' || intakeCommand === '/onboard') {
     const ownerId = await linkedMudaalaUserId(telegramUserId)
     if (!ownerId) {
@@ -1008,7 +1008,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       return
     }
     const started = await startTelegramIntakeSession(telegramUserId, ownerId)
-    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\\n\\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. I will keep the material together for review. You can send several messages.\\n\\nThis stage only collects your material; it does not change your shop, publish products or create an account. Use /intake-status to check progress, /intake-finish when you are done, or /intake-cancel to discard it.')
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. I will keep the material together for review. You can send several messages.\n\nThis stage only collects your material; it does not change your shop, publish products or create an account. Use /intake-status to check progress, /intake-finish when you are done, or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
     return
   }
   if (intakeCommand === '/intake-cancel') {
@@ -1024,7 +1024,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     const session = await getTelegramIntakeSession(telegramUserId, ownerId)
     if (!session) { await sendMessage(chatId, 'You do not have an active information intake. Start one with /intake.'); return }
     const summary = telegramIntakeSummary(session)
-    await sendMessage(chatId, 'Information intake status: ' + session.status + '\\n\\n' + summary.total + ' items collected: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.' + (session.status === 'collecting' ? '\\n\\nContinue sending material or use /intake-finish.' : '\\n\\nThis intake has been submitted for the next review step.'))
+    await sendMessage(chatId, 'Information intake status: ' + session.status + '\n\n' + summary.total + ' items collected: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.' + (session.status === 'collecting' ? '\n\nContinue sending material or use /intake-finish.' : '\n\nThis intake has been submitted for the next review step.'))
     return
   }
   if (intakeCommand === '/intake-finish') {
@@ -1033,7 +1033,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     const session = await submitTelegramIntakeSessionForReview(telegramUserId, ownerId)
     if (!session) { await sendMessage(chatId, 'I could not find an active intake. Start one with /intake.'); return }
     const summary = telegramIntakeSummary(session)
-    await sendMessage(chatId, 'Your information has been collected and submitted for the next review step.\\n\\n' + summary.total + ' items received: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.\\n\\nNothing has been published or changed in your shop. Automated extraction and product matching are not enabled yet. Your materials are retained temporarily for up to 24 hours from the last update.')
+    await sendMessage(chatId, 'Your information has been collected and submitted for the next review step.\n\n' + summary.total + ' items received: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.\n\nNothing has been published or changed in your shop. Automated extraction and product matching are not enabled yet. Your materials are retained temporarily for up to 24 hours from the last update.')
     return
   }
 
