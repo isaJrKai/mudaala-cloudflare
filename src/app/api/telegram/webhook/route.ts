@@ -968,9 +968,13 @@ function telegramIntakeEvidenceFromMessage(message: TelegramMessage): TelegramIn
       fileId: fileId.slice(0, 512), ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
       ...(item.mime_type ? { mimeType: item.mime_type.slice(0, 160) } : {}), ...(item.file_size !== undefined ? { fileSize: item.file_size } : {}) }
   }
-  if (message.location && Number.isFinite(message.location.latitude) && Number.isFinite(message.location.longitude)) {
-    return { id: String(messageId) + ':location', messageId, kind: 'location', source: 'telegram_location', receivedAt,
-      latitude: message.location.latitude, longitude: message.location.longitude, ...(text ? { text } : {}) }
+  if (message.location) {
+    const latitude = message.location.latitude
+    const longitude = message.location.longitude
+    if (typeof latitude === 'number' && typeof longitude === 'number' && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+      return { id: String(messageId) + ':location', messageId, kind: 'location', source: 'telegram_location', receivedAt,
+        latitude, longitude, ...(text ? { text } : {}) }
+    }
   }
   if (text) return { id: String(messageId) + ':text', messageId, kind: 'text', source: 'telegram_text', receivedAt, text }
   return null
