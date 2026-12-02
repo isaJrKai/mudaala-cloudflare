@@ -144,3 +144,25 @@ export async function cancelTelegramIntakeSession(telegramUserId: number): Promi
   const result = await db.appSetting.deleteMany({ where: { key } })
   return result.count === 1
 }
+
+
+/**
+ * Bounded scheduled cleanup. The AppSetting updatedAt value tracks the last
+ * accepted evidence (including after submit), so expired payloads are deleted
+ * even when a merchant never returns to the bot.
+ */
+export async function cleanupExpiredTelegramIntakeSessions(limit = 100): Promise<number> {
+  const boundedLimit = Number.isSafeInteger(limit) ? Math.max(1, Math.min(limit, 500)) : 100
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000)
+  const stale = await db.appSetting.findMany({
+    where: { key: { startsWith: 'telegram:intake:v1:' }, updatedAt: { lt: cutoff } },
+    select: { key: true },
+    orderBy: { updatedAt: 'asc' },
+    take: boundedLimit,
+  })
+  if (!stale.length) return 0
+  const deleted = await db.appSetting.deleteMany({
+    where: { key: { in: stale.map((item) => item.key) }, updatedAt: { lt: cutoff } },
+  })
+  return deleted.count
+}
