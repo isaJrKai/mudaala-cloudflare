@@ -1019,7 +1019,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   if (linkedIntakeOwner) {
     const activeIntake = await getTelegramIntakeSession(telegramUserId, linkedIntakeOwner)
     if (activeIntake?.status === 'collecting') {
-      if (text.toLowerCase() === '/post' || text.toLowerCase() === 'post a product') {
+      if (intakeCommand === '/post' || text.toLowerCase() === 'post a product') {
         await sendMessage(chatId, 'Your information intake is still active. Finish it with /intake-finish or cancel it with /intake-cancel before starting a separate product post.')
         return
       }
