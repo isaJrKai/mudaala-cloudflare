@@ -30,10 +30,12 @@ async function main() {
   const first = await post(SECRET)
   assert(first.status === 200, `Valid maintenance request should succeed, got ${first.status}`)
   const firstBody = await first.json() as Record<string, unknown>
-  for (const key of ['expired', 'expiringNotified', 'priceSnapshots']) {
+  for (const key of ['expired', 'expiringNotified', 'priceSnapshots', 'telegramIntakeExpired']) {
     assert(typeof firstBody[key] === 'number' && Number.isInteger(firstBody[key]) && (firstBody[key] as number) >= 0,
       `Successful maintenance response must include a non-negative integer ${key}`)
   }
+
+  assert(firstBody.telegramIntakeCleanupError === false, 'Telegram intake expiry cleanup should complete without errors')
 
   // The sweep is designed to be safe to repeat: expired listings must not be
   // re-notified and daily snapshots must upsert rather than duplicate rows.
