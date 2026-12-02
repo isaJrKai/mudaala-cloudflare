@@ -25,7 +25,8 @@ import {
   submitTelegramIntakeSessionForReview,
   telegramIntakeSessionKey,
 } from '@/lib/intelligence/telegram-intake-store'
-import { telegramIntakeSummary, type TelegramIntakeEvidence } from '@/lib/intelligence/telegram-intake-session'
+import { telegramIntakeSummary } from '@/lib/intelligence/telegram-intake-session'
+import { telegramIntakeEvidenceFromMessage } from '@/lib/intelligence/telegram-intake-message'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -936,48 +937,6 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     return
   }
   await handleMessage({ text: command, chat: query.message?.chat, from: { id: telegramUserId } })
-}
-
-function telegramIntakeEvidenceFromMessage(message: TelegramMessage): TelegramIntakeEvidence | null {
-  const messageId = message.message_id
-  if (!Number.isSafeInteger(messageId) || !messageId) return null
-  const receivedAt = new Date().toISOString()
-  const caption = typeof message.caption === 'string' ? message.caption.trim().slice(0, 1000) : undefined
-  const text = typeof message.text === 'string' ? message.text.trim().slice(0, 4000) : undefined
-  if (message.photo?.length) {
-    const photo = [...message.photo].reverse().find((item) => typeof item.file_id === 'string' && item.file_id.length > 0)
-    if (!photo?.file_id) return null
-    return { id: String(messageId) + ':photo', messageId, kind: 'photo', source: caption ? 'telegram_caption' : 'telegram_photo', receivedAt,
-      fileId: photo.file_id.slice(0, 512), ...(photo.file_unique_id ? { fileUniqueId: photo.file_unique_id.slice(0, 128) } : {}),
-      ...(photo.file_size !== undefined ? { fileSize: photo.file_size } : {}), ...(caption ? { caption } : {}) }
-  }
-  if (message.document?.file_id) {
-    const item = message.document
-    const fileId = item.file_id
-    if (!fileId) return null
-    return { id: String(messageId) + ':document', messageId, kind: 'document', source: caption ? 'telegram_caption' : 'telegram_document', receivedAt,
-      fileId: fileId.slice(0, 512), ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
-      ...(item.mime_type ? { mimeType: item.mime_type.slice(0, 160) } : {}), ...(item.file_name ? { fileName: item.file_name.slice(0, 180) } : {}),
-      ...(item.file_size !== undefined ? { fileSize: item.file_size } : {}), ...(caption ? { caption } : {}) }
-  }
-  if (message.voice?.file_id) {
-    const item = message.voice
-    const fileId = item.file_id
-    if (!fileId) return null
-    return { id: String(messageId) + ':voice', messageId, kind: 'voice', source: 'telegram_voice', receivedAt,
-      fileId: fileId.slice(0, 512), ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
-      ...(item.mime_type ? { mimeType: item.mime_type.slice(0, 160) } : {}), ...(item.file_size !== undefined ? { fileSize: item.file_size } : {}) }
-  }
-  if (message.location) {
-    const latitude = message.location.latitude
-    const longitude = message.location.longitude
-    if (typeof latitude === 'number' && typeof longitude === 'number' && Number.isFinite(latitude) && Number.isFinite(longitude)) {
-      return { id: String(messageId) + ':location', messageId, kind: 'location', source: 'telegram_location', receivedAt,
-        latitude, longitude, ...(text ? { text } : {}) }
-    }
-  }
-  if (text) return { id: String(messageId) + ':text', messageId, kind: 'text', source: 'telegram_text', receivedAt, text }
-  return null
 }
 
 async function handleMessage(message: TelegramMessage): Promise<void> {
