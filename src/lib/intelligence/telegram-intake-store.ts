@@ -58,7 +58,7 @@ export async function startTelegramIntakeSession(
   if (existing) {
     const parsed = parseStoredTelegramIntakeSession(existing.value)
     if (parsed && parsed.telegramUserHash === telegramIntakeIdentityHash(telegramUserId) &&
-      parsed.ownerId === ownerId && parsed.status === 'collecting' && Date.parse(parsed.expiresAt) > Date.now()) {
+      parsed.ownerId === ownerId && Date.parse(parsed.expiresAt) > Date.now()) {
       return { session: parsed, resumed: true }
     }
     await db.appSetting.deleteMany({ where: { key, value: existing.value } })
@@ -74,7 +74,7 @@ export async function startTelegramIntakeSession(
     if ((error as { code?: string })?.code !== 'P2002') throw error
     const winner = await db.appSetting.findUnique({ where: { key } })
     const parsed = winner ? parseStoredTelegramIntakeSession(winner.value) : null
-    if (parsed && parsed.ownerId === ownerId && parsed.status === 'collecting' && Date.parse(parsed.expiresAt) > Date.now()) {
+    if (parsed && parsed.ownerId === ownerId && Date.parse(parsed.expiresAt) > Date.now()) {
       return { session: parsed, resumed: true }
     }
     throw new Error('A concurrent merchant intake session could not be safely resumed.')
