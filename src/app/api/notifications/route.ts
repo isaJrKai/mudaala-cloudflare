@@ -38,7 +38,7 @@ export async function GET(request: Request) {
       }),
       db.notification.count({ where: { userId: user.id, read: false } }),
       db.notification.count({ where: { userId: user.id, ...active, read: false, snoozedUntil: null } }),
-      db.notification.count({ where: { userId: user.id, ...active, actionUrl: { not: null }, snoozedUntil: null } }),
+      db.notification.count({ where: { userId: user.id, ...active, actionUrl: { not: null }, OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] } }),
       db.notification.count({ where: { userId: user.id, archivedAt: null, dismissedAt: null, completedAt: null, snoozedUntil: { gt: now } } }),
       db.notification.count({ where: { userId: user.id, archivedAt: null, dismissedAt: null, completedAt: { not: null } } }),
       db.notification.count({ where: { userId: user.id, archivedAt: { not: null } } }),
