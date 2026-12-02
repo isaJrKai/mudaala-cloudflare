@@ -18,7 +18,7 @@ The merchant may eventually send business details, locations, product descriptio
 - `src/lib/intelligence/telegram-intake-message.ts`: deterministic Telegram message adapter that normalizes text, photo captions, document/voice references and location pins without corrupting file IDs.
 - `src/lib/intelligence/telegram-intake-session.ts`: bounded session and evidence contracts for text, captions, photo references, documents, voice notes and location pins; 30-item and 16 KB limits; rolling 24-hour expiry; collision-safe idempotent evidence and explicit submission.
 - `src/lib/intelligence/telegram-intake-crypto.ts`: AES-256-GCM authenticated encryption for temporary intake payloads, with a separate domain-derived key from the existing settings encryption secret.
-- `src/lib/intelligence/telegram-intake-store.ts`: AppSetting-backed persistence with encrypted payloads, domain-separated HMAC identity keys, owner binding, compare-and-swap updates, expiry, retry safety and explicit cancellation.
+- `src/lib/intelligence/telegram-intake-store.ts`: AppSetting-backed persistence with encrypted payloads, domain-separated HMAC identity keys, owner binding, compare-and-swap updates, expiry, retry safety, explicit cancellation and bounded expiry cleanup.
 - Telegram webhook commands: `/intake`, `/intake-status`, `/intake-finish` and `/intake-cancel`; an active intake captures non-command messages and supported media in any order.
 - Unit tests cover provider-off behaviour, bounded input/output, invalid model output, provider failure, mixed-source facts, conflicting prices, Telegram message normalization, media reference integrity, authenticated encryption/tamper rejection, duplicate webhook deliveries, byte/item limits, expiry and submission.
 
@@ -30,7 +30,7 @@ The merchant may eventually send business details, locations, product descriptio
 4. A proposed action is inert. Listing creation, media storage, moderation, profile changes and publication must continue through existing Mudaala domain services.
 5. Conflicting values remain visible for owner review. Model confidence never silently chooses a price or changes an existing merchant record.
 6. A task must be explicitly enabled by policy and a provider must be injected. With no provider or a disabled task, the deterministic bot continues to work.
-7. Intake sessions use the existing `AppSetting` store; payloads are AES-256-GCM encrypted before persistence and Telegram identifiers used for lookup are protected with a separate domain-separated HMAC derived from the existing settings encryption key. No new table, migration, production secret or external runtime is introduced.
+7. Intake sessions use the existing `AppSetting` store; payloads are AES-256-GCM encrypted before persistence and Telegram identifiers used for lookup are protected with a separate domain-separated HMAC derived from the existing settings encryption key. Expired records are physically purged by the existing daily CRON_SECRET-protected sweep in bounded batches. No new table, migration, production secret or external runtime is introduced.
 
 ## Deliberately not included
 
