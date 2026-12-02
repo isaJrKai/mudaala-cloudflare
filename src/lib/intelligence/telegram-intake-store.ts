@@ -91,7 +91,7 @@ export async function appendTelegramIntakeSessionEvidence(input: {
   for (let attempt = 0; attempt < 3; attempt++) {
     const record = await db.appSetting.findUnique({ where: { key } })
     if (!record) return null
-    const session = parseTelegramIntakeSession(record.value)
+    const session = parseStoredTelegramIntakeSession(record.value)
     if (!session || session.ownerId !== input.ownerId ||
       session.telegramUserHash !== telegramIntakeIdentityHash(input.telegramUserId) ||
       Date.parse(session.expiresAt) <= Date.now() || session.status !== 'collecting') {
@@ -120,7 +120,7 @@ export async function submitTelegramIntakeSessionForReview(
   for (let attempt = 0; attempt < 3; attempt++) {
     const record = await db.appSetting.findUnique({ where: { key } })
     if (!record) return null
-    const session = parseTelegramIntakeSession(record.value)
+    const session = parseStoredTelegramIntakeSession(record.value)
     if (!session || session.ownerId !== ownerId ||
       session.telegramUserHash !== telegramIntakeIdentityHash(telegramUserId) ||
       Date.parse(session.expiresAt) <= Date.now()) {
