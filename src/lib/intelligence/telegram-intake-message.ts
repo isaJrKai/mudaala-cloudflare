@@ -77,7 +77,8 @@ export function telegramIntakeEvidenceFromMessage(
     const latitude = message.location.latitude
     const longitude = message.location.longitude
     if (typeof latitude === 'number' && typeof longitude === 'number' &&
-      Number.isFinite(latitude) && Number.isFinite(longitude)) {
+      Number.isFinite(latitude) && Number.isFinite(longitude) &&
+      latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180) {
       return {
         id: String(messageId) + ':location',
         messageId,
