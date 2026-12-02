@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { db } from '@/lib/db'
+import { decryptTelegramIntakeValue, encryptTelegramIntakeValue } from './telegram-intake-crypto'
 import {
   appendTelegramIntakeEvidence,
   createTelegramIntakeSession,
@@ -14,6 +15,14 @@ function telegramIntakeHmac(telegramUserId: number, purpose: string): string {
   const key = process.env.SETTINGS_ENCRYPTION_KEY ?? process.env.SETTINGS_ENC_KEY
   if (!key) throw new Error('Settings encryption key is required to protect Telegram intake identity')
   return createHmac('sha256', key).update('mudaala:telegram-intake:' + purpose + ':v1:', 'utf8').update(String(telegramUserId), 'utf8').digest('hex')
+}
+
+function parseStoredTelegramIntakeSession(value: string): TelegramIntakeSession | null {
+  try {
+    return parseTelegramIntakeSession(decryptTelegramIntakeValue(value))
+  } catch {
+    return null
+  }
 }
 
 export function telegramIntakeSessionKey(telegramUserId: number): string {
@@ -31,7 +40,7 @@ export async function getTelegramIntakeSession(
   const key = telegramIntakeSessionKey(telegramUserId)
   const record = await db.appSetting.findUnique({ where: { key } })
   if (!record) return null
-  const session = parseTelegramIntakeSession(record.value)
+  const session = parseStoredTelegramIntakeSession(record.value)
   if (!session || session.telegramUserHash !== telegramIntakeIdentityHash(telegramUserId) ||
     session.ownerId !== ownerId || Date.parse(session.expiresAt) <= Date.now()) {
     await db.appSetting.deleteMany({ where: { key, value: record.value } })
@@ -47,7 +56,7 @@ export async function startTelegramIntakeSession(
   const key = telegramIntakeSessionKey(telegramUserId)
   const existing = await db.appSetting.findUnique({ where: { key } })
   if (existing) {
-    const parsed = parseTelegramIntakeSession(existing.value)
+    const parsed = parseStoredTelegramIntakeSession(existing.value)
     if (parsed && parsed.telegramUserHash === telegramIntakeIdentityHash(telegramUserId) &&
       parsed.ownerId === ownerId && parsed.status === 'collecting' && Date.parse(parsed.expiresAt) > Date.now()) {
       return { session: parsed, resumed: true }
@@ -59,12 +68,12 @@ export async function startTelegramIntakeSession(
     ownerId,
   })
   try {
-    await db.appSetting.create({ data: { key, value: JSON.stringify(session) } })
+    await db.appSetting.create({ data: { key, value: encryptTelegramIntakeValue(JSON.stringify(session)) } })
     return { session, resumed: false }
   } catch (error) {
     if ((error as { code?: string })?.code !== 'P2002') throw error
     const winner = await db.appSetting.findUnique({ where: { key } })
-    const parsed = parseTelegramIntakeSession(winner?.value || '')
+    const parsed = winner ? parseStoredTelegramIntakeSession(winner.value) : null
     if (parsed && parsed.ownerId === ownerId && parsed.status === 'collecting' && Date.parse(parsed.expiresAt) > Date.now()) {
       return { session: parsed, resumed: true }
     }
@@ -96,7 +105,7 @@ export async function appendTelegramIntakeSessionEvidence(input: {
     if (!next.added) return { session, added: false }
     const updated = await db.appSetting.updateMany({
       where: { key, value: record.value },
-      data: { value: JSON.stringify(next.session) },
+      data: { value: encryptTelegramIntakeValue(JSON.stringify(next.session)) },
     })
     if (updated.count === 1) return { session: next.session, added: true }
   }
@@ -123,7 +132,7 @@ export async function submitTelegramIntakeSessionForReview(
     const next = submitTelegramIntakeSession(session)
     const updated = await db.appSetting.updateMany({
       where: { key, value: record.value },
-      data: { value: JSON.stringify(next), updatedAt: new Date(session.updatedAt) },
+      data: { value: encryptTelegramIntakeValue(JSON.stringify(next)), updatedAt: new Date(session.updatedAt) },
     })
     if (updated.count === 1) return next
   }
