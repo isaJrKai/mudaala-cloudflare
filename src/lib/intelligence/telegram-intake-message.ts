@@ -2,6 +2,7 @@ import type { TelegramIntakeEvidence } from './telegram-intake-session'
 
 export interface TelegramIntakeMessageLike {
   message_id?: number
+  date?: number
   text?: string
   caption?: string
   photo?: Array<{ file_id?: string; file_unique_id?: string; file_size?: number; width?: number; height?: number }>
@@ -17,7 +18,9 @@ export function telegramIntakeEvidenceFromMessage(
 ): TelegramIntakeEvidence | null {
   const messageId = message.message_id
   if (!Number.isSafeInteger(messageId) || !messageId || messageId < 1) return null
-  const observedAt = receivedAt.toISOString()
+  const observedAt = typeof message.date === 'number' && Number.isSafeInteger(message.date) && message.date > 0
+    ? new Date(message.date * 1000).toISOString()
+    : receivedAt.toISOString()
   const caption = typeof message.caption === 'string' ? message.caption.trim().slice(0, 1000) : undefined
   const text = typeof message.text === 'string' ? message.text.trim().slice(0, 4000) : undefined
 
