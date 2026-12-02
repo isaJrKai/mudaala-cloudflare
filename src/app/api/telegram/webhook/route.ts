@@ -306,6 +306,7 @@ const shopKeyboard = {
     [{ text: 'Post a product', callback_data: 'menu:post' }, { text: 'My products', callback_data: 'menu:products' }],
     [{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }, { text: 'Collections', callback_data: 'menu:collections' }],
     [{ text: 'My shop link', callback_data: 'menu:shoplink' }, { text: 'Find products', callback_data: 'menu:search' }],
+    [{ text: 'Prepare shop information', callback_data: 'menu:intake' }],
     [{ text: 'Browse Mudaala', url: 'https://mudaala.store/#/browse' }],
     [{ text: 'Send feedback', callback_data: 'menu:feedback' }, { text: 'Help & instructions', callback_data: 'menu:help' }],
     [{ text: 'Open My Shop', web_app: { url: 'https://mudaala.store/telegram' } }],
@@ -918,6 +919,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     await sendMessage(chatId,
       'Mudaala Merchant Assistant\n\n' +
       'Post a product: tap Post a product, send a clear product photo, then enter its name and price\n' +
+      'Prepare shop information: send shop details, photos, documents, voice notes and location pins in any order with /intake; finish with /intake-finish\n' +
       'My products: open your active listings\n' +
       'Customer enquiries: choose an enquiry, read the conversation and tap Reply to customer\n' +
       'Collections: open a collection and browse its active products\n' +
