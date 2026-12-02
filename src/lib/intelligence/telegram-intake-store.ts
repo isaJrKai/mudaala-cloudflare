@@ -94,10 +94,11 @@ export async function appendTelegramIntakeSessionEvidence(input: {
     const session = parseStoredTelegramIntakeSession(record.value)
     if (!session || session.ownerId !== input.ownerId ||
       session.telegramUserHash !== telegramIntakeIdentityHash(input.telegramUserId) ||
-      Date.parse(session.expiresAt) <= Date.now() || session.status !== 'collecting') {
+      Date.parse(session.expiresAt) <= Date.now()) {
       await db.appSetting.deleteMany({ where: { key, value: record.value } })
       return null
     }
+    if (session.status !== 'collecting') return null
     const next = appendTelegramIntakeEvidence(session, input.evidence)
     if (!next.ok) throw new Error(next.reason === 'full'
       ? 'This intake has reached its safe storage limit. Submit it or start a new intake.'
