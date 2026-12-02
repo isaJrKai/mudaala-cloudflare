@@ -32,6 +32,7 @@ export interface TelegramIntakeSession {
   createdAt: string
   updatedAt: string
   expiresAt: string
+  submittedAt?: string
   evidence: TelegramIntakeEvidence[]
 }
 
@@ -97,6 +98,7 @@ export function parseTelegramIntakeSession(value: string): TelegramIntakeSession
     if (!/^[a-f0-9]{64}$/.test(parsed.telegramUserHash) || typeof parsed.ownerId !== 'string' || !parsed.ownerId.trim()) return null
     if (!['collecting', 'submitted'].includes(parsed.status)) return null
     if (![parsed.createdAt, parsed.updatedAt, parsed.expiresAt].every((item) => typeof item === 'string' && Number.isFinite(Date.parse(item)))) return null
+    if (parsed.submittedAt !== undefined && (typeof parsed.submittedAt !== 'string' || !Number.isFinite(Date.parse(parsed.submittedAt)))) return null
     if (!Array.isArray(parsed.evidence) || parsed.evidence.length > TELEGRAM_INTAKE_MAX_EVIDENCE || parsed.evidence.some((item) => !validEvidence(item))) return null
     if (serializedSize(parsed) > TELEGRAM_INTAKE_MAX_BYTES) return null
     return parsed
@@ -129,7 +131,7 @@ export function submitTelegramIntakeSession(session: TelegramIntakeSession, now 
     throw new Error('This merchant intake session has expired or is already closed.')
   }
   if (!session.evidence.length) throw new Error('Add at least one message or file before submitting intake.')
-  return { ...session, status: 'submitted', updatedAt: now.toISOString() }
+  return { ...session, status: 'submitted', submittedAt: now.toISOString() }
 }
 
 export function telegramIntakeSummary(session: TelegramIntakeSession): {
