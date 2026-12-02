@@ -1002,7 +1002,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
           return
         }
         if (!saved) {
-          await sendMessage(chatId, 'Your information intake expired. Start a new one with /intake.')
+          await sendMessage(chatId, 'Your intake is no longer accepting items. It may have expired or already been submitted. Check /intake-status, or use /intake-cancel before starting a new one.')
           return
         }
         const summary = telegramIntakeSummary(saved.session)
