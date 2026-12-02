@@ -48,6 +48,7 @@ describe('bounded Telegram merchant intake sessions', () => {
     if (!first.ok) return
     const retry = appendTelegramIntakeEvidence(first.session, evidence, now)
     expect(retry).toEqual({ ok: true, session: first.session, added: false })
+    expect(appendTelegramIntakeEvidence(first.session, { ...evidence, text: 'edited content' }, now)).toEqual({ ok: false, reason: 'invalid' })
   })
 
   test('extends expiry only when new evidence is accepted', () => {
@@ -74,6 +75,13 @@ describe('bounded Telegram merchant intake sessions', () => {
     }
     expect(appendTelegramIntakeEvidence(session, textEvidence('m99:text', 'one more'), now)).toEqual({ ok: false, reason: 'full' })
     expect(appendTelegramIntakeEvidence(createTelegramIntakeSession({ telegramUserHash: identity, ownerId: 'merchant-1', now }), textEvidence('m1:text', 'x'.repeat(4000)), now).ok).toBe(true)
+    let byteBounded = createTelegramIntakeSession({ telegramUserHash: identity, ownerId: 'merchant-1', now })
+    for (let index = 1; index <= 4; index++) {
+      const result = appendTelegramIntakeEvidence(byteBounded, textEvidence('large-' + index + ':text', 'x'.repeat(3500)), now)
+      expect(result.ok).toBe(true)
+      if (result.ok) byteBounded = result.session
+    }
+    expect(appendTelegramIntakeEvidence(byteBounded, textEvidence('large-5:text', 'x'.repeat(3500)), now)).toEqual({ ok: false, reason: 'full' })
   })
 
   test('submission is explicit and preserves evidence without publishing it', () => {
