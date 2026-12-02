@@ -1033,7 +1033,13 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       }
       const evidence = text.startsWith('/') ? null : telegramIntakeEvidenceFromMessage(message)
       if (evidence) {
-        const saved = await appendTelegramIntakeSessionEvidence({ telegramUserId, ownerId: linkedIntakeOwner, evidence })
+        let saved: Awaited<ReturnType<typeof appendTelegramIntakeSessionEvidence>>
+        try {
+          saved = await appendTelegramIntakeSessionEvidence({ telegramUserId, ownerId: linkedIntakeOwner, evidence })
+        } catch {
+          await sendMessage(chatId, 'This intake has reached its safe storage limit or could not save that item. Finish the current intake with /intake-finish, or cancel it with /intake-cancel before starting another.')
+          return
+        }
         if (!saved) {
           await sendMessage(chatId, 'Your information intake expired. Start a new one with /intake.')
           return
