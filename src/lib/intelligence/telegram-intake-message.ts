@@ -23,15 +23,15 @@ export function telegramIntakeEvidenceFromMessage(
 
   if (message.photo?.length) {
     const photo = [...message.photo].reverse().find((item) => typeof item.file_id === 'string' && item.file_id.length > 0)
-    if (!photo?.file_id) return null
+    if (!photo?.file_id || photo.file_id.length > 512 || (photo.file_unique_id && photo.file_unique_id.length > 128)) return null
     return {
       id: String(messageId) + ':photo',
       messageId,
       kind: 'photo',
       source: caption ? 'telegram_caption' : 'telegram_photo',
       receivedAt: observedAt,
-      fileId: photo.file_id.slice(0, 512),
-      ...(photo.file_unique_id ? { fileUniqueId: photo.file_unique_id.slice(0, 128) } : {}),
+      fileId: photo.file_id,
+      ...(photo.file_unique_id ? { fileUniqueId: photo.file_unique_id } : {}),
       ...(photo.file_size !== undefined ? { fileSize: photo.file_size } : {}),
       ...(caption ? { caption } : {}),
     }
@@ -40,7 +40,7 @@ export function telegramIntakeEvidenceFromMessage(
   if (message.document?.file_id) {
     const item = message.document
     const fileId = item.file_id
-    if (!fileId) return null
+    if (!fileId || fileId.length > 512 || (item.file_unique_id && item.file_unique_id.length > 128)) return null
     return {
       id: String(messageId) + ':document',
       messageId,
@@ -48,7 +48,7 @@ export function telegramIntakeEvidenceFromMessage(
       source: caption ? 'telegram_caption' : 'telegram_document',
       receivedAt: observedAt,
       fileId: fileId.slice(0, 512),
-      ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
+      ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id } : {}),
       ...(item.mime_type ? { mimeType: item.mime_type.slice(0, 160) } : {}),
       ...(item.file_name ? { fileName: item.file_name.slice(0, 180) } : {}),
       ...(item.file_size !== undefined ? { fileSize: item.file_size } : {}),
@@ -59,7 +59,7 @@ export function telegramIntakeEvidenceFromMessage(
   if (message.voice?.file_id) {
     const item = message.voice
     const fileId = item.file_id
-    if (!fileId) return null
+    if (!fileId || fileId.length > 512 || (item.file_unique_id && item.file_unique_id.length > 128)) return null
     return {
       id: String(messageId) + ':voice',
       messageId,
@@ -67,7 +67,7 @@ export function telegramIntakeEvidenceFromMessage(
       source: 'telegram_voice',
       receivedAt: observedAt,
       fileId: fileId.slice(0, 512),
-      ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
+      ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id } : {}),
       ...(item.mime_type ? { mimeType: item.mime_type.slice(0, 160) } : {}),
       ...(item.file_size !== undefined ? { fileSize: item.file_size } : {}),
     }
