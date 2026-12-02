@@ -771,7 +771,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     const ownerId = await linkedMudaalaUserId(telegramUserId)
     if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account with /link CODE before starting an information intake.'); return }
     const started = await startTelegramIntakeSession(telegramUserId, ownerId)
-    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Use /intake-finish when done or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Text, file references and location pins are retained temporarily for up to 24 hours after your last item. Do not send passwords or sensitive identity documents. Use /intake-finish when done or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
     return
   }
   if (action === 'home') {
@@ -994,7 +994,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       return
     }
     const started = await startTelegramIntakeSession(telegramUserId, ownerId)
-    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. I will keep the material together for review. You can send several messages.\n\nThis stage only collects your material; it does not change your shop, publish products or create an account. Use /intake-status to check progress, /intake-finish when you are done, or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. I will keep the material together for review. You can send several messages.\n\nThis stage only collects your material; it does not change your shop, publish products or create an account. Text, file references and location pins are retained temporarily for up to 24 hours after your last item. Do not send passwords or sensitive identity documents. Use /intake-status to check progress, /intake-finish when you are done, or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
     return
   }
   if (intakeCommand === '/intake-cancel') {
