@@ -610,7 +610,7 @@ async function handleTelegramIntakeCallback(query: TelegramCallbackQuery): Promi
     if (!session) { await answerCallbackQuery(callbackId, 'No active intake.'); return }
     const summary = telegramIntakeSummary(session)
     await answerCallbackQuery(callbackId, 'Information collected.')
-    await sendMessage(chatId, 'Your information has been collected for the next review step. ' + summary.total + ' items received. Nothing has been published or changed in your shop; automated extraction is not enabled yet.')
+    await sendMessage(chatId, 'Your information has been saved as a submitted intake draft. ' + summary.total + ' items received. Nothing has been published or changed in your shop; automated extraction is not enabled yet.')
     return
   }
   await answerCallbackQuery(callbackId, 'This intake action is not available.')
@@ -767,7 +767,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account with /link CODE before starting an information intake.'); return }
     const started = await startTelegramIntakeSession(telegramUserId, ownerId)
     if (started.session.status === 'submitted') {
-      await sendMessage(chatId, 'Your previous information intake has already been submitted and is retained temporarily for the next review step. It has not been processed or published. To discard it and start a new intake, use /intake-cancel, then /intake.')
+      await sendMessage(chatId, 'Your previous information intake is saved as a submitted draft and retained temporarily. It has not been processed or published. To discard it and start a new intake, use /intake-cancel, then /intake.')
       return
     }
     await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Text, file references and location pins are retained temporarily for up to 24 hours after your last item. Do not send passwords or sensitive identity documents. Use /intake-finish when done or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
@@ -971,7 +971,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     const session = await getTelegramIntakeSession(telegramUserId, ownerId)
     if (!session) { await sendMessage(chatId, 'You do not have an active information intake. Start one with /intake.'); return }
     const summary = telegramIntakeSummary(session)
-    await sendMessage(chatId, 'Information intake status: ' + session.status + '\n\n' + summary.total + ' items collected: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.' + (session.status === 'collecting' ? '\n\nContinue sending material or use /intake-finish.' : '\n\nThis intake has been submitted for the next review step.'))
+    await sendMessage(chatId, 'Information intake status: ' + session.status + '\n\n' + summary.total + ' items collected: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.' + (session.status === 'collecting' ? '\n\nContinue sending material or use /intake-finish.' : '\n\nThis intake is saved as a submitted draft; it has not been processed yet.'))
     return
   }
   if (intakeCommand === '/intake-finish') {
@@ -980,7 +980,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     const session = await submitTelegramIntakeSessionForReview(telegramUserId, ownerId)
     if (!session) { await sendMessage(chatId, 'There is no intake material to submit yet. Send shop details, a photo or another item first, or use /intake-cancel.'); return }
     const summary = telegramIntakeSummary(session)
-    await sendMessage(chatId, 'Your information has been collected and submitted for the next review step.\n\n' + summary.total + ' items received: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.\n\nNothing has been published or changed in your shop. Automated extraction and product matching are not enabled yet. Your materials are retained temporarily for up to 24 hours from the last update.')
+    await sendMessage(chatId, 'Your information has been saved as a submitted intake draft.\n\n' + summary.total + ' items received: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.\n\nNothing has been published or changed in your shop. Automated extraction and product matching are not enabled yet. Your materials are retained temporarily for up to 24 hours from the last update.')
     return
   }
 
