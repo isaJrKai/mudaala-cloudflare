@@ -1,0 +1,130 @@
+import { createHash } from 'node:crypto'
+import { db } from '@/lib/db'
+import {
+  appendTelegramIntakeEvidence,
+  createTelegramIntakeSession,
+  parseTelegramIntakeSession,
+  submitTelegramIntakeSession,
+  type TelegramIntakeEvidence,
+  type TelegramIntakeSession,
+} from './telegram-intake-session'
+
+export function telegramIntakeSessionKey(telegramUserId: number): string {
+  if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error('A valid Telegram identity is required.')
+  return 'telegram:intake:v1:' + createHash('sha256').update(String(telegramUserId)).digest('hex')
+}
+
+export function telegramIntakeIdentityHash(telegramUserId: number): string {
+  if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error('A valid Telegram identity is required.')
+  return createHash('sha256').update(String(telegramUserId)).digest('hex')
+}
+
+export async function getTelegramIntakeSession(
+  telegramUserId: number,
+  ownerId: string,
+): Promise<TelegramIntakeSession | null> {
+  const key = telegramIntakeSessionKey(telegramUserId)
+  const record = await db.appSetting.findUnique({ where: { key } })
+  if (!record) return null
+  const session = parseTelegramIntakeSession(record.value)
+  if (!session || session.telegramUserHash !== telegramIntakeIdentityHash(telegramUserId) ||
+    session.ownerId !== ownerId || Date.parse(session.expiresAt) <= Date.now()) {
+    await db.appSetting.deleteMany({ where: { key, value: record.value } })
+    return null
+  }
+  return session
+}
+
+export async function startTelegramIntakeSession(
+  telegramUserId: number,
+  ownerId: string,
+): Promise<{ session: TelegramIntakeSession; resumed: boolean }> {
+  const key = telegramIntakeSessionKey(telegramUserId)
+  const existing = await db.appSetting.findUnique({ where: { key } })
+  if (existing) {
+    const parsed = parseTelegramIntakeSession(existing.value)
+    if (parsed && parsed.telegramUserHash === telegramIntakeIdentityHash(telegramUserId) &&
+      parsed.ownerId === ownerId && parsed.status === 'collecting' && Date.parse(parsed.expiresAt) > Date.now()) {
+      return { session: parsed, resumed: true }
+    }
+    await db.appSetting.deleteMany({ where: { key, value: existing.value } })
+  }
+  const session = createTelegramIntakeSession({
+    telegramUserHash: telegramIntakeIdentityHash(telegramUserId),
+    ownerId,
+  })
+  try {
+    await db.appSetting.create({ data: { key, value: JSON.stringify(session) } })
+    return { session, resumed: false }
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'P2002') throw error
+    const winner = await db.appSetting.findUnique({ where: { key } })
+    const parsed = parseTelegramIntakeSession(winner?.value || '')
+    if (parsed && parsed.ownerId === ownerId && parsed.status === 'collecting' && Date.parse(parsed.expiresAt) > Date.now()) {
+      return { session: parsed, resumed: true }
+    }
+    throw new Error('A concurrent merchant intake session could not be safely resumed.')
+  }
+}
+
+/** Compare-and-swap writes prevent concurrent webhook updates losing evidence. */
+export async function appendTelegramIntakeSessionEvidence(input: {
+  telegramUserId: number
+  ownerId: string
+  evidence: TelegramIntakeEvidence
+}): Promise<{ session: TelegramIntakeSession; added: boolean } | null> {
+  const key = telegramIntakeSessionKey(input.telegramUserId)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const record = await db.appSetting.findUnique({ where: { key } })
+    if (!record) return null
+    const session = parseTelegramIntakeSession(record.value)
+    if (!session || session.ownerId !== input.ownerId ||
+      session.telegramUserHash !== telegramIntakeIdentityHash(input.telegramUserId) ||
+      Date.parse(session.expiresAt) <= Date.now() || session.status !== 'collecting') {
+      await db.appSetting.deleteMany({ where: { key, value: record.value } })
+      return null
+    }
+    const next = appendTelegramIntakeEvidence(session, input.evidence)
+    if (!next.ok) throw new Error(next.reason === 'full'
+      ? 'This intake has reached its safe storage limit. Submit it or start a new intake.'
+      : 'This intake message could not be safely stored.')
+    if (!next.added) return { session, added: false }
+    const updated = await db.appSetting.updateMany({
+      where: { key, value: record.value },
+      data: { value: JSON.stringify(next.session) },
+    })
+    if (updated.count === 1) return { session: next.session, added: true }
+  }
+  throw new Error('The intake changed while saving. Please send that item again.')
+}
+
+export async function submitTelegramIntakeSessionForReview(
+  telegramUserId: number,
+  ownerId: string,
+): Promise<TelegramIntakeSession | null> {
+  const key = telegramIntakeSessionKey(telegramUserId)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const record = await db.appSetting.findUnique({ where: { key } })
+    if (!record) return null
+    const session = parseTelegramIntakeSession(record.value)
+    if (!session || session.ownerId !== ownerId ||
+      session.telegramUserHash !== telegramIntakeIdentityHash(telegramUserId) ||
+      Date.parse(session.expiresAt) <= Date.now()) {
+      await db.appSetting.deleteMany({ where: { key, value: record.value } })
+      return null
+    }
+    const next = submitTelegramIntakeSession(session)
+    const updated = await db.appSetting.updateMany({
+      where: { key, value: record.value },
+      data: { value: JSON.stringify(next) },
+    })
+    if (updated.count === 1) return next
+  }
+  throw new Error('The intake changed while submitting. Please try again.')
+}
+
+export async function cancelTelegramIntakeSession(telegramUserId: number): Promise<boolean> {
+  const key = telegramIntakeSessionKey(telegramUserId)
+  const result = await db.appSetting.deleteMany({ where: { key } })
+  return result.count === 1
+}
