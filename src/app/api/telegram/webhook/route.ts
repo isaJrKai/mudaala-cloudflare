@@ -23,7 +23,7 @@ import {
   getTelegramIntakeSession,
   startTelegramIntakeSession,
   submitTelegramIntakeSessionForReview,
-  telegramIntakeIdentityHash,
+  telegramIntakeSessionKey,
 } from '@/lib/intelligence/telegram-intake-store'
 import { telegramIntakeSummary, type TelegramIntakeEvidence } from '@/lib/intelligence/telegram-intake-session'
 
@@ -969,13 +969,13 @@ function telegramIntakeEvidenceFromMessage(message: TelegramMessage): TelegramIn
   if (message.photo?.length) {
     const photo = [...message.photo].reverse().find((item) => typeof item.file_id === 'string' && item.file_id.length > 0)
     if (!photo?.file_id) return null
-    return { id: String(messageId) + ':photo', messageId, kind: 'photo', source: 'telegram_photo', receivedAt,
+    return { id: String(messageId) + ':photo', messageId, kind: 'photo', source: caption ? 'telegram_caption' : 'telegram_photo', receivedAt,
       fileId: photo.file_id.slice(0, 512), ...(photo.file_unique_id ? { fileUniqueId: photo.file_unique_id.slice(0, 128) } : {}),
       ...(photo.file_size !== undefined ? { fileSize: photo.file_size } : {}), ...(caption ? { caption } : {}) }
   }
   if (message.document?.file_id) {
     const item = message.document
-    return { id: String(messageId) + ':document', messageId, kind: 'document', source: 'telegram_document', receivedAt,
+    return { id: String(messageId) + ':document', messageId, kind: 'document', source: caption ? 'telegram_caption' : 'telegram_document', receivedAt,
       fileId: item.file_id.slice(0, 512), ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
       ...(item.mime_type ? { mimeType: item.mime_type.slice(0, 160) } : {}), ...(item.file_name ? { fileName: item.file_name.slice(0, 180) } : {}),
       ...(item.file_size !== undefined ? { fileSize: item.file_size } : {}), ...(caption ? { caption } : {}) }
