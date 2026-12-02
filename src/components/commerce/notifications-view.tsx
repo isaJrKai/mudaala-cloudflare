@@ -67,7 +67,7 @@ export function NotificationsView() {
     queryKey: ['notifications', 'list', user?.id],
     enabled: Boolean(user),
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => apiGet<{ notifications: NotificationT[]; unreadCount: number; nextCursor: string | null }>(
+    queryFn: ({ pageParam }) => apiGet<{ notifications: NotificationT[]; unreadCount: number; tabCounts: Record<InboxTab, number>; nextCursor: string | null }>(
       pageParam ? `/api/notifications?cursor=${encodeURIComponent(pageParam)}` : '/api/notifications',
     ),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -103,21 +103,13 @@ export function NotificationsView() {
   })
 
   const notifications = data?.pages.flatMap((page) => page.notifications) ?? []
-  const { visible, tabCounts } = useMemo(() => {
-    // Share one clock snapshot between the selected tab and every count. This
-    // keeps snooze-expiry boundaries consistent during the same render.
-    const now = Date.now()
-    return {
-      visible: notifications.filter((notification) => matchesNotificationTab(notification, tab, now)),
-      tabCounts: {
-        new: notifications.filter((notification) => matchesNotificationTab(notification, 'new', now)).length,
-        action: notifications.filter((notification) => matchesNotificationTab(notification, 'action', now)).length,
-        scheduled: notifications.filter((notification) => matchesNotificationTab(notification, 'scheduled', now)).length,
-        completed: notifications.filter((notification) => matchesNotificationTab(notification, 'completed', now)).length,
-        archived: notifications.filter((notification) => matchesNotificationTab(notification, 'archived', now)).length,
-      } satisfies Record<InboxTab, number>,
-    }
-  }, [notifications, tab])
+  const visible = useMemo(
+    () => notifications.filter((notification) => matchesNotificationTab(notification, tab, Date.now())),
+    [notifications, tab],
+  )
+  // Category totals come from server-side counts over the complete history,
+  // not merely the notification pages the user has loaded so far.
+  const tabCounts = data?.pages[0]?.tabCounts ?? { new: 0, action: 0, scheduled: 0, completed: 0, archived: 0 }
 
   if (sessionLoading) return <ListingListSkeleton count={3} />
   if (!user) {
