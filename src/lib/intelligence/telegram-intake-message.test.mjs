@@ -11,6 +11,14 @@ describe('Telegram merchant intake message adapter', () => {
     })
   })
 
+  test('uses Telegram message dates so webhook retries produce identical evidence', () => {
+    const message = { message_id: 11, date: Math.floor(receivedAt.getTime() / 1000), text: 'My shop is in Ntinda' }
+    const first = telegramIntakeEvidenceFromMessage(message, receivedAt)
+    const retriedLater = telegramIntakeEvidenceFromMessage(message, new Date(receivedAt.getTime() + 60_000))
+    expect(retriedLater).toEqual(first)
+    expect(first.receivedAt).toBe(new Date(message.date * 1000).toISOString())
+  })
+
   test('keeps the largest photo reference and its caption provenance', () => {
     const result = telegramIntakeEvidenceFromMessage({
       message_id: 2,
