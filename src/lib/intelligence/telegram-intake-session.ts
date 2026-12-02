@@ -43,7 +43,8 @@ export type TelegramIntakeAppendResult =
 const encoder = new TextEncoder()
 
 function serializedSize(value: unknown): number {
-  return encoder.encode(JSON.stringify(value)).byteLength
+  const serialized = JSON.stringify(value)
+  return typeof serialized === 'string' ? encoder.encode(serialized).byteLength : Number.POSITIVE_INFINITY
 }
 
 function validEvidence(item: TelegramIntakeEvidence): boolean {
@@ -63,8 +64,9 @@ function validEvidence(item: TelegramIntakeEvidence): boolean {
   if (item.fileName !== undefined && (typeof item.fileName !== 'string' || item.fileName.length > 180)) return false
   if (item.fileSize !== undefined && (!Number.isSafeInteger(item.fileSize) || item.fileSize < 0 || item.fileSize > 20 * 1024 * 1024)) return false
   if (item.kind === 'location') {
-    if (!Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return false
-    if (item.latitude! < -90 || item.latitude! > 90 || item.longitude! < -180 || item.longitude! > 180) return false
+    if (typeof item.latitude !== 'number' || typeof item.longitude !== 'number' ||
+      !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return false
+    if (item.latitude < -90 || item.latitude > 90 || item.longitude < -180 || item.longitude > 180) return false
   }
   return true
 }
