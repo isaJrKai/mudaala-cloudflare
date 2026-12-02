@@ -55,13 +55,14 @@ export function pushRetryWhere(now: Date, maxAttempts: number, retryDelayMs: num
   return {
     category: { in: ['GROWTH', 'SOCIAL'] },
     ...activeNotificationDeliveryWhere(),
-    createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) },
+    createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
     OR: [
       {
         // First attempt for a recent notification. The delivery lease makes
         // this safe when an event producer and cron sweep race each other.
         pushDeliveryStatus: 'NOT_ATTEMPTED',
         pushDeliveryAttempts: 0,
+        createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) },
       },
       {
         pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
