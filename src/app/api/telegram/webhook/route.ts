@@ -953,15 +953,19 @@ function telegramIntakeEvidenceFromMessage(message: TelegramMessage): TelegramIn
   }
   if (message.document?.file_id) {
     const item = message.document
+    const fileId = item.file_id
+    if (!fileId) return null
     return { id: String(messageId) + ':document', messageId, kind: 'document', source: caption ? 'telegram_caption' : 'telegram_document', receivedAt,
-      fileId: item.file_id.slice(0, 512), ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
+      fileId: fileId.slice(0, 512), ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
       ...(item.mime_type ? { mimeType: item.mime_type.slice(0, 160) } : {}), ...(item.file_name ? { fileName: item.file_name.slice(0, 180) } : {}),
       ...(item.file_size !== undefined ? { fileSize: item.file_size } : {}), ...(caption ? { caption } : {}) }
   }
   if (message.voice?.file_id) {
     const item = message.voice
+    const fileId = item.file_id
+    if (!fileId) return null
     return { id: String(messageId) + ':voice', messageId, kind: 'voice', source: 'telegram_voice', receivedAt,
-      fileId: item.file_id.slice(0, 512), ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
+      fileId: fileId.slice(0, 512), ...(item.file_unique_id ? { fileUniqueId: item.file_unique_id.slice(0, 128) } : {}),
       ...(item.mime_type ? { mimeType: item.mime_type.slice(0, 160) } : {}), ...(item.file_size !== undefined ? { fileSize: item.file_size } : {}) }
   }
   if (message.location && Number.isFinite(message.location.latitude) && Number.isFinite(message.location.longitude)) {
