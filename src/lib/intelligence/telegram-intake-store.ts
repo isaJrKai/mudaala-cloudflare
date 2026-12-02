@@ -74,7 +74,8 @@ export async function startTelegramIntakeSession(
     if ((error as { code?: string })?.code !== 'P2002') throw error
     const winner = await db.appSetting.findUnique({ where: { key } })
     const parsed = winner ? parseStoredTelegramIntakeSession(winner.value) : null
-    if (parsed && parsed.ownerId === ownerId && Date.parse(parsed.expiresAt) > Date.now()) {
+    if (parsed && parsed.telegramUserHash === telegramIntakeIdentityHash(telegramUserId) &&
+      parsed.ownerId === ownerId && Date.parse(parsed.expiresAt) > Date.now()) {
       return { session: parsed, resumed: true }
     }
     throw new Error('A concurrent merchant intake session could not be safely resumed.')
