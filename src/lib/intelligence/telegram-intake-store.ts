@@ -118,6 +118,7 @@ export async function submitTelegramIntakeSessionForReview(
       await db.appSetting.deleteMany({ where: { key, value: record.value } })
       return null
     }
+    if (session.status === 'submitted') return session
     const next = submitTelegramIntakeSession(session)
     const updated = await db.appSetting.updateMany({
       where: { key, value: record.value },
