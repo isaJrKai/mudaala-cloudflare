@@ -1,3 +1,5 @@
+import { PrismaClient } from '@prisma/client'
+
 /**
  * Exercises the maintenance endpoint against the disposable CI database.
  * This deliberately runs only in CI; it never targets the production database.
@@ -21,6 +23,11 @@ async function post(secret?: string) {
 
 async function main() {
   assert(SECRET, 'CRON_SECRET must be provided by the disposable CI environment')
+  const prisma = new PrismaClient()
+  const intakeFixtureKey = 'telegram:intake:v1:ci-expired-' + Date.now()
+  try {
+    await prisma.appSetting.create({ data: { key: intakeFixtureKey, value: 'expired-intake-fixture' } })
+    await prisma.appSetting.update({ where: { key: intakeFixtureKey }, data: { updatedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } })
 
   const missing = await post()
   assert(missing.status === 403, `Missing secret should be rejected with 403, got ${missing.status}`)
@@ -36,6 +43,9 @@ async function main() {
   }
 
   assert(firstBody.telegramIntakeCleanupError === false, 'Telegram intake expiry cleanup should complete without errors')
+  assert((firstBody.telegramIntakeExpired as number) >= 1, 'The sweep should remove the deliberately expired Telegram intake fixture')
+  const expiredFixture = await prisma.appSetting.findUnique({ where: { key: intakeFixtureKey } })
+  assert(expiredFixture === null, 'Expired Telegram intake payload should be physically deleted by the scheduled sweep')
 
   // The sweep is designed to be safe to repeat: expired listings must not be
   // re-notified and daily snapshots must upsert rather than duplicate rows.
@@ -47,7 +57,11 @@ async function main() {
   assert(secondBody.priceSnapshots === firstBody.priceSnapshots,
     'Repeated sweep should report the same number of idempotently upserted price snapshots')
 
-  console.log('Cron sweep endpoint: missing/wrong secret rejected; valid sweep succeeded; repeated sweep remained idempotent.')
+  console.log('Cron sweep endpoint: authorization, idempotency and expired Telegram intake deletion verified.')
+  } finally {
+    await prisma.appSetting.deleteMany({ where: { key: intakeFixtureKey } }).catch(() => undefined)
+    await prisma.$disconnect()
+  }
 }
 
 main().catch((error: unknown) => {
