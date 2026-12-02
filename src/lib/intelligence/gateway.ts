@@ -59,7 +59,16 @@ export async function executeIntelligenceTask<T>(input: {
     return { status: 'unavailable', reason: 'No intelligence provider is configured.' }
   }
 
-  let serializedInput: string
+  if (
+    !Number.isSafeInteger(policy.maxInputBytes) || policy.maxInputBytes < 1 ||
+    !Number.isSafeInteger(policy.maxOutputBytes) || policy.maxOutputBytes < 1 ||
+    !Number.isSafeInteger(policy.maxOutputTokens) || policy.maxOutputTokens < 1 ||
+    !Number.isSafeInteger(policy.timeoutMs) || policy.timeoutMs < 1
+  ) {
+    return { status: 'disabled', reason: 'The intelligence task policy is invalid.' }
+  }
+
+  let serializedInput: string | undefined
   try {
     serializedInput = JSON.stringify(payload)
     if (typeof serializedInput !== 'string' || byteLength(serializedInput) > policy.maxInputBytes) {
@@ -67,14 +76,6 @@ export async function executeIntelligenceTask<T>(input: {
     }
   } catch {
     return { status: 'invalid_input', reason: 'The task input is not valid JSON data.' }
-  }
-
-  if (
-    !Number.isSafeInteger(policy.maxOutputBytes) || policy.maxOutputBytes < 1 ||
-    !Number.isSafeInteger(policy.maxOutputTokens) || policy.maxOutputTokens < 1 ||
-    !Number.isSafeInteger(policy.timeoutMs) || policy.timeoutMs < 1
-  ) {
-    return { status: 'disabled', reason: 'The intelligence task policy is invalid.' }
   }
 
   try {
@@ -85,7 +86,7 @@ export async function executeIntelligenceTask<T>(input: {
       maxOutputTokens: policy.maxOutputTokens,
       signal: AbortSignal.timeout(policy.timeoutMs),
     })
-    let serializedOutput: string
+    let serializedOutput: string | undefined
     try {
       serializedOutput = JSON.stringify(response.output)
     } catch {
