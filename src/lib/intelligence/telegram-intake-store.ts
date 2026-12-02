@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import { db } from '@/lib/db'
 import {
   appendTelegramIntakeEvidence,
@@ -9,14 +9,19 @@ import {
   type TelegramIntakeSession,
 } from './telegram-intake-session'
 
-export function telegramIntakeSessionKey(telegramUserId: number): string {
+function telegramIntakeHmac(telegramUserId: number, purpose: string): string {
   if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error('A valid Telegram identity is required.')
-  return 'telegram:intake:v1:' + createHash('sha256').update(String(telegramUserId)).digest('hex')
+  const key = process.env.SETTINGS_ENCRYPTION_KEY ?? process.env.SETTINGS_ENC_KEY
+  if (!key) throw new Error('Settings encryption key is required to protect Telegram intake identity')
+  return createHmac('sha256', key).update('mudaala:telegram-intake:' + purpose + ':v1:', 'utf8').update(String(telegramUserId), 'utf8').digest('hex')
+}
+
+export function telegramIntakeSessionKey(telegramUserId: number): string {
+  return 'telegram:intake:v1:' + telegramIntakeHmac(telegramUserId, 'session-key')
 }
 
 export function telegramIntakeIdentityHash(telegramUserId: number): string {
-  if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error('A valid Telegram identity is required.')
-  return createHash('sha256').update(String(telegramUserId)).digest('hex')
+  return telegramIntakeHmac(telegramUserId, 'identity')
 }
 
 export async function getTelegramIntakeSession(
