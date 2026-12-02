@@ -12,6 +12,7 @@ import { route, jsonOk, jsonError } from '@/lib/api'
 import { expireOverdueListings, notifyExpiringSoon } from '@/lib/listings'
 import { recordPriceSnapshots } from '@/lib/price-trends'
 import { retryPendingEnquiryMessages } from '@/lib/enquiry-delivery'
+import { cleanupExpiredTelegramIntakeSessions } from '@/lib/intelligence/telegram-intake-store'
 
 function secretMatches(presented: string | null, configured: string | undefined): boolean {
   if (!configured || !presented) return false
@@ -41,6 +42,14 @@ export async function POST() {
     // Enquiry message rows are the durable Telegram outbox; only a bounded
     // due page is retried per maintenance sweep.
     const enquiryDeliveries = await retryPendingEnquiryMessages(10)
-    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries })
+    let telegramIntakeExpired = 0
+    let telegramIntakeCleanupError = false
+    try {
+      telegramIntakeExpired = await cleanupExpiredTelegramIntakeSessions(500)
+    } catch (error) {
+      telegramIntakeCleanupError = true
+      console.error('[cron] Telegram intake cleanup failed:', error instanceof Error ? error.name : 'unknown error')
+    }
+    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries, telegramIntakeExpired, telegramIntakeCleanupError })
   })
 }
