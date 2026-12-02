@@ -28,13 +28,20 @@ export async function GET(request: Request) {
 
     // Stable timestamp + ID ordering prevents rows from being skipped when
     // several notifications share the same creation timestamp.
-    const [rows, unreadCount] = await Promise.all([
+    const now = new Date()
+    const active = { archivedAt: null, dismissedAt: null, completedAt: null }
+    const [rows, unreadCount, newCount, actionCount, scheduledCount, completedCount, archivedCount] = await Promise.all([
       db.notification.findMany({
         where: { userId: user.id, ...cursorFilter },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: NOTIFICATION_PAGE_SIZE + 1,
       }),
       db.notification.count({ where: { userId: user.id, read: false } }),
+      db.notification.count({ where: { userId: user.id, ...active, read: false, snoozedUntil: null } }),
+      db.notification.count({ where: { userId: user.id, ...active, actionUrl: { not: null }, snoozedUntil: null } }),
+      db.notification.count({ where: { userId: user.id, archivedAt: null, dismissedAt: null, completedAt: null, snoozedUntil: { gt: now } } }),
+      db.notification.count({ where: { userId: user.id, archivedAt: null, dismissedAt: null, completedAt: { not: null } } }),
+      db.notification.count({ where: { userId: user.id, archivedAt: { not: null } } }),
     ])
 
     const hasMore = rows.length > NOTIFICATION_PAGE_SIZE
@@ -42,7 +49,12 @@ export async function GET(request: Request) {
     const last = notifications[notifications.length - 1]
     const nextCursor = hasMore && last ? last.createdAt.toISOString() + '|' + last.id : null
 
-    return jsonOk({ notifications, unreadCount, nextCursor })
+    return jsonOk({
+      notifications,
+      unreadCount,
+      tabCounts: { new: newCount, action: actionCount, scheduled: scheduledCount, completed: completedCount, archived: archivedCount },
+      nextCursor,
+    })
   })
 }
 
