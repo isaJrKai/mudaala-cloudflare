@@ -24,6 +24,7 @@ import {
   startTelegramIntakeSession,
   submitTelegramIntakeSessionForReview,
   telegramIntakeSessionKey,
+  cleanupExpiredTelegramIntakeSessions,
 } from '@/lib/intelligence/telegram-intake-store'
 import { telegramIntakeSummary } from '@/lib/intelligence/telegram-intake-session'
 import { telegramIntakeEvidenceFromMessage } from '@/lib/intelligence/telegram-intake-message'
@@ -281,14 +282,7 @@ async function cleanupTelegramRecords(): Promise<void> {
       }
     }
   }
-  const staleIntakeSessions = await db.appSetting.findMany({
-    where: { key: { startsWith: 'telegram:intake:v1:' }, updatedAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } },
-    select: { key: true },
-    take: 100,
-  })
-  if (staleIntakeSessions.length) {
-    await db.appSetting.deleteMany({ where: { key: { in: staleIntakeSessions.map((item) => item.key) } } })
-  }
+  await cleanupExpiredTelegramIntakeSessions(100)
   const staleConversations = await db.appSetting.findMany({
     where: { key: { startsWith: 'telegram:conversation:' }, updatedAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } },
     select: { key: true },
