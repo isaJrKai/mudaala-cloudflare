@@ -123,7 +123,7 @@ export async function submitTelegramIntakeSessionForReview(
     const next = submitTelegramIntakeSession(session)
     const updated = await db.appSetting.updateMany({
       where: { key, value: record.value },
-      data: { value: JSON.stringify(next) },
+      data: { value: JSON.stringify(next), updatedAt: new Date(session.updatedAt) },
     })
     if (updated.count === 1) return next
   }
