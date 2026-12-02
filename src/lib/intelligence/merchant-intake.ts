@@ -14,7 +14,7 @@ const MAX_TEXT_VALUE_LENGTH = 4000
 function validFact(fact: MerchantIntakeFact): boolean {
   if (!fact || typeof fact !== 'object') return false
   if (typeof fact.id !== 'string' || !fact.id.trim() || fact.id.length > MAX_FACT_ID_LENGTH) return false
-  if (typeof fact.field !== 'string' || !/^[a-zA-Z0-9_.:[\]-]{1,160}$/.test(fact.field)) return false
+  if (typeof fact.field !== 'string' || !/^[a-zA-Z0-9_.:-]{1,160}$/.test(fact.field)) return false
   if (fact.value !== null && !['string', 'number', 'boolean'].includes(typeof fact.value)) return false
   if (typeof fact.value === 'string' && fact.value.length > MAX_TEXT_VALUE_LENGTH) return false
   if (typeof fact.value === 'number' && !Number.isFinite(fact.value)) return false
