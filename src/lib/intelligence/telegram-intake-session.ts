@@ -97,11 +97,15 @@ export function parseTelegramIntakeSession(value: string): TelegramIntakeSession
   try {
     const parsed = JSON.parse(value) as TelegramIntakeSession
     if (!parsed || parsed.version !== TELEGRAM_INTAKE_SESSION_VERSION) return null
-    if (!/^[a-f0-9]{64}$/.test(parsed.telegramUserHash) || typeof parsed.ownerId !== 'string' || !parsed.ownerId.trim()) return null
+    if (!/^[a-f0-9]{64}$/.test(parsed.telegramUserHash) || typeof parsed.ownerId !== 'string' || !parsed.ownerId.trim() || parsed.ownerId.length > 160) return null
     if (!['collecting', 'submitted'].includes(parsed.status)) return null
     if (![parsed.createdAt, parsed.updatedAt, parsed.expiresAt].every((item) => typeof item === 'string' && Number.isFinite(Date.parse(item)))) return null
-    if (parsed.submittedAt !== undefined && (typeof parsed.submittedAt !== 'string' || !Number.isFinite(Date.parse(parsed.submittedAt)))) return null
+    if (parsed.status === 'submitted' && (typeof parsed.submittedAt !== 'string' || !Number.isFinite(Date.parse(parsed.submittedAt)))) return null
+    if (parsed.status === 'collecting' && parsed.submittedAt !== undefined) return null
+    if (Date.parse(parsed.expiresAt) - Date.parse(parsed.updatedAt) !== TELEGRAM_INTAKE_TTL_MS) return null
+    if (parsed.submittedAt !== undefined && (Date.parse(parsed.submittedAt) < Date.parse(parsed.updatedAt) || Date.parse(parsed.submittedAt) > Date.parse(parsed.expiresAt))) return null
     if (!Array.isArray(parsed.evidence) || parsed.evidence.length > TELEGRAM_INTAKE_MAX_EVIDENCE || parsed.evidence.some((item) => !validEvidence(item))) return null
+    if (new Set(parsed.evidence.map((item) => item.id)).size !== parsed.evidence.length) return null
     if (serializedSize(parsed) > TELEGRAM_INTAKE_MAX_BYTES) return null
     return parsed
   } catch {
@@ -116,7 +120,12 @@ export function appendTelegramIntakeEvidence(
 ): TelegramIntakeAppendResult {
   if (session.version !== TELEGRAM_INTAKE_SESSION_VERSION || !validEvidence(evidence)) return { ok: false, reason: 'invalid' }
   if (session.status !== 'collecting' || Date.parse(session.expiresAt) <= now.getTime()) return { ok: false, reason: 'expired' }
-  if (session.evidence.some((item) => item.id === evidence.id)) return { ok: true, session, added: false }
+  const existing = session.evidence.find((item) => item.id === evidence.id)
+  if (existing) {
+    return JSON.stringify(existing) === JSON.stringify(evidence)
+      ? { ok: true, session, added: false }
+      : { ok: false, reason: 'invalid' }
+  }
   if (session.evidence.length >= TELEGRAM_INTAKE_MAX_EVIDENCE) return { ok: false, reason: 'full' }
   const next: TelegramIntakeSession = {
     ...session,
