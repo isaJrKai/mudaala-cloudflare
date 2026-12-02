@@ -794,7 +794,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     const ownerId = await linkedMudaalaUserId(telegramUserId)
     if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account with /link CODE before starting an information intake.'); return }
     const started = await startTelegramIntakeSession(telegramUserId, ownerId)
-    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\\n\\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Use /intake-finish when done or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Use /intake-finish when done or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
     return
   }
   if (action === 'home') {
@@ -1031,7 +1031,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     const ownerId = await linkedMudaalaUserId(telegramUserId)
     if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account first with /link CODE.'); return }
     const session = await submitTelegramIntakeSessionForReview(telegramUserId, ownerId)
-    if (!session) { await sendMessage(chatId, 'I could not find an active intake. Start one with /intake.'); return }
+    if (!session) { await sendMessage(chatId, 'There is no intake material to submit yet. Send shop details, a photo or another item first, or use /intake-cancel.'); return }
     const summary = telegramIntakeSummary(session)
     await sendMessage(chatId, 'Your information has been collected and submitted for the next review step.\n\n' + summary.total + ' items received: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.\n\nNothing has been published or changed in your shop. Automated extraction and product matching are not enabled yet. Your materials are retained temporarily for up to 24 hours from the last update.')
     return
@@ -1488,7 +1488,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       if (reverse?.value === mappingKey) {
         await tx.appSetting.delete({ where: { key: reverseKey } })
       }
-      await tx.appSetting.deleteMany({ where: { key: { in: [mappingKey, telegramChatKey(telegramUserId), telegramBuyerChatKey(telegramUserId)] } } })
+      await tx.appSetting.deleteMany({ where: { key: { in: [mappingKey, telegramChatKey(telegramUserId), telegramBuyerChatKey(telegramUserId), telegramIntakeSessionKey(telegramUserId)] } } })
       const merchantKey = 'telegram:merchant:' + linkedUserId
       const merchantRecord = await tx.appSetting.findUnique({ where: { key: merchantKey } })
       if (merchantRecord) {
