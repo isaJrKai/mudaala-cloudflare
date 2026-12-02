@@ -54,8 +54,9 @@ describe('Telegram merchant intake message adapter', () => {
     }, receivedAt)).toBeNull()
   })
 
-  test('rejects missing message IDs and empty unsupported messages', () => {
+  test('rejects missing message IDs, empty messages and truncated file references', () => {
     expect(telegramIntakeEvidenceFromMessage({ text: 'No message ID' }, receivedAt)).toBeNull()
     expect(telegramIntakeEvidenceFromMessage({ message_id: 7 }, receivedAt)).toBeNull()
+    expect(telegramIntakeEvidenceFromMessage({ message_id: 8, photo: [{ file_id: 'x'.repeat(513) }] }, receivedAt)).toBeNull()
   })
 })
