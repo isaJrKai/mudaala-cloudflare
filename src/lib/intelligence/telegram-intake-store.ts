@@ -119,6 +119,7 @@ export async function submitTelegramIntakeSessionForReview(
       return null
     }
     if (session.status === 'submitted') return session
+    if (!session.evidence.length) return null
     const next = submitTelegramIntakeSession(session)
     const updated = await db.appSetting.updateMany({
       where: { key, value: record.value },
