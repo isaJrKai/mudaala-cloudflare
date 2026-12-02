@@ -15,10 +15,11 @@ The merchant may eventually send business details, locations, product descriptio
 - `src/lib/intelligence/contracts.ts`: versioned task, channel, evidence, draft, conflict, usage and receipt contracts.
 - `src/lib/intelligence/gateway.ts`: injected provider interface with explicit task allowlisting, payload/output byte limits, token cap, timeout, output parser and safe provider failure.
 - `src/lib/intelligence/merchant-intake.ts`: owner-bound intake draft, mixed-source fact merge, duplicate evidence handling, conflict detection and explicit owner-review transition.
-- `src/lib/intelligence/telegram-intake-session.ts`: bounded session and evidence contracts for text, captions, photo references, documents, voice notes and location pins; 30-item and 16 KB limits; rolling 24-hour expiry; idempotent message evidence and explicit submission.
+- `src/lib/intelligence/telegram-intake-message.ts`: deterministic Telegram message adapter that normalizes text, photo captions, document/voice references and location pins without corrupting file IDs.
+- `src/lib/intelligence/telegram-intake-session.ts`: bounded session and evidence contracts for text, captions, photo references, documents, voice notes and location pins; 30-item and 16 KB limits; rolling 24-hour expiry; collision-safe idempotent evidence and explicit submission.
 - `src/lib/intelligence/telegram-intake-store.ts`: AppSetting-backed persistence with domain-separated HMAC identity keys, owner binding, compare-and-swap updates, expiry, retry safety and explicit cancellation.
 - Telegram webhook commands: `/intake`, `/intake-status`, `/intake-finish` and `/intake-cancel`; an active intake captures non-command messages and supported media in any order.
-- Unit tests cover provider-off behaviour, bounded input/output, invalid model output, provider failure, mixed-source facts, conflicting prices, mixed Telegram evidence, duplicate webhook deliveries, size limits, expiry and submission.
+- Unit tests cover provider-off behaviour, bounded input/output, invalid model output, provider failure, mixed-source facts, conflicting prices, Telegram message normalization, media reference integrity, duplicate webhook deliveries, byte/item limits, expiry and submission.
 
 ## Security and authority boundaries
 
