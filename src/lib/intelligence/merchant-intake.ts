@@ -8,7 +8,6 @@ import {
 } from './contracts'
 
 const MAX_FACTS = 250
-const MAX_FIELD_LENGTH = 160
 const MAX_FACT_ID_LENGTH = 100
 const MAX_TEXT_VALUE_LENGTH = 4000
 
@@ -32,6 +31,7 @@ export function createMerchantIntakeDraft(input: {
   now?: Date
 }): MerchantIntakeDraft {
   if (!input.ownerId.trim() || input.ownerId.length > 160) throw new Error('A valid server-resolved owner is required.')
+  if (!['telegram', 'web', 'whatsapp', 'internal'].includes(input.channel)) throw new Error('An accepted intake channel is required.')
   const now = (input.now ?? new Date()).toISOString()
   return {
     contractVersion: INTELLIGENCE_CONTRACT_VERSION,
@@ -63,14 +63,22 @@ export function mergeMerchantIntakeFacts(
   if (incoming.length > MAX_FACTS || draft.facts.length + incoming.length > MAX_FACTS) {
     throw new Error('The merchant-intake fact limit has been reached.')
   }
-  if (incoming.some((fact) => !validFact(fact))) throw new Error('One or more intake facts are invalid.')
+  if (draft.facts.some((fact) => !validFact(fact)) || incoming.some((fact) => !validFact(fact))) {
+    throw new Error('One or more intake facts are invalid.')
+  }
 
   const facts = [...draft.facts]
-  const knownIds = new Set(facts.map((fact) => fact.id))
+  const knownById = new Map(facts.map((fact) => [fact.id, fact]))
   for (const fact of incoming) {
-    if (knownIds.has(fact.id)) continue
+    const existing = knownById.get(fact.id)
+    if (existing) {
+      if (existing.field !== fact.field || !sameValue(existing.value, fact.value) || existing.source !== fact.source) {
+        throw new Error('An intake evidence ID cannot be reused for different content.')
+      }
+      continue
+    }
     facts.push({ ...fact })
-    knownIds.add(fact.id)
+    knownById.set(fact.id, fact)
   }
 
   const byField = new Map<string, MerchantIntakeFact[]>()
