@@ -15,7 +15,8 @@ export function formatPrice(
   const amount = new Intl.NumberFormat('en', {
     maximumFractionDigits: def.zeroDecimal ? 0 : 2,
   }).format(price)
-  return unit ? `${def.symbol} ${amount} / ${unit}` : `${def.symbol} ${amount}`
+  const unitName = unit ? unitLabel(unit) : null
+  return unitName ? `${def.symbol} ${amount} / ${unitName}` : `${def.symbol} ${amount}`
 }
 
 export function formatQuantity(quantity: number | null | undefined, unit?: string | null): string | null {

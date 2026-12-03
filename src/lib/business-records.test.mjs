@@ -57,6 +57,7 @@ describe('product-specific selling and stock units', () => {
   })
   it('formats per-unit prices and quantities consistently', () => {
     expect(formatPrice(45000,'pair')).toBe('USh 45,000 / pair')
+    expect(formatPrice(25000,'square-metre')).toBe('USh 25,000 / square metre')
     expect(formatQuantity(1,'pair')).toBe('1 pair')
     expect(formatQuantity(4,'pair')).toBe('4 pairs')
     expect(formatQuantity(3,'square-metre')).toBe('3 square metres')
