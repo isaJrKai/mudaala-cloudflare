@@ -83,7 +83,7 @@ export function BusinessRecordsPanel() {
   const createProduct = useMutation({
     mutationFn: () => apiPost('/api/my/business-products', { name, sku: sku.trim() || null, unit, currency: 'UGX', sellingPrice: Number(price), costPrice: cost.trim() ? Number(cost) : null, openingStock: Number(opening), reorderLevel: Number(reorderLevel), trackInventory: track }),
     onSuccess: async () => { setName(''); setSku(''); setPrice(''); setCost(''); setOpening('0'); setReorderLevel('0'); setError(''); await refresh() },
-    onError: (e) => setError(e instanceof Error ? e.message : 'Could not save product'),
+    onError: (e) => setError(e instanceof Error ? e.message : 'Could not save stock item'),
   })
   const recordSale = useMutation({
     mutationFn: (idempotencyKey: string) => {
@@ -140,7 +140,7 @@ export function BusinessRecordsPanel() {
 
   return <section className="space-y-5" aria-labelledby="business-records-title">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-      <div><h2 id="business-records-title" className="text-xl font-semibold">Products, stock and sales</h2><p className="mt-1 text-sm text-muted-foreground">Keep records for sales made through Mudaala, WhatsApp, phone or in person.</p></div>
+      <div><h1 id="business-records-title" className="text-2xl font-semibold tracking-tight">Sales & stock</h1><p className="mt-1 text-sm text-muted-foreground">Keep records for sales made through Mudaala, WhatsApp, phone or in person.</p></div>
       <div className="flex flex-wrap gap-2">
         <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" href="/api/my/business-export?type=products"><Download className="size-4" aria-hidden /> Products CSV</a>
         <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" href="/api/my/business-export?type=sales"><Download className="size-4" aria-hidden /> Sales CSV</a>
@@ -193,19 +193,19 @@ export function BusinessRecordsPanel() {
     </Card>
 
     <div className="grid gap-4 xl:grid-cols-2">
-      <Card><CardHeader><CardTitle className="flex items-center gap-2"><PackagePlus className="size-5" aria-hidden /> Add a product</CardTitle></CardHeader><CardContent>
+      <Card><CardHeader><CardTitle className="flex items-center gap-2"><PackagePlus className="size-5" aria-hidden /> Add a stock item</CardTitle></CardHeader><CardContent>
         <form className="space-y-3" onSubmit={submitProduct}>
-          <div className="space-y-1.5"><Label htmlFor="business-product-name">Product name</Label><Input id="business-product-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="e.g. Blue school shirt" /></div>
+          <div className="space-y-1.5"><Label htmlFor="business-product-name">Stock item name</Label><Input id="business-product-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="e.g. Blue school shirt" /></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-sku">SKU (optional)</Label><Input id="business-product-sku" value={sku} onChange={(e) => setSku(e.target.value)} maxLength={60} /></div><div className="space-y-1.5"><Label htmlFor="business-product-unit">Unit</Label><Input id="business-product-unit" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={24} required /></div></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-price">Selling price (UGX)</Label><Input id="business-product-price" type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required /></div><div className="space-y-1.5"><Label htmlFor="business-product-cost">Cost per unit (optional)</Label><Input id="business-product-cost" type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Leave blank if unknown" /></div></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-opening">Opening stock quantity</Label><Input id="business-product-opening" type="number" min="0" step="0.001" value={opening} onChange={(e) => setOpening(e.target.value)} required /></div><div className="space-y-1.5"><Label htmlFor="business-product-reorder">Low-stock alert at or below</Label><Input id="business-product-reorder" type="number" min="0" step="0.001" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} required /><p className="text-xs text-muted-foreground">Enter 0 to turn the alert off.</p></div></div>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={track} onChange={(e) => setTrack(e.target.checked)} className="mt-1" /> Track stock and prevent recorded sales from taking stock below zero.</label>
-          <Button type="submit" disabled={createProduct.isPending} className="w-full"><PlusCircle className="mr-2 size-4" aria-hidden />{createProduct.isPending ? 'Saving product…' : 'Save product'}</Button>
+          <Button type="submit" disabled={createProduct.isPending} className="w-full"><PlusCircle className="mr-2 size-4" aria-hidden />{createProduct.isPending ? 'Saving product…' : 'Save stock item'}</Button>
         </form>
       </CardContent></Card>
 
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><ShoppingBag className="size-5" aria-hidden /> Record a sale</CardTitle></CardHeader><CardContent>
-        {active.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">Add a product first, then record a completed sale from any channel.</p> : <form className="space-y-3" onSubmit={submitSale}>
+        {active.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">Add a stock item first, then record a completed sale from any channel.</p> : <form className="space-y-3" onSubmit={submitSale}>
           <div className="space-y-1.5"><Label htmlFor="business-sale-product">Product</Label><select id="business-sale-product" value={selected?.id ?? ''} onChange={(e) => { setProductId(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name} - {ugx(p.sellingPrice)}</option>)}</select></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-sale-qty">Quantity sold</Label><Input id="business-sale-qty" type="number" min="0.001" step="0.001" value={saleQty} onChange={(e) => { setSaleQty(e.target.value); setSaleRequestKey('') }} required /></div><div className="space-y-1.5"><Label htmlFor="business-sale-price">Unit sale price (UGX)</Label><Input id="business-sale-price" type="number" min="0" step="0.01" value={salePrice} onChange={(e) => { setSalePrice(e.target.value); setSaleRequestKey('') }} placeholder={selected ? String(selected.sellingPrice) : ''} /></div></div>
           <div className="space-y-1.5"><Label htmlFor="business-sale-enquiry">Mudaala enquiry (optional)</Label><select id="business-sale-enquiry" value={saleEnquiryId} onChange={(e) => { setSaleEnquiryId(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">No linked enquiry · record as unattributed</option>{merchantEnquiries.map((item) => <option key={item.id} value={item.id}>{item.listing.title} · {new Date(item.lastMessageAt).toLocaleDateString()}</option>)}</select><p className="text-xs text-muted-foreground">Link the conversation that led to this sale. The payment channel is recorded separately.</p></div>
