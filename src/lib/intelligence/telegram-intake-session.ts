@@ -3,7 +3,7 @@ import type { IntakeSourceKind } from './contracts'
 export const TELEGRAM_INTAKE_SESSION_VERSION = 1 as const
 export const TELEGRAM_INTAKE_TTL_MS = 24 * 60 * 60 * 1000
 export const TELEGRAM_INTAKE_MAX_EVIDENCE = 30
-export const TELEGRAM_INTAKE_MAX_BYTES = 64 * 1024
+export const TELEGRAM_INTAKE_MAX_BYTES = 16 * 1024
 
 export type TelegramIntakeEvidenceKind = 'text' | 'photo' | 'document' | 'voice' | 'location'
 
