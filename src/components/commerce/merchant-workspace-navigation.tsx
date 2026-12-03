@@ -25,6 +25,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog'
 
 const BUSINESS_DESTINATIONS: Array<{
@@ -144,21 +145,21 @@ export function MerchantNavigationDrawer() {
 
   return (
     <div className="lg:hidden">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Open business navigation"
-        className="size-9 shrink-0 text-muted-foreground"
-        onClick={() => setOpen(true)}
-      >
-        <span className="sr-only">Open business navigation</span>
-        <Menu className="size-[18px]" aria-hidden />
-      </Button>
       <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Open business navigation"
+            className="size-9 shrink-0 text-muted-foreground"
+          >
+            <Menu className="size-[18px]" aria-hidden />
+          </Button>
+        </DialogTrigger>
         <DialogContent
           aria-describedby="merchant-navigation-description"
-          className="fixed inset-y-0 left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-[min(86vw,20rem)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-y-0 border-l-0 p-0"
+          className="fixed inset-y-0 left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-[min(86vw,20rem)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-y-0 border-l-0 p-0 pt-[env(safe-area-inset-top)]"
         >
           <DialogHeader className="shrink-0 border-b border-border/70 px-5 py-5 pr-14 text-left">
             <DialogTitle className="text-base">Business navigation</DialogTitle>
