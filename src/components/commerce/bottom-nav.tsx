@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Bookmark, Compass, LayoutDashboard, MessageSquare, Package, Plus, Settings, Store } from 'lucide-react'
+import { Bell, Bookmark, Compass, LayoutDashboard, MessageSquare, Package, Plus, Store } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession } from '@/hooks/use-session'
@@ -8,6 +8,7 @@ import { useBellShake } from '@/hooks/use-bell-shake'
 import { apiGet } from '@/lib/client'
 import { useQuery } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
+import { MerchantMoreMenu } from './merchant-more-menu'
 
 interface NavItem {
   name: ViewName
@@ -43,9 +44,8 @@ export function BottomNav() {
   const workspaceItems: NavItem[] = [
     { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
-    { name: 'publish', label: 'Add', icon: <Plus aria-hidden /> },
-    { name: view.name === 'enquiries' ? 'enquiries' : 'account', label: view.name === 'enquiries' ? 'Conversations' : 'Shop profile', icon: view.name === 'enquiries' ? <MessageSquare aria-hidden /> : <Store aria-hidden /> },
-    { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
+    { name: 'add', label: 'Add', icon: <Plus aria-hidden /> },
+    { name: 'enquiries', label: 'Conversations', icon: <MessageSquare aria-hidden /> },
   ]
 
   const items = workspace ? workspaceItems : publicItems
@@ -98,6 +98,7 @@ export function BottomNav() {
             </button>
           )
         })}
+        {workspace ? <MerchantMoreMenu variant="bottom" includeNotifications unreadNotifications={unread} /> : null}
       </div>
     </nav>
   )

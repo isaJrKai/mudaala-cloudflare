@@ -26,6 +26,7 @@ const FollowingView = lazy(() => import('./shop-follow').then((module) => ({ def
 
 // Business and programme screens were already split; keep those bundles isolated too.
 const BusinessDashboard = lazy(() => import('./business-dashboard').then((module) => ({ default: module.BusinessDashboard })))
+const BusinessRecordsPanel = lazy(() => import('./business-records-panel').then((module) => ({ default: module.BusinessRecordsPanel })))
 const MvpsView = lazy(() => import('./mvps-view').then((module) => ({ default: module.MvpsView })))
 const PartnershipsView = lazy(() => import('./partnerships-view').then((module) => ({ default: module.PartnershipsView })))
 const RetailerProgrammeView = lazy(() => import('./retailer-programme-view').then((module) => ({ default: module.RetailerProgrammeView })))
@@ -68,6 +69,8 @@ function CurrentViewContent() {
           <BusinessDashboard />
         </Suspense>
       )
+    case 'records':
+      return <Suspense fallback={<ViewLoading label="Loading sales and stock..." />}><BusinessRecordsPanel /></Suspense>
     case 'recently-added':
       return <Suspense fallback={<ViewLoading label="Loading recently added products..." />}><RecentlyAddedView county={view.id} /></Suspense>
     case 'listing':
@@ -83,6 +86,7 @@ function CurrentViewContent() {
     case 'basket':
       return <Suspense fallback={<ViewLoading label="Loading basket..." />}><BasketView /></Suspense>
     case 'publish':
+    case 'add':
       return <Suspense fallback={<ViewLoading label="Opening post form..." />}><PublishForm /></Suspense>
     case 'edit':
       return view.id ? <Suspense fallback={<ViewLoading label="Loading editor..." />}><EditListingForm id={view.id} /></Suspense> : <Suspense fallback={<ViewLoading />}><MyListings /></Suspense>

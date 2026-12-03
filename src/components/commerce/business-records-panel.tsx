@@ -2,12 +2,15 @@
 
 import { useMemo, useState, type FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, PackagePlus, PlusCircle, ShoppingBag, Warehouse } from 'lucide-react'
+import { ArrowLeft, Download, PackagePlus, PlusCircle, ShoppingBag, Warehouse } from 'lucide-react'
 import { apiGet, apiPost, apiPatch } from '@/lib/client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAppStore } from '@/lib/store'
+import { useSession } from '@/hooks/use-session'
+import { EmptyState } from './empty-state'
 
 type Product = { id: string; name: string; sku: string | null; unit: string; currency: string; sellingPrice: number; costPrice: number | null; stockOnHand: number; reorderLevel: number; trackInventory: boolean; archived: boolean }
 type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productName: string; quantity: number; unit: string; unitPrice: number }[] }
@@ -20,6 +23,8 @@ const ugx = (amount: number) => new Intl.NumberFormat('en-UG', { style: 'currenc
 
 export function BusinessRecordsPanel() {
   const qc = useQueryClient()
+  const { user, isLoading: sessionLoading } = useSession()
+  const { navigate, setAuthOpen } = useAppStore()
   const [name, setName] = useState('')
   const [sku, setSku] = useState('')
   const [unit, setUnit] = useState('piece')
@@ -44,9 +49,10 @@ export function BusinessRecordsPanel() {
   const [thresholdValue, setThresholdValue] = useState('0')
   const [error, setError] = useState('')
 
-  const productsQuery = useQuery({ queryKey: ['business-products'], queryFn: () => apiGet<{ products: Product[] }>('/api/my/business-products'), staleTime: 15000 })
+  const productsQuery = useQuery({ queryKey: ['business-products'], queryFn: () => apiGet<{ products: Product[] }>('/api/my/business-products'), enabled: Boolean(user), staleTime: 15000 })
   const salesQuery = useInfiniteQuery({
     queryKey: ['business-sales'],
+    enabled: Boolean(user),
     queryFn: ({ pageParam }) => apiGet<SalesPage>(`/api/my/sales?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -54,6 +60,7 @@ export function BusinessRecordsPanel() {
   })
   const unattributedSalesQuery = useInfiniteQuery({
     queryKey: ['business-unattributed-sales'],
+    enabled: Boolean(user),
     queryFn: ({ pageParam }) => apiGet<SalesPage>(`/api/my/sales?limit=100&unattributed=true${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -64,11 +71,11 @@ export function BusinessRecordsPanel() {
     queryFn: ({ pageParam }) => apiGet<StockHistoryPage>(`/api/my/business-products/${encodeURIComponent(stockHistoryProductId)}/stock?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    enabled: Boolean(stockHistoryProductId),
+    enabled: Boolean(user) && Boolean(stockHistoryProductId),
     staleTime: 15000,
   })
-  const enquiriesQuery = useQuery({ queryKey: ['business-enquiries'], queryFn: () => apiGet<{ enquiries: Enquiry[] }>('/api/enquiries'), staleTime: 15000 })
-  const analyticsQuery = useQuery({ queryKey: ['business-analytics'], queryFn: () => apiGet<BusinessAnalytics>('/api/my/business-analytics?period=30d'), staleTime: 30000 })
+  const enquiriesQuery = useQuery({ queryKey: ['business-enquiries'], queryFn: () => apiGet<{ enquiries: Enquiry[] }>('/api/enquiries'), enabled: Boolean(user), staleTime: 15000 })
+  const analyticsQuery = useQuery({ queryKey: ['business-analytics'], queryFn: () => apiGet<BusinessAnalytics>('/api/my/business-analytics?period=30d'), enabled: Boolean(user), staleTime: 30000 })
   const products = productsQuery.data?.products ?? []
   const active = useMemo(() => products.filter((p) => !p.archived), [products])
   const selected = active.find((p) => p.id === productId) ?? active[0]
@@ -83,11 +90,11 @@ export function BusinessRecordsPanel() {
   const createProduct = useMutation({
     mutationFn: () => apiPost('/api/my/business-products', { name, sku: sku.trim() || null, unit, currency: 'UGX', sellingPrice: Number(price), costPrice: cost.trim() ? Number(cost) : null, openingStock: Number(opening), reorderLevel: Number(reorderLevel), trackInventory: track }),
     onSuccess: async () => { setName(''); setSku(''); setPrice(''); setCost(''); setOpening('0'); setReorderLevel('0'); setError(''); await refresh() },
-    onError: (e) => setError(e instanceof Error ? e.message : 'Could not save product'),
+    onError: (e) => setError(e instanceof Error ? e.message : 'Could not save stock item'),
   })
   const recordSale = useMutation({
     mutationFn: (idempotencyKey: string) => {
-      if (!selected) throw new Error('Add a product before recording a sale')
+      if (!selected) throw new Error('Add a stock item before recording a sale')
       return apiPost('/api/my/sales', { idempotencyKey, channel, enquiryId: saleEnquiryId || null, items: [{ productId: selected.id, quantity: Number(saleQty), ...(salePrice.trim() ? { unitPrice: Number(salePrice) } : {}) }] })
     },
     onSuccess: async () => { setSaleQty('1'); setSalePrice(''); setSaleRequestKey(''); setSaleEnquiryId(''); setError(''); await refresh(); if (stockHistoryProductId) await qc.invalidateQueries({ queryKey: ['business-stock-history', stockHistoryProductId] }) },
@@ -138,11 +145,25 @@ export function BusinessRecordsPanel() {
   const unattributedSales = unattributedSalesQuery.data?.pages.flatMap((page) => page.sales) ?? []
   const stockMovements = stockHistoryQuery.data?.pages.flatMap((page) => page.movements) ?? []
 
+  if (sessionLoading) return <section className="p-4 text-sm text-muted-foreground" role="status">Checking your session...</section>
+  if (!user) return (
+    <EmptyState
+      title="Sign in to view Sales & stock"
+      description="Your sales and stock records are available after you sign in to your business."
+      action={<Button onClick={() => setAuthOpen(true)}>Sign in</Button>}
+    />
+  )
+
   return <section className="space-y-5" aria-labelledby="business-records-title">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-      <div><h2 id="business-records-title" className="text-xl font-semibold">Products, stock and sales</h2><p className="mt-1 text-sm text-muted-foreground">Keep records for sales made through Mudaala, WhatsApp, phone or in person.</p></div>
+      <div className="flex flex-col gap-2">
+        <Button type="button" variant="ghost" size="sm" className="-ml-2 w-fit" onClick={() => navigate({ name: 'business' })}>
+          <ArrowLeft className="mr-1 size-4" aria-hidden /> Back to Overview
+        </Button>
+        <div><h1 id="business-records-title" className="text-2xl font-semibold tracking-tight">Sales & stock</h1><p className="mt-1 text-sm text-muted-foreground">Keep records for sales made through Mudaala, WhatsApp, phone or in person.</p></div>
+      </div>
       <div className="flex flex-wrap gap-2">
-        <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" href="/api/my/business-export?type=products"><Download className="size-4" aria-hidden /> Products CSV</a>
+        <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" href="/api/my/business-export?type=products"><Download className="size-4" aria-hidden /> Stock items CSV</a>
         <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" href="/api/my/business-export?type=sales"><Download className="size-4" aria-hidden /> Sales CSV</a>
         <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" href="/api/my/business-export?type=stock"><Download className="size-4" aria-hidden /> Stock CSV</a>
       </div>
@@ -193,20 +214,20 @@ export function BusinessRecordsPanel() {
     </Card>
 
     <div className="grid gap-4 xl:grid-cols-2">
-      <Card><CardHeader><CardTitle className="flex items-center gap-2"><PackagePlus className="size-5" aria-hidden /> Add a product</CardTitle></CardHeader><CardContent>
+      <Card><CardHeader><CardTitle className="flex items-center gap-2"><PackagePlus className="size-5" aria-hidden /> Add a stock item</CardTitle></CardHeader><CardContent>
         <form className="space-y-3" onSubmit={submitProduct}>
-          <div className="space-y-1.5"><Label htmlFor="business-product-name">Product name</Label><Input id="business-product-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="e.g. Blue school shirt" /></div>
+          <div className="space-y-1.5"><Label htmlFor="business-product-name">Stock item name</Label><Input id="business-product-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="e.g. Blue school shirt" /></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-sku">SKU (optional)</Label><Input id="business-product-sku" value={sku} onChange={(e) => setSku(e.target.value)} maxLength={60} /></div><div className="space-y-1.5"><Label htmlFor="business-product-unit">Unit</Label><Input id="business-product-unit" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={24} required /></div></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-price">Selling price (UGX)</Label><Input id="business-product-price" type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required /></div><div className="space-y-1.5"><Label htmlFor="business-product-cost">Cost per unit (optional)</Label><Input id="business-product-cost" type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Leave blank if unknown" /></div></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-opening">Opening stock quantity</Label><Input id="business-product-opening" type="number" min="0" step="0.001" value={opening} onChange={(e) => setOpening(e.target.value)} required /></div><div className="space-y-1.5"><Label htmlFor="business-product-reorder">Low-stock alert at or below</Label><Input id="business-product-reorder" type="number" min="0" step="0.001" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} required /><p className="text-xs text-muted-foreground">Enter 0 to turn the alert off.</p></div></div>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={track} onChange={(e) => setTrack(e.target.checked)} className="mt-1" /> Track stock and prevent recorded sales from taking stock below zero.</label>
-          <Button type="submit" disabled={createProduct.isPending} className="w-full"><PlusCircle className="mr-2 size-4" aria-hidden />{createProduct.isPending ? 'Saving product…' : 'Save product'}</Button>
+          <Button type="submit" disabled={createProduct.isPending} className="w-full"><PlusCircle className="mr-2 size-4" aria-hidden />{createProduct.isPending ? 'Saving product…' : 'Save stock item'}</Button>
         </form>
       </CardContent></Card>
 
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><ShoppingBag className="size-5" aria-hidden /> Record a sale</CardTitle></CardHeader><CardContent>
-        {active.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">Add a product first, then record a completed sale from any channel.</p> : <form className="space-y-3" onSubmit={submitSale}>
-          <div className="space-y-1.5"><Label htmlFor="business-sale-product">Product</Label><select id="business-sale-product" value={selected?.id ?? ''} onChange={(e) => { setProductId(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name} - {ugx(p.sellingPrice)}</option>)}</select></div>
+        {active.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">Add a stock item first, then record a completed sale from any channel.</p> : <form className="space-y-3" onSubmit={submitSale}>
+          <div className="space-y-1.5"><Label htmlFor="business-sale-product">Stock item</Label><select id="business-sale-product" value={selected?.id ?? ''} onChange={(e) => { setProductId(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name} - {ugx(p.sellingPrice)}</option>)}</select></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-sale-qty">Quantity sold</Label><Input id="business-sale-qty" type="number" min="0.001" step="0.001" value={saleQty} onChange={(e) => { setSaleQty(e.target.value); setSaleRequestKey('') }} required /></div><div className="space-y-1.5"><Label htmlFor="business-sale-price">Unit sale price (UGX)</Label><Input id="business-sale-price" type="number" min="0" step="0.01" value={salePrice} onChange={(e) => { setSalePrice(e.target.value); setSaleRequestKey('') }} placeholder={selected ? String(selected.sellingPrice) : ''} /></div></div>
           <div className="space-y-1.5"><Label htmlFor="business-sale-enquiry">Mudaala enquiry (optional)</Label><select id="business-sale-enquiry" value={saleEnquiryId} onChange={(e) => { setSaleEnquiryId(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">No linked enquiry · record as unattributed</option>{merchantEnquiries.map((item) => <option key={item.id} value={item.id}>{item.listing.title} · {new Date(item.lastMessageAt).toLocaleDateString()}</option>)}</select><p className="text-xs text-muted-foreground">Link the conversation that led to this sale. The payment channel is recorded separately.</p></div>
           <div className="space-y-1.5"><Label htmlFor="business-sale-channel">How was the sale completed?</Label><select id="business-sale-channel" value={channel} onChange={(e) => { setChannel(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="IN_PERSON">In person / at the shop</option><option value="WHATSAPP">WhatsApp</option><option value="PHONE">Phone call</option><option value="OTHER">Other / not specified</option></select></div>
@@ -221,8 +242,8 @@ export function BusinessRecordsPanel() {
       {productsQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading products…</p> : active.length === 0 ? <p className="text-sm text-muted-foreground">Saved products and recorded stock appear here.</p> : <>
         <div className="divide-y">{active.map((p) => <div key={p.id} className="flex flex-wrap items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted-foreground">{p.sku ? 'SKU ' + p.sku + ' · ' : ''}{ugx(p.sellingPrice)} per {p.unit}{p.costPrice === null ? ' · Cost unknown' : ' · Cost ' + ugx(p.costPrice)}</p></div><div className="text-right"><p className="text-sm font-semibold tabular-nums">{p.trackInventory ? p.stockOnHand : 'Not tracked'}</p><p className="text-xs text-muted-foreground">{p.trackInventory ? p.unit : 'Inventory'}</p></div><Button variant="outline" size="sm" onClick={() => { setStockProductId(p.id); setStockRequestKey('') }}>Restock</Button><Button variant="outline" size="sm" onClick={() => setStockHistoryProductId((current) => current === p.id ? '' : p.id)}>History</Button><Button variant="outline" size="sm" onClick={() => { setThresholdProductId(p.id); setThresholdValue(String(p.reorderLevel)) }}>Alert level</Button><Button variant="ghost" size="sm" disabled={archive.isPending} onClick={() => archive.mutate(p.id)}>Archive</Button></div>)}</div>
         {stockHistoryProductId ? <div className="space-y-2 rounded-md border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Stock history · {active.find((p) => p.id === stockHistoryProductId)?.name ?? 'Product'}</p><Button type="button" size="sm" variant="ghost" onClick={() => setStockHistoryProductId('')}>Close</Button></div>{stockHistoryQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading stock history…</p> : stockHistoryQuery.isError ? <p className="text-sm text-muted-foreground">Stock history could not be loaded. <Button type="button" size="sm" variant="link" onClick={() => void stockHistoryQuery.refetch()}>Retry</Button></p> : stockMovements.length === 0 ? <p className="text-sm text-muted-foreground">No stock movements recorded yet.</p> : <div className="divide-y">{stockMovements.map((movement) => <div key={movement.id} className="flex flex-wrap items-start justify-between gap-2 py-2"><div><p className="text-sm font-medium">{movement.type.replace('_', ' ').toLowerCase()}</p><p className="text-xs text-muted-foreground">{movement.note || 'No note'} · {new Date(movement.createdAt).toLocaleString()}</p></div><p className="text-sm font-semibold tabular-nums">{movement.quantityDelta > 0 ? '+' : ''}{movement.quantityDelta}</p></div>)}</div>}{stockHistoryQuery.hasNextPage ? <Button type="button" size="sm" variant="outline" onClick={() => void stockHistoryQuery.fetchNextPage()} disabled={stockHistoryQuery.isFetchingNextPage}>{stockHistoryQuery.isFetchingNextPage ? 'Loading…' : 'Load older stock movements'}</Button> : null}</div> : null}
-        {thresholdProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_180px_auto]" onSubmit={(e) => { e.preventDefault(); updateThreshold.mutate() }}><div className="space-y-1.5"><Label htmlFor="business-threshold-product">Product</Label><select id="business-threshold-product" value={thresholdProductId} onChange={(e) => { setThresholdProductId(e.target.value); setThresholdValue(String(active.find((p) => p.id === e.target.value)?.reorderLevel ?? 0)) }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><div className="space-y-1.5"><Label htmlFor="business-threshold-value">Alert when stock is at or below</Label><Input id="business-threshold-value" type="number" min="0" step="0.001" value={thresholdValue} onChange={(e) => setThresholdValue(e.target.value)} required /></div><div className="flex items-end gap-2"><Button type="submit" disabled={updateThreshold.isPending}>{updateThreshold.isPending ? 'Saving…' : 'Save alert'}</Button><Button type="button" variant="ghost" onClick={() => setThresholdProductId('')}>Cancel</Button></div></form> : null}
-        {stockProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_150px_minmax(0,1fr)_auto]" onSubmit={submitStock}><div className="space-y-1.5"><Label htmlFor="business-restock-product">Product</Label><select id="business-restock-product" value={stockProductId} onChange={(e) => { setStockProductId(e.target.value); setStockRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><div className="space-y-1.5"><Label htmlFor="business-restock-qty">Quantity added</Label><Input id="business-restock-qty" type="number" min="0.001" step="0.001" value={stockQty} onChange={(e) => { setStockQty(e.target.value); setStockRequestKey('') }} required /></div><div className="space-y-1.5"><Label htmlFor="business-restock-note">Note (optional)</Label><Input id="business-restock-note" value={stockNote} onChange={(e) => { setStockNote(e.target.value); setStockRequestKey('') }} maxLength={300} /></div><div className="flex items-end gap-2"><Button type="submit" disabled={restock.isPending}>{restock.isPending ? 'Saving…' : 'Save stock'}</Button><Button type="button" variant="ghost" onClick={() => { setStockProductId(''); setStockRequestKey('') }}>Cancel</Button></div></form> : null}
+        {thresholdProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_180px_auto]" onSubmit={(e) => { e.preventDefault(); updateThreshold.mutate() }}><div className="space-y-1.5"><Label htmlFor="business-threshold-product">Stock item</Label><select id="business-threshold-product" value={thresholdProductId} onChange={(e) => { setThresholdProductId(e.target.value); setThresholdValue(String(active.find((p) => p.id === e.target.value)?.reorderLevel ?? 0)) }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><div className="space-y-1.5"><Label htmlFor="business-threshold-value">Alert when stock is at or below</Label><Input id="business-threshold-value" type="number" min="0" step="0.001" value={thresholdValue} onChange={(e) => setThresholdValue(e.target.value)} required /></div><div className="flex items-end gap-2"><Button type="submit" disabled={updateThreshold.isPending}>{updateThreshold.isPending ? 'Saving…' : 'Save alert'}</Button><Button type="button" variant="ghost" onClick={() => setThresholdProductId('')}>Cancel</Button></div></form> : null}
+        {stockProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_150px_minmax(0,1fr)_auto]" onSubmit={submitStock}><div className="space-y-1.5"><Label htmlFor="business-restock-product">Stock item</Label><select id="business-restock-product" value={stockProductId} onChange={(e) => { setStockProductId(e.target.value); setStockRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><div className="space-y-1.5"><Label htmlFor="business-restock-qty">Quantity added</Label><Input id="business-restock-qty" type="number" min="0.001" step="0.001" value={stockQty} onChange={(e) => { setStockQty(e.target.value); setStockRequestKey('') }} required /></div><div className="space-y-1.5"><Label htmlFor="business-restock-note">Note (optional)</Label><Input id="business-restock-note" value={stockNote} onChange={(e) => { setStockNote(e.target.value); setStockRequestKey('') }} maxLength={300} /></div><div className="flex items-end gap-2"><Button type="submit" disabled={restock.isPending}>{restock.isPending ? 'Saving…' : 'Save stock'}</Button><Button type="button" variant="ghost" onClick={() => { setStockProductId(''); setStockRequestKey('') }}>Cancel</Button></div></form> : null}
       </>}
     </CardContent></Card>
 

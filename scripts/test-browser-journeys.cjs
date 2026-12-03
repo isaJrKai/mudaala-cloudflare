@@ -1162,13 +1162,13 @@ async function verifyProductCollections(browser) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    // Product collections live inside the same progressive-disclosure
-    // section as analytics; open it before testing the collection workflow.
-    const moreTools = page.getByRole('button', { name: /More business tools/i });
-    await moreTools.waitFor({ state: 'visible', timeout });
-    if (await moreTools.getAttribute('aria-expanded') !== 'true') {
-      await moreTools.click();
-    }
+    // Collections are managed with the products they organise, not on
+    // My Business. Use the real mobile workspace navigation and open the
+    // product-page disclosure before verifying the existing collection flow.
+    await page.getByRole('button', { name: 'Products', exact: true }).click();
+    const collectionsDisclosure = page.locator('summary').filter({ hasText: 'Organise products into collections' });
+    await collectionsDisclosure.waitFor({ state: 'visible', timeout });
+    await collectionsDisclosure.click();
     try {
       await page.getByRole('heading', { name: 'Product collections', exact: true }).waitFor({ state: 'visible', timeout });
     } catch (error) {
@@ -1178,7 +1178,7 @@ async function verifyProductCollections(browser) {
         bodyText: document.body.innerText.slice(0, 2500),
         dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((element) => (element.textContent || '').trim().slice(0, 250)),
       }));
-      throw new Error('My Business collection dashboard did not render: ' + JSON.stringify(diagnostic) + '; original: ' + String(error));
+      throw new Error('Products collection manager did not render: ' + JSON.stringify(diagnostic) + '; original: ' + String(error));
     }
 
     const collectionTitle = 'Browser collection ' + Date.now();
