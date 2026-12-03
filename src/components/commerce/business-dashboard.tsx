@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowRight,
@@ -12,7 +13,7 @@ import {
   ChevronDown,
   Store,
   TrendingUp,
-  Handshake,
+  Palette,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { apiGet, apiPost, type BusinessProfileT, type Listing } from '@/lib/client'
@@ -51,6 +52,7 @@ function MetricCard({
 }
 
 export function BusinessDashboard() {
+  const router = useRouter()
   const { user, isLoading: sessionLoading } = useSession()
   const { navigate, setAuthOpen } = useAppStore()
   const userId = user?.id
@@ -165,8 +167,8 @@ export function BusinessDashboard() {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'partnerships' })}>
-            <Handshake className="mr-2 size-4" aria-hidden /> Sell Wholesale
+          <Button variant="outline" className="h-10" onClick={() => router.push('/seller/showrooms')}>
+            <Palette className="mr-2 size-4" aria-hidden /> Design showroom
           </Button>
           <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'enquiries' })}>
             Enquiries
