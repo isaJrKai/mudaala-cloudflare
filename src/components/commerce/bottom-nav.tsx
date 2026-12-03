@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Bookmark, Compass, LayoutDashboard, MessageSquare, Package, Plus } from 'lucide-react'
+import { Bell, Bookmark, Compass, LayoutDashboard, MessageSquare, Package, Plus, Store } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession } from '@/hooks/use-session'
@@ -98,7 +98,7 @@ export function BottomNav() {
             </button>
           )
         })}
-        {workspace ? <MerchantMoreMenu variant="bottom" includeNotifications /> : null}
+        {workspace ? <MerchantMoreMenu variant="bottom" includeNotifications unreadNotifications={unread} /> : null}
       </div>
     </nav>
   )
