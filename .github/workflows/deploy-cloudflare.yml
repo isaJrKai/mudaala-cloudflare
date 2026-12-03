@@ -1,6 +1,7 @@
 name: Deploy Mudaala to Cloudflare Workers
 
 # Explicit release trigger: keep the production deploy workflow eligible for workflow_dispatch and main pushes.
+# Release note: PR #490 moves Design showroom into Shop profile and adds Sell Wholesale to primary seller navigation.
 
 on:
   push:
