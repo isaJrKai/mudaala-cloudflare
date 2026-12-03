@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, Check, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, LayoutDashboard } from 'lucide-react'
+import { BadgeCheck, Check, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, LayoutDashboard, PanelsTopLeft, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -515,6 +515,11 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         <div>
           <h3 id="shop-appearance-heading" className="text-sm font-semibold">Appearance</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">Use a recognisable shop image and a wider cover photo.</p>
+          <a href="/seller/showrooms" className="inline-flex min-h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-secondary">
+            <PanelsTopLeft className="size-4 text-primary" aria-hidden />
+            Design showroom
+            <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden />
+          </a>
         </div>
         <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <div className="min-w-0 rounded-lg border bg-secondary/30 p-3">
