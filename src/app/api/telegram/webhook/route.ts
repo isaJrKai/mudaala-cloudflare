@@ -17,14 +17,30 @@ import { importTelegramProductPhoto } from '@/lib/telegram-product-photo'
 import { chooseStorage, S3Storage } from '@/lib/storage'
 import { taxonomyAncestors } from '@/lib/product-taxonomy'
 import { parseTelegramAttributes, resolveTelegramTaxonomyPath } from '@/lib/telegram-product-details'
+import {
+  appendTelegramIntakeSessionEvidence,
+  cancelTelegramIntakeSession,
+  getTelegramIntakeSession,
+  startTelegramIntakeSession,
+  submitTelegramIntakeSessionForReview,
+  telegramIntakeSessionKey,
+  cleanupExpiredTelegramIntakeSessions,
+} from '@/lib/intelligence/telegram-intake-store'
+import { telegramIntakeSummary } from '@/lib/intelligence/telegram-intake-session'
+import { telegramIntakeEvidenceFromMessage } from '@/lib/intelligence/telegram-intake-message'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 type TelegramMessage = {
+  message_id?: number
+  date?: number
   text?: string
   caption?: string
-  photo?: Array<{ file_id?: string; file_size?: number; width?: number; height?: number }>
+  photo?: Array<{ file_id?: string; file_unique_id?: string; file_size?: number; width?: number; height?: number }>
+  document?: { file_id?: string; file_unique_id?: string; file_name?: string; mime_type?: string; file_size?: number }
+  voice?: { file_id?: string; file_unique_id?: string; mime_type?: string; file_size?: number }
+  location?: { latitude?: number; longitude?: number }
   chat?: { id?: number; type?: string }
   from?: { id?: number }
 }
@@ -161,6 +177,10 @@ async function setBotCommands(): Promise<void> {
         { command: 'start', description: 'Start using Mudaala' },
         { command: 'menu', description: 'Show merchant actions and help' },
         { command: 'post', description: 'Post a product using a photo' },
+        { command: 'intake', description: 'Collect shop information and product materials' },
+        { command: 'intake-finish', description: 'Submit collected shop information for review' },
+        { command: 'intake-status', description: 'Check your current information intake' },
+        { command: 'intake-cancel', description: 'Cancel your current information intake' },
         { command: 'products', description: 'View your active products' },
         { command: 'collections', description: 'View your shop collections' },
         { command: 'enquiries', description: 'View customer enquiries' },
@@ -263,6 +283,7 @@ async function cleanupTelegramRecords(): Promise<void> {
       }
     }
   }
+  await cleanupExpiredTelegramIntakeSessions(100)
   const staleConversations = await db.appSetting.findMany({
     where: { key: { startsWith: 'telegram:conversation:' }, updatedAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } },
     select: { key: true },
@@ -281,6 +302,7 @@ const shopKeyboard = {
     [{ text: 'Post a product', callback_data: 'menu:post' }, { text: 'My products', callback_data: 'menu:products' }],
     [{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }, { text: 'Collections', callback_data: 'menu:collections' }],
     [{ text: 'My shop link', callback_data: 'menu:shoplink' }, { text: 'Find products', callback_data: 'menu:search' }],
+    [{ text: 'Prepare shop information', callback_data: 'menu:intake' }],
     [{ text: 'Browse Mudaala', url: 'https://mudaala.store/#/browse' }],
     [{ text: 'Send feedback', callback_data: 'menu:feedback' }, { text: 'Help & instructions', callback_data: 'menu:help' }],
     [{ text: 'Open My Shop', web_app: { url: 'https://mudaala.store/telegram' } }],
@@ -566,6 +588,35 @@ async function startListingEnquiry(chatId: number, telegramUserId: number, rawTo
     { inline_keyboard: [[{ text: 'Confirm enquiry', callback_data: 'enq:' + rawToken }], [{ text: 'Cancel', callback_data: 'enq-cancel' }]] })
 }
 
+async function handleTelegramIntakeCallback(query: TelegramCallbackQuery): Promise<void> {
+  const callbackId = query.id
+  const chatId = query.message?.chat?.id
+  const telegramUserId = query.from?.id
+  const data = query.data || ''
+  if (!callbackId) return
+  if (!chatId || !telegramUserId || query.message?.chat?.type !== 'private' || chatId !== telegramUserId) {
+    await answerCallbackQuery(callbackId, 'Open this intake from your own private chat with Mudaala.')
+    return
+  }
+  const ownerId = await linkedMudaalaUserId(telegramUserId)
+  if (!ownerId) { await answerCallbackQuery(callbackId, 'Connect your Mudaala account first.'); return }
+  if (data === 'intake:cancel') {
+    const cancelled = await cancelTelegramIntakeSession(telegramUserId)
+    await answerCallbackQuery(callbackId, cancelled ? 'Intake cancelled.' : 'No active intake.')
+    await sendMessage(chatId, cancelled ? 'Your temporary intake material has been discarded.' : 'There is no active information intake.')
+    return
+  }
+  if (data === 'intake:finish') {
+    const session = await submitTelegramIntakeSessionForReview(telegramUserId, ownerId)
+    if (!session) { await answerCallbackQuery(callbackId, 'No active intake.'); return }
+    const summary = telegramIntakeSummary(session)
+    await answerCallbackQuery(callbackId, 'Information collected.')
+    await sendMessage(chatId, 'Your information has been saved as a submitted intake draft. ' + summary.total + ' items received. Nothing has been published or changed in your shop; automated extraction is not enabled yet.')
+    return
+  }
+  await answerCallbackQuery(callbackId, 'This intake action is not available.')
+}
+
 async function confirmListingEnquiry(query: TelegramCallbackQuery): Promise<void> {
   const callbackId = query.id
   const chatId = query.message?.chat?.id
@@ -712,6 +763,17 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
   const feedbackStateKey = 'telegram:feedback-state:' + identitySuffix
   const replyStateKey = 'telegram:reply-state:' + identitySuffix
   const searchStateKey = 'telegram:search-state:' + identitySuffix
+  if (action === 'intake') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account with /link CODE before starting an information intake.'); return }
+    const started = await startTelegramIntakeSession(telegramUserId, ownerId)
+    if (started.session.status === 'submitted') {
+      await sendMessage(chatId, 'Your previous information intake is saved as a submitted draft and retained temporarily. It has not been processed or published. To discard it and start a new intake, use /intake-cancel, then /intake.')
+      return
+    }
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Text, file references and location pins are retained temporarily for up to 24 hours after your last item. Do not send passwords or sensitive identity documents. Use /intake-finish when done or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+    return
+  }
   if (action === 'home') {
     await db.appSetting.deleteMany({ where: { key: { in: [feedbackStateKey, replyStateKey, searchStateKey] } } })
     await sendMainMenu(chatId)
@@ -833,6 +895,7 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     await sendMessage(chatId,
       'Mudaala Merchant Assistant\n\n' +
       'Post a product: tap Post a product, send a clear product photo, then enter its name and price\n' +
+      'Prepare shop information: send shop details, photos, documents, voice notes and location pins in any order with /intake; finish with /intake-finish\n' +
       'My products: open your active listings\n' +
       'Customer enquiries: choose an enquiry, read the conversation and tap Reply to customer\n' +
       'Collections: open a collection and browse its active products\n' +
@@ -879,7 +942,78 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   const chatId = message.chat?.id
   const telegramUserId = message.from?.id
   const text = (message.text || message.caption || '').trim()
-  if (!chatId || !telegramUserId || (!text && !message.photo?.length) || message.chat?.type !== 'private') return
+  if (!chatId || !telegramUserId || (!text && !message.photo?.length && !message.document && !message.voice && !message.location) || message.chat?.type !== 'private') return
+
+  const intakeCommand = text.split(/\s+/, 1)[0]?.split('@')[0]?.toLowerCase()
+  if (intakeCommand === '/intake' || intakeCommand === '/onboard') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) {
+      await sendMessage(chatId, 'Before I can attach business information to a Mudaala account, connect your account securely with /link CODE. You can create your account on https://mudaala.store. Never send passwords or one-time codes except the short-lived link code generated inside your Mudaala account.')
+      return
+    }
+    const started = await startTelegramIntakeSession(telegramUserId, ownerId)
+    if (started.session.status === 'submitted') {
+      await sendMessage(chatId, 'Your previous information intake has already been submitted and is retained temporarily for the next review step. It has not been processed or published. To discard it and start a new intake, use /intake-cancel, then /intake.')
+      return
+    }
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. I will keep the material together for review. You can send several messages.\n\nThis stage only collects your material; it does not change your shop, publish products or create an account. Text, file references and location pins are retained temporarily for up to 24 hours after your last item. Do not send passwords or sensitive identity documents. Use /intake-status to check progress, /intake-finish when you are done, or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+    return
+  }
+  if (intakeCommand === '/intake-cancel') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account first with /link CODE.'); return }
+    const cancelled = await cancelTelegramIntakeSession(telegramUserId)
+    await sendMessage(chatId, cancelled ? 'Your information intake has been cancelled and its temporary Telegram references have been discarded.' : 'There is no active information intake to cancel.')
+    return
+  }
+  if (intakeCommand === '/intake-status') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account first with /link CODE.'); return }
+    const session = await getTelegramIntakeSession(telegramUserId, ownerId)
+    if (!session) { await sendMessage(chatId, 'You do not have an active information intake. Start one with /intake.'); return }
+    const summary = telegramIntakeSummary(session)
+    await sendMessage(chatId, 'Information intake status: ' + session.status + '\n\n' + summary.total + ' items collected: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.' + (session.status === 'collecting' ? '\n\nContinue sending material or use /intake-finish.' : '\n\nThis intake is saved as a submitted draft; it has not been processed yet.'))
+    return
+  }
+  if (intakeCommand === '/intake-finish') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account first with /link CODE.'); return }
+    const session = await submitTelegramIntakeSessionForReview(telegramUserId, ownerId)
+    if (!session) { await sendMessage(chatId, 'There is no intake material to submit yet. Send shop details, a photo or another item first, or use /intake-cancel.'); return }
+    const summary = telegramIntakeSummary(session)
+    await sendMessage(chatId, 'Your information has been saved as a submitted intake draft.\n\n' + summary.total + ' items received: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.\n\nNothing has been published or changed in your shop. Automated extraction and product matching are not enabled yet. Your materials are retained temporarily for up to 24 hours from the last update.')
+    return
+  }
+
+  const linkedIntakeOwner = await linkedMudaalaUserId(telegramUserId)
+  if (linkedIntakeOwner) {
+    const activeIntake = await getTelegramIntakeSession(telegramUserId, linkedIntakeOwner)
+    if (activeIntake?.status === 'collecting') {
+      if (intakeCommand === '/post' || text.toLowerCase() === 'post a product') {
+        await sendMessage(chatId, 'Your information intake is still active. Finish it with /intake-finish or cancel it with /intake-cancel before starting a separate product post.')
+        return
+      }
+      const evidence = text.startsWith('/') ? null : telegramIntakeEvidenceFromMessage(message)
+      if (evidence) {
+        let saved: Awaited<ReturnType<typeof appendTelegramIntakeSessionEvidence>>
+        try {
+          saved = await appendTelegramIntakeSessionEvidence({ telegramUserId, ownerId: linkedIntakeOwner, evidence })
+        } catch {
+          await sendMessage(chatId, 'This intake has reached its safe storage limit or could not save that item. Finish the current intake with /intake-finish, or cancel it with /intake-cancel before starting another.')
+          return
+        }
+        if (!saved) {
+          await sendMessage(chatId, 'Your intake is no longer accepting items. It may have expired or already been submitted. Check /intake-status, or use /intake-cancel before starting a new one.')
+          return
+        }
+        const summary = telegramIntakeSummary(saved.session)
+        await sendMessage(chatId, saved.added
+          ? 'Added to your information intake. ' + summary.total + ' items collected so far. Send more material in any order, or use /intake-finish when you are done.'
+          : 'I already received that Telegram message, so I did not add it twice. Use /intake-status to see your collected material.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+        return
+      }
+    }
+  }
 
   const identitySuffix = createHash('sha256').update(String(telegramUserId)).digest('hex')
   const replyStateKey = 'telegram:reply-state:' + identitySuffix
@@ -1332,7 +1466,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       if (reverse?.value === mappingKey) {
         await tx.appSetting.delete({ where: { key: reverseKey } })
       }
-      await tx.appSetting.deleteMany({ where: { key: { in: [mappingKey, telegramChatKey(telegramUserId), telegramBuyerChatKey(telegramUserId)] } } })
+      await tx.appSetting.deleteMany({ where: { key: { in: [mappingKey, telegramChatKey(telegramUserId), telegramBuyerChatKey(telegramUserId), telegramIntakeSessionKey(telegramUserId)] } } })
       const merchantKey = 'telegram:merchant:' + linkedUserId
       const merchantRecord = await tx.appSetting.findUnique({ where: { key: merchantKey } })
       if (merchantRecord) {
@@ -1845,6 +1979,7 @@ export async function POST(request: Request) {
       }
       if (update.callback_query) {
         if ((update.callback_query.data || '').startsWith('menu:')) await handleMenuCallback(update.callback_query)
+        else if ((update.callback_query.data || '').startsWith('intake:')) await handleTelegramIntakeCallback(update.callback_query)
         else await confirmListingEnquiry(update.callback_query)
       } else if (update.message) await handleMessage(update.message)
       return jsonOk({ ok: true })
