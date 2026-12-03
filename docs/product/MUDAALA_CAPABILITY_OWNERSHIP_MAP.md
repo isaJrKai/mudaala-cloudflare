@@ -68,28 +68,37 @@ The buyer's Explore navigation remains distinct from the merchant workspace.
 
 ### Merchant desktop workspace
 
-Primary destinations:
+The desktop side panel shows the working destinations directly:
+
 1. Overview
 2. Products
 3. Conversations
-4. Sell Wholesale
+4. Sales & stock
+5. Sell Wholesale
+6. MVP programme
 
-The primary Add a product action remains available. On mobile, the merchant Add entry opens the same existing PublishForm through a workspace-aware route; it is not a second publishing workflow. Lower-frequency destinations (Sales & stock, MVP programme, Shop profile and Settings) belong under **More**. Notifications remain in the shared notification centre (desktop bell; mobile More entry).
+A clearly separated Shop section shows:
+- Shop Profile
+- Settings
+
+The Add a product action remains a prominent, separate action at the bottom of the side panel. Notifications remain available from the header bell. Do not hide business capabilities behind a More menu or secondary dropdown.
 
 ### Merchant mobile workspace
 
-Keep a stable five-position navigation:
+Keep the bottom navigation focused on the four most-used actions:
+
 1. Overview
 2. Products
 3. Add
 4. Conversations
-5. More
 
-The fourth destination must never change according to the current screen. More opens the same existing secondary capabilities without adding a sixth bottom-navigation item. The active More state should remain visible when a secondary workspace destination is open.
+A menu button in the header opens a left-side navigation drawer with the same six business destinations and the Shop Profile / Settings section. The drawer is a direct list, not a nested menu. The header notification bell remains visible on merchant workspace screens, with its unread count.
+
+The same destination names and active-state rules must be shared between desktop and mobile. The Conversations position in the bottom navigation must never change according to the current screen.
 
 ### Buyer navigation
 
-Keep Browse / Explore, Saved, Post, My Business (when signed in) and Alerts as the buyer-facing navigation. Do not expose merchant-only sections to shoppers.
+Keep Browse / Explore, Saved, Post, My Business (when signed in) and Alerts as the buyer-facing bottom navigation. Do not expose merchant-only sections to shoppers.
 
 ## 6. Screen responsibilities and boundaries
 

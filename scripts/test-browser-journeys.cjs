@@ -1162,10 +1162,30 @@ async function verifyProductCollections(browser) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    // Collections are managed with the products they organise, not on
-    // My Business. Use the real mobile workspace navigation and open the
-    // product-page disclosure before verifying the existing collection flow.
-    await page.getByRole('button', { name: 'Products', exact: true }).click();
+    // Merchant navigation stays direct: four frequent actions remain in
+    // the bottom bar, while the header drawer exposes every other destination.
+    const bottomNavigation = page.getByRole('navigation', { name: 'Business workspace navigation' });
+    await bottomNavigation.waitFor({ state: 'visible', timeout });
+    const bottomActions = await bottomNavigation.getByRole('button').count();
+    if (bottomActions !== 4) throw new Error('Merchant mobile bottom navigation should have exactly four actions; found ' + bottomActions);
+    const alertsButton = page.getByRole('button', { name: /Alerts/ });
+    await alertsButton.waitFor({ state: 'visible', timeout });
+    await alertsButton.click();
+    await bottomNavigation.waitFor({ state: 'visible', timeout });
+    await bottomNavigation.getByRole('button', { name: 'Overview', exact: true }).click();
+    const drawerTrigger = page.getByRole('button', { name: 'Open business navigation' });
+    await drawerTrigger.waitFor({ state: 'visible', timeout });
+    await drawerTrigger.click();
+    const navigationDrawer = page.getByRole('dialog', { name: 'Business navigation' });
+    await navigationDrawer.waitFor({ state: 'visible', timeout });
+    for (const destination of ['Sales & stock', 'Sell Wholesale', 'MVP programme', 'Shop Profile', 'Settings']) {
+      await navigationDrawer.getByRole('button', { name: destination, exact: true }).waitFor({ state: 'visible', timeout });
+    }
+    if (await navigationDrawer.getByRole('button', { name: 'More', exact: true }).count()) {
+      throw new Error('Merchant navigation must not contain a More destination');
+    }
+    await navigationDrawer.getByRole('button', { name: 'Products', exact: true }).click();
+    await navigationDrawer.waitFor({ state: 'hidden', timeout });
     const collectionsDisclosure = page.locator('summary').filter({ hasText: 'Organise products into collections' });
     await collectionsDisclosure.waitFor({ state: 'visible', timeout });
     await collectionsDisclosure.click();

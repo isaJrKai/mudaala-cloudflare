@@ -100,7 +100,7 @@ export function viewToHash(view: View): string {
     case 'saved':
       return '#/saved'
     case 'notifications':
-      return '#/notifications'
+      return view.id === 'merchant' ? '#/notifications/merchant' : '#/notifications'
     case 'account':
       return '#/account'
     case 'settings':
