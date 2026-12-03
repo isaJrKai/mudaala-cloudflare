@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   Megaphone,
+  Menu,
   MessageSquare,
   Package,
   Plus,
@@ -152,7 +153,7 @@ export function MerchantNavigationDrawer() {
         onClick={() => setOpen(true)}
       >
         <span className="sr-only">Open business navigation</span>
-        <span aria-hidden="true" className="text-lg leading-none">☰</span>
+        <Menu className="size-[18px]" aria-hidden />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
