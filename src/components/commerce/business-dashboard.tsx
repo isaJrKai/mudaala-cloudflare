@@ -300,7 +300,7 @@ export function BusinessDashboard() {
         >
           <span>
             <span className="block text-sm font-semibold">More business tools</span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">Wholesale tools, partner programmes and deeper business insights</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">Sales records, wholesale tools, partner programmes and deeper insights</span>
           </span>
           <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${moreToolsOpen ? 'rotate-180' : ''}`} aria-hidden />
         </button>
