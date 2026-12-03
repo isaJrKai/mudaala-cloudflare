@@ -14,6 +14,7 @@ export type ViewName =
   | 'member'
   | 'basket'
   | 'publish'
+  | 'add'
   | 'edit'
   | 'my-listings'
   | 'saved'
@@ -24,6 +25,7 @@ export type ViewName =
   | 'messages'
   | 'following'
   | 'business'
+  | 'records'
   | 'mvps'
   | 'partnerships'
   | 'retailer-programme'
@@ -89,6 +91,8 @@ export function viewToHash(view: View): string {
       return '#/basket'
     case 'publish':
       return '#/publish'
+    case 'add':
+      return '#/add'
     case 'edit':
       return view.id ? `#/edit/${view.id}` : '#/my-listings'
     case 'my-listings':
@@ -109,6 +113,8 @@ export function viewToHash(view: View): string {
       return '#/following'
     case 'business':
       return '#/business'
+    case 'records':
+      return '#/records'
     case 'mvps':
       return '#/mvps'
     case 'partnerships':
@@ -121,7 +127,7 @@ export function viewToHash(view: View): string {
 export function hashToView(hash: string): View {
   const parts = hash.replace(/^#\/?/, '').split('/')
   const [name, id] = parts
-  const valid: ViewName[] = ['home', 'browse', 'recently-added', 'listing', 'shop', 'member', 'basket', 'publish', 'edit', 'my-listings', 'saved', 'notifications', 'account', 'settings', 'enquiries', 'messages', 'following', 'business', 'mvps', 'partnerships', 'retailer-programme']
+  const valid: ViewName[] = ['home', 'browse', 'recently-added', 'listing', 'shop', 'member', 'basket', 'publish', 'add', 'edit', 'my-listings', 'saved', 'notifications', 'account', 'settings', 'enquiries', 'messages', 'following', 'business', 'records', 'mvps', 'partnerships', 'retailer-programme']
   if (valid.includes(name as ViewName)) {
     if ((name === 'listing' || name === 'edit' || name === 'shop' || name === 'member' || name === 'retailer-programme') && !id) return { name: 'browse' }
     if (name === 'recently-added' && id) {
