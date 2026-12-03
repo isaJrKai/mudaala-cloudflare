@@ -37,10 +37,12 @@ export function MerchantMoreMenu({
   variant,
   includeWholesale = true,
   includeNotifications = false,
+  unreadNotifications = 0,
 }: {
   variant: 'sidebar' | 'bottom'
   includeWholesale?: boolean
   includeNotifications?: boolean
+  unreadNotifications?: number
 }) {
   const { view, navigate } = useAppStore()
   const items = MENU_ITEMS.filter((item) =>
@@ -54,7 +56,7 @@ export function MerchantMoreMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="More business destinations"
+          aria-label={unreadNotifications > 0 ? `More business destinations, ${unreadNotifications} unread notifications` : "More business destinations"}
           aria-current={active ? 'page' : undefined}
           className={cn(
             variant === 'bottom'
@@ -71,6 +73,11 @@ export function MerchantMoreMenu({
             aria-hidden
           />
           <span>More</span>
+          {variant === 'bottom' && unreadNotifications > 0 ? (
+            <span aria-hidden="true" className="absolute right-[20%] top-1.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-semibold text-white">
+              {unreadNotifications > 9 ? '9+' : unreadNotifications}
+            </span>
+          ) : null}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
