@@ -1,14 +1,9 @@
 'use client'
 
-import { Bell, Bookmark, Compass, LayoutDashboard, MessageSquare, Package, Plus, Store } from 'lucide-react'
+import { Bookmark, Compass, Bell, LayoutDashboard, MessageSquare, Package, Plus, Store } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
-import { useSession } from '@/hooks/use-session'
-import { useBellShake } from '@/hooks/use-bell-shake'
-import { apiGet } from '@/lib/client'
-import { useQuery } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
-import { MerchantMoreMenu } from './merchant-more-menu'
 
 interface NavItem {
   name: ViewName
@@ -19,18 +14,6 @@ interface NavItem {
 
 export function BottomNav() {
   const { view, navigate } = useAppStore()
-  const { user } = useSession()
-
-  const notificationsQuery = useQuery({
-    queryKey: ['notifications', 'badge', user?.id],
-    enabled: Boolean(user),
-    queryFn: () => apiGet<{ notifications: unknown[]; unreadCount: number }>('/api/notifications'),
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
-  })
-  const unread = user ? (notificationsQuery.data?.unreadCount ?? 0) : 0
-  const bellRef = useBellShake(unread)
-
   const workspace = isMerchantWorkspaceView(view.name)
 
   const publicItems: NavItem[] = [
@@ -61,10 +44,10 @@ export function BottomNav() {
       aria-label={workspace ? 'Business workspace navigation' : 'Marketplace navigation'}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <div className="mx-auto grid max-w-xl grid-cols-5">
+      <div className={cn('mx-auto grid max-w-xl', workspace ? 'grid-cols-4' : 'grid-cols-5')}>
         {items.map((item) => {
           const active = isActive(item)
-          const isPost = item.name === 'publish'
+          const isAdd = item.name === 'publish' || item.name === 'add'
           return (
             <button
               key={item.name}
@@ -76,29 +59,19 @@ export function BottomNav() {
                 active ? 'text-primary' : 'text-muted-foreground',
               )}
             >
-              {isPost ? (
+              {isAdd ? (
                 <span className="mudaala-money-cta flex size-9 items-center justify-center rounded-xl">
                   <Plus className="size-5" aria-hidden />
                 </span>
               ) : (
                 <span className={cn('[&_svg]:size-[19px]', active && 'text-primary')}>
-                  {item.name === 'notifications' ? (
-                    <span ref={bellRef} className="relative inline-flex" style={{ transformOrigin: '50% 18%' }}>
-                      {item.icon}
-                    </span>
-                  ) : item.icon}
+                  {item.icon}
                 </span>
               )}
-              <span className={cn('max-w-full truncate', isPost && 'font-semibold')}>{item.label}</span>
-              {item.name === 'notifications' && unread > 0 ? (
-                <span className="absolute right-[20%] top-1.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-semibold text-white">
-                  {unread > 9 ? '9+' : unread}
-                </span>
-              ) : null}
+              <span className={cn('max-w-full truncate', isAdd && 'font-semibold')}>{item.label}</span>
             </button>
           )
         })}
-        {workspace ? <MerchantMoreMenu variant="bottom" includeNotifications unreadNotifications={unread} /> : null}
       </div>
     </nav>
   )
