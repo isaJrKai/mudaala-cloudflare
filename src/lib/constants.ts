@@ -211,7 +211,7 @@ export const UNIT_KEYS = UNITS.map((u) => u.key)
 // Put units that match the selected niche first. Other measures always remain
 // available, and the publish form still permits a custom unit.
 const UNIT_PRIORITY_BY_CATEGORY: Record<string,string[]> = {
-  'textiles-clothing':['pair','piece','set','pack','bale','roll','metre','yard'],
+  'textiles-clothing':['piece','pair','set','pack','bale','roll','metre','yard'],
   electronics:['piece','set','pair','pack','box','carton'],
   'beauty-personal-care':['bottle','jar','tube','sachet','pack','ml','litre','piece'],
   'prepared-food-drinks':['plate','piece','cup','glass','bottle','slice','pack','dozen','tray','batch'],
