@@ -1455,7 +1455,7 @@ async function verifyWholesalePartnerships(browser) {
       await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await retailerSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    await retailerPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByRole('heading', { name: 'Sell Wholesale', exact: true }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('button', { name: 'Find Suppliers', exact: true }).click();
     await retailerPage.getByRole('textbox', { name: 'Search suppliers by business, product or area' }).fill(listingTitle);
     const supplierCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
