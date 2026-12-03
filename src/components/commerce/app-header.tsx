@@ -131,7 +131,7 @@ export function AppHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
         {user && isMerchantWorkspaceView(view.name) ? <MerchantNavigationDrawer /> : null}
         <button type="button" onClick={() => navigate({ name: 'browse' })} className="flex shrink-0 items-center gap-1.5" aria-label="Mudaala home">
           <img src="/logo.svg" alt="Mudaala" width="142" height="44" className="h-9 w-auto object-contain" />
