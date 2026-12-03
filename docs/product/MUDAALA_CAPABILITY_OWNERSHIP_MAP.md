@@ -74,7 +74,7 @@ Primary destinations:
 3. Conversations
 4. Sell Wholesale
 
-The primary Add a product action remains available. Lower-frequency destinations (Sales & stock, MVP programme, Shop profile and Settings) belong under **More**. Notifications remain available through the shared notification control.
+The primary Add a product action remains available. On mobile, the merchant Add entry opens the same existing PublishForm through a workspace-aware route; it is not a second publishing workflow. Lower-frequency destinations (Sales & stock, MVP programme, Shop profile and Settings) belong under **More**. Notifications remain in the shared notification centre (desktop bell; mobile More entry).
 
 ### Merchant mobile workspace
 
