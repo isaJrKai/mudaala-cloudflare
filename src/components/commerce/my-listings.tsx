@@ -27,6 +27,7 @@ import { ListingListSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
 import { ErrorState } from './listings-browse'
 import { useState } from 'react'
+import { ProductCollectionsManager } from './product-collections-manager'
 
 // The owner's control panel for each listing: refresh, edit, fulfil, repost, delete.
 export function MyListings() {
@@ -115,7 +116,7 @@ export function MyListings() {
       <EmptyState
         title={copy.mySales.emptyTitle}
         description={copy.mySales.emptySub}
-        action={<Button className="mudaala-money-cta" onClick={() => navigate({ name: 'publish' })}>{copy.mySales.postFirst}</Button>}
+        action={<Button className="mudaala-money-cta" onClick={() => navigate({ name: 'add' })}>{copy.mySales.postFirst}</Button>}
       />
     )
   }
@@ -320,6 +321,15 @@ export function MyListings() {
           )
         })}
       </div>
+      <details className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+        <summary className="cursor-pointer px-4 py-4 text-sm font-semibold transition-colors hover:bg-secondary/40 sm:px-5">
+          Organise products into collections
+          <span className="ml-2 text-xs font-normal text-muted-foreground">Optional</span>
+        </summary>
+        <div className="border-t border-border/70 p-4 sm:p-5">
+          <ProductCollectionsManager />
+        </div>
+      </details>
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
