@@ -1168,7 +1168,11 @@ async function verifyProductCollections(browser) {
     await bottomNavigation.waitFor({ state: 'visible', timeout });
     const bottomActions = await bottomNavigation.getByRole('button').count();
     if (bottomActions !== 4) throw new Error('Merchant mobile bottom navigation should have exactly four actions; found ' + bottomActions);
-    await page.getByRole('button', { name: /Alerts/ }).waitFor({ state: 'visible', timeout });
+    const alertsButton = page.getByRole('button', { name: /Alerts/ });
+    await alertsButton.waitFor({ state: 'visible', timeout });
+    await alertsButton.click();
+    await bottomNavigation.waitFor({ state: 'visible', timeout });
+    await bottomNavigation.getByRole('button', { name: 'Overview', exact: true }).click();
     const drawerTrigger = page.getByRole('button', { name: 'Open business navigation' });
     await drawerTrigger.waitFor({ state: 'visible', timeout });
     await drawerTrigger.click();
