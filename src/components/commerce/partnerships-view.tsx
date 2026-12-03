@@ -297,15 +297,15 @@ export function PartnershipsView() {
       <header className="flex flex-col gap-3 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Commerce relationships</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Partnerships</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Build and manage your retailer network, agree on commercial access and grow beyond your immediate reach.</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Sell Wholesale</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Supply other businesses, manage retailer relationships and find suppliers for the stock your business needs.</p>
         </div>
         {user ? <div className="flex gap-2">
           <Button variant="outline" onClick={() => navigate({ name: 'mvps' })}>Manage MVPs</Button>
         </div> : null}
       </header>
 
-      <nav aria-label="Partnership work areas" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <nav aria-label="Wholesale work areas" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {([
           ...(!programmeAccessDenied ? [
             ['programme', 'Supply to retailers'],

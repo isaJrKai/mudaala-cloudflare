@@ -1435,17 +1435,17 @@ async function verifyWholesalePartnerships(browser) {
       throw new Error('Supplier directory returned the wrong business name. Expected "' + supplierName + '", received "' + (directorySupplier.supplier?.name ?? 'null') + '".');
     }
 
-    // The supplier sees and manages the programme in the existing Partnerships workspace.
+    // The supplier sees and manages the programme in the Sell Wholesale workspace.
     await supplierPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
     // Supplier-only profiles must not be prompted to build a consumer shop.
     const supplierSetupDialog = supplierPage.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    await supplierPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    await supplierPage.getByRole('heading', { name: 'Sell Wholesale', exact: true }).waitFor({ state: 'visible', timeout });
     if (await supplierSetupDialog.isVisible().catch(() => false)) {
       throw new Error('Supplier-only account was shown the retail shop setup prompt');
     }
     await supplierPage.getByRole('heading', { name: 'Supply to retailers', exact: true }).waitFor({ state: 'visible', timeout });
     const supplierProgrammeTitle = await supplierPage.locator('#wholesale-title').inputValue();
-    if (supplierProgrammeTitle !== programmeTitle) throw new Error('Supplier programme title did not load in the Partnerships editor');
+    if (supplierProgrammeTitle !== programmeTitle) throw new Error('Supplier programme title did not load in the Sell Wholesale editor');
 
     // A retailer discovers the supplier's published offer and applies through the public UI.
     await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -1455,7 +1455,7 @@ async function verifyWholesalePartnerships(browser) {
       await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await retailerSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    await retailerPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByRole('heading', { name: 'Sell Wholesale', exact: true }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('button', { name: 'Find Suppliers', exact: true }).click();
     await retailerPage.getByRole('textbox', { name: 'Search suppliers by business, product or area' }).fill(listingTitle);
     const supplierCard = retailerPage.locator('article').filter({ hasText: programmeTitle });

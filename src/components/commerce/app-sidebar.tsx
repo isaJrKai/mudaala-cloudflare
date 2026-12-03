@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, PanelsTopLeft, Handshake, LifeBuoy, Megaphone } from 'lucide-react'
+import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, Handshake, LifeBuoy, Megaphone } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
@@ -27,7 +27,6 @@ export function AppSidebar() {
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
     { name: 'account', label: 'Shop profile', icon: <Store aria-hidden /> },
     { name: 'enquiries', label: 'Conversations', icon: <MessageSquare aria-hidden /> },
-    { name: 'partnerships', label: 'Partnerships', icon: <Handshake aria-hidden /> },
     { name: 'mvps', label: 'MVP programme', icon: <Megaphone aria-hidden /> },
     { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
   ]
@@ -65,14 +64,20 @@ export function AppSidebar() {
             </button>
           )
         })}
-        <a
-          href="/seller/showrooms"
-          className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground/75 transition-colors hover:bg-secondary hover:text-foreground"
+        <button
+          type="button"
+          onClick={() => navigate({ name: 'partnerships' })}
+          aria-current={view.name === 'partnerships' ? 'page' : undefined}
+          className={cn(
+            'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
+            view.name === 'partnerships'
+              ? 'bg-primary text-primary-foreground'
+              : 'text-foreground/75 hover:bg-secondary hover:text-foreground',
+          )}
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-[#f7e6bd] text-[#47734d] [&_svg]:size-[17px]"><PanelsTopLeft aria-hidden /></span>
-          <span className="text-[#47734d]">Design showroom</span>
-          <ExternalLink className="ml-auto size-3.5 opacity-60" aria-hidden />
-        </a>
+          <span className="[&_svg]:size-[18px]"><Handshake aria-hidden /></span>
+          <span>Sell Wholesale</span>
+        </button>
       </nav>
 
       <div className="space-y-2 border-t border-border/70 p-3">
