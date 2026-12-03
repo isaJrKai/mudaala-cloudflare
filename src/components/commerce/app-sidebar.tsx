@@ -8,7 +8,8 @@ import { MerchantWorkspaceLinks } from './merchant-workspace-navigation'
 
 const WORKSPACE_VIEWS: ViewName[] = ['business', 'my-listings', 'edit', 'add', 'records', 'account', 'settings', 'enquiries', 'partnerships', 'mvps', 'retailer-programme']
 
-export function isMerchantWorkspaceView(name: ViewName): boolean {
+export function isMerchantWorkspaceView(name: ViewName, id?: string): boolean {
+  if (name === 'notifications' && id === 'merchant') return true
   return WORKSPACE_VIEWS.includes(name)
 }
 
@@ -20,7 +21,7 @@ export function AppSidebar() {
   const { view, navigate } = useAppStore()
   const { user } = useSession()
 
-  if (!user || !isMerchantWorkspaceView(view.name)) return null
+  if (!user || !isMerchantWorkspaceView(view.name, view.id)) return null
 
   return (
     <aside
