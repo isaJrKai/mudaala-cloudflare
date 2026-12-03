@@ -9,6 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAppStore } from '@/lib/store'
+import { useSession } from '@/hooks/use-session'
+import { EmptyState } from './empty-state'
 
 type Product = { id: string; name: string; sku: string | null; unit: string; currency: string; sellingPrice: number; costPrice: number | null; stockOnHand: number; reorderLevel: number; trackInventory: boolean; archived: boolean }
 type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productName: string; quantity: number; unit: string; unitPrice: number }[] }
@@ -21,7 +23,8 @@ const ugx = (amount: number) => new Intl.NumberFormat('en-UG', { style: 'currenc
 
 export function BusinessRecordsPanel() {
   const qc = useQueryClient()
-  const { navigate } = useAppStore()
+  const { user, isLoading: sessionLoading } = useSession()
+  const { navigate, setAuthOpen } = useAppStore()
   const [name, setName] = useState('')
   const [sku, setSku] = useState('')
   const [unit, setUnit] = useState('piece')
@@ -46,9 +49,10 @@ export function BusinessRecordsPanel() {
   const [thresholdValue, setThresholdValue] = useState('0')
   const [error, setError] = useState('')
 
-  const productsQuery = useQuery({ queryKey: ['business-products'], queryFn: () => apiGet<{ products: Product[] }>('/api/my/business-products'), staleTime: 15000 })
+  const productsQuery = useQuery({ queryKey: ['business-products'], queryFn: () => apiGet<{ products: Product[] }>('/api/my/business-products'), enabled: Boolean(user), staleTime: 15000 })
   const salesQuery = useInfiniteQuery({
     queryKey: ['business-sales'],
+    enabled: Boolean(user),
     queryFn: ({ pageParam }) => apiGet<SalesPage>(`/api/my/sales?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -56,6 +60,7 @@ export function BusinessRecordsPanel() {
   })
   const unattributedSalesQuery = useInfiniteQuery({
     queryKey: ['business-unattributed-sales'],
+    enabled: Boolean(user),
     queryFn: ({ pageParam }) => apiGet<SalesPage>(`/api/my/sales?limit=100&unattributed=true${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -66,11 +71,11 @@ export function BusinessRecordsPanel() {
     queryFn: ({ pageParam }) => apiGet<StockHistoryPage>(`/api/my/business-products/${encodeURIComponent(stockHistoryProductId)}/stock?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    enabled: Boolean(stockHistoryProductId),
+    enabled: Boolean(user) && Boolean(stockHistoryProductId),
     staleTime: 15000,
   })
-  const enquiriesQuery = useQuery({ queryKey: ['business-enquiries'], queryFn: () => apiGet<{ enquiries: Enquiry[] }>('/api/enquiries'), staleTime: 15000 })
-  const analyticsQuery = useQuery({ queryKey: ['business-analytics'], queryFn: () => apiGet<BusinessAnalytics>('/api/my/business-analytics?period=30d'), staleTime: 30000 })
+  const enquiriesQuery = useQuery({ queryKey: ['business-enquiries'], queryFn: () => apiGet<{ enquiries: Enquiry[] }>('/api/enquiries'), enabled: Boolean(user), staleTime: 15000 })
+  const analyticsQuery = useQuery({ queryKey: ['business-analytics'], queryFn: () => apiGet<BusinessAnalytics>('/api/my/business-analytics?period=30d'), enabled: Boolean(user), staleTime: 30000 })
   const products = productsQuery.data?.products ?? []
   const active = useMemo(() => products.filter((p) => !p.archived), [products])
   const selected = active.find((p) => p.id === productId) ?? active[0]
@@ -139,6 +144,15 @@ export function BusinessRecordsPanel() {
   const sales = salesQuery.data?.pages.flatMap((page) => page.sales) ?? []
   const unattributedSales = unattributedSalesQuery.data?.pages.flatMap((page) => page.sales) ?? []
   const stockMovements = stockHistoryQuery.data?.pages.flatMap((page) => page.movements) ?? []
+
+  if (sessionLoading) return <section className="p-4 text-sm text-muted-foreground" role="status">Checking your session...</section>
+  if (!user) return (
+    <EmptyState
+      title="Sign in to view Sales & stock"
+      description="Your sales and stock records are available after you sign in to your business."
+      action={<Button onClick={() => setAuthOpen(true)}>Sign in</Button>}
+    />
+  )
 
   return <section className="space-y-5" aria-labelledby="business-records-title">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
