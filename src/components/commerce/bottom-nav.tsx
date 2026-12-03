@@ -14,7 +14,7 @@ interface NavItem {
 
 export function BottomNav() {
   const { view, navigate } = useAppStore()
-  const workspace = isMerchantWorkspaceView(view.name)
+  const workspace = isMerchantWorkspaceView(view.name, view.id)
 
   const publicItems: NavItem[] = [
     { name: 'browse', label: 'Explore', icon: <Compass aria-hidden /> },
