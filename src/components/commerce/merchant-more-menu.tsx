@@ -47,7 +47,7 @@ export function MerchantMoreMenu({
     (includeWholesale || item.name !== 'partnerships') &&
     (includeNotifications || item.name !== 'notifications'),
   )
-  const active = items.some((item) => item.name === view.name)
+  const active = items.some((item) => item.name === view.name || (item.name === 'partnerships' && view.name === 'retailer-programme'))
 
   return (
     <DropdownMenu>
