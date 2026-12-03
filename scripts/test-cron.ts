@@ -1,3 +1,4 @@
+import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '@prisma/client'
 
 /**
@@ -23,7 +24,17 @@ async function post(secret?: string) {
 
 async function main() {
   assert(SECRET, 'CRON_SECRET must be provided by the disposable CI environment')
-  const prisma = new PrismaClient()
+  const databaseUrl = process.env.DATABASE_URL
+  assert(databaseUrl, 'DATABASE_URL must be provided by the disposable CI database')
+
+  // This repository uses Prisma's client engine with the PostgreSQL driver
+  // adapter. Keep this standalone CI fixture client aligned with src/lib/db.ts.
+  const adapter = new PrismaPg({
+    connectionString: databaseUrl,
+    max: 5,
+    connectionTimeoutMillis: 5_000,
+  })
+  const prisma = new PrismaClient({ adapter })
   const intakeFixtureKey = 'telegram:intake:v1:ci-expired-' + Date.now()
   try {
     await prisma.appSetting.create({ data: { key: intakeFixtureKey, value: 'expired-intake-fixture' } })
