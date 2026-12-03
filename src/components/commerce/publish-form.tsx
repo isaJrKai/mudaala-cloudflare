@@ -14,7 +14,7 @@ import { apiPost, apiPatch, apiGet, apiPut } from '@/lib/client'
 import type { Listing } from '@/lib/client'
 import { listingCreateSchema, fieldErrors } from '@/lib/validation'
 import { listingFormCategoryFields } from '@/lib/listing-form-fields'
-import { CATEGORIES, UNIT_KEYS, CURRENCIES, countryDef, currencyDef, unitOptionsForCategory } from '@/lib/constants'
+import { CATEGORIES, UNIT_KEYS, CURRENCIES, countryDef, currencyDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
 import { findTaxonomyNode, taxonomyAncestors, taxonomyChildren } from '@/lib/product-taxonomy'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
@@ -101,7 +101,8 @@ export function PublishForm() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
   const [busy, setBusy] = useState(false)
-  const unitOptions = useMemo(() => unitOptionsForCategory(form.category), [form.category])
+  const unitOptions = useMemo(() => unitOptionsForCategory(form.category, form.taxonomyId), [form.category, form.taxonomyId])
+  const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
   const selectedTaxonomyPath = form.taxonomyId !== 'none' ? taxonomyAncestors(form.taxonomyId) : []
   const selectedTaxonomyGroup = selectedTaxonomyPath[1]?.id ?? 'none'
   const selectedTaxonomyType = selectedTaxonomyPath[2]?.id ?? 'none'
@@ -475,7 +476,7 @@ export function PublishForm() {
           ) : null}
           {form.category !== 'services' ? (
           <>
-          <Field label={copy.publish.per} htmlFor="p-unit" error={form.unit === CUSTOM_UNIT_VALUE ? undefined : errors.unit} hint={form.category === 'prepared-food-drinks' ? 'Price is for one selected unit; quantity is how many you have.' : 'Choose what one price refers to, or use Custom unit.'}>
+          <Field label={copy.publish.per} htmlFor="p-unit" error={form.unit === CUSTOM_UNIT_VALUE ? undefined : errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Choose what one price refers to, or use Custom unit.'}>
             <Select value={form.unit} onValueChange={(value) => {
               set('unit', value)
               if (value !== CUSTOM_UNIT_VALUE) setCustomUnit('')
@@ -519,7 +520,7 @@ export function PublishForm() {
 
       <div className={cn('grid grid-cols-1 gap-4', form.category === 'services' ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
         {form.category !== 'services' ? (
-        <Field label={copy.publish.quantity} htmlFor="p-qty" error={errors.quantity}>
+        <Field label={copy.publish.quantity} htmlFor="p-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
           <Input
             id="p-qty"
             type="number"
@@ -692,7 +693,8 @@ export function EditListingForm({ id }: { id: string }) {
       .catch((err) => setLoadError(err instanceof Error ? err.message : 'Could not load listing'))
   }, [id])
 
-  const unitOptions = useMemo(() => unitOptionsForCategory(form.category), [form.category])
+  const unitOptions = useMemo(() => unitOptionsForCategory(form.category, form.taxonomyId), [form.category, form.taxonomyId])
+  const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
 
   if (loadError) {
     return <ErrorState message={loadError} onRetry={() => window.location.reload()} />
@@ -1037,7 +1039,7 @@ export function EditListingForm({ id }: { id: string }) {
         ) : null}
         {form.category !== 'services' ? (
         <>
-        <Field label="Per" htmlFor="e-unit" error={form.unit === CUSTOM_UNIT_VALUE ? undefined : errors.unit} hint={form.category === 'prepared-food-drinks' ? 'Price is for one selected unit; quantity is how many you have.' : 'Choose what one price refers to, or use Custom unit.'}>
+        <Field label="Per" htmlFor="e-unit" error={form.unit === CUSTOM_UNIT_VALUE ? undefined : errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Choose what one price refers to, or use Custom unit.'}>
           <Select value={form.unit} onValueChange={(value) => {
             set('unit', value)
             if (value !== CUSTOM_UNIT_VALUE) setCustomUnit('')
@@ -1080,7 +1082,7 @@ export function EditListingForm({ id }: { id: string }) {
 
       <div className={cn('grid grid-cols-1 gap-4', form.category === 'services' ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
         {form.category !== 'services' ? (
-        <Field label="Quantity available" htmlFor="e-qty" error={errors.quantity}>
+        <Field label="Quantity available" htmlFor="e-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
           <Input
             id="e-qty"
             type="number"

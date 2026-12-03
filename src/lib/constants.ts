@@ -185,41 +185,71 @@ interface UnitDef {
   label: string
 }
 
-// Units for price ("per kg") and quantity ("500 kg available").
+// Units for both listing price/quantity and the merchant's own stock ledger.
+// A unit is the quantity that gets priced, stocked, sold and restocked together.
 export const UNITS: UnitDef[] = [
-  { key: 'kg', label: 'kg' },
-  { key: 'tonne', label: 'tonne' },
-  { key: 'bag', label: 'bag' },
-  { key: 'sack', label: 'sack' },
-  { key: 'crate', label: 'crate' },
-  { key: 'bale', label: 'bale' },
-  { key: 'litre', label: 'litre' },
-  { key: 'bottle', label: 'bottle' },
-  { key: 'cup', label: 'cup' },
-  { key: 'piece', label: 'piece' },
-  { key: 'slice', label: 'slice' },
-  { key: 'plate', label: 'plate' },
-  { key: 'pack', label: 'pack' },
-  { key: 'dozen', label: 'dozen' },
-  { key: 'batch', label: 'batch' },
-  { key: 'roll', label: 'roll' },
-  { key: 'bunch', label: 'bunch' },
-  { key: 'trip', label: 'trip' },
+  { key: 'piece', label: 'piece' }, { key: 'pair', label: 'pair' }, { key: 'set', label: 'set' },
+  { key: 'pack', label: 'pack' }, { key: 'box', label: 'box' }, { key: 'carton', label: 'carton' },
+  { key: 'dozen', label: 'dozen' }, { key: 'kg', label: 'kg' }, { key: 'gram', label: 'gram' },
+  { key: 'tonne', label: 'tonne' }, { key: 'bag', label: 'bag' }, { key: 'sack', label: 'sack' },
+  { key: 'crate', label: 'crate' }, { key: 'tray', label: 'tray' }, { key: 'bale', label: 'bale' },
+  { key: 'bunch', label: 'bunch' }, { key: 'bundle', label: 'bundle' }, { key: 'litre', label: 'litre' },
+  { key: 'ml', label: 'ml' }, { key: 'gallon', label: 'gallon' }, { key: 'jerrycan', label: 'jerrycan' },
+  { key: 'bottle', label: 'bottle' }, { key: 'tin', label: 'tin' }, { key: 'can', label: 'can' },
+  { key: 'jar', label: 'jar' }, { key: 'tube', label: 'tube' }, { key: 'sachet', label: 'sachet' },
+  { key: 'cup', label: 'cup' }, { key: 'glass', label: 'glass' }, { key: 'slice', label: 'slice' },
+  { key: 'plate', label: 'plate' }, { key: 'egg', label: 'egg' }, { key: 'head', label: 'head' },
+  { key: 'sheet', label: 'sheet' }, { key: 'bar', label: 'bar' }, { key: 'plank', label: 'plank' },
+  { key: 'metre', label: 'metre' }, { key: 'yard', label: 'yard' }, { key: 'foot', label: 'foot' },
+  { key: 'inch', label: 'inch' }, { key: 'square-metre', label: 'square metre' },
+  { key: 'cubic-metre', label: 'cubic metre' }, { key: 'roll', label: 'roll' },
+  { key: 'ream', label: 'ream' }, { key: 'pallet', label: 'pallet' },
+  { key: 'batch', label: 'batch' }, { key: 'trip', label: 'trip' }, { key: 'load', label: 'load' },
 ]
-
 export const UNIT_KEYS = UNITS.map((u) => u.key)
 
-// Put common Ugandan prepared-food measures first while retaining every
-// existing measure and allowing merchants to enter a short custom unit.
-const PREPARED_FOOD_UNIT_ORDER = ['bottle', 'cup', 'piece', 'slice', 'plate', 'pack', 'dozen', 'batch']
-
-export function unitOptionsForCategory(category: string): UnitDef[] {
-  if (category !== 'prepared-food-drinks') return UNITS
+// Put units that match the selected niche first. Other measures always remain
+// available, and the publish form still permits a custom unit.
+const UNIT_PRIORITY_BY_CATEGORY: Record<string,string[]> = {
+  'textiles-clothing':['pair','piece','set','pack','bale','roll','metre','yard'],
+  electronics:['piece','set','pair','pack','box','carton'],
+  'beauty-personal-care':['bottle','jar','tube','sachet','pack','ml','litre','piece'],
+  'prepared-food-drinks':['plate','piece','cup','glass','bottle','slice','pack','dozen','tray','batch'],
+  'food-groceries':['kg','bag','sack','gram','tonne','litre','bottle','tin','carton','box','cup','dozen'],
+  'home-kitchen':['piece','set','pair','box','pack','carton'],
+  'household-essentials':['piece','pack','sachet','bottle','litre','kg','carton','box','roll'],
+  'hardware-building':['piece','metre','sheet','bar','plank','kg','tonne','bag','sack','roll','bundle','square-metre','cubic-metre'],
+  'farm-produce':['kg','bag','sack','crate','bunch','tray','dozen','piece','egg','head','litre','tonne','bale'],
+  'home-decor':['piece','set','pair','box','pack'],
+  'transport-haulage':['trip','load','tonne'],
+  'livestock-feed':['kg','bag','sack','tonne','bale','bundle','crate'],
+  'arts-crafts':['piece','set','pair','pack','bundle'],
+  'scrap-recyclables':['kg','tonne','bag','sack','bale','piece','bundle'],
+}
+const UNIT_PRIORITY_BY_TAXONOMY: Record<string,string[]> = {
+  'fashion-shoes':['pair','piece','set'], 'fashion-clothing':['piece','set','pair','pack','bale'],
+  'fashion-hoodies':['piece','set','pack'], 'fashion-dresses':['piece','set','pack'],
+  'fashion-shirts':['piece','set','pack'], 'fashion-tops':['piece','set','pack'],
+  'fashion-trousers':['piece','set','pair','pack'], 'fashion-skirts':['piece','set','pack'],
+  'fashion-bags':['piece','set','pack'],
+  'electronics-smartphones':['piece','set'], 'electronics-feature-phones':['piece','set'],
+  'electronics-computers':['piece','set'], 'electronics-accessories':['piece','pair','set','pack','box'],
+  'beauty-skincare':['bottle','jar','tube','sachet','pack','ml'],
+  'beauty-haircare':['bottle','tube','sachet','pack','ml','litre'],
+  'beauty-fragrance':['bottle','ml','pack'],
+  'food-staples':['kg','bag','sack','gram','tonne','pack','box','carton','tin'],
+  'food-fresh':['kg','crate','bunch','piece','tray','dozen','bag','sack'],
+  'home-appliances':['piece','set'], 'home-cookware':['piece','set','pair','pack'],
+  'hardware-materials':['piece','metre','yard','foot','inch','sheet','bar','plank','roll','bundle','kg','tonne','bag','square-metre','cubic-metre'],
+  'hardware-tools':['piece','set','pair','box','pack'],
+  'farm-crops':['kg','bag','sack','tonne','bunch','bale','crate'],
+  'farm-livestock':['head','egg','dozen','crate','piece'],
+}
+export function unitOptionsForCategory(category:string,taxonomyId?:string|null):UnitDef[] {
+  const preferred=[...new Set([...(taxonomyId?UNIT_PRIORITY_BY_TAXONOMY[taxonomyId]??[]:[]),...(UNIT_PRIORITY_BY_CATEGORY[category]??[])])]
   return [
-    ...PREPARED_FOOD_UNIT_ORDER
-      .map((key) => UNITS.find((unit) => unit.key === key))
-      .filter((unit): unit is UnitDef => Boolean(unit)),
-    ...UNITS.filter((unit) => !PREPARED_FOOD_UNIT_ORDER.includes(unit.key)),
+    ...preferred.map(key=>UNITS.find(unit=>unit.key===key)).filter((unit):unit is UnitDef=>Boolean(unit)),
+    ...UNITS.filter(unit=>!preferred.includes(unit.key)),
   ]
 }
 

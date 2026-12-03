@@ -1,6 +1,6 @@
 // Mudaala - display formatting helpers (client-safe).
 
-import { currencyDef } from './constants'
+import { currencyDef, unitLabel } from './constants'
 
 // Price in the listing's currency. UGX is zero-decimal in everyday trade -
 // never render "USh 1,500.00"; the shape keeps decimals possible for any
@@ -21,10 +21,11 @@ export function formatPrice(
 export function formatQuantity(quantity: number | null | undefined, unit?: string | null): string | null {
   if (quantity === null || quantity === undefined || !unit) return null
   const amount = new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(quantity)
-  // "kg" is already mass-plural. Words ending in s/x/z/ch/sh take "es"
-  // ("3 bunches"), everything else takes "s" ("300 crates").
-  const displayUnit = quantity === 1 || unit === 'kg' ? unit : /(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`
-  return `${amount} ${displayUnit}`
+  const label = unitLabel(unit)
+  const irregular: Record<string,string> = {kg:'kg',ml:'ml',dozen:'dozen',head:'head',foot:'feet','square metre':'square metres','cubic metre':'cubic metres'}
+  const plural = irregular[label.toLowerCase()]
+    ?? (/(s|x|z|ch|sh)$/.test(label) ? `${label}es` : /[^aeiou]y$/i.test(label) ? `${label.slice(0,-1)}ies` : `${label}s`)
+  return `${amount} ${quantity===1?label:plural}`
 }
 
 export function formatPhonePretty(phone: string): string {
