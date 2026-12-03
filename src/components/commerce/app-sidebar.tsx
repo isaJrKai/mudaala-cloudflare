@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, PanelsTopLeft, Handshake, LifeBuoy, Megaphone } from 'lucide-react'
+import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, Handshake, LifeBuoy, Megaphone } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
