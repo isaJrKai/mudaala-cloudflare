@@ -2,12 +2,13 @@
 
 import { useMemo, useState, type FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, PackagePlus, PlusCircle, ShoppingBag, Warehouse } from 'lucide-react'
+import { ArrowLeft, Download, PackagePlus, PlusCircle, ShoppingBag, Warehouse } from 'lucide-react'
 import { apiGet, apiPost, apiPatch } from '@/lib/client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAppStore } from '@/lib/store'
 
 type Product = { id: string; name: string; sku: string | null; unit: string; currency: string; sellingPrice: number; costPrice: number | null; stockOnHand: number; reorderLevel: number; trackInventory: boolean; archived: boolean }
 type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productName: string; quantity: number; unit: string; unitPrice: number }[] }
@@ -20,6 +21,7 @@ const ugx = (amount: number) => new Intl.NumberFormat('en-UG', { style: 'currenc
 
 export function BusinessRecordsPanel() {
   const qc = useQueryClient()
+  const { navigate } = useAppStore()
   const [name, setName] = useState('')
   const [sku, setSku] = useState('')
   const [unit, setUnit] = useState('piece')
@@ -140,7 +142,11 @@ export function BusinessRecordsPanel() {
 
   return <section className="space-y-5" aria-labelledby="business-records-title">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-      <div><h1 id="business-records-title" className="text-2xl font-semibold tracking-tight">Sales & stock</h1><p className="mt-1 text-sm text-muted-foreground">Keep records for sales made through Mudaala, WhatsApp, phone or in person.</p></div>
+      <div className="flex flex-col gap-2">
+        <Button type="button" variant="ghost" size="sm" className="-ml-2 w-fit" onClick={() => navigate({ name: 'business' })}>
+          <ArrowLeft className="mr-1 size-4" aria-hidden /> Back to Overview
+        </Button>
+        <div><h1 id="business-records-title" className="text-2xl font-semibold tracking-tight">Sales & stock</h1><p className="mt-1 text-sm text-muted-foreground">Keep records for sales made through Mudaala, WhatsApp, phone or in person.</p></div>
       <div className="flex flex-wrap gap-2">
         <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" href="/api/my/business-export?type=products"><Download className="size-4" aria-hidden /> Products CSV</a>
         <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" href="/api/my/business-export?type=sales"><Download className="size-4" aria-hidden /> Sales CSV</a>
