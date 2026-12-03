@@ -287,6 +287,11 @@ export function PublishForm() {
 
       <Field label="Category" htmlFor="p-category" error={errors.category}>
         <Select value={form.category} onValueChange={(v) => {
+          const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
+          if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
+            const suggestedUnit = unitOptionsForCategory(v)[0]?.key
+            if (suggestedUnit) set('unit', suggestedUnit)
+          }
           set('category', v)
           set('taxonomyId', 'none')
           set('attributes', {})
@@ -311,6 +316,11 @@ export function PublishForm() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Product group" htmlFor="p-taxonomy-group">
             <Select value={selectedTaxonomyGroup} onValueChange={(v) => {
+              const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
+              if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
+                const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
+                if (suggestedUnit) set('unit', suggestedUnit)
+              }
               set('taxonomyId', v)
               set('attributes', {})
               set('brand', '')
@@ -325,6 +335,11 @@ export function PublishForm() {
           {taxonomyTypeOptions.length > 0 ? (
             <Field label="Product type" htmlFor="p-taxonomy-type">
               <Select value={selectedTaxonomyType} onValueChange={(v) => {
+                const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
+                if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
+                  const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
+                  if (suggestedUnit) set('unit', suggestedUnit)
+                }
                 set('taxonomyId', v)
                 set('attributes', {})
                 set('brand', '')
@@ -813,6 +828,11 @@ export function EditListingForm({ id }: { id: string }) {
 
       <Field label="Category" htmlFor="e-category" error={errors.category}>
         <Select value={form.category} onValueChange={(v) => {
+          const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
+          if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
+            const suggestedUnit = unitOptionsForCategory(v)[0]?.key
+            if (suggestedUnit) set('unit', suggestedUnit)
+          }
           set('category', v)
           set('taxonomyId', 'none')
           set('attributes', {})
@@ -836,6 +856,11 @@ export function EditListingForm({ id }: { id: string }) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Product group" htmlFor="e-taxonomy-group">
             <Select value={selectedTaxonomyGroup} onValueChange={(v) => {
+              const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
+              if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
+                const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
+                if (suggestedUnit) set('unit', suggestedUnit)
+              }
               set('taxonomyId', v)
               set('attributes', {})
               set('brand', '')
@@ -850,6 +875,11 @@ export function EditListingForm({ id }: { id: string }) {
           {taxonomyTypeOptions.length > 0 ? (
             <Field label="Product type" htmlFor="e-taxonomy-type">
               <Select value={selectedTaxonomyType} onValueChange={(v) => {
+                const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
+                if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
+                  const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
+                  if (suggestedUnit) set('unit', suggestedUnit)
+                }
                 set('taxonomyId', v)
                 set('attributes', {})
                 set('brand', '')
