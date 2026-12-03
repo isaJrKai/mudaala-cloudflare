@@ -22,9 +22,7 @@ import { useSession } from '@/hooks/use-session'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from './empty-state'
 import { ErrorState } from './listings-browse'
-import { BusinessRecordsPanel } from './business-records-panel'
 import { BusinessInsightsPanel } from './business-insights-panel'
-import { ProductCollectionsManager } from './product-collections-manager'
 
 function MetricCard({
   label,
@@ -171,12 +169,12 @@ export function BusinessDashboard() {
             <Palette className="mr-2 size-4" aria-hidden /> Design showroom
           </Button>
           <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'enquiries' })}>
-            Enquiries
+            Conversations
           </Button>
           <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'shop', id: user.id })}>
             <Store className="mr-2 size-4" aria-hidden /> View shop
           </Button>
-          <Button className="mudaala-money-cta h-10" onClick={() => navigate({ name: 'publish' })}>
+          <Button className="mudaala-money-cta h-10" onClick={() => navigate({ name: 'add' })}>
             <PlusCircle className="mr-2 size-4" aria-hidden /> Add a product
           </Button>
         </div>
@@ -316,9 +314,14 @@ export function BusinessDashboard() {
               <div><p className="text-sm font-semibold">Work with Most Valuable Partners</p><p className="mt-0.5 text-xs text-muted-foreground">Let trusted people recommend your products and earn a reward on completed sales.</p></div>
               <Button size="sm" variant="outline" onClick={() => navigate({ name: "mvps" })}>Manage MVPs</Button>
             </div>
-            <ProductCollectionsManager />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3">
+              <div>
+                <p className="text-sm font-semibold">Sales & stock</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Record completed sales, review business records and manage stock.</p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => navigate({ name: 'records' })}>Open Sales & stock</Button>
+            </div>
             <BusinessInsightsPanel />
-            <BusinessRecordsPanel />
           </div>
         ) : null}
       </section>
