@@ -1,12 +1,13 @@
 'use client'
 
-import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, Settings, Store, MessageSquare, Handshake, LifeBuoy, Megaphone } from 'lucide-react'
+import { ArrowLeft, ExternalLink, LayoutDashboard, Package, Plus, MessageSquare, Handshake, LifeBuoy } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { MerchantMoreMenu } from './merchant-more-menu'
 
-const WORKSPACE_VIEWS: ViewName[] = ['business', 'my-listings', 'edit', 'account', 'settings', 'enquiries', 'partnerships', 'mvps', 'retailer-programme']
+const WORKSPACE_VIEWS: ViewName[] = ['business', 'my-listings', 'edit', 'add', 'records', 'account', 'settings', 'enquiries', 'partnerships', 'mvps', 'retailer-programme']
 
 export function isMerchantWorkspaceView(name: ViewName): boolean {
   return WORKSPACE_VIEWS.includes(name)
@@ -25,10 +26,7 @@ export function AppSidebar() {
   const items: Array<{ name: ViewName; label: string; icon: React.ReactNode }> = [
     { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
-    { name: 'account', label: 'Shop profile', icon: <Store aria-hidden /> },
     { name: 'enquiries', label: 'Conversations', icon: <MessageSquare aria-hidden /> },
-    { name: 'mvps', label: 'MVP programme', icon: <Megaphone aria-hidden /> },
-    { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
   ]
 
   return (
@@ -67,10 +65,10 @@ export function AppSidebar() {
         <button
           type="button"
           onClick={() => navigate({ name: 'partnerships' })}
-          aria-current={view.name === 'partnerships' ? 'page' : undefined}
+          aria-current={view.name === 'partnerships' || view.name === 'retailer-programme' ? 'page' : undefined}
           className={cn(
             'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
-            view.name === 'partnerships'
+            view.name === 'partnerships' || view.name === 'retailer-programme'
               ? 'bg-primary text-primary-foreground'
               : 'text-foreground/75 hover:bg-secondary hover:text-foreground',
           )}
@@ -78,10 +76,11 @@ export function AppSidebar() {
           <span className="[&_svg]:size-[18px]"><Handshake aria-hidden /></span>
           <span>Sell Wholesale</span>
         </button>
+        <MerchantMoreMenu variant="sidebar" includeWholesale={false} />
       </nav>
 
       <div className="space-y-2 border-t border-border/70 p-3">
-        <Button className="mudaala-money-cta h-11 w-full justify-start gap-2" onClick={() => navigate({ name: 'publish' })}>
+        <Button className="mudaala-money-cta h-11 w-full justify-start gap-2" onClick={() => navigate({ name: 'add' })}>
           <Plus className="size-4" aria-hidden />
           Add a product
         </Button>
