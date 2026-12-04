@@ -6,6 +6,7 @@ import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { siteUrl } from "@/lib/site";
 import { copy } from "@/lib/copy";
 import { FeedbackButton } from "@/components/commerce/feedback-button";
+import { headers } from "next/headers";
 
 // Body type is ONE sans: Inter where a device has it, system-ui otherwise
 // (see globals.css). The display serif is kept ONLY for the logo wordmark
@@ -68,16 +69,18 @@ export const viewport: Viewport = {
   themeColor: "#0F3D2E",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${fraunces.variable} antialiased bg-background text-foreground`}>
         <script
           type="application/ld+json"
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(brandStructuredData).replace(/</g, "\\u003c"),
           }}
