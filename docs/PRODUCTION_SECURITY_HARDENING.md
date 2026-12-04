@@ -24,7 +24,7 @@ No schema migration is required for the current String primary key. Existing ses
 - [ ] Replace destructive account deletion with a reviewed anonymization/tombstone workflow that preserves required transaction and stock history.
 - [ ] Add isolated-database integration tests and verify restore before any production migration.
 
-The existing account-deletion route still performs a User cascade after anonymizing only selected report/audit actor references. It is not yet compliant with the proposed retention policy.
+The existing account-deletion route now blocks deletion when sales, stock movements, or affiliate conversions exist, preventing those financial/business records from being cascade-deleted. Other dependent data can still cascade for accounts without those records; a full anonymization/tombstone workflow is still required.
 
 ### 3. Rate limiting and browser protections
 
