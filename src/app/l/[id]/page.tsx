@@ -17,7 +17,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { cache } from 'react'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { MapPin, MessageCircle, Navigation, Package, Store } from 'lucide-react'
 import { PublicPhotoGallery } from '@/components/commerce/public-photo-gallery'
 import { StatusBadge, TypeBadge } from '@/components/commerce/badges'
@@ -156,6 +156,7 @@ function Sparkline({ values, className }: { values: number[]; className?: string
 }
 
 export default async function AdPage({ params }: Params) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined
   return withRequestDb(async () => {
   const { id } = await params
   const listing = await loadAd(id)
@@ -488,7 +489,7 @@ export default async function AdPage({ params }: Params) {
 
       <SiteFooter />
 
-      {jsonLd ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} /> : null}
+      {jsonLd ? <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} /> : null}
     </div>
   )
   })
