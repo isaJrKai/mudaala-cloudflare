@@ -67,7 +67,7 @@ export function useLineStatuses(shopId: string, ids: string[]) {
     queryKey: ['basket-check', shopId, ids.join(',')],
     enabled: ids.length > 0,
     retry: false,
-    staleTime: 0,
+    staleTime: 30_000,
     queryFn: async () => {
       const entries = await Promise.all(
         ids.map(async (id): Promise<[string, BasketLineCheck]> => {
