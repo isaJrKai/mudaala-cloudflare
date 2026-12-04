@@ -32,7 +32,8 @@ The existing account-deletion route now blocks deletion when sales, stock moveme
 - [x] Confirm GET /api/shops/search already uses the shared limiter (60 requests/minute); do not duplicate it.
 - [ ] Enumerate every App Router endpoint and classify public reads, expensive reads, authentication, writes, uploads, webhooks and scheduled jobs. Apply limits according to cost and abuse potential; do not blindly impose the same cap on every route.
 - [ ] Add explicit limits to every missing high-risk route and negative tests proving 429 behaviour and 503 fail-closed behaviour when the production Durable Object binding is unavailable.
-- [ ] Replace static unsafe-inline script policy with a request-scoped nonce CSP compatible with Next.js and Telegram integration; test every production page, preview iframe, server action and third-party script before enforcing.
+- [x] Replace static script-src unsafe-inline with a request-scoped nonce CSP and strict-dynamic in proxy.ts; style-src retains unsafe-inline because CSS-in-JS/inline styles still require it. The production script policy no longer permits inline scripts without a nonce.
+- [ ] Verify nonce propagation and all production pages, preview iframe, server actions and Telegram integration in browser E2E before release.
 - [x] Change session cookies to default to SameSite=Lax; retain SameSite=None only for exact hosts explicitly listed in SESSION_COOKIE_CROSS_SITE_HOSTS.
 - [ ] Configure the exact preview hostname allowlist and verify the real production storefront never matches it.
 
