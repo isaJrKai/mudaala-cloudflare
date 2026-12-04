@@ -56,6 +56,9 @@ export async function DELETE(request: Request) {
         merchantEnquiryCount,
         appealCaseCount,
         policyViolationCount,
+        businessProductCount,
+        supplierCatalogueItemCount,
+        adCampaignCount,
       ] = await Promise.all([
         tx.sale.count({ where: { userId: user.id } }),
         tx.stockMovement.count({ where: { userId: user.id } }),
@@ -70,6 +73,9 @@ export async function DELETE(request: Request) {
         tx.enquiry.count({ where: { merchantId: user.id } }),
         tx.appealCase.count({ where: { ownerId: user.id } }),
         tx.policyViolation.count({ where: { userId: user.id } }),
+        tx.businessProduct.count({ where: { userId: user.id } }),
+        tx.supplierCatalogueItem.count({ where: { supplierId: user.id } }),
+        tx.adCampaign.count({ where: { advertiserId: user.id } }),
       ])
 
       if (
