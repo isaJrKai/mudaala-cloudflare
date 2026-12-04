@@ -128,7 +128,7 @@ model ShowroomItem {
 }
 
 model Session {
-  id        String   @id // opaque random token
+  id        String   @id // SHA-256 hex digest of the bearer token; raw token is never persisted
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   authMethod String  @default("PASSWORD") // PASSWORD | GOOGLE
