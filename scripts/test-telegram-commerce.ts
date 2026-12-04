@@ -196,7 +196,15 @@ async function run() {
   assert.equal(basketEnquiryResponse.body.basketItemCount, 2, 'basket response confirms both products were attached')
   const basketEnquiry = await db.enquiry.findUnique({ where: { id: basketEnquiryId } })
   assert.equal(basketEnquiry?.contactChannel, 'WEB', 'basket enquiry reuses the native WEB conversation channel')
-  assert.equal(await db.enquiry.count({ where: { id: basketEnquiryId } }), 1, 'one basket creates one conversation, not one thread per product')
+  assert.equal(await db.enquiry.count({
+    where: {
+      listingId: { in: [basketPrimaryListing.id, basketSecondListing.id] },
+      merchantId: merchant.id,
+      shopperId: shopper.id,
+      status: 'OPEN',
+      contactChannel: 'WEB',
+    },
+  }), 1, 'one basket creates one conversation, not one thread per product')
   const basketMessage = await db.enquiryMessage.findFirst({
     where: { enquiryId: basketEnquiryId, senderUserId: shopper.id },
     orderBy: { createdAt: 'desc' },
