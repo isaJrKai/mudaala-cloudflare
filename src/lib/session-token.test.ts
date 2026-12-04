@@ -1,17 +1,18 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
 import { hashSessionToken } from './session-token'
 
 describe('hashSessionToken', () => {
-  test('returns a deterministic 64-character SHA-256 hex digest', () => {
+  it('returns a deterministic 64-character SHA-256 hex digest', () => {
     const digest = hashSessionToken('a'.repeat(64))
-    expect(digest).toMatch(/^[a-f0-9]{64}$/)
-    expect(hashSessionToken('a'.repeat(64))).toBe(digest)
+    assert.match(digest, /^[a-f0-9]{64}$/)
+    assert.equal(hashSessionToken('a'.repeat(64)), digest)
   })
 
-  test('does not return the bearer token or collide across distinct tokens', () => {
+  it('does not return the bearer token or collide across distinct tokens', () => {
     const first = 'a'.repeat(64)
     const second = 'b'.repeat(64)
-    expect(hashSessionToken(first)).not.toBe(first)
-    expect(hashSessionToken(first)).not.toBe(hashSessionToken(second))
+    assert.notEqual(hashSessionToken(first), first)
+    assert.notEqual(hashSessionToken(first), hashSessionToken(second))
   })
 })
