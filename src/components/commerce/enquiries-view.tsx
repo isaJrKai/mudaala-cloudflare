@@ -15,6 +15,16 @@ type InboxFilter = 'all' | 'unread' | 'archived' | 'needs_reply'
 type InboxAction = 'MARK_READ' | 'MARK_UNREAD' | 'ARCHIVE' | 'UNARCHIVE' | 'DELETE_FROM_INBOX'
 type Draft = { body: string; clientMessageId: string }
 type BusinessProduct = { id: string; name: string; listingId: string | null; unit: string; currency: string; sellingPrice: number; trackInventory: boolean; stockOnHand: number; archived: boolean }
+type BasketEnquiryItem = {
+  listingId: string
+  title: string
+  quantity: number
+  price: number | null
+  currency: string
+  unit: string | null
+  availabilityStatus: 'UNKNOWN' | 'IN_STOCK' | 'AVAILABLE_ON_ORDER' | 'OUT_OF_STOCK'
+}
+
 type Enquiry = {
   id: string
   kind: 'PRODUCT_ENQUIRY' | 'WHOLESALE_APPLICATION'
@@ -25,6 +35,7 @@ type Enquiry = {
   contextLabel: string
   canSend: boolean
   listing: { id: string; title: string; status: string; photos: string[]; currentPrice: number | null; currency: string; unit: string | null; variantSnapshot: unknown }
+  basketItems?: BasketEnquiryItem[]
   shopName: string
   contactChannel: string
   counterpart: { id: string | null; name: string; photoUrl: string | null; profileHref: string | null; profileType: 'SHOP' | 'MEMBER' }
@@ -713,19 +724,45 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               </div>
 
               {selected.kind === 'PRODUCT_ENQUIRY' ? (
-                <div className="flex items-center gap-3 rounded-md border bg-background/70 p-2.5">
-                  {selected.listing.photos[0] ? <img src={selected.listing.photos[0]} alt="" className="size-12 shrink-0 rounded object-cover" /> : null}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{selected.listing.title}</p>
-                    {typeof variantSnapshot?.label === 'string' ? <p className="truncate text-xs text-muted-foreground">Selected option: {variantSnapshot.label}{typeof variantSnapshot.sku === 'string' && variantSnapshot.sku ? ' · SKU ' + variantSnapshot.sku : ''}</p> : null}
-                    {hasSnapshotPrice
-                      ? <p className="text-xs text-muted-foreground">Price when you enquired: {formatMoney(snapshotPriceValue!, selected.listing.currency)}</p>
-                      : selected.listing.currentPrice !== null
-                        ? <p className="text-xs text-muted-foreground">Current asking price: {formatMoney(selected.listing.currentPrice, selected.listing.currency)}</p>
-                        : <p className="text-xs text-muted-foreground">Ask the shop for today’s price</p>}
+                selected.basketItems && selected.basketItems.length > 1 ? (
+                  <div className="rounded-md border bg-background/70 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold">Basket enquiry</p>
+                      <span className="text-xs text-muted-foreground">{selected.basketItems.length} products</span>
+                    </div>
+                    <ul className="mt-2 divide-y">
+                      {selected.basketItems.map((item) => (
+                        <li key={item.listingId} className="flex items-start justify-between gap-3 py-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium">{item.title}</p>
+                            <a href={'/l/' + encodeURIComponent(item.listingId)} className="text-xs font-medium text-primary hover:underline">View product</a>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {item.availabilityStatus === 'IN_STOCK' ? 'In stock when sent' : item.availabilityStatus === 'OUT_OF_STOCK' ? 'Out of stock when sent' : item.availabilityStatus === 'AVAILABLE_ON_ORDER' ? 'Available on order when sent' : 'Availability unconfirmed when sent'}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                            <p>Qty {item.quantity}{item.unit ? ' ' + item.unit : ''}</p>
+                            <p>{item.price !== null ? formatMoney(item.price, item.currency) + (item.unit ? ' / ' + item.unit : '') : 'Ask seller for price'}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <a href={'/l/' + encodeURIComponent(selected.listing.id)} className="shrink-0 text-xs font-medium text-primary hover:underline">View listing</a>
-                </div>
+                ) : (
+                  <div className="flex items-center gap-3 rounded-md border bg-background/70 p-2.5">
+                    {selected.listing.photos[0] ? <img src={selected.listing.photos[0]} alt="" className="size-12 shrink-0 rounded object-cover" /> : null}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{selected.listing.title}</p>
+                      {typeof variantSnapshot?.label === 'string' ? <p className="truncate text-xs text-muted-foreground">Selected option: {variantSnapshot.label}{typeof variantSnapshot.sku === 'string' && variantSnapshot.sku ? ' · SKU ' + variantSnapshot.sku : ''}</p> : null}
+                      {hasSnapshotPrice
+                        ? <p className="text-xs text-muted-foreground">Price when you enquired: {formatMoney(snapshotPriceValue!, selected.listing.currency)}</p>
+                        : selected.listing.currentPrice !== null
+                          ? <p className="text-xs text-muted-foreground">Current asking price: {formatMoney(selected.listing.currentPrice, selected.listing.currency)}</p>
+                          : <p className="text-xs text-muted-foreground">Ask the shop for today’s price</p>}
+                    </div>
+                    <a href={'/l/' + encodeURIComponent(selected.listing.id)} className="shrink-0 text-xs font-medium text-primary hover:underline">View listing</a>
+                  </div>
+                )
               ) : (
                 <div className="flex items-center justify-between gap-2 rounded-md border bg-background/70 px-3 py-2">
                   <div className="min-w-0"><p className="truncate text-sm font-medium">{selected.listing.title}</p><p className="text-xs text-muted-foreground">Wholesale relationship</p></div>
