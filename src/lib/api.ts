@@ -14,15 +14,17 @@ import type { User } from '@prisma/client'
 export class ApiError extends Error {
   status: number
   fields?: Record<string, string>
-  constructor(status: number, message: string, fields?: Record<string, string>) {
+  headers?: HeadersInit
+  constructor(status: number, message: string, fields?: Record<string, string>, headers?: HeadersInit) {
     super(message)
     this.status = status
     this.fields = fields
+    this.headers = headers
   }
 }
 
-export function jsonError(status: number, message: string, fields?: Record<string, string>): NextResponse {
-  return NextResponse.json({ error: message, ...(fields ? { fields } : {}) }, { status })
+export function jsonError(status: number, message: string, fields?: Record<string, string>, headers?: HeadersInit): NextResponse {
+  return NextResponse.json({ error: message, ...(fields ? { fields } : {}) }, { status, headers })
 }
 
 export function jsonOk<T>(data: T, status = 200): NextResponse {
@@ -33,7 +35,7 @@ export function jsonOk<T>(data: T, status = 200): NextResponse {
 export function route(handler: () => Promise<NextResponse>): Promise<NextResponse> {
   return withRequestDb(handler).catch((err: unknown) => {
     if (err instanceof ApiError) {
-      return jsonError(err.status, err.message, err.fields)
+      return jsonError(err.status, err.message, err.fields, err.headers)
     }
     if (err instanceof ZodError) {
       return jsonError(400, 'Invalid request', fieldErrors(err))

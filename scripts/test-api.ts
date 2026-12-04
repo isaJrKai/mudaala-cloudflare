@@ -34,7 +34,7 @@ import { chooseStorage, readStorageEnv, S3Storage, signS3Put } from '../src/lib/
 import { getClientIp } from '../src/lib/client-ip'
 import { pickMovers, MOVER_MIN_SAMPLE, MOVER_MIN_PCT, MOVER_LIMIT } from '../src/lib/price-movers'
 import { addToBasket, setLineQty, restoreLine, markShopDone, isShopDone, readBasket, basketCount } from '../src/lib/basket'
-import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRateLimiter, RateLimitUnavailableError } from '../src/lib/rate-limit'
+import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRateLimiter, RateLimitUnavailableError, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_SEARCH_MAX, PUBLIC_LISTING_DETAIL_MAX } from '../src/lib/rate-limit'
 import { businessProfileSchema, MOMO_NETWORKS } from '../src/lib/validation'
 import { hashResetCode, resetCodeMatches, hashPhoneForVerification } from '../src/lib/sms'
 
@@ -2879,6 +2879,23 @@ async function main() {
 
     // ---- 15m. The rate limiter is one interface: memory default, redis when REDIS_URL, memory when redis dies ----
     {
+      // Public catalogue budgets are deliberately independent: buyers can
+      // search and open product pages without accounts, while each endpoint
+      // has a generous shared-IP ceiling to slow automated enumeration.
+      ok(
+        '15.50a public catalogue budgets are generous and use a 15-minute window',
+        PUBLIC_CATALOGUE_WINDOW_MS === 15 * 60_000 &&
+          PUBLIC_LISTING_SEARCH_MAX >= 100 &&
+          PUBLIC_LISTING_DETAIL_MAX >= PUBLIC_LISTING_SEARCH_MAX,
+      )
+      const catalogueBudget = createMemoryRateLimiter()
+      let catalogueAllowed = true
+      for (let i = 0; i < PUBLIC_LISTING_SEARCH_MAX; i++) {
+        if (!(await catalogueBudget.hit('suite:catalogue-search', PUBLIC_LISTING_SEARCH_MAX, PUBLIC_CATALOGUE_WINDOW_MS)).ok) catalogueAllowed = false
+      }
+      const catalogueBlocked = await catalogueBudget.hit('suite:catalogue-search', PUBLIC_LISTING_SEARCH_MAX, PUBLIC_CATALOGUE_WINDOW_MS)
+      ok('15.50b public catalogue search budget blocks the next request with a retry window', catalogueAllowed && !catalogueBlocked.ok && catalogueBlocked.retryAfterSeconds > 0)
+
       // Memory semantics on the interface (the default store).
       const mem = createMemoryRateLimiter()
       const memA = await mem.hit('suite:mem', 2, 60_000)

@@ -8,12 +8,21 @@ import { getSessionUser } from '@/lib/auth'
 import { isAdminUser } from '@/lib/admin'
 import { findTaxonomyNode, isValidTaxonomyAttributes, taxonomyAncestors } from '@/lib/product-taxonomy'
 import { recordListingDailyEvent } from '@/lib/listing-analytics'
-import { hit } from '@/lib/rate-limit'
+import { hit, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_DETAIL_MAX } from '@/lib/rate-limit'
+import { getClientIp } from '@/lib/client-ip'
 type Params = { params: Promise<{ id: string }> }
 
 // Public detail view. Also expires overdue listings so status is always truthful.
-export async function GET(_request: NextRequest, { params }: Params) {
+export async function GET(request: NextRequest, { params }: Params) {
   return route(async () => {
+    // Opening product pages is unrestricted for buyers, but a scraper cannot
+    // sweep the entire catalogue at machine speed from one trusted IP.
+    const ip = getClientIp(request)
+    const verdict = await hit(`catalogue:detail:ip:${ip}`, PUBLIC_LISTING_DETAIL_MAX, PUBLIC_CATALOGUE_WINDOW_MS)
+    if (!verdict.ok) {
+      throw new ApiError(429, 'You are opening products very quickly. Please wait a little before trying again.', undefined, { 'Retry-After': String(verdict.retryAfterSeconds) })
+    }
+
     const { id } = await params
     await expireOverdueListings()
 
