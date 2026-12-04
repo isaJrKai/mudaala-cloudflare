@@ -446,11 +446,19 @@ function BasketShopSection({
           <InAppEnquiryButton
             listingId={enquiryEntries[0][0]}
             shopName={shop.name}
-            initialMessage={[
-              `Hello ${shop.name}, I'd like to ask about these items:`,
-              ...enquiryEntries.map(([, line]) => `- ${line.title} · Qty: ${line.qty}${line.unit ? ' ' + line.unit : ''}${line.price !== null ? ' · ' + formatPrice(line.price, line.unit, line.currency) + ' each' : ''}`),
-              'Please confirm availability and the final amount.',
-            ].join('\n')}
+            basketItems={enquiryEntries.map(([listingId, line]) => {
+              const current = statuses.data?.[listingId]
+              const product = current?.state === 'ACTIVE' ? current.listing : line
+              return {
+                listingId,
+                title: product.title,
+                qty: line.qty,
+                price: product.price,
+                currency: product.currency,
+                unit: product.unit,
+              }
+            })}
+            initialMessage={`Hello ${shop.name}, please confirm availability and the final pricing for these products.`}
             label="Send enquiry in Mudaala"
             className="press h-10 w-full text-[13px]"
           />
