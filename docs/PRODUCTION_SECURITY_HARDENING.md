@@ -1,0 +1,59 @@
+# Mudaala production security hardening
+
+**Status:** Active implementation branch; release is gated on CI, complete route coverage review, production-safe database verification, and deployment checks.
+**Branch:** security/production-hardening-2026-12
+**Baseline:** 7f9b56d5025e9cb0b9c0de0beaaefbc65e236656 (main, 2026-12-03).
+
+## Workstreams and verified baseline
+
+### 1. Session-token storage
+
+- [x] New sessions persist a SHA-256 digest in Session.id; raw 256-bit bearer tokens are returned only to the client transport.
+- [x] Add a rolling compatibility lookup: existing plaintext session IDs are upgraded to digests on successful use.
+- [x] Logout revokes both representations during the transition.
+- [x] Add unit coverage for deterministic SHA-256 output and distinct inputs.
+- [ ] Run full auth regression tests: password login, Google login, cookie transport, explicitly enabled preview Bearer transport, expiry, suspension, logout, account deletion and concurrent legacy-session upgrade.
+- [ ] Confirm no logs, response payloads, analytics, or audit records capture raw session credentials.
+
+No schema migration is required for the current String primary key. Existing sessions are not forcibly invalidated by this change.
+
+### 2. Account deletion and retention
+
+- [x] Add a proposed retention policy and initial personal-data/storage map in ACCOUNT_DELETION_AND_RETENTION_POLICY.md.
+- [ ] Inventory every user-owned and user-referenced relation, including affiliate Restrict edges and all sales/stock descendants.
+- [ ] Replace destructive account deletion with a reviewed anonymization/tombstone workflow that preserves required transaction and stock history.
+- [ ] Add isolated-database integration tests and verify restore before any production migration.
+
+The existing account-deletion route still performs a User cascade after anonymizing only selected report/audit actor references. It is not yet compliant with the proposed retention policy.
+
+### 3. Rate limiting and browser protections
+
+- [x] Add a shared Durable Object-backed per-IP limit to GET /api/shops/check-name (20 requests/minute).
+- [x] Confirm GET /api/shops/search already uses the shared limiter (60 requests/minute); do not duplicate it.
+- [ ] Enumerate every App Router endpoint and classify public reads, expensive reads, authentication, writes, uploads, webhooks and scheduled jobs. Apply limits according to cost and abuse potential; do not blindly impose the same cap on every route.
+- [ ] Add explicit limits to every missing high-risk route and negative tests proving 429 behaviour and 503 fail-closed behaviour when the production Durable Object binding is unavailable.
+- [ ] Replace static unsafe-inline script policy with a request-scoped nonce CSP compatible with Next.js and Telegram integration; test every production page, preview iframe, server action and third-party script before enforcing.
+- [x] Change session cookies to default to SameSite=Lax; retain SameSite=None only for exact hosts explicitly listed in SESSION_COOKIE_CROSS_SITE_HOSTS.
+- [ ] Configure the exact preview hostname allowlist and verify the real production storefront never matches it.
+
+Production already has a shared Durable Object rate-limit authority. The Redis adapter is legacy/test and must not be promoted to production security authority. The shop-search route already has a limit; the check-name route was missing one.
+
+### 4. Data types and product surface
+
+- [ ] Profile every Float-backed monetary field, all writers/readers, JSON/API contracts, and existing production values before conversion.
+- [ ] Convert monetary values to fixed precision/Decimal or integer minor units with an explicit currency contract. Do not convert physical quantities or geographic coordinates as part of the same change.
+- [ ] Park affiliate, ads and wholesale expansion behind existing capability/feature gates; preserve existing records, migrations and code. Do not drop tables or cascade-delete commercial history.
+- [x] Add the initial personal-data/storage map in the account-deletion policy.
+- [ ] Verify the live model/table inventory and migration state before any schema reduction.
+
+## Release gates
+
+1. CI: formatting/lint, TypeScript, Prisma schema validation/generation, unit and API integration tests.
+2. Auth: all legacy and new session transport paths pass; raw session tokens never appear in the database after successful upgrade.
+3. Rate limits: route matrix reconciled against the actual route tree; Durable Object unavailable tests fail closed.
+4. CSP/cookies: production and preview browser E2E passes, including sign-in, navigation, Telegram embed and all inline-dependent framework paths.
+5. Data retention: isolated restore drill and account-deletion test matrix pass; sales/stock/affiliate records reconcile before and after anonymization.
+6. Money migration: read-only production profile, representative fixture conversion, reconciliation totals and rollback/containment plan approved.
+7. Deployment: guarded production deploy, live health/auth/catalogue checks, Worker error/CPU telemetry review and post-deploy smoke tests.
+
+No production database migration, production configuration change, or deployment is authorized by this document alone. Do not use prisma db push, migrate reset, or destructive SQL against production.
