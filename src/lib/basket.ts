@@ -266,6 +266,19 @@ export function setLineQty(shopId: string, listingId: string, qty: number): void
   commit(withoutDone({ ...state, lines: { ...lines, [shopId]: shopLines } }, [shopId]))
 }
 
+/** Accept the current public product details after showing the buyer what changed. */
+export function acceptLineSnapshot(
+  shopId: string,
+  listingId: string,
+  snapshot: Pick<BasketLineInfo, 'title' | 'price' | 'currency' | 'unit'>,
+): void {
+  const shopLines = { ...(state.lines[shopId] ?? {}) }
+  const line = shopLines[listingId]
+  if (!line) return
+  shopLines[listingId] = { ...line, ...snapshot }
+  commit(withoutDone({ ...state, lines: { ...state.lines, [shopId]: shopLines } }, [shopId]))
+}
+
 export function removeShop(shopId: string): void {
   const shops = { ...state.shops }
   const lines = { ...state.lines }
