@@ -82,6 +82,7 @@ export interface S3Env {
   publicUrl?: string // where saved objects are publicly served, e.g. https://cdn.example
   region?: string // Must match the Supabase project's configured region
   quarantineBucket?: string // Private bucket used until image moderation approves an upload
+  originalsBucket?: string // Private bucket containing seller-owned, unwatermarked originals
 }
 
 function hmac(key: Buffer | string, data: string): Buffer {
@@ -270,6 +271,26 @@ export class S3Storage implements PhotoStorage {
     return this.publicUrlFor(destinationKey)
   }
 
+  async promoteQuarantineObjectToPrivate(objectKey: string, destinationKey: string, contentType: string): Promise<void> {
+    const sourceBucket = this.env.quarantineBucket ?? 'mudaala-photo-quarantine'
+    const destinationBucket = this.env.originalsBucket ?? 'mudaala-photo-originals'
+    const copySource = '/' + encodeURIComponent(sourceBucket) + '/' + objectKey.split('/').map(encodeURIComponent).join('/')
+    await this.client.send(new CopyObjectCommand({
+      Bucket: destinationBucket,
+      Key: destinationKey,
+      CopySource: copySource,
+      ContentType: contentType,
+      CacheControl: 'private, no-store',
+      MetadataDirective: 'REPLACE',
+    }))
+    await this.client.send(new DeleteObjectCommand({ Bucket: sourceBucket, Key: objectKey }))
+  }
+
+  async discardPrivateOriginal(objectKey: string): Promise<void> {
+    if (!objectKey.startsWith('originals/') || objectKey.includes('..')) throw new Error('Invalid private original path')
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.env.originalsBucket ?? 'mudaala-photo-originals', Key: objectKey }))
+  }
+
   async discardQuarantineObject(objectKey: string): Promise<void> {
     const bucket = this.env.quarantineBucket ?? 'mudaala-photo-quarantine'
     await this.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }))
@@ -337,6 +358,13 @@ export class S3Storage implements PhotoStorage {
         Bucket: this.env.bucket,
         Key: key.replace(/\.[^.]+$/, '.thumb.webp'),
       }))
+      const filename = key.split('/').pop() ?? ''
+      if (filename && !filename.includes('..')) {
+        await this.client.send(new DeleteObjectCommand({
+          Bucket: this.env.originalsBucket ?? 'mudaala-photo-originals',
+          Key: `originals/${filename}`,
+        })).catch(() => undefined)
+      }
     } catch (error) {
       const detail = error instanceof Error ? error.message.replace(/[\r\n]+/g, ' ').slice(0, 500) : 'unknown S3 error'
       console.error(`[photo-storage] Supabase S3 DELETE rejected: ${detail}`)
@@ -406,6 +434,7 @@ export function readStorageEnv(env: Record<string, string | undefined> = process
     publicUrl: env.STORAGE_PUBLIC_URL?.trim() || undefined,
     region: env.STORAGE_REGION?.trim() || 'eu-west-2',
     quarantineBucket: env.STORAGE_QUARANTINE_BUCKET?.trim() || 'mudaala-photo-quarantine',
+    originalsBucket: env.STORAGE_ORIGINALS_BUCKET?.trim() || 'mudaala-photo-originals',
   }
 }
 
