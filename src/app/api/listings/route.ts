@@ -4,6 +4,7 @@ import { getClientIp } from '@/lib/client-ip'
 import { listingCreateSchema, listingQuerySchema } from '@/lib/validation'
 import { searchListings, serializeListing } from '@/lib/listings'
 import { publishListingForSeller } from '@/lib/listing-publisher'
+import { hit, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_SEARCH_MAX } from '@/lib/rate-limit'
 
 // Public search - filter, sort and paginate in the database, not the browser.
 export async function GET(request: NextRequest) {
@@ -23,6 +24,14 @@ export async function GET(request: NextRequest) {
     if (!query.success) {
       throw new ApiError(400, 'Invalid search filters')
     }
+    // Public discovery remains guest-friendly, but a single trusted client IP
+    // cannot rapidly walk every page of the seller catalogue network.
+    const ip = getClientIp(request)
+    const verdict = await hit(`catalogue:search:ip:${ip}`, PUBLIC_LISTING_SEARCH_MAX, PUBLIC_CATALOGUE_WINDOW_MS)
+    if (!verdict.ok) {
+      throw new ApiError(429, 'You are browsing very quickly. Please wait a little before searching again.', undefined, { 'Retry-After': String(verdict.retryAfterSeconds) })
+    }
+
     const result = await searchListings({ query: query.data })
     return jsonOk(result)
   })
