@@ -8,7 +8,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
-import { buildContentSecurityPolicy } from '@/lib/content-security-policy'
+import { buildContentSecurityPolicy, frameOptionsForAncestors } from '@/lib/content-security-policy'
 import { getClientIp } from '@/lib/client-ip'
 import { hit, RateLimitUnavailableError } from '@/lib/rate-limit'
 
@@ -37,13 +37,20 @@ function originOwnsDeployment(origin: URL, requestOrigin: string): boolean {
   return trustedHostEntries().includes(origin.host.toLowerCase())
 }
 
+function applyResponseSecurityHeaders(response: NextResponse, csp: string): NextResponse {
+  response.headers.set('Content-Security-Policy', csp)
+  const frameOptions = frameOptionsForAncestors()
+  if (frameOptions) response.headers.set('X-Frame-Options', frameOptions)
+  else response.headers.delete('X-Frame-Options')
+  return response
+}
+
 function blockedResponse(csp: string): NextResponse {
   const response = NextResponse.json(
     { error: 'This request was blocked for your protection. It did not come from Mudaala' },
     { status: 403 },
   )
-  response.headers.set('Content-Security-Policy', csp)
-  return response
+  return applyResponseSecurityHeaders(response, csp)
 }
 
 async function rateLimitApiRequest(request: NextRequest, csp: string): Promise<NextResponse | null> {
@@ -66,8 +73,7 @@ async function rateLimitApiRequest(request: NextRequest, csp: string): Promise<N
       { error: 'Too many requests. Please slow down and try again shortly.' },
       { status: 429, headers: { 'retry-after': String(retryAfter) } },
     )
-    response.headers.set('Content-Security-Policy', csp)
-    return response
+    return applyResponseSecurityHeaders(response, csp)
   } catch (error) {
     if (!(error instanceof RateLimitUnavailableError)) throw error
     const response = NextResponse.json(
@@ -109,8 +115,7 @@ export default async function proxy(request: NextRequest) {
 
   requestHeaders.set('x-mudaala-path', pathname)
   const response = NextResponse.next({ request: { headers: requestHeaders } })
-  response.headers.set('Content-Security-Policy', csp)
-  return response
+  return applyResponseSecurityHeaders(response, csp)
 }
 
 export const config = {
