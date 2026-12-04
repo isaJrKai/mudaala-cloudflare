@@ -5,7 +5,7 @@ import { hashSessionToken } from './session-token'
 describe('hashSessionToken', () => {
   it('returns a deterministic 64-character SHA-256 hex digest', () => {
     const digest = hashSessionToken('a'.repeat(64))
-    assert.match(digest, /^[a-f0-9]{64}$/)
+    assert.match(digest, /^sha256:[a-f0-9]{64}$/)
     assert.equal(hashSessionToken('a'.repeat(64)), digest)
   })
 
