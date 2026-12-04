@@ -78,7 +78,9 @@ async function preparePhoto(file: File): Promise<{ original: File; public: File 
     const stem = file.name.replace(/\.[^.]+$/, '') || 'photo'
     const originalBlob = await canvasToBlob(canvas, 'image/jpeg', 0.86)
     if (originalBlob.type !== 'image/jpeg') throw new Error('Could not prepare this photo. Please try again.')
-    const privateOriginal = new File([originalBlob], `${stem}.original.jpg`, { type: 'image/jpeg', lastModified: Date.now() })
+    const privateOriginal = file.size <= 8 * 1024 * 1024 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+      ? file
+      : new File([originalBlob], `${stem}.original.jpg`, { type: 'image/jpeg', lastModified: Date.now() })
 
     // Public rendition watermark is a deterrent, not a security boundary.
     // Keep it small and legible without obscuring the product itself.
