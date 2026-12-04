@@ -37,80 +37,87 @@ export async function DELETE(request: Request) {
       throw new ApiError(403, 'That password does not match. Nothing was deleted.')
     }
 
-    // Do not let the current User cascade erase financial/stock history.
-    // A full anonymization workflow is being introduced separately; until it
-    // exists, fail safely and leave the account and every related row intact.
-    const [
-      saleCount,
-      stockMovementCount,
-      affiliateConversionCount,
-      affiliateOfferCount,
-      affiliatePartnershipCount,
-      wholesaleProgrammeCount,
-      retailerApplicationCount,
-      wholesalePartnershipCount,
-      merchantEnquiryCount,
-      appealCaseCount,
-      policyViolationCount,
-    ] = await Promise.all([
-      db.sale.count({ where: { userId: user.id } }),
-      db.stockMovement.count({ where: { userId: user.id } }),
-      db.affiliateConversion.count({
-        where: { OR: [{ merchantId: user.id }, { mvpId: user.id }] },
-      }),
-      db.affiliateOffer.count({ where: { merchantId: user.id } }),
-      db.affiliatePartnership.count({ where: { mvpId: user.id } }),
-      db.wholesaleProgramme.count({ where: { wholesalerId: user.id } }),
-      db.retailerApplication.count({ where: { retailerId: user.id } }),
-      db.wholesalePartnership.count({ where: { retailerId: user.id } }),
-      db.enquiry.count({ where: { merchantId: user.id } }),
-      db.appealCase.count({ where: { ownerId: user.id } }),
-      db.policyViolation.count({ where: { userId: user.id } }),
-    ])
-    if (
-      saleCount > 0 || stockMovementCount > 0 || affiliateConversionCount > 0 ||
-      affiliateOfferCount > 0 || affiliatePartnershipCount > 0 ||
-      wholesaleProgrammeCount > 0 || retailerApplicationCount > 0 ||
-      wholesalePartnershipCount > 0 || merchantEnquiryCount > 0 ||
-      appealCaseCount > 0 || policyViolationCount > 0
-    ) {
-      throw new ApiError(
-        409,
-        'This account has recorded business history that must be preserved. No data was deleted. Please contact support to request a safe anonymization review.',
-      )
-    }
+    // Serialize deletion against new FK-backed business writes. Locking the
+    // User row before the preflight means concurrent sales, stock movements,
+    // enquiries and commercial records cannot slip in between the counts and
+    // the cascade. The guard and deletion commit or roll back together.
+    const photoUrls = await db.$transaction(async (tx) => {
+      await tx.$queryRaw<{ id: string }[]>\`SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE\`
 
-    // Collect every photo URL the account owns before the rows disappear.
-    const [listings, profile, collections] = await Promise.all([
-      db.listing.findMany({ where: { userId: user.id }, select: { photos: true } }),
-      db.businessProfile.findUnique({ where: { userId: user.id }, select: { photoUrl: true, coverPhotoUrl: true } }),
-      db.productCollection.findMany({ where: { userId: user.id }, select: { coverPhotoUrl: true } }),
-    ])
-    const photoUrls = new Set<string>()
-    for (const listing of listings) {
-      for (const url of photosOf(listing.photos)) {
-        if (!url.includes('/uploads/seed/')) photoUrls.add(url)
+      const [
+        saleCount,
+        stockMovementCount,
+        affiliateConversionCount,
+        affiliateOfferCount,
+        affiliatePartnershipCount,
+        wholesaleProgrammeCount,
+        retailerApplicationCount,
+        wholesalePartnershipCount,
+        merchantEnquiryCount,
+        appealCaseCount,
+        policyViolationCount,
+      ] = await Promise.all([
+        tx.sale.count({ where: { userId: user.id } }),
+        tx.stockMovement.count({ where: { userId: user.id } }),
+        tx.affiliateConversion.count({
+          where: { OR: [{ merchantId: user.id }, { mvpId: user.id }] },
+        }),
+        tx.affiliateOffer.count({ where: { merchantId: user.id } }),
+        tx.affiliatePartnership.count({ where: { mvpId: user.id } }),
+        tx.wholesaleProgramme.count({ where: { wholesalerId: user.id } }),
+        tx.retailerApplication.count({ where: { retailerId: user.id } }),
+        tx.wholesalePartnership.count({ where: { retailerId: user.id } }),
+        tx.enquiry.count({ where: { merchantId: user.id } }),
+        tx.appealCase.count({ where: { ownerId: user.id } }),
+        tx.policyViolation.count({ where: { userId: user.id } }),
+      ])
+
+      if (
+        saleCount > 0 || stockMovementCount > 0 || affiliateConversionCount > 0 ||
+        affiliateOfferCount > 0 || affiliatePartnershipCount > 0 ||
+        wholesaleProgrammeCount > 0 || retailerApplicationCount > 0 ||
+        wholesalePartnershipCount > 0 || merchantEnquiryCount > 0 ||
+        appealCaseCount > 0 || policyViolationCount > 0
+      ) {
+        throw new ApiError(
+          409,
+          'This account has recorded business or trust history that must be preserved. No data was deleted. Please contact support to request a safe anonymization review.',
+        )
       }
-    }
-    if (profile?.photoUrl && !profile.photoUrl.includes('/uploads/seed/')) {
-      photoUrls.add(profile.photoUrl)
-    }
-    if (profile?.coverPhotoUrl && !profile.coverPhotoUrl.includes('/uploads/seed/')) {
-      photoUrls.add(profile.coverPhotoUrl)
-    }
-    for (const collection of collections) {
-      if (collection.coverPhotoUrl && !collection.coverPhotoUrl.includes('/uploads/seed/')) {
-        photoUrls.add(collection.coverPhotoUrl)
+
+      // Collect owned media while the account row is locked, before its
+      // dependent catalogue rows are removed by the same transaction.
+      const [listings, profile, collections] = await Promise.all([
+        tx.listing.findMany({ where: { userId: user.id }, select: { photos: true } }),
+        tx.businessProfile.findUnique({ where: { userId: user.id }, select: { photoUrl: true, coverPhotoUrl: true } }),
+        tx.productCollection.findMany({ where: { userId: user.id }, select: { coverPhotoUrl: true } }),
+      ])
+      const ownedPhotoUrls = new Set<string>()
+      for (const listing of listings) {
+        for (const url of photosOf(listing.photos)) {
+          if (!url.includes('/uploads/seed/')) ownedPhotoUrls.add(url)
+        }
       }
-    }
+      if (profile?.photoUrl && !profile.photoUrl.includes('/uploads/seed/')) {
+        ownedPhotoUrls.add(profile.photoUrl)
+      }
+      if (profile?.coverPhotoUrl && !profile.coverPhotoUrl.includes('/uploads/seed/')) {
+        ownedPhotoUrls.add(profile.coverPhotoUrl)
+      }
+      for (const collection of collections) {
+        if (collection.coverPhotoUrl && !collection.coverPhotoUrl.includes('/uploads/seed/')) {
+          ownedPhotoUrls.add(collection.coverPhotoUrl)
+        }
+      }
 
-    // Anonymise BEFORE the cascade: these rows outlive the account on purpose.
-    await db.report.updateMany({ where: { reporterId: user.id }, data: { reporterId: null } })
-    await db.auditLog.updateMany({ where: { actorId: user.id }, data: { actorId: null } })
+      // These records outlive the account by design; detach identity before
+      // the cascade. Both updates and the deletion are atomic.
+      await tx.report.updateMany({ where: { reporterId: user.id }, data: { reporterId: null } })
+      await tx.auditLog.updateMany({ where: { actorId: user.id }, data: { actorId: null } })
+      await tx.user.delete({ where: { id: user.id } })
+      return [...ownedPhotoUrls]
+    })
 
-    // The cascade takes sessions, listings, saved searches, notifications,
-    // the business profile and password-reset rows with it.
-    await db.user.delete({ where: { id: user.id } })
     await clearSessionCookie()
 
     // Storage cleanup last, best-effort per file: the account is already gone,
