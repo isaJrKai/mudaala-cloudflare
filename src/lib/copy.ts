@@ -425,7 +425,7 @@ export const copy = {
     clearList: 'Clear this list',
     statSellers: 'Sellers',
     statItems: 'Items',
-    statTotal: 'Estimated total',
+    statTotal: 'Saved estimate',
     totalMixed: 'Each list shows its own total',
     waitingOne: '1 seller is waiting for their list.',
     waitingMany: (n: number) => `${n} sellers are waiting for their list.`,
