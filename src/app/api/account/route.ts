@@ -40,19 +40,39 @@ export async function DELETE(request: Request) {
     // Do not let the current User cascade erase financial/stock history.
     // A full anonymization workflow is being introduced separately; until it
     // exists, fail safely and leave the account and every related row intact.
-    const [saleCount, stockMovementCount, affiliateConversionCount, wholesaleProgrammeCount, retailerApplicationCount, wholesalePartnershipCount] = await Promise.all([
+    const [
+      saleCount,
+      stockMovementCount,
+      affiliateConversionCount,
+      affiliateOfferCount,
+      affiliatePartnershipCount,
+      wholesaleProgrammeCount,
+      retailerApplicationCount,
+      wholesalePartnershipCount,
+      merchantEnquiryCount,
+      appealCaseCount,
+      policyViolationCount,
+    ] = await Promise.all([
       db.sale.count({ where: { userId: user.id } }),
       db.stockMovement.count({ where: { userId: user.id } }),
       db.affiliateConversion.count({
         where: { OR: [{ merchantId: user.id }, { mvpId: user.id }] },
       }),
+      db.affiliateOffer.count({ where: { merchantId: user.id } }),
+      db.affiliatePartnership.count({ where: { mvpId: user.id } }),
       db.wholesaleProgramme.count({ where: { wholesalerId: user.id } }),
       db.retailerApplication.count({ where: { retailerId: user.id } }),
       db.wholesalePartnership.count({ where: { retailerId: user.id } }),
+      db.enquiry.count({ where: { merchantId: user.id } }),
+      db.appealCase.count({ where: { ownerId: user.id } }),
+      db.policyViolation.count({ where: { userId: user.id } }),
     ])
     if (
       saleCount > 0 || stockMovementCount > 0 || affiliateConversionCount > 0 ||
-      wholesaleProgrammeCount > 0 || retailerApplicationCount > 0 || wholesalePartnershipCount > 0
+      affiliateOfferCount > 0 || affiliatePartnershipCount > 0 ||
+      wholesaleProgrammeCount > 0 || retailerApplicationCount > 0 ||
+      wholesalePartnershipCount > 0 || merchantEnquiryCount > 0 ||
+      appealCaseCount > 0 || policyViolationCount > 0
     ) {
       throw new ApiError(
         409,
