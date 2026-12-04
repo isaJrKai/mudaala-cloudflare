@@ -32,7 +32,8 @@
     "test:workers-dev-migration": "bun test src/lib/workers-dev-migration.test.mjs",
     "test:merchant-media": "bun test src/lib/merchant-media.test.mjs",
     "test:security-hardening": "tsx --test src/lib/session-token.test.ts src/lib/content-security-policy.test.ts",
-    "test:money": "tsx --test src/lib/money.test.ts"
+    "test:money": "tsx --test src/lib/money.test.ts",
+    "db:hash-sessions": "tsx scripts/migrate-session-token-hashes.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",
