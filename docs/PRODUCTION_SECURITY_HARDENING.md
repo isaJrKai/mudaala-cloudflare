@@ -44,6 +44,7 @@ Production already has a shared Durable Object rate-limit authority. The Redis a
 
 - [x] Read-only Cloudflare Worker configuration inspection confirms `MUDAALA_RATE_LIMITER` is bound and `SETTINGS_ENCRYPTION_KEY` is present as a secret; the rate limiter uses this as its configured pepper fallback. Secret values were not read or exposed.
 - [x] Set `FRAME_ANCESTORS="'none'"` in the Wrangler production vars so the next deployment denies all framing; the currently deployed Worker has not yet received this config change.
+- [x] Preserve Next.js development loading from the Cloudflare sandbox origin family with `allowedDevOrigins: ["*.space-z.ai"]`. This is a development-origin setting only; it does not broaden production frame ancestors, CSRF trust or cookie exceptions.
 - [ ] Verify the deployed `frame-ancestors 'none'` and `X-Frame-Options: DENY` response headers after rollout. Keep `SESSION_COOKIE_CROSS_SITE_HOSTS` unset in production; configure only the exact preview hostname in the separate preview environment if iframe cookies are still needed. The live production Worker inspection found no cookie-host allowlist, so production cookies currently default to SameSite=Lax.
 
 ### 4. Data types and product surface
