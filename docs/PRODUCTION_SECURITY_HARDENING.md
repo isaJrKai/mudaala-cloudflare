@@ -45,8 +45,8 @@ Production already has a shared Durable Object rate-limit authority. The Redis a
 
 ### 4. Data types and product surface
 
-- [ ] Profile every Float-backed monetary field, all writers/readers, JSON/API contracts, and existing production values before conversion. Current schema inventory: ShowroomItem.price; Listing.price and Listing.compareAtPrice; PriceSnapshot.medianPrice; ListingVariant.price. Float quantity, Listing.quantity, ListingVariant.stockQuantity and BusinessProfile.lat/lng are not monetary fields and must not be converted in this workstream.
-- [ ] Convert monetary values to fixed precision/Decimal or integer minor units with an explicit currency contract. Do not convert physical quantities or geographic coordinates as part of the same change.
+- [x] Profile every Float-backed monetary field, its writers/readers, JSON/API contract and production values. Current schema inventory: ShowroomItem.price; Listing.price and Listing.compareAtPrice; PriceSnapshot.medianPrice; ListingVariant.price. Float quantity, Listing.quantity, ListingVariant.stockQuantity and BusinessProfile.lat/lng are not monetary fields and are excluded.
+- [x] Convert the five money fields to whole-UGX Prisma Int values; retain JSON number contracts. Enforce whole-UGX validation at listing, showroom, variant and price-filter boundaries; round only the final derived median to the nearest shilling. Migration: `prisma/migrations/20261204140000_money_fields_whole_ugx/migration.sql` (preflight aborts if any existing value is fractional or outside the supported range).
 
 #### Monetary field impact profile (read-only production profile, 2026-12-04)
 
@@ -54,10 +54,10 @@ A read-only aggregate query against the active Supabase production database foun
 
 | Field | Writers / derivation | Readers / contract | Migration note |
 |---|---|---|---|
-| Listing.price, Listing.compareAtPrice | listing publisher; listing PATCH; seed tooling | listing APIs, cards, detail pages, public showroom payloads; client types currently expect JSON numbers | Current currency registry contains only UGX, marked zero-decimal. Integer UGX is a viable target after checking all stored values and enforcing whole-number validation. |
+| Listing.price, Listing.compareAtPrice | listing publisher; listing PATCH; seed tooling | listing APIs, cards, detail pages, public showroom payloads; client types currently expect JSON numbers | Current currency registry contains only UGX, marked zero-decimal. Production profile found no fractional values; Listing and compare-at validation now enforce whole UGX. |
 | ListingVariant.price | owner-scoped variant replacement API | variant API responses, basket and listing detail price selection | Preserve JSON number output and verify cart totals / selected-variant calculations. |
 | ShowroomItem.price | seller showroom POST API | seller showroom and public showroom responses | Also UGX; preserve null = price undisclosed. |
-| PriceSnapshot.medianPrice | cron-derived median of seller medians | Home price-trend API, mover calculations and charts | Even-sized samples can mathematically produce a half-shilling median. Define deterministic nearest-shilling rounding before converting to an integer. |
+| PriceSnapshot.medianPrice | cron-derived median of seller medians | Home price-trend API, mover calculations and charts | Even-sized samples can produce half-shilling medians; the final aggregate now uses deterministic Math.round rounding before persistence. |
 
 - Quantity fields (Listing.quantity, ListingVariant.stockQuantity, StockMovement.quantityDelta) are inventory measurements, not money; keep their current precision independently.
 - BusinessProfile.lat/lng are coordinates; do not include them in a money migration.
