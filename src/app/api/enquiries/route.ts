@@ -140,7 +140,7 @@ export async function POST(request: Request) {
     if (listings.length !== requestItems.length) {
       throw new ApiError(409, 'One or more products are no longer available. Refresh your basket and try again.')
     }
-    const listingsById = new Map(listings.map((item) => [item.id, item]))
+    const listingsById = new Map(listings.map((item) => [item.id, item] as const))
     const listing = listingsById.get(body.listingId)
     if (!listing) throw new ApiError(404, 'This product is no longer available.')
     if (new Set(listings.map((item) => item.userId)).size !== 1) {
