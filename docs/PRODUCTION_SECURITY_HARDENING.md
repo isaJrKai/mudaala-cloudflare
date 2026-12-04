@@ -64,6 +64,9 @@ A read-only aggregate query against the active Supabase production database foun
 - Prisma Float currently serializes as JSON numbers. Prisma Int also serializes as JSON numbers, so an Int migration can preserve the client contract; Decimal would require explicit response serializers because Prisma Decimal commonly serializes as strings.
 - Before writing a migration, read-only production profiling must report per-field row counts, null counts, non-integer values, min/max, values outside allowed bounds, and a before/after total reconciliation. Do not silently round listing prices or discount prices. Confirm the snapshot rounding rule separately.
 - [ ] Freeze new affiliate and wholesale scope until merchant catalogue density justifies it; preserve existing records, migrations and code. Do not drop tables or cascade-delete commercial history. Advertising is already disabled unless ADVERTISING_ENABLED=true; verify the production value and leave it off during this phase. Affiliate and wholesale do not currently expose a single shared module-level environment kill switch in the inspected code, so do not assume they are globally parked.
+
+- [x] Read-only production surface profile: 43 users, 26 business profiles, 38 listings, 5 showroom items; 2 affiliate offers but 0 affiliate partnerships/conversions; 0 wholesale programmes/applications/partnerships; 0 ad campaigns, ad creatives or merchant-media rows. The production Worker has ADVERTISING_ENABLED=false.
+- [ ] Affiliate and wholesale are scope-frozen, not globally disabled: preserve the two existing offers, and do not claim a runtime kill switch exists. A separate, reviewed UX/API gating change is required before describing either module as parked in production.
 - [x] Add the initial personal-data/storage map in the account-deletion policy.
 - [ ] Verify the live model/table inventory and migration state before any schema reduction.
 
@@ -74,7 +77,7 @@ A read-only aggregate query against the active Supabase production database foun
 3. Rate limits: route matrix reconciled against the actual route tree; Durable Object unavailable tests fail closed.
 4. CSP/cookies: production and preview browser E2E passes, including sign-in, navigation, Telegram embed and all inline-dependent framework paths.
 5. Data retention: isolated restore drill and account-deletion test matrix pass; sales/stock/affiliate records reconcile before and after anonymization.
-6. Money migration: read-only production profile, representative fixture conversion, reconciliation totals and rollback/containment plan approved.
+6. Money migration: production aggregate profile and guarded integer migration are in the PR; pass representative fixture conversion, obtain an approved production backup/restore point, reconcile totals, then deploy the migration separately.
 7. Deployment: guarded production deploy, live health/auth/catalogue checks, Worker error/CPU telemetry review and post-deploy smoke tests.
 
 No production database migration, production configuration change, or deployment is authorized by this document alone. Do not use prisma db push, migrate reset, or destructive SQL against production.
