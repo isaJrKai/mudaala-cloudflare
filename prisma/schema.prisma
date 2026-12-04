@@ -207,7 +207,7 @@ model Listing {
   brand            String?
   model            String?
   attributes       Json? // category-specific, validated scalar attributes
-  price            Int? // whole UGX; null = ask seller, null = "ask seller" / not disclosed
+  price            Int? // whole UGX; null = ask seller
   compareAtPrice   Int? // optional "was" price - shown struck-through as a discount when higher than price
   currency         String    @default("UGX") // UGX
   priceNegotiable  Boolean   @default(false)
