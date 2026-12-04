@@ -20,3 +20,13 @@ describe('buildContentSecurityPolicy', () => {
     assert.match(policy, /frame-ancestors 'self' https:\/\/preview\.example\.test/)
   })
 })
+
+
+describe('frameOptionsForAncestors', () => {
+  it('mirrors strict none/self policies for legacy browsers', async () => {
+    const { frameOptionsForAncestors } = await import('./content-security-policy')
+    assert.equal(frameOptionsForAncestors({ FRAME_ANCESTORS: "'none'" }), 'DENY')
+    assert.equal(frameOptionsForAncestors({ FRAME_ANCESTORS: "'self'" }), 'SAMEORIGIN')
+    assert.equal(frameOptionsForAncestors({ FRAME_ANCESTORS: "'self' https://preview.example.test" }), null)
+  })
+})
