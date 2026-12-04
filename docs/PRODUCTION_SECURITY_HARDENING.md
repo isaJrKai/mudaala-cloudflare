@@ -53,7 +53,7 @@ Production already has a shared Durable Object rate-limit authority. The Redis a
 
 #### Monetary field impact profile (read-only production profile, 2026-12-04)
 
-A read-only aggregate query against the active Supabase production database found 38 Listing rows (36 non-null prices, 10 non-null compare-at prices), 5 ShowroomItem rows (3 non-null prices), 0 ListingVariant rows, and 0 PriceSnapshot rows. Every existing non-null value across the five Float-backed money fields was a whole number. Observed ranges: Listing.price 300–1,600,000 UGX; Listing.compareAtPrice 500–300,000 UGX; ShowroomItem.price 42,000–1,900,000 UGX. All 38 Listing rows use UGX. The session table contains 43 legacy 64-hex plaintext-shaped IDs and zero `sha256:` IDs. No individual user or session values were selected.
+A read-only aggregate query against the active Supabase production database found 38 Listing rows (36 non-null prices, 10 non-null compare-at prices), 5 ShowroomItem rows (3 non-null prices), 0 ListingVariant rows, and 0 PriceSnapshot rows. Every existing non-null value across the five Float-backed money fields was a whole number. Observed ranges: Listing.price 300–1,600,000 UGX; Listing.compareAtPrice 500–300,000 UGX; ShowroomItem.price 42,000–1,900,000 UGX. All 38 Listing rows use UGX. The session table contains 43 legacy 64-hex plaintext-shaped IDs and zero `sha256:` IDs. No individual user or session values were selected. After an approved backup/restore point, the resumable backfill can be run with `DIRECT_URL` set using `npm run db:hash-sessions`; it logs counts only.
 
 | Field | Writers / derivation | Readers / contract | Migration note |
 |---|---|---|---|
