@@ -21,9 +21,11 @@ import { InAppEnquiryButton } from './in-app-enquiry-button'
 import { apiGet } from '@/lib/client'
 import type { ShopPage } from '@/lib/client'
 import { formatPrice } from '@/lib/format'
+import { basketLineNeedsUpdate, isBasketLinePaymentReady } from '@/lib/basket-integrity'
 import { useAppStore } from '@/lib/store'
 import { useLineStatuses, useRemoveLine } from './basket-hooks'
 import {
+  acceptLineSnapshot,
   basketCount,
   basketSubtotal,
   isShopDone,
@@ -164,24 +166,56 @@ function BasketShopSection({
   const ids = entries.map(([id]) => id)
   const statuses = useLineStatuses(shopId, ids)
 
-  // The pay sheet runs on FRESH shop data, never on the basket's snapshot:
-  // a merchant code is exactly the thing a buyer should see as it is NOW.
-  // Same query key the shop page uses, so one fetch warms both surfaces. If
-  // the fetch fails the sheet still opens on the P2P path with the phone
-  // the basket already holds - the number cannot go stale, it is the shop's
-  // own line.
+  // Payment details must be fetched successfully for this opening. Never
+  // fall back to the phone captured when the buyer first added a product.
   const payQuery = useQuery({
     queryKey: ['shop', shopId],
     queryFn: () => apiGet<ShopPage>(`/api/shops/${shopId}`),
     enabled: payOpen,
-    staleTime: 60_000,
+    retry: false,
+    staleTime: 0,
   })
 
-  const fresh = entries.filter(([id]) => !statuses.data || statuses.data[id] === 'ACTIVE')
-  const stale = entries.filter(([id]) => statuses.data && statuses.data[id] !== 'ACTIVE')
-  const sendable = statuses.isLoading ? entries : fresh
-  const sendableLines = sendable.map(([, line]) => line)
-  const subtotal = basketSubtotal(sendableLines)
+  const checksResolved = statuses.isSuccess
+    && !statuses.isFetching
+    && entries.every(([id]) => Boolean(statuses.data?.[id]))
+  const unavailable = entries.filter(([id]) => {
+    const check = statuses.data?.[id]
+    return check?.state === 'NOT_ACTIVE' || check?.state === 'NOT_FOUND'
+  })
+  const unverified = entries.filter(([id]) => statuses.data?.[id]?.state === 'UNVERIFIED')
+  const changed = entries.filter(([id, line]) => basketLineNeedsUpdate(line, statuses.data?.[id]))
+  const availabilityBlocked = entries.filter(([id]) => {
+    const check = statuses.data?.[id]
+    return check?.state === 'ACTIVE' && check.listing.availabilityStatus !== 'IN_STOCK'
+  })
+  const unpriced = entries.filter(([id]) => {
+    const check = statuses.data?.[id]
+    return check?.state === 'ACTIVE' && check.listing.price === null
+  })
+  const paymentReady = checksResolved
+    && entries.length > 0
+    && entries.every(([id, line]) => isBasketLinePaymentReady(line, statuses.data?.[id]))
+  const enquiryEntries = entries.filter(([id]) => {
+    const check = statuses.data?.[id]
+    return !check || check.state === 'ACTIVE' || check.state === 'UNVERIFIED'
+  })
+  const subtotal = paymentReady
+    ? basketSubtotal(entries.map(([id, line]) => {
+        const check = statuses.data?.[id]
+        return check?.state === 'ACTIVE' ? { ...line, ...check.listing } : line
+      }))
+    : null
+
+  // Recheck stock and accepted details on the payment action itself. A
+  // recent cached result can keep the UI responsive, but never authorizes
+  // the actual handoff without this final read.
+  async function openPaySheet() {
+    const result = await statuses.refetch()
+    if (!result.isSuccess || !result.data) return
+    const stillReady = entries.every(([id, line]) => isBasketLinePaymentReady(line, result.data?.[id]))
+    if (stillReady) setPayOpen(true)
+  }
 
   // The subtotal flash - Mudaala's answer to the ticker-tape cue: when the
   // number moves because the buyer edited a quantity, it flashes green for
@@ -245,9 +279,19 @@ function BasketShopSection({
       <ul className="divide-y">
         {entries.map(([listingId, line]) => {
           const status = statuses.data?.[listingId]
-          const gone = status !== undefined && status !== 'ACTIVE'
+          const gone = status?.state === 'NOT_ACTIVE' || status?.state === 'NOT_FOUND'
+          const current = status?.state === 'ACTIVE' ? status.listing : null
+          const needsUpdate = Boolean(current && basketLineNeedsUpdate(line, status))
+          const availabilityMessage = current?.availabilityStatus === 'OUT_OF_STOCK'
+            ? copy.basket.outOfStock
+            : current?.availabilityStatus === 'AVAILABLE_ON_ORDER'
+              ? copy.basket.availableOnOrder
+              : current?.availabilityStatus === 'UNKNOWN'
+                ? copy.basket.availabilityUnknown
+                : null
+          const needsAttention = gone || status?.state === 'UNVERIFIED' || Boolean(availabilityMessage) || needsUpdate || current?.price === null
           return (
-            <li key={listingId} className={cn('flex items-start gap-2 px-4 py-2.5', gone && 'bg-amber-50/60')}>
+            <li key={listingId} className={cn('flex items-start gap-2 px-4 py-2.5', needsAttention && 'bg-amber-50/60')}>
               <div className="min-w-0 flex-1">
                 <button
                   type="button"
@@ -264,8 +308,44 @@ function BasketShopSection({
                 {gone ? (
                   <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-800">
                     <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-                    {status === 'GONE' ? copy.basket.goneRemoved : copy.basket.goneUnavailable}
+                    {status?.state === 'NOT_FOUND' ? copy.basket.goneRemoved : copy.basket.goneUnavailable}
                   </p>
+                ) : null}
+                {status?.state === 'UNVERIFIED' ? (
+                  <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-800">
+                    <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+                    {copy.basket.checkUnverified}
+                  </p>
+                ) : null}
+                {availabilityMessage ? (
+                  <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-800">
+                    <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+                    {availabilityMessage}
+                  </p>
+                ) : null}
+                {current?.price === null ? (
+                  <p className="mt-1 text-xs text-amber-800">{copy.basket.priceOnAskingPayment}</p>
+                ) : null}
+                {needsUpdate && current ? (
+                  <div className="mt-1.5 space-y-1">
+                    <p className="text-xs font-medium text-amber-800">
+                      {copy.basket.currentDetails(`${current.title} · ${formatPrice(current.price, current.unit, current.currency)}`)}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="press h-7 text-xs"
+                      onClick={() => acceptLineSnapshot(shopId, listingId, {
+                        title: current.title,
+                        price: current.price,
+                        currency: current.currency,
+                        unit: current.unit,
+                      })}
+                    >
+                      {copy.basket.acceptUpdatedDetails}
+                    </Button>
+                  </div>
                 ) : null}
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -310,13 +390,36 @@ function BasketShopSection({
       {/* Footer - the buyer can pay using the seller's existing methods or
           start a private Mudaala enquiry about the fresh items. */}
       <div className="space-y-2 border-t bg-secondary/40 px-4 py-3">
-        {stale.length > 0 ? (
+        {!checksResolved ? (
+          <p className="text-xs text-muted-foreground">{copy.basket.checkingAvailability}</p>
+        ) : null}
+        {unavailable.length > 0 ? (
           <p className="flex items-start gap-1.5 text-xs text-amber-800">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            {sendable.length === 0
+            {unavailable.length === entries.length
               ? copy.basket.staleNoneNote
-              : copy.basket.staleSomeNote(stale.length, entries.length)}
+              : copy.basket.staleSomeNote(unavailable.length, entries.length)}
           </p>
+        ) : null}
+        {unverified.length > 0 ? (
+          <div className="flex items-center justify-between gap-2 text-xs text-amber-800">
+            <span>{copy.basket.checkUnverified}</span>
+            <Button type="button" size="sm" variant="outline" className="press h-7 shrink-0" onClick={() => void statuses.refetch()}>
+              {copy.basket.retryCheck}
+            </Button>
+          </div>
+        ) : null}
+        {availabilityBlocked.length > 0 ? (
+          <p className="flex items-start gap-1.5 text-xs text-amber-800">
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            {copy.basket.availabilityNeedsSeller}
+          </p>
+        ) : null}
+        {changed.length > 0 ? (
+          <p className="text-xs text-amber-800">{copy.basket.priceNeedsUpdate}</p>
+        ) : null}
+        {unpriced.length > 0 ? (
+          <p className="text-xs text-amber-800">{copy.basket.priceOnAskingPayment}</p>
         ) : null}
 
         {subtotal ? (
@@ -326,28 +429,26 @@ function BasketShopSection({
           </p>
         ) : null}
 
-        {sendable.length > 0 ? (
-          <Button
-            type="button"
-            className="press h-10 w-full"
-            onClick={() => setPayOpen(true)}
-            aria-label={copy.pay.openAria(shop.name)}
-          >
-            <Smartphone className="size-4" aria-hidden /> {copy.pay.open}
-          </Button>
-        ) : (
-          <Button className="h-10 w-full" disabled>
-            <Smartphone className="size-4" aria-hidden /> {copy.basket.nothingReadyToPay}
-          </Button>
-        )}
+        <Button
+          type="button"
+          className="press h-10 w-full"
+          disabled={!paymentReady}
+          onClick={() => void openPaySheet()}
+          aria-label={copy.pay.openAria(shop.name)}
+        >
+          <Smartphone className="size-4" aria-hidden />
+          {paymentReady
+            ? copy.pay.open
+            : !checksResolved ? copy.basket.checkingAvailability : copy.basket.paymentNotReady}
+        </Button>
 
-        {sendable.length > 0 ? (
+        {enquiryEntries.length > 0 ? (
           <InAppEnquiryButton
-            listingId={sendable[0][0]}
+            listingId={enquiryEntries[0][0]}
             shopName={shop.name}
             initialMessage={[
               `Hello ${shop.name}, I'd like to ask about these items:`,
-              ...sendable.map(([, line]) => `- ${line.title} · Qty: ${line.qty}${line.unit ? ' ' + line.unit : ''}${line.price !== null ? ' · ' + formatPrice(line.price, line.unit, line.currency) + ' each' : ''}`),
+              ...enquiryEntries.map(([, line]) => `- ${line.title} · Qty: ${line.qty}${line.unit ? ' ' + line.unit : ''}${line.price !== null ? ' · ' + formatPrice(line.price, line.unit, line.currency) + ' each' : ''}`),
               'Please confirm availability and the final amount.',
             ].join('\n')}
             label="Send enquiry in Mudaala"
@@ -355,22 +456,30 @@ function BasketShopSection({
           />
         ) : null}
 
-
-        {/* The pay sheet opens on FRESH shop data, never the basket's
-            snapshot - a merchant code is exactly the thing a buyer should
-            see as it is NOW. Same query key the shop page uses, so one
-            fetch warms both surfaces. If the fetch fails the sheet still
-            opens on the P2P path with the phone the basket already holds:
-            the number cannot go stale, it is the shop's own line. */}
-        {payOpen && !payQuery.isLoading ? (
+        {payOpen && payQuery.isFetching ? (
+          <div className="space-y-2 text-xs text-muted-foreground">
+            <p>{copy.basket.paymentDetailsLoading}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => setPayOpen(false)}>{copy.common.close}</Button>
+          </div>
+        ) : null}
+        {payOpen && payQuery.isError ? (
+          <div className="space-y-2 text-xs text-amber-800">
+            <p>{copy.basket.paymentDetailsUnavailable}</p>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => void payQuery.refetch()}>{copy.common.tryAgain}</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setPayOpen(false)}>{copy.common.close}</Button>
+            </div>
+          </div>
+        ) : null}
+        {payOpen && payQuery.isSuccess && !payQuery.isFetching && payQuery.data ? (
           <PaySheet
             open={payOpen}
             onOpenChange={setPayOpen}
             shopName={shop.name}
-            phone={payQuery.data?.shop.phone ?? shop.phone}
-            merchantCode={payQuery.data?.shop.momoMerchantCode ?? null}
-            network={payQuery.data?.shop.momoNetwork ?? null}
-            merchantName={payQuery.data?.shop.momoMerchantName ?? null}
+            phone={payQuery.data.shop.phone}
+            merchantCode={payQuery.data.shop.momoMerchantCode}
+            network={payQuery.data.shop.momoNetwork}
+            merchantName={payQuery.data.shop.momoMerchantName}
             estimate={subtotal}
           />
         ) : null}
