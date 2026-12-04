@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 // Normalize photos in the browser before upload. This works on mobile browsers
 // without native image libraries in Cloudflare Workers, strips EXIF/GPS metadata,
 // and keeps downloads manageable for customers on slow connections.
-async function preparePhoto(file: File): Promise<File> {
+async function preparePhoto(file: File): Promise<{ original: File; public: File }> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Choose an image from your gallery.')
   }
@@ -75,11 +75,33 @@ async function preparePhoto(file: File): Promise<File> {
     // so WebP originals could never appear in the bot; every browser can encode
     // JPEG, and at the 1200px cap above a photo stays far below Telegram's 5MB
     // URL limit. The feed thumbnail below stays WebP because the bot never uses it.
-    const blob = await canvasToBlob(canvas, 'image/jpeg', 0.86)
-    if (blob.type !== 'image/jpeg') throw new Error('Could not prepare this photo. Please try again.')
-
     const stem = file.name.replace(/\.[^.]+$/, '') || 'photo'
-    return new File([blob], `${stem}.jpg`, { type: 'image/jpeg', lastModified: Date.now() })
+    const originalBlob = await canvasToBlob(canvas, 'image/jpeg', 0.86)
+    if (originalBlob.type !== 'image/jpeg') throw new Error('Could not prepare this photo. Please try again.')
+    const privateOriginal = new File([originalBlob], `${stem}.original.jpg`, { type: 'image/jpeg', lastModified: Date.now() })
+
+    // Public rendition watermark is a deterrent, not a security boundary.
+    // Keep it small and legible without obscuring the product itself.
+    const scaleFactor = Math.max(1, canvas.width / 720)
+    const fontSize = Math.max(13, Math.round(15 * scaleFactor))
+    const padding = Math.max(8, Math.round(10 * scaleFactor))
+    const watermark = 'MUDAALA'
+    context.font = `600 ${fontSize}px Arial, sans-serif`
+    const textWidth = context.measureText(watermark).width
+    const boxWidth = textWidth + padding * 2
+    const boxHeight = fontSize + padding * 1.4
+    const x = Math.max(0, canvas.width - boxWidth - padding)
+    const y = Math.max(0, canvas.height - boxHeight - padding)
+    context.fillStyle = 'rgba(17, 58, 42, 0.72)'
+    context.fillRect(x, y, boxWidth, boxHeight)
+    context.fillStyle = '#ffffff'
+    context.textBaseline = 'middle'
+    context.fillText(watermark, x + padding, y + boxHeight / 2)
+
+    const publicBlob = await canvasToBlob(canvas, 'image/jpeg', 0.86)
+    if (publicBlob.type !== 'image/jpeg') throw new Error('Could not prepare this photo. Please try again.')
+    const publicFile = new File([publicBlob], `${stem}.jpg`, { type: 'image/jpeg', lastModified: Date.now() })
+    return { original: privateOriginal, public: publicFile }
   } finally {
     bitmap?.close()
     if (objectUrl) URL.revokeObjectURL(objectUrl)
@@ -184,12 +206,13 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
     let retryFile = file
     try {
       const prepared = await preparePhoto(file)
-      retryFile = prepared
-      const thumbnail = await prepareThumbnail(prepared)
-      // Send photo bytes to our authenticated Worker. This avoids a
-      // cross-origin browser PUT to Supabase, which can fail at CORS/preflight.
+      retryFile = prepared.public
+      const thumbnail = await prepareThumbnail(prepared.public)
+      // Send the public attributed rendition and clean source to the Worker.
+      // The Worker stores the source privately and only publishes the rendition.
       const form = new FormData()
-      form.append('file', prepared, prepared.name)
+      form.append('file', prepared.public, prepared.public.name)
+      form.append('original', prepared.original, prepared.original.name)
       if (thumbnail) form.append('thumbnail', thumbnail, thumbnail.name)
       const uploaded = await apiFetch<{ url: string }>('/api/upload/local', {
         method: 'POST',
