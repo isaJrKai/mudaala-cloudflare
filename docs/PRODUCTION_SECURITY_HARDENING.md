@@ -40,6 +40,9 @@ The existing account-deletion route now blocks deletion when sales, stock moveme
 
 Production already has a shared Durable Object rate-limit authority. The Redis adapter is legacy/test and must not be promoted to production security authority. The shop-search route already has a limit; the check-name route was missing one.
 
+- [x] Read-only Cloudflare Worker configuration inspection confirms `MUDAALA_RATE_LIMITER` is bound and `SETTINGS_ENCRYPTION_KEY` is present as a secret; the rate limiter uses this as its configured pepper fallback. Secret values were not read or exposed.
+- [ ] Configure and verify `FRAME_ANCESTORS` and `SESSION_COOKIE_CROSS_SITE_HOSTS` for the exact preview origin, or explicitly retire cross-site preview embedding. The inspected production Worker currently has neither setting configured; production storefront cookies therefore remain SameSite=Lax and CSP frame-ancestors defaults to self.
+
 ### 4. Data types and product surface
 
 - [ ] Profile every Float-backed monetary field, all writers/readers, JSON/API contracts, and existing production values before conversion. Current schema inventory: ShowroomItem.price; Listing.price and Listing.compareAtPrice; PriceSnapshot.medianPrice; ListingVariant.price. Float quantity, Listing.quantity, ListingVariant.stockQuantity and BusinessProfile.lat/lng are not monetary fields and must not be converted in this workstream.
