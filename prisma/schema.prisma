@@ -1277,6 +1277,7 @@ model EnquiryMessage {
   senderType    String   // SHOPPER | MERCHANT
   senderUserId  String?
   body          String
+  basketSnapshot Json? // Product and quantity snapshot for a multi-product basket enquiry
   deliveryStatus String  @default("PENDING") // PENDING | SENT | FAILED
   deliveryAttempts Int @default(0)
   nextDeliveryAt DateTime?
