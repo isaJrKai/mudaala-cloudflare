@@ -26,6 +26,7 @@ type ProductInboxRow = {
   listingCurrency: string
   listingUnit: string | null
   variantSnapshot: unknown
+  basketSnapshot: unknown
   sellerPhone: string
   shopName: string | null
   shopPhotoUrl: string | null
@@ -76,6 +77,48 @@ function parsePhotos(value: string): string[] {
   } catch {
     return []
   }
+}
+
+type BasketSnapshotItem = {
+  listingId: string
+  title: string
+  quantity: number
+  price: number | null
+  currency: string
+  unit: string | null
+  availabilityStatus: 'UNKNOWN' | 'IN_STOCK' | 'AVAILABLE_ON_ORDER' | 'OUT_OF_STOCK'
+}
+
+function parseBasketSnapshot(value: unknown): BasketSnapshotItem[] {
+  if (!Array.isArray(value)) return []
+  const result: BasketSnapshotItem[] = []
+  for (const entry of value.slice(0, 20)) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+    const item = entry as Record<string, unknown>
+    const availabilityStatus = item.availabilityStatus
+    const priceValid = item.price === null || (
+      typeof item.price === 'number' && Number.isFinite(item.price) && item.price >= 0
+    )
+    if (
+      typeof item.listingId !== 'string' || item.listingId.length < 1 || item.listingId.length > 128
+      || typeof item.title !== 'string' || item.title.trim().length === 0 || item.title.length > 120
+      || typeof item.quantity !== 'number' || !Number.isFinite(item.quantity) || item.quantity <= 0 || item.quantity > 99
+      || !priceValid
+      || typeof item.currency !== 'string' || !/^[A-Z]{3}$/.test(item.currency)
+      || !(item.unit === null || (typeof item.unit === 'string' && item.unit.length <= 24))
+      || !['UNKNOWN', 'IN_STOCK', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK'].includes(String(availabilityStatus))
+    ) continue
+    result.push({
+      listingId: item.listingId,
+      title: item.title,
+      quantity: item.quantity,
+      price: item.price as number | null,
+      currency: item.currency,
+      unit: item.unit as string | null,
+      availabilityStatus: availabilityStatus as BasketSnapshotItem['availabilityStatus'],
+    })
+  }
+  return result
 }
 
 function searchPattern(value: string): string {
@@ -129,6 +172,7 @@ export async function GET(request: Request) {
         l."photos" AS "listingPhotos", l."price" AS "listingPrice",
         l."currency" AS "listingCurrency", l."unit" AS "listingUnit",
         e."variantSnapshot",
+        latestBasket."basketSnapshot" AS "basketSnapshot",
         l."contactPhone" AS "sellerPhone",
         bp."businessName" AS "shopName", bp."photoUrl" AS "shopPhotoUrl",
         shopper."name" AS "shopperName",
@@ -162,6 +206,13 @@ export async function GET(request: Request) {
         ORDER BY m."createdAt" DESC, m."id" DESC
         LIMIT 1
       ) latest ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT m."basketSnapshot"
+        FROM "EnquiryMessage" m
+        WHERE m."enquiryId" = e."id" AND m."basketSnapshot" IS NOT NULL
+        ORDER BY m."createdAt" DESC, m."id" DESC
+        LIMIT 1
+      ) latestBasket ON TRUE
       LEFT JOIN LATERAL (
         SELECT s."id", s."status", s."soldAt", s."buyerConfirmedAt"
         FROM "Sale" s
@@ -323,6 +374,7 @@ export async function GET(request: Request) {
 
     const productItems = productRows.map((item) => {
       const isShopper = item.shopperId === user.id
+      const basketItems = parseBasketSnapshot(item.basketSnapshot)
       return {
         cursorKey: 'P:' + item.id,
         id: item.id,
@@ -330,7 +382,8 @@ export async function GET(request: Request) {
         status: item.status,
         role: isShopper ? 'SHOPPER' as const : 'MERCHANT' as const,
         contextRole: null,
-        contextLabel: 'Product enquiry',
+        contextLabel: basketItems.length > 1 ? `Basket enquiry · ${basketItems.length} products` : 'Product enquiry',
+        basketItems,
         listing: {
           id: item.listingId,
           title: item.listingTitle,
