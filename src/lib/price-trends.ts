@@ -81,7 +81,9 @@ export async function recordPriceSnapshots(): Promise<number> {
   for (const group of groups.values()) {
     const sellerMedians = [...group.pricesBySeller.values()].map((values) => median(values))
     if (sellerMedians.length < MIN_SAMPLE) continue
-    const medianPrice = median(sellerMedians)
+    // UGX is zero-decimal. Even-sized medians can end in .5; round once at
+    // the final aggregate boundary so every persisted price remains a whole shilling.
+    const medianPrice = Math.round(median(sellerMedians))
     const sampleSize = sellerMedians.length
     await db.priceSnapshot.upsert({
       where: {
