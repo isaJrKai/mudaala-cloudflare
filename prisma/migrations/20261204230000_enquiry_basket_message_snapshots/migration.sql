@@ -8,8 +8,9 @@ ALTER TABLE "EnquiryMessage"
   ADD CONSTRAINT "EnquiryMessage_basketSnapshot_array_check"
   CHECK (
     "basketSnapshot" IS NULL
-    OR (
-      jsonb_typeof("basketSnapshot") = 'array'
-      AND jsonb_array_length("basketSnapshot") BETWEEN 1 AND 20
-    )
+    OR CASE
+      WHEN jsonb_typeof("basketSnapshot") = 'array'
+        THEN jsonb_array_length("basketSnapshot") BETWEEN 1 AND 20
+      ELSE FALSE
+    END
   );
