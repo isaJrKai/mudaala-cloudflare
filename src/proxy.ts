@@ -80,8 +80,7 @@ async function rateLimitApiRequest(request: NextRequest, csp: string): Promise<N
       { error: 'Request protection is temporarily unavailable. Please try again shortly.' },
       { status: 503, headers: { 'retry-after': '30' } },
     )
-    response.headers.set('Content-Security-Policy', csp)
-    return response
+    return applyResponseSecurityHeaders(response, csp)
   }
 }
 
