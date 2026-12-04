@@ -402,7 +402,7 @@ function BasketShopSection({
         {availabilityBlocked.length > 0 ? (
           <p className="flex items-start gap-1.5 text-xs text-amber-800">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            {copy.basket.availabilityUnknown}
+            {copy.basket.availabilityNeedsSeller}
           </p>
         ) : null}
         {changed.length > 0 ? (
