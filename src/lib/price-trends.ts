@@ -7,6 +7,7 @@
 // currency so "USh 20,000 / kg" can never be averaged with "KSh 500 / kg".
 
 import { db } from '@/lib/db'
+import { roundUgxMedian } from '@/lib/ugx-money'
 import { activePublicOfferWhere } from '@/lib/listing-visibility'
 import { ugandaCalendarDay, ugandaCalendarDayOffset } from '@/lib/listing-analytics'
 
@@ -83,7 +84,7 @@ export async function recordPriceSnapshots(): Promise<number> {
     if (sellerMedians.length < MIN_SAMPLE) continue
     // UGX is zero-decimal. Even-sized medians can end in .5; round once at
     // the final aggregate boundary so every persisted price remains a whole shilling.
-    const medianPrice = Math.round(median(sellerMedians))
+    const medianPrice = roundUgxMedian(median(sellerMedians))
     const sampleSize = sellerMedians.length
     await db.priceSnapshot.upsert({
       where: {
