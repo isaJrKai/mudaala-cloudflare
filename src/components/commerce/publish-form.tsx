@@ -988,7 +988,7 @@ export function EditListingForm({ id }: { id: string }) {
                   <Input id={`variant-sku-${index}`} value={row.sku} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, sku: e.target.value } : item))} maxLength={64} />
                 </Field>
                 <Field label={`Price (${form.currency}) · blank uses product price`} htmlFor={`variant-price-${index}`}>
-                  <Input id={`variant-price-${index}`} type="number" min="0" step="any" value={row.price} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, price: e.target.value } : item))} />
+                  <Input id={`variant-price-${index}`} type="number" min="0" max="100000000" step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'} value={row.price} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, price: e.target.value } : item))} />
                 </Field>
               </div>
               <label className="flex items-center gap-2 text-sm">
