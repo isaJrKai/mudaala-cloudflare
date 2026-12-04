@@ -3,10 +3,14 @@
 //   npx tsx scripts/migrate-session-token-hashes.ts
 // This script logs counts only; it never prints session credentials.
 
-import { db } from '../src/lib/db'
+import { PrismaClient } from '@prisma/client'
+import { PrismaPg } from '@prisma/adapter-pg'
 import { hashSessionToken } from '../src/lib/session-token'
 
 const BATCH_SIZE = 500
+const connectionString = process.env.DIRECT_URL ?? process.env.DATABASE_URL
+if (!connectionString) throw new Error('Set DIRECT_URL or DATABASE_URL before running the session hash backfill')
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString, max: 5, connectionTimeoutMillis: 5_000 }) })
 
 async function main() {
   let migrated = 0
