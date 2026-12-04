@@ -12,7 +12,7 @@ const showroomItemSchema = z.object({
   description: z.string().trim().min(20, 'Add at least 20 characters describing the item').max(1000, 'Description must be 1000 characters or fewer')
     .refine((value) => !containsMarketplaceEmoji(value), 'Please use words in the description, not emojis.'),
   category: z.enum(CATEGORY_KEYS as [string, ...string[]], { message: 'Choose a category' }),
-  price: z.number().min(0).max(100_000_000).nullable(),
+  price: z.number().int('Enter a whole amount in Ugandan shillings').min(0).max(100_000_000).nullable(),
   availability: z.enum(['IN_STOCK', 'AVAILABLE_ON_ORDER', 'SAMPLE_ONLY']),
   photoUrl: z.string().trim().max(500).nullable().refine(
     (value) => value === null || value.startsWith('/uploads/') || /^https?:\/\/\S+$/i.test(value),
