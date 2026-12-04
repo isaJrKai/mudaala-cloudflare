@@ -116,7 +116,7 @@ model ShowroomItem {
   title       String
   description String
   category    String
-  price       Float?
+  price       Int?
   currency    String   @default("UGX")
   availability String  @default("AVAILABLE_ON_ORDER") // IN_STOCK | AVAILABLE_ON_ORDER | SAMPLE_ONLY
   photoUrl    String?
@@ -207,8 +207,8 @@ model Listing {
   brand            String?
   model            String?
   attributes       Json? // category-specific, validated scalar attributes
-  price            Float? // in the listing's currency, null = "ask seller" / not disclosed
-  compareAtPrice   Float? // optional "was" price - shown struck-through as a discount when higher than price
+  price            Int? // whole UGX; null = ask seller, null = "ask seller" / not disclosed
+  compareAtPrice   Int? // optional "was" price - shown struck-through as a discount when higher than price
   currency         String    @default("UGX") // UGX
   priceNegotiable  Boolean   @default(false)
   unit             String? // per kg, per bag, ... (null when price is null)
@@ -490,7 +490,7 @@ model PriceSnapshot {
   category    String
   unit        String
   currency    String // UGX
-  medianPrice Float
+  medianPrice Int
   sampleSize  Int
   createdAt   DateTime @default(now())
 
@@ -1221,7 +1221,7 @@ model ListingVariant {
   label             String
   options           Json
   sku               String?
-  price             Float?
+  price             Int?
   stockQuantity     Float?
   trackInventory    Boolean  @default(false)
   availabilityStatus String  @default("UNKNOWN")
