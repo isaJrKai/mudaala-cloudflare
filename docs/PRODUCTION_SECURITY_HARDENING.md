@@ -48,7 +48,9 @@ Production already has a shared Durable Object rate-limit authority. The Redis a
 - [ ] Profile every Float-backed monetary field, all writers/readers, JSON/API contracts, and existing production values before conversion. Current schema inventory: ShowroomItem.price; Listing.price and Listing.compareAtPrice; PriceSnapshot.medianPrice; ListingVariant.price. Float quantity, Listing.quantity, ListingVariant.stockQuantity and BusinessProfile.lat/lng are not monetary fields and must not be converted in this workstream.
 - [ ] Convert monetary values to fixed precision/Decimal or integer minor units with an explicit currency contract. Do not convert physical quantities or geographic coordinates as part of the same change.
 
-#### Monetary field impact profile (code-level; production values not yet inspected)
+#### Monetary field impact profile (read-only production profile, 2026-12-04)
+
+A read-only aggregate query against the active Supabase production database found 38 Listing rows (36 non-null prices, 10 non-null compare-at prices), 5 ShowroomItem rows (3 non-null prices), 0 ListingVariant rows, and 0 PriceSnapshot rows. Every existing non-null value across the five Float-backed money fields was a whole number. Observed ranges: Listing.price 300–1,600,000 UGX; Listing.compareAtPrice 500–300,000 UGX; ShowroomItem.price 42,000–1,900,000 UGX. All 38 Listing rows use UGX. The session table contains 43 legacy 64-hex plaintext-shaped IDs and zero `sha256:` IDs. No individual user or session values were selected.
 
 | Field | Writers / derivation | Readers / contract | Migration note |
 |---|---|---|---|
