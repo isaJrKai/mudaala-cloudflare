@@ -441,8 +441,11 @@ function RailShop({
   const unverified = entries.some(([id]) => statuses.data?.[id]?.state === 'UNVERIFIED')
   const needsReview = entries.some(([id, line]) => {
     const check = statuses.data?.[id]
-    return !check || check.state !== 'ACTIVE' || check.listing.availabilityStatus !== 'IN_STOCK'
-      || basketLineNeedsUpdate(line, check) || check.listing.price === null
+    return check?.state === 'ACTIVE' && (
+      check.listing.availabilityStatus !== 'IN_STOCK'
+      || basketLineNeedsUpdate(line, check)
+      || check.listing.price === null
+    )
   })
   const subtotal = paymentReady
     ? basketSubtotal(entries.map(([id, line]) => {
