@@ -25,6 +25,7 @@ import * as fs from 'node:fs'
 import { execSync } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { SUPPORT_EMAIL, TERMS_VERSION } from '../src/lib/constants'
+import { hashSessionToken } from '../src/lib/session-token'
 import { route, jsonOk } from '../src/lib/api'
 // Pure-function units under test (no next/* imports - safe outside a request).
 import { bearerAuthEnabled, prismaQueryLoggingEnabled } from '../src/lib/env-flags'
@@ -185,6 +186,24 @@ async function main() {
     const res = await register(alice, alicePhone, 'Alice Tester', 'password321')
     ok('register creates account (201)', res.status === 201 && res.json?.user?.id)
     ok('register response never contains passwordHash', !JSON.stringify(res.json).includes('passwordHash'))
+
+    const registeredUserId = res.json?.user?.id as string | undefined
+    const createdSession = registeredUserId
+      ? await db.session.findFirst({ where: { userId: registeredUserId }, orderBy: { createdAt: 'desc' } })
+      : null
+    ok('new session bearer token is stored only as a versioned SHA-256 digest', Boolean(createdSession?.id.startsWith('sha256:')))
+
+    const rawSessionToken = alice.cookie.match(/(?:^|;\\s*)mudaala_session=([^;]+)/)?.[1] ??
+      alice.token ?? null
+    if (createdSession && rawSessionToken) {
+      const token = decodeURIComponent(rawSessionToken)
+      await db.session.update({ where: { id: createdSession.id }, data: { id: token } })
+      const legacySessionMe = await call('GET', '/api/auth/me', undefined, alice)
+      const upgradedSession = await db.session.findUnique({ where: { id: hashSessionToken(token) } })
+      ok('legacy plaintext session upgrades on authentication', legacySessionMe.status === 200 && upgradedSession !== null)
+    } else {
+      ok('legacy plaintext session upgrade fixture has a usable token', false)
+    }
 
     const dup = await register({ cookie: '' }, alicePhone, 'Alice Again', 'password321')
     ok('register rejects duplicate phone (409)', dup.status === 409)
