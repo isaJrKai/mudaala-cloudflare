@@ -14,6 +14,7 @@ import {
   type BasketAddListing,
 } from '@/lib/basket'
 import { useToast } from '@/hooks/use-toast'
+import { failedBasketLineCheck, type BasketLineCheck } from '@/lib/basket-integrity'
 import { copy } from '@/lib/copy'
 
 // Shared add handler for every surface that sells (blocks, detail page):
@@ -57,30 +58,40 @@ export function useAddedFlash(): [boolean, (ok: boolean) => void] {
   return [added, flash]
 }
 
-// Live status per line - the public detail endpoint, one call per line.
-// A basket holds at most 20 lines per shop, so this stays light. 'GONE'
-// covers 404 (deleted); anything not ACTIVE is flagged as unavailable.
-// Exported because the desktop basket rail runs the SAME query (same key,
-// so React Query serves both surfaces from one fetch) and the honesty rule
-// travels with it: nothing ships to WhatsApp without this check.
+// Live status and buyer-visible details per line. A failed request is
+// UNVERIFIED, never proof that the product was deleted. Payment is gated by
+// the explicit result; enquiries remain available for active or unverified
+// entries because the server revalidates them when the buyer sends.
 export function useLineStatuses(shopId: string, ids: string[]) {
   return useQuery({
     queryKey: ['basket-check', shopId, ids.join(',')],
     enabled: ids.length > 0,
     retry: false,
-    staleTime: 30_000,
+    staleTime: 15_000,
     queryFn: async () => {
       const entries = await Promise.all(
-        ids.map(async (id) => {
+        ids.map(async (id): Promise<[string, BasketLineCheck]> => {
           try {
-            const res = await apiGet<{ listing: Pick<ListingDetail, 'status'> }>(`/api/listings/${id}`)
-            return [id, res.listing.status] as const
-          } catch {
-            return [id, 'GONE'] as const
+            const res = await apiGet<{
+              listing: Pick<ListingDetail, 'status' | 'title' | 'price' | 'currency' | 'unit' | 'availabilityStatus'>
+            }>(`/api/listings/${id}`)
+            if (res.listing.status !== 'ACTIVE') return [id, { state: 'NOT_ACTIVE' }]
+            return [id, {
+              state: 'ACTIVE',
+              listing: {
+                title: res.listing.title,
+                price: res.listing.price,
+                currency: res.listing.currency,
+                unit: res.listing.unit,
+                availabilityStatus: res.listing.availabilityStatus ?? 'UNKNOWN',
+              },
+            }]
+          } catch (error) {
+            return [id, failedBasketLineCheck(error)]
           }
         }),
       )
-      return Object.fromEntries(entries) as Record<string, string>
+      return Object.fromEntries(entries) as Record<string, BasketLineCheck>
     },
   })
 }
