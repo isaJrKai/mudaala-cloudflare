@@ -108,7 +108,7 @@ export async function clearSessionCookie(): Promise<void> {
 
 function extractBearerToken(header: string | null): string | null {
   if (!header) return null
-  const match = /^Bearer\\s+(.+)$/i.exec(header.trim())
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim())
   return match ? match[1]!.trim() : null
 }
 
