@@ -17,7 +17,7 @@ export async function GET(
     const extension = match[2]!.toLowerCase()
 
     const marker = `/${photoId}.`
-    const [listing, profile, showroomItem] = await Promise.all([
+    const [listing, profile, showroomItem, variant, supplierItem, collection, showroom] = await Promise.all([
       db.listing.findFirst({
         where: { userId: user.id, photos: { contains: photoId } },
         select: { id: true },
@@ -36,8 +36,33 @@ export async function GET(
         where: { userId: user.id, photoUrl: { contains: marker } },
         select: { id: true },
       }),
+      db.listingVariant.findFirst({
+        where: { listing: { userId: user.id }, photos: { contains: photoId } },
+        select: { id: true },
+      }),
+      db.supplierCatalogueItem.findFirst({
+        where: { supplierId: user.id, photos: { contains: photoId } },
+        select: { id: true },
+      }),
+      db.productCollection.findFirst({
+        where: { userId: user.id, coverPhotoUrl: { contains: marker } },
+        select: { id: true },
+      }),
+      db.shopShowroom.findFirst({
+        where: {
+          userId: user.id,
+          OR: [
+            { logoUrl: { contains: marker } },
+            { coverPhotoUrl: { contains: marker } },
+            { photos: { contains: photoId } },
+          ],
+        },
+        select: { id: true },
+      }),
     ])
-    if (!listing && !profile && !showroomItem) throw new ApiError(404, 'Original photo not found')
+    if (!listing && !profile && !showroomItem && !variant && !supplierItem && !collection && !showroom) {
+      throw new ApiError(404, 'Original photo not found')
+    }
 
     const storage = chooseStorage()
     if (!(storage instanceof S3Storage)) throw new ApiError(404, 'Original photo not found')
