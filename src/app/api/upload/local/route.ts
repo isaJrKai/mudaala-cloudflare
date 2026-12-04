@@ -179,12 +179,15 @@ export async function POST(request: Request) {
     // attributed rendition. Older clients remain compatible during rollout.
     const originalFile = form?.get('original')
     let originalInput = input
+    let originalExt = detectedType
     if (originalFile instanceof File && originalFile.size > 0) {
       if (originalFile.size > MAX_BYTES) throw new ApiError(413, 'The original photo is too large - 8MB is the limit')
       const originalHead = new Uint8Array(await originalFile.slice(0, 12).arrayBuffer())
-      if (sniffImage(originalHead) !== detectedType) throw new ApiError(400, 'The original and public photo formats must match')
+      const detectedOriginalType = sniffImage(originalHead)
+      if (!detectedOriginalType) throw new ApiError(400, 'The clean source must be a JPEG, PNG or WebP image')
       const originalBytes = new Uint8Array(await originalFile.arrayBuffer())
-      originalInput = Buffer.from(stripImageMetadata(originalBytes, detectedType))
+      originalExt = detectedOriginalType
+      originalInput = Buffer.from(stripImageMetadata(originalBytes, detectedOriginalType))
     }
 
     const storage = chooseStorage()
@@ -198,7 +201,7 @@ export async function POST(request: Request) {
       // signed URL. The image bytes never need to be base64-encoded by the Worker.
       const id = randomBytes(8).toString('hex')
       const ext = detectedType
-      const originalKey = `pending/${user.id}/${id}.${ext}`
+      const originalKey = `pending/${user.id}/${id}.${originalExt}`
       const thumbnailKey = thumbnailInput ? `pending/${user.id}/${id}-t.thumb.webp` : null
       const discardQuarantine = async () => {
         await storage.discardQuarantineObject(originalKey).catch(() => undefined)
@@ -206,7 +209,7 @@ export async function POST(request: Request) {
       }
 
       try {
-        await storage.putQuarantine(originalKey, originalInput, ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp')
+        await storage.putQuarantine(originalKey, originalInput, originalExt === 'jpg' ? 'image/jpeg' : originalExt === 'png' ? 'image/png' : 'image/webp')
         if (thumbnailInput && thumbnailKey) {
           await storage.putQuarantine(thumbnailKey, thumbnailInput, 'image/webp')
         }
@@ -260,13 +263,13 @@ export async function POST(request: Request) {
 
       try {
         const contentType = ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp'
-        await storage.promoteQuarantineObjectToPrivate(originalKey, `originals/${id}.${ext}`, contentType)
+        await storage.promoteQuarantineObjectToPrivate(originalKey, `originals/${id}.${originalExt}`, originalExt === 'jpg' ? 'image/jpeg' : originalExt === 'png' ? 'image/png' : 'image/webp')
         try {
           const publicKey = `photos/${id}.${ext}`
           await storage.put(publicKey, input, contentType)
           url = storage.publicUrlFor(publicKey)
         } catch (publicError) {
-          await storage.discardPrivateOriginal(`originals/${id}.${ext}`).catch(() => undefined)
+          await storage.discardPrivateOriginal(`originals/${id}.${originalExt}`).catch(() => undefined)
           throw publicError
         }
       } catch (err) {
