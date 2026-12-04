@@ -42,7 +42,7 @@ export async function DELETE(request: Request) {
     // enquiries and commercial records cannot slip in between the counts and
     // the cascade. The guard and deletion commit or roll back together.
     const photoUrls = await db.$transaction(async (tx) => {
-      await tx.$queryRaw<{ id: string }[]>\`SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE\`
+      await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE`
 
       const [
         saleCount,
