@@ -19,3 +19,12 @@ export function buildContentSecurityPolicy(
     "form-action 'self'",
   ].join('; ')
 }
+
+export function frameOptionsForAncestors(
+  env: Record<string, string | undefined> = process.env,
+): 'DENY' | 'SAMEORIGIN' | null {
+  const frameAncestors = (env.FRAME_ANCESTORS ?? "'self'").trim()
+  if (frameAncestors === "'none'") return 'DENY'
+  if (frameAncestors === "'self'") return 'SAMEORIGIN'
+  return null
+}
