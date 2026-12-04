@@ -140,7 +140,8 @@ export async function getSessionUser(): Promise<User | null> {
       } catch {
         // A transient write failure must not sign out a still-valid legacy
         // session. It remains usable and can be upgraded on the next request.
-        session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } }) ?? legacy
+        session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } }) ??
+          await db.session.findUnique({ where: { id: token }, include: { user: true } } )
       }
     }
   }
