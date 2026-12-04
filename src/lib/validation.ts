@@ -241,8 +241,8 @@ export const listingQuerySchema = z.object({
   type: z.enum(LISTING_TYPES).optional(),
   category: z.string().trim().max(40).optional(),
   county: z.string().trim().max(30).optional(),
-  minPrice: z.number().int().min(0).max(100_000_000).optional(),
-  maxPrice: z.number().int().min(0).max(100_000_000).optional(),
+  minPrice: z.number().min(0).max(100_000_000).optional(),
+  maxPrice: z.number().min(0).max(100_000_000).optional(),
   unit: unitSchema.nullable().optional(),
   sort: z.enum(['discovery', 'newest', 'price_asc', 'price_desc', 'nearest']).optional(),
   // Buyer's position for sort=nearest ("Near me"). Never persisted - it only
