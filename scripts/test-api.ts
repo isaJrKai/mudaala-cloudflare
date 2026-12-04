@@ -4166,6 +4166,22 @@ async function main() {
       '23.6 wrong password - 403 and the account stays',
       wrongDelete.status === 403 && (await db.user.findUnique({ where: { phone: leaverPhone } })) !== null,
     )
+
+    // A retained sale must block account deletion before any anonymization,
+    // cascade, or media cleanup can occur.
+    const retainedSale = await db.sale.create({
+      data: { userId: leaver.user?.id ?? '', currency: 'UGX' },
+    })
+    const guardedDelete = await call('DELETE', '/api/account', { password: 'quiet-harbor-31' }, leaver)
+    const [guardedUser, guardedSale] = await Promise.all([
+      db.user.findUnique({ where: { id: leaver.user?.id ?? '' } }),
+      db.sale.findUnique({ where: { id: retainedSale.id } }),
+    ])
+    ok(
+      '23.6b retained sale blocks deletion atomically (409; user and sale survive)',
+      guardedDelete.status === 409 && guardedUser !== null && guardedSale !== null,
+    )
+    await db.sale.delete({ where: { id: retainedSale.id } })
     const storedPath = path.join(process.cwd(), 'public', leaverPhotoUrl)
     const storedCoverPath = path.join(process.cwd(), 'public', leaverCoverPhotoUrl)
     const storedCollectionCoverPath = path.join(process.cwd(), 'public', leaverCollectionCoverUrl)
