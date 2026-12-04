@@ -3,8 +3,6 @@ import {
   basketLineNeedsUpdate,
   failedBasketLineCheck,
   isBasketLinePaymentReady,
-  type BasketLineCheck,
-  type BasketListingSnapshot,
 } from './basket-integrity'
 
 const line = {
@@ -14,7 +12,7 @@ const line = {
   unit: 'kg',
 }
 
-const inStock: BasketLineCheck = {
+const inStock = {
   state: 'ACTIVE',
   listing: { ...line, availabilityStatus: 'IN_STOCK' },
 }
@@ -37,7 +35,7 @@ describe('basket payment integrity', () => {
   })
 
   it('does not allow payment when the current price is undisclosed', () => {
-    const unpriced: BasketListingSnapshot = {
+    const unpriced = {
       ...line,
       price: null,
       availabilityStatus: 'IN_STOCK',
@@ -52,7 +50,7 @@ describe('basket payment integrity', () => {
       { ...line, unit: 'bag' },
       { ...line, title: 'Beans, 1kg' },
     ]) {
-      const check: BasketLineCheck = { state: 'ACTIVE', listing: { ...changed, availabilityStatus: 'IN_STOCK' } }
+      const check = { state: 'ACTIVE', listing: { ...changed, availabilityStatus: 'IN_STOCK' } }
       expect(basketLineNeedsUpdate(line, check)).toBe(true)
       expect(isBasketLinePaymentReady(line, check)).toBe(false)
     }
