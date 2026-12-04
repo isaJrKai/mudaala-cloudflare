@@ -37,6 +37,23 @@ export async function DELETE(request: Request) {
       throw new ApiError(403, 'That password does not match. Nothing was deleted.')
     }
 
+    // Do not let the current User cascade erase financial/stock history.
+    // A full anonymization workflow is being introduced separately; until it
+    // exists, fail safely and leave the account and every related row intact.
+    const [saleCount, stockMovementCount, affiliateConversionCount] = await Promise.all([
+      db.sale.count({ where: { userId: user.id } }),
+      db.stockMovement.count({ where: { userId: user.id } }),
+      db.affiliateConversion.count({
+        where: { OR: [{ merchantId: user.id }, { mvpId: user.id }] },
+      }),
+    ])
+    if (saleCount > 0 || stockMovementCount > 0 || affiliateConversionCount > 0) {
+      throw new ApiError(
+        409,
+        'This account has recorded business history that must be preserved. No data was deleted. Please contact support to request a safe anonymization review.',
+      )
+    }
+
     // Collect every photo URL the account owns before the rows disappear.
     const [listings, profile, collections] = await Promise.all([
       db.listing.findMany({ where: { userId: user.id }, select: { photos: true } }),
