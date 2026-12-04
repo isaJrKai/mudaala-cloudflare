@@ -131,9 +131,9 @@ export const resetPasswordSchema = z.object({
 
 const priceSchema = z
   .number({ message: 'Price must be a number' })
+  .int('Enter a whole amount in Ugandan shillings')
   .min(0, 'Price cannot be negative')
   .max(100_000_000, 'Price is too large')
-  .refine((v) => Number.isFinite(v) && Math.round(v * 100) === v * 100, 'Price can have at most 2 decimal places')
 
 // Photo URLs - the upload API returns /uploads/<file>; external https URLs are
 // allowed so sellers can paste a link instead of uploading. The API route
@@ -241,8 +241,8 @@ export const listingQuerySchema = z.object({
   type: z.enum(LISTING_TYPES).optional(),
   category: z.string().trim().max(40).optional(),
   county: z.string().trim().max(30).optional(),
-  minPrice: z.number().min(0).max(100_000_000).optional(),
-  maxPrice: z.number().min(0).max(100_000_000).optional(),
+  minPrice: z.number().int().min(0).max(100_000_000).optional(),
+  maxPrice: z.number().int().min(0).max(100_000_000).optional(),
   unit: unitSchema.nullable().optional(),
   sort: z.enum(['discovery', 'newest', 'price_asc', 'price_desc', 'nearest']).optional(),
   // Buyer's position for sort=nearest ("Near me"). Never persisted - it only
