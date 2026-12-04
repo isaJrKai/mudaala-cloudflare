@@ -12,7 +12,7 @@ export function safeErrorLogMetadata(error: unknown): { name: string; code?: str
   const name = /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name) ? error.name : 'Error'
   const candidate = (error as Error & { code?: unknown }).code
   const code =
-    typeof candidate === 'string' && (/^P\\d{4}$/.test(candidate) || /^[0-9A-Z]{5}$/.test(candidate))
+    typeof candidate === 'string' && (/^P\d{4}$/.test(candidate) || /^[0-9A-Z]{5}$/.test(candidate))
       ? candidate
       : undefined
 
