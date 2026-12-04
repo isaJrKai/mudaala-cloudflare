@@ -25,6 +25,8 @@ const nextConfig: NextConfig = {
     ],
   },
   devIndicators: false,
+  // Cloudflare sandbox previews are served from this development origin family.
+  allowedDevOrigins: ["*.space-z.ai"],
   typescript: { ignoreBuildErrors: false },
   reactStrictMode: false,
   experimental: { authInterrupts: true },
