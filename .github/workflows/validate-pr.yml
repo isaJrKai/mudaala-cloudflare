@@ -1090,10 +1090,10 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261204230000_enquiry_basket_message_snapshots/migration.sql
 
           column_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='basketSnapshot' AND data_type='jsonb'")"
-          constraint_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conrelid='public.\\"EnquiryMessage\\"'::regclass AND conname='EnquiryMessage_basketSnapshot_array_check' AND contype='c'")"
-          rls_enabled="$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity FROM pg_class WHERE oid='public.\\"EnquiryMessage\\"'::regclass")"
-          runtime_access="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime','public.\\"EnquiryMessage\\"','SELECT,INSERT,UPDATE,DELETE')")"
-          direct_api_access="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('anon','public.\\"EnquiryMessage\\"','SELECT') OR has_table_privilege('authenticated','public.\\"EnquiryMessage\\"','SELECT')")"
+          constraint_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conrelid='(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace)'::regclass AND conname='EnquiryMessage_basketSnapshot_array_check' AND contype='c'")"
+          rls_enabled="$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity FROM pg_class WHERE oid='(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace)'::regclass")"
+          runtime_access="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime','(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace)','SELECT,INSERT,UPDATE,DELETE')")"
+          direct_api_access="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('anon','(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace)','SELECT') OR has_table_privilege('authenticated','(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace)','SELECT')")"
           if [ "$column_count" != "1" ] || [ "$constraint_count" != "1" ] || [ "$rls_enabled" != "t" ] || [ "$runtime_access" != "t" ] || [ "$direct_api_access" != "f" ]; then
             echo "Basket snapshot migration failed: column=$column_count constraint=$constraint_count rls=$rls_enabled runtime_access=$runtime_access direct_api_access=$direct_api_access"
             exit 1
