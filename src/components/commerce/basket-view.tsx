@@ -207,6 +207,16 @@ function BasketShopSection({
       }))
     : null
 
+  // Recheck stock and accepted details on the payment action itself. A
+  // recent cached result can keep the UI responsive, but never authorizes
+  // the actual handoff without this final read.
+  async function openPaySheet() {
+    const result = await statuses.refetch()
+    if (!result.isSuccess || !result.data) return
+    const stillReady = entries.every(([id, line]) => isBasketLinePaymentReady(line, result.data?.[id]))
+    if (stillReady) setPayOpen(true)
+  }
+
   // The subtotal flash - Mudaala's answer to the ticker-tape cue: when the
   // number moves because the buyer edited a quantity, it flashes green for
   // "went up" and the warm red for "went down", then settles. Direction,
@@ -319,7 +329,7 @@ function BasketShopSection({
                 {needsUpdate && current ? (
                   <div className="mt-1.5 space-y-1">
                     <p className="text-xs font-medium text-amber-800">
-                      {copy.basket.currentDetails(formatPrice(current.price, current.unit, current.currency))}
+                      {copy.basket.currentDetails(`${current.title} · ${formatPrice(current.price, current.unit, current.currency)}`)}
                     </p>
                     <Button
                       type="button"
@@ -423,7 +433,7 @@ function BasketShopSection({
           type="button"
           className="press h-10 w-full"
           disabled={!paymentReady}
-          onClick={() => setPayOpen(true)}
+          onClick={() => void openPaySheet()}
           aria-label={copy.pay.openAria(shop.name)}
         >
           <Smartphone className="size-4" aria-hidden />
