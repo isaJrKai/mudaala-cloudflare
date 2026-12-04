@@ -140,6 +140,9 @@ async function run() {
 
   // Use a separate listing fixture so the Telegram token test can count its own enquiries independently.
   const inAppListing = await createListing(merchant.id, merchant.phone, 98)
+  const basketPrimaryListing = await createListing(merchant.id, merchant.phone, 97, [], 'basket-first')
+  const basketSecondListing = await createListing(merchant.id, merchant.phone, 96, [], 'basket-second')
+  const crossShopListing = await createListing(stranger.id, stranger.phone, 95, [], 'cross-shop')
 
   // Native Mudaala messaging must create a durable WEB enquiry without any
   // Telegram opt-in, notify the seller inbox, and keep both sides private.
@@ -173,6 +176,66 @@ async function run() {
   assert.equal(sellerEnquiryItem?.sellerPhone, null, 'merchant inbox does not receive a buyer contact number')
   const privateMessages = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {}, stranger.token)
   assertStatus(privateMessages.status, 404, 'unrelated account cannot read native conversation')
+
+  // A basket creates one existing WEB conversation, with every active same-shop
+  // product and quantity stored as a private, durable message snapshot.
+  const basketEnquiryResponse = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: basketPrimaryListing.id,
+      items: [
+        { listingId: basketPrimaryListing.id, qty: 2 },
+        { listingId: basketSecondListing.id, qty: 1.5 },
+      ],
+      message: 'Please confirm availability and the final prices for these products.',
+    }),
+  }, shopper.token)
+  assertStatus(basketEnquiryResponse.status, 201, 'multi-product basket enquiry')
+  const basketEnquiryId = basketEnquiryResponse.body.enquiry?.id
+  assert.ok(basketEnquiryId, 'basket enquiry returns one conversation id')
+  assert.equal(basketEnquiryResponse.body.basketItemCount, 2, 'basket response confirms both products were attached')
+  const basketEnquiry = await db.enquiry.findUnique({ where: { id: basketEnquiryId } })
+  assert.equal(basketEnquiry?.contactChannel, 'WEB', 'basket enquiry reuses the native WEB conversation channel')
+  assert.equal(await db.enquiry.count({ where: { id: basketEnquiryId } }), 1, 'one basket creates one conversation, not one thread per product')
+  const basketMessage = await db.enquiryMessage.findFirst({
+    where: { enquiryId: basketEnquiryId, senderUserId: shopper.id },
+    orderBy: { createdAt: 'desc' },
+    select: { basketSnapshot: true },
+  })
+  const basketSnapshot = basketMessage?.basketSnapshot as Array<{
+    listingId: string; title: string; quantity: number; price: number | null; currency: string; unit: string | null; availabilityStatus: string
+  }> | null
+  assert.equal(basketSnapshot?.length, 2, 'message snapshot retains both basket products')
+  assert.equal(basketSnapshot?.[0]?.listingId, basketPrimaryListing.id, 'basket keeps the lead listing first')
+  assert.equal(basketSnapshot?.[0]?.quantity, 2, 'first product quantity is preserved')
+  assert.equal(basketSnapshot?.[1]?.listingId, basketSecondListing.id, 'second product is not lost')
+  assert.equal(basketSnapshot?.[1]?.quantity, 1.5, 'fractional product quantity is preserved')
+  assert.equal(basketSnapshot?.[1]?.title.includes('basket-second'), true, 'snapshot captures current product title')
+
+  const crossShopBasket = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: basketPrimaryListing.id,
+      items: [
+        { listingId: basketPrimaryListing.id, qty: 1 },
+        { listingId: crossShopListing.id, qty: 1 },
+      ],
+      message: 'This cross-shop basket must be rejected.',
+    }),
+  }, shopper.token)
+  assertStatus(crossShopBasket.status, 409, 'one enquiry cannot mix products from different sellers')
+
+  const sellerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, merchant.token)
+  assertStatus(sellerConversationInbox.status, 200, 'seller conversation inbox returns basket context')
+  const sellerBasketThread = sellerConversationInbox.body.conversations.find((item: { id: string }) => item.id === basketEnquiryId)
+  assert.equal(sellerBasketThread?.basketItems?.length, 2, 'seller sees every attached basket product in the existing inbox')
+  assert.equal(sellerBasketThread?.contextLabel, 'Basket enquiry · 2 products', 'seller inbox identifies a multi-product enquiry')
+  assert.equal(sellerBasketThread?.sellerPhone, null, 'basket context does not expose buyer contact details to the seller')
+  const buyerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, shopper.token)
+  const buyerBasketThread = buyerConversationInbox.body.conversations.find((item: { id: string }) => item.id === basketEnquiryId)
+  assert.equal(buyerBasketThread?.basketItems?.length, 2, 'buyer sees the same full basket context')
+  const strangerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, stranger.token)
+  assert.equal(strangerConversationInbox.body.conversations.some((item: { id: string }) => item.id === basketEnquiryId), false, 'unrelated account cannot read basket products')
 
   const inAppReply = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {
     method: 'POST',
