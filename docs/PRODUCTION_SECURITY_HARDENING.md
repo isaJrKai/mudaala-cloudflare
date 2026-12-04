@@ -47,6 +47,20 @@ Production already has a shared Durable Object rate-limit authority. The Redis a
 
 - [ ] Profile every Float-backed monetary field, all writers/readers, JSON/API contracts, and existing production values before conversion. Current schema inventory: ShowroomItem.price; Listing.price and Listing.compareAtPrice; PriceSnapshot.medianPrice; ListingVariant.price. Float quantity, Listing.quantity, ListingVariant.stockQuantity and BusinessProfile.lat/lng are not monetary fields and must not be converted in this workstream.
 - [ ] Convert monetary values to fixed precision/Decimal or integer minor units with an explicit currency contract. Do not convert physical quantities or geographic coordinates as part of the same change.
+
+#### Monetary field impact profile (code-level; production values not yet inspected)
+
+| Field | Writers / derivation | Readers / contract | Migration note |
+|---|---|---|---|
+| Listing.price, Listing.compareAtPrice | listing publisher; listing PATCH; seed tooling | listing APIs, cards, detail pages, public showroom payloads; client types currently expect JSON numbers | Current currency registry contains only UGX, marked zero-decimal. Integer UGX is a viable target after checking all stored values and enforcing whole-number validation. |
+| ListingVariant.price | owner-scoped variant replacement API | variant API responses, basket and listing detail price selection | Preserve JSON number output and verify cart totals / selected-variant calculations. |
+| ShowroomItem.price | seller showroom POST API | seller showroom and public showroom responses | Also UGX; preserve null = price undisclosed. |
+| PriceSnapshot.medianPrice | cron-derived median of seller medians | Home price-trend API, mover calculations and charts | Even-sized samples can mathematically produce a half-shilling median. Define deterministic nearest-shilling rounding before converting to an integer. |
+
+- Quantity fields (Listing.quantity, ListingVariant.stockQuantity, StockMovement.quantityDelta) are inventory measurements, not money; keep their current precision independently.
+- BusinessProfile.lat/lng are coordinates; do not include them in a money migration.
+- Prisma Float currently serializes as JSON numbers. Prisma Int also serializes as JSON numbers, so an Int migration can preserve the client contract; Decimal would require explicit response serializers because Prisma Decimal commonly serializes as strings.
+- Before writing a migration, read-only production profiling must report per-field row counts, null counts, non-integer values, min/max, values outside allowed bounds, and a before/after total reconciliation. Do not silently round listing prices or discount prices. Confirm the snapshot rounding rule separately.
 - [ ] Freeze new affiliate and wholesale scope until merchant catalogue density justifies it; preserve existing records, migrations and code. Do not drop tables or cascade-delete commercial history. Advertising is already disabled unless ADVERTISING_ENABLED=true; verify the production value and leave it off during this phase. Affiliate and wholesale do not currently expose a single shared module-level environment kill switch in the inspected code, so do not assume they are globally parked.
 - [x] Add the initial personal-data/storage map in the account-deletion policy.
 - [ ] Verify the live model/table inventory and migration state before any schema reduction.
