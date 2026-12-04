@@ -78,7 +78,7 @@ export async function DELETE(request: Request) {
         wholesaleProgrammeCount > 0 || retailerApplicationCount > 0 ||
         wholesalePartnershipCount > 0 || merchantEnquiryCount > 0 ||
         appealCaseCount > 0 || policyViolationCount > 0 || businessProductCount > 0 ||
-      supplierCatalogueItemCount > 0 || adCampaignCount > 0
+        supplierCatalogueItemCount > 0 || adCampaignCount > 0
       ) {
         throw new ApiError(
           409,
