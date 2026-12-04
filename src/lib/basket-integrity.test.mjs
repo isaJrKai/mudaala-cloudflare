@@ -26,7 +26,7 @@ describe('basket payment integrity', () => {
   })
 
   it('requires seller confirmation for unknown, on-order and out-of-stock items', () => {
-    for (const availabilityStatus of ['UNKNOWN', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK'] as const) {
+    for (const availabilityStatus of ['UNKNOWN', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK']) {
       expect(isBasketLinePaymentReady(line, {
         state: 'ACTIVE',
         listing: { ...line, availabilityStatus },
