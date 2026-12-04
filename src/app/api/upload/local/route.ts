@@ -175,6 +175,17 @@ export async function POST(request: Request) {
 
     const original = new Uint8Array(await file.arrayBuffer())
     const input = Buffer.from(stripImageMetadata(original, detectedType))
+    // The browser submits the clean source separately from the public,
+    // attributed rendition. Older clients remain compatible during rollout.
+    const originalFile = form?.get('original')
+    let originalInput = input
+    if (originalFile instanceof File && originalFile.size > 0) {
+      if (originalFile.size > MAX_BYTES) throw new ApiError(413, 'The original photo is too large - 8MB is the limit')
+      const originalHead = new Uint8Array(await originalFile.slice(0, 12).arrayBuffer())
+      if (sniffImage(originalHead) !== detectedType) throw new ApiError(400, 'The original and public photo formats must match')
+      const originalBytes = new Uint8Array(await originalFile.arrayBuffer())
+      originalInput = Buffer.from(stripImageMetadata(originalBytes, detectedType))
+    }
 
     const storage = chooseStorage()
     let url: string
@@ -195,7 +206,7 @@ export async function POST(request: Request) {
       }
 
       try {
-        await storage.putQuarantine(originalKey, input, ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp')
+        await storage.putQuarantine(originalKey, originalInput, ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp')
         if (thumbnailInput && thumbnailKey) {
           await storage.putQuarantine(thumbnailKey, thumbnailInput, 'image/webp')
         }
@@ -248,11 +259,16 @@ export async function POST(request: Request) {
       }
 
       try {
-        url = await storage.promoteQuarantineObject(
-          originalKey,
-          `photos/${id}.${ext}`,
-          ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp',
-        )
+        const contentType = ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp'
+        await storage.promoteQuarantineObjectToPrivate(originalKey, `originals/${id}.${ext}`, contentType)
+        try {
+          const publicKey = `photos/${id}.${ext}`
+          await storage.put(publicKey, input, contentType)
+          url = storage.publicUrlFor(publicKey)
+        } catch (publicError) {
+          await storage.discardPrivateOriginal(`originals/${id}.${ext}`).catch(() => undefined)
+          throw publicError
+        }
       } catch (err) {
         await discardQuarantine()
         console.error('[upload] approved photo could not be published:', err instanceof Error ? err.name : 'unknown')
