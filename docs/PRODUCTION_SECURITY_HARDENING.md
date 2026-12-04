@@ -40,9 +40,9 @@ Production already has a shared Durable Object rate-limit authority. The Redis a
 
 ### 4. Data types and product surface
 
-- [ ] Profile every Float-backed monetary field, all writers/readers, JSON/API contracts, and existing production values before conversion.
+- [ ] Profile every Float-backed monetary field, all writers/readers, JSON/API contracts, and existing production values before conversion. Current schema inventory: ShowroomItem.price; Listing.price and Listing.compareAtPrice; PriceSnapshot.medianPrice; ListingVariant.price. Float quantity, Listing.quantity, ListingVariant.stockQuantity and BusinessProfile.lat/lng are not monetary fields and must not be converted in this workstream.
 - [ ] Convert monetary values to fixed precision/Decimal or integer minor units with an explicit currency contract. Do not convert physical quantities or geographic coordinates as part of the same change.
-- [ ] Park affiliate, ads and wholesale expansion behind existing capability/feature gates; preserve existing records, migrations and code. Do not drop tables or cascade-delete commercial history.
+- [ ] Freeze new affiliate and wholesale scope until merchant catalogue density justifies it; preserve existing records, migrations and code. Do not drop tables or cascade-delete commercial history. Advertising is already disabled unless ADVERTISING_ENABLED=true; verify the production value and leave it off during this phase. Affiliate and wholesale do not currently expose a single shared module-level environment kill switch in the inspected code, so do not assume they are globally parked.
 - [x] Add the initial personal-data/storage map in the account-deletion policy.
 - [ ] Verify the live model/table inventory and migration state before any schema reduction.
 
