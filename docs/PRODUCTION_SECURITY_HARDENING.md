@@ -30,8 +30,9 @@ The existing account-deletion route now blocks deletion when sales, stock moveme
 
 - [x] Add a shared Durable Object-backed per-IP limit to GET /api/shops/check-name (20 requests/minute).
 - [x] Confirm GET /api/shops/search already uses the shared limiter (60 requests/minute); do not duplicate it.
-- [ ] Enumerate every App Router endpoint and classify public reads, expensive reads, authentication, writes, uploads, webhooks and scheduled jobs. Apply limits according to cost and abuse potential; do not blindly impose the same cap on every route.
-- [ ] Add explicit limits to every missing high-risk route and negative tests proving 429 behaviour and 503 fail-closed behaviour when the production Durable Object binding is unavailable.
+- [x] Add a shared proxy-level baseline to every API route (excluding OPTIONS preflight): 1,800 requests/minute per trusted client IP globally and 300 requests/minute per client IP + method + path. This covers handlers without a local rate-limit call.
+- [ ] Enumerate every App Router endpoint and classify public reads, expensive reads, authentication, writes, uploads, webhooks and scheduled jobs. Retain or add stricter endpoint-specific budgets where the generic ceiling is too permissive.
+- [ ] Add end-to-end tests proving proxy-level 429 behaviour and 503 fail-closed behaviour when the production Durable Object binding is unavailable.
 - [x] Replace static script-src unsafe-inline with a request-scoped nonce CSP and strict-dynamic in proxy.ts; style-src retains unsafe-inline because CSS-in-JS/inline styles still require it. The production script policy no longer permits inline scripts without a nonce.
 - [ ] Verify nonce propagation and all production pages, preview iframe, server actions and Telegram integration in browser E2E before release.
 - [x] Change session cookies to default to SameSite=Lax; retain SameSite=None only for exact hosts explicitly listed in SESSION_COOKIE_CROSS_SITE_HOSTS.
