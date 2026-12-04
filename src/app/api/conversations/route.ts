@@ -158,7 +158,8 @@ export async function GET(request: Request) {
           COALESCE(bp."businessName", '') ILIKE ${pattern} OR
           COALESCE(shopper."name", '') ILIKE ${pattern} OR
           COALESCE(shopperProfile."businessName", '') ILIKE ${pattern} OR
-          COALESCE(latest."body", '') ILIKE ${pattern}
+          COALESCE(latest."body", '') ILIKE ${pattern} OR
+          COALESCE(latestBasket."basketSnapshot"::text, '') ILIKE ${pattern}
         )`
       : Prisma.empty
 
