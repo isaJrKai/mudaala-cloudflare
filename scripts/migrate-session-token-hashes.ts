@@ -1,0 +1,52 @@
+// One-time, resumable backfill for legacy plaintext session IDs.
+// Run only after a verified backup/restore point has been approved:
+//   npx tsx scripts/migrate-session-token-hashes.ts
+// This script logs counts only; it never prints session credentials.
+
+import { db } from '../src/lib/db'
+import { hashSessionToken } from '../src/lib/session-token'
+
+const BATCH_SIZE = 500
+
+async function main() {
+  let migrated = 0
+  for (;;) {
+    const rows = await db.session.findMany({
+      where: { NOT: { id: { startsWith: 'sha256:' } } },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: BATCH_SIZE,
+    })
+    if (rows.length === 0) break
+
+    for (const row of rows) {
+      if (!/^[a-f0-9]{64}$/i.test(row.id)) {
+        throw new Error('Unexpected legacy session identifier format; stopping without changing this batch')
+      }
+    }
+
+    // updateMany makes this safe against a user request upgrading the same row
+    // concurrently after the batch was read. Already-upgraded rows count as 0.
+    const results = await db.$transaction(
+      rows.map((row) => db.session.updateMany({
+        where: { id: row.id },
+        data: { id: hashSessionToken(row.id) },
+      })),
+    )
+    migrated += results.reduce((total, result) => total + result.count, 0)
+    console.log(`Migrated ${migrated} legacy session rows so far`)
+  }
+
+  const remaining = await db.session.count({ where: { NOT: { id: { startsWith: 'sha256:' } } } })
+  if (remaining !== 0) throw new Error(`Session hash backfill incomplete: ${remaining} legacy rows remain`)
+  console.log(`Session hash backfill complete. Migrated ${migrated} rows; no legacy IDs remain.`)
+}
+
+main()
+  .catch((error) => {
+    console.error('Session hash backfill failed:', error instanceof Error ? error.message : 'unknown error')
+    process.exitCode = 1
+  })
+  .finally(async () => {
+    await db.$disconnect()
+  })
