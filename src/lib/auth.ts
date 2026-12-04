@@ -93,8 +93,17 @@ export async function setSessionCookie(token: string, expiresAt: Date): Promise<
 }
 
 export async function clearSessionCookie(): Promise<void> {
-  const store = await cookies()
-  store.set(SESSION_COOKIE, '', { httpOnly: true, path: '/', maxAge: 0, sameSite: 'lax', secure: true })
+  const [store, hdrs] = await Promise.all([cookies(), headers()])
+  const host = hdrs.get('host')
+  const local = isLocalHost(host)
+  const crossSitePreview = !local && isApprovedCrossSitePreviewHost(host)
+  store.set(SESSION_COOKIE, '', {
+    httpOnly: true,
+    path: '/',
+    maxAge: 0,
+    sameSite: crossSitePreview ? 'none' : 'lax',
+    secure: !local,
+  })
 }
 
 function extractBearerToken(header: string | null): string | null {
@@ -129,7 +138,9 @@ export async function getSessionUser(): Promise<User | null> {
           include: { user: true },
         })
       } catch {
-        session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } })
+        // A transient write failure must not sign out a still-valid legacy
+        // session. It remains usable and can be upgraded on the next request.
+        session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } }) ?? legacy
       }
     }
   }
