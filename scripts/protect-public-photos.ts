@@ -104,6 +104,46 @@ async function main() {
     add(item.photoUrl, item.userId, item.user.profile?.shopCode ?? null)
   }
 
+  const collections = await prisma.productCollection.findMany({
+    select: { userId: true, coverPhotoUrl: true, user: { select: { isSeed: true, profile: { select: { shopCode: true } } } } },
+  })
+  for (const collection of collections) {
+    if (!collection.user.isSeed) add(collection.coverPhotoUrl, collection.userId, collection.user.profile?.shopCode ?? null)
+  }
+
+  const supplierItems = await prisma.supplierCatalogueItem.findMany({
+    select: { supplierId: true, photos: true, supplier: { select: { isSeed: true, profile: { select: { shopCode: true } } } } },
+  })
+  for (const item of supplierItems) {
+    if (item.supplier.isSeed) continue
+    let photos: unknown
+    try { photos = JSON.parse(item.photos) } catch { continue }
+    if (Array.isArray(photos)) for (const url of photos) if (typeof url === 'string') add(url, item.supplierId, item.supplier.profile?.shopCode ?? null)
+  }
+
+  const variants = await prisma.listingVariant.findMany({
+    select: { photos: true, listing: { select: { userId: true, isSeed: true, user: { select: { isSeed: true, profile: { select: { shopCode: true } } } } } } },
+  })
+  for (const variant of variants) {
+    if (variant.listing.isSeed || variant.listing.user.isSeed) continue
+    let photos: unknown
+    try { photos = JSON.parse(variant.photos) } catch { continue }
+    if (Array.isArray(photos)) for (const url of photos) if (typeof url === 'string') add(url, variant.listing.userId, variant.listing.user.profile?.shopCode ?? null)
+  }
+
+  const showrooms = await prisma.shopShowroom.findMany({
+    select: { userId: true, logoUrl: true, coverPhotoUrl: true, photos: true, user: { select: { isSeed: true, profile: { select: { shopCode: true } } } } },
+  })
+  for (const showroom of showrooms) {
+    if (showroom.user.isSeed) continue
+    const shopCode = showroom.user.profile?.shopCode ?? null
+    add(showroom.logoUrl, showroom.userId, shopCode)
+    add(showroom.coverPhotoUrl, showroom.userId, shopCode)
+    let photos: unknown
+    try { photos = JSON.parse(showroom.photos) } catch { photos = [] }
+    if (Array.isArray(photos)) for (const url of photos) if (typeof url === 'string') add(url, showroom.userId, shopCode)
+  }
+
   const manifest: Array<{ key: string; privateKey: string; status: string; ownerCount: number }> = []
   for (const [key, owner] of references) {
     const filename = key.split('/').pop() ?? ''
