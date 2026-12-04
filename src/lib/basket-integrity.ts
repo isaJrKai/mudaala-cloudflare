@@ -24,7 +24,7 @@ export function failedBasketLineCheck(error: unknown): BasketLineCheck {
 export function basketLineNeedsUpdate(
   line: Pick<BasketListingSnapshot, 'title' | 'price' | 'currency' | 'unit'>,
   check: BasketLineCheck | undefined,
-): check is Extract<BasketLineCheck, { state: 'ACTIVE' }> {
+): boolean {
   if (!check || check.state !== 'ACTIVE') return false
   const current = check.listing
   return line.title !== current.title
