@@ -9,6 +9,8 @@
 import { randomBytes } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 import { buildContentSecurityPolicy } from '@/lib/content-security-policy'
+import { getClientIp } from '@/lib/client-ip'
+import { hit, RateLimitUnavailableError } from '@/lib/rate-limit'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -44,7 +46,40 @@ function blockedResponse(csp: string): NextResponse {
   return response
 }
 
-export default function proxy(request: NextRequest) {
+async function rateLimitApiRequest(request: NextRequest, csp: string): Promise<NextResponse | null> {
+  if (!request.nextUrl.pathname.startsWith('/api/') || request.method === 'OPTIONS') return null
+
+  const ip = getClientIp(request)
+  try {
+    // A coarse per-IP budget covers every API route, including handlers that
+    // have not yet received a route-specific budget. The per-route budget
+    // limits a single endpoint while preserving stricter existing limits.
+    const [globalVerdict, routeVerdict] = await Promise.all([
+      hit(`api-global:ip:${ip}`, 1800, 60_000),
+      hit(`api-route:ip:${ip}:${request.method}:${request.nextUrl.pathname}`, 300, 60_000),
+    ])
+    const denied = [globalVerdict, routeVerdict].filter((verdict) => !verdict.ok)
+    if (denied.length === 0) return null
+
+    const retryAfter = Math.max(...denied.map((verdict) => verdict.retryAfterSeconds))
+    const response = NextResponse.json(
+      { error: 'Too many requests. Please slow down and try again shortly.' },
+      { status: 429, headers: { 'retry-after': String(retryAfter) } },
+    )
+    response.headers.set('Content-Security-Policy', csp)
+    return response
+  } catch (error) {
+    if (!(error instanceof RateLimitUnavailableError)) throw error
+    const response = NextResponse.json(
+      { error: 'Request protection is temporarily unavailable. Please try again shortly.' },
+      { status: 503, headers: { 'retry-after': '30' } },
+    )
+    response.headers.set('Content-Security-Policy', csp)
+    return response
+  }
+}
+
+export default async function proxy(request: NextRequest) {
   const nonce = randomBytes(16).toString('base64')
   const csp = buildContentSecurityPolicy(nonce)
   const requestHeaders = new Headers(request.headers)
@@ -52,6 +87,9 @@ export default function proxy(request: NextRequest) {
   requestHeaders.set('Content-Security-Policy', csp)
 
   const { pathname } = request.nextUrl
+  const rateLimitResponse = await rateLimitApiRequest(request, csp)
+  if (rateLimitResponse) return rateLimitResponse
+
   if (pathname.startsWith('/api/') && !SAFE_METHODS.has(request.method)) {
     const rawOrigin = request.headers.get('origin')
     const fetchSite = request.headers.get('sec-fetch-site')?.toLowerCase()
