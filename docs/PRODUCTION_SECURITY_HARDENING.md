@@ -43,7 +43,8 @@ The existing account-deletion route now locks the User row and performs the rete
 Production already has a shared Durable Object rate-limit authority. The Redis adapter is legacy/test and must not be promoted to production security authority. The shop-search route already has a limit; the check-name route was missing one.
 
 - [x] Read-only Cloudflare Worker configuration inspection confirms `MUDAALA_RATE_LIMITER` is bound and `SETTINGS_ENCRYPTION_KEY` is present as a secret; the rate limiter uses this as its configured pepper fallback. Secret values were not read or exposed.
-- [ ] Configure and verify `FRAME_ANCESTORS` and `SESSION_COOKIE_CROSS_SITE_HOSTS` for the exact preview origin, or explicitly retire cross-site preview embedding. The inspected production Worker currently has neither setting configured; production storefront cookies therefore remain SameSite=Lax and CSP frame-ancestors defaults to self.
+- [x] Set `FRAME_ANCESTORS="'none'"` in the Wrangler production vars so the next deployment denies all framing; the currently deployed Worker has not yet received this config change.
+- [ ] Verify the deployed `frame-ancestors 'none'` and `X-Frame-Options: DENY` response headers after rollout. Keep `SESSION_COOKIE_CROSS_SITE_HOSTS` unset in production; configure only the exact preview hostname in the separate preview environment if iframe cookies are still needed. The live production Worker inspection found no cookie-host allowlist, so production cookies currently default to SameSite=Lax.
 
 ### 4. Data types and product surface
 
