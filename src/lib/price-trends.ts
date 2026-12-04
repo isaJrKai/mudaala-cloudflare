@@ -7,7 +7,7 @@
 // currency so "USh 20,000 / kg" can never be averaged with "KSh 500 / kg".
 
 import { db } from '@/lib/db'
-import { roundUgxMedian } from '@/lib/ugx-money'
+import { roundUgxMedian } from '@/lib/money'
 import { activePublicOfferWhere } from '@/lib/listing-visibility'
 import { ugandaCalendarDay, ugandaCalendarDayOffset } from '@/lib/listing-analytics'
 
