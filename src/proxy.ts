@@ -8,6 +8,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
+import { buildContentSecurityPolicy } from '@/lib/content-security-policy'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -34,25 +35,6 @@ function originOwnsDeployment(origin: URL, requestOrigin: string): boolean {
   return trustedHostEntries().includes(origin.host.toLowerCase())
 }
 
-function contentSecurityPolicy(nonce: string): string {
-  const scriptSrc = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", 'https://telegram.org']
-  if (process.env.NODE_ENV !== 'production') scriptSrc.push("'unsafe-eval'")
-
-  const frameAncestors = process.env.FRAME_ANCESTORS ?? "'self'"
-  return [
-    "default-src 'self'",
-    `script-src ${scriptSrc.join(' ')}`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https:",
-    "font-src 'self' data:",
-    "connect-src 'self'",
-    `frame-ancestors ${frameAncestors}`,
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-  ].join('; ')
-}
-
 function blockedResponse(csp: string): NextResponse {
   const response = NextResponse.json(
     { error: 'This request was blocked for your protection. It did not come from Mudaala' },
@@ -64,7 +46,7 @@ function blockedResponse(csp: string): NextResponse {
 
 export default function proxy(request: NextRequest) {
   const nonce = randomBytes(16).toString('base64')
-  const csp = contentSecurityPolicy(nonce)
+  const csp = buildContentSecurityPolicy(nonce)
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)
   requestHeaders.set('Content-Security-Policy', csp)
