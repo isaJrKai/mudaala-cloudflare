@@ -4182,6 +4182,25 @@ async function main() {
       guardedDelete.status === 409 && guardedUser !== null && guardedSale !== null,
     )
     await db.sale.delete({ where: { id: retainedSale.id } })
+
+    const retainedStockProduct = await db.businessProduct.create({
+      data: {
+        userId: leaver.user?.id ?? '',
+        name: 'Retention stock fixture',
+        sellingPrice: 1000,
+        stockOnHand: 5,
+      },
+    })
+    const stockGuardedDelete = await call('DELETE', '/api/account', { password: 'quiet-harbor-31' }, leaver)
+    const [stockGuardedUser, stockGuardedProduct] = await Promise.all([
+      db.user.findUnique({ where: { id: leaver.user?.id ?? '' } }),
+      db.businessProduct.findUnique({ where: { id: retainedStockProduct.id } }),
+    ])
+    ok(
+      '23.6c business stock blocks deletion atomically (409; user and stock survive)',
+      stockGuardedDelete.status === 409 && stockGuardedUser !== null && stockGuardedProduct !== null,
+    )
+    await db.businessProduct.delete({ where: { id: retainedStockProduct.id } })
     const storedPath = path.join(process.cwd(), 'public', leaverPhotoUrl)
     const storedCoverPath = path.join(process.cwd(), 'public', leaverCoverPhotoUrl)
     const storedCollectionCoverPath = path.join(process.cwd(), 'public', leaverCollectionCoverUrl)
