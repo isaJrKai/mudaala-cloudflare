@@ -72,4 +72,4 @@ The current DELETE /api/account route requires the password and anonymizes Repor
 - [ ] Run migration and restore drills against an isolated production-like database.
 - [ ] Publish the reviewed user-facing privacy/account-deletion wording before release.
 
-No production data has been read or modified as part of this document.
+No production rows have been modified. A separate read-only aggregate profile of monetary values and session-ID formats is recorded in PRODUCTION_SECURITY_HARDENING.md; it contains no individual user or session values.
