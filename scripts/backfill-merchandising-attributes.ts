@@ -6,7 +6,7 @@
  * guessed, nested values are skipped, and price tiers are not inferred.
  *
  * Dry run: npx tsx scripts/backfill-merchandising-attributes.ts
- * Apply:    MUDAALA_ALLOW_MERCHANDISING_BACKFILL=YES npx tsx scripts/backfill-merchandising-attributes.ts --apply
+ * Apply:    MUDAALA_ALLOW_MERCHANDISING_BACKFILL=YES MUDAALA_BACKUP_VERIFIED=YES npx tsx scripts/backfill-merchandising-attributes.ts --apply
  */
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
@@ -14,8 +14,8 @@ import { PrismaPg } from '@prisma/adapter-pg'
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL is required')
 const apply = process.argv.includes('--apply')
-if (apply && process.env.MUDAALA_ALLOW_MERCHANDISING_BACKFILL !== 'YES') {
-  throw new Error('Refusing to write. Set MUDAALA_ALLOW_MERCHANDISING_BACKFILL=YES after reviewing the dry-run report.')
+if (apply && (process.env.MUDAALA_ALLOW_MERCHANDISING_BACKFILL !== 'YES' || process.env.MUDAALA_BACKUP_VERIFIED !== 'YES')) {
+  throw new Error('Refusing to write. Review the dry-run, verify a restorable database backup, then set MUDAALA_ALLOW_MERCHANDISING_BACKFILL=YES and MUDAALA_BACKUP_VERIFIED=YES.')
 }
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, max: 3 }) })
 
