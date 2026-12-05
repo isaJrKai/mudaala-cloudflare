@@ -8,16 +8,16 @@
 
 ### 1. Session-token storage
 
-- [x] Add a nullable unique Session.tokenHash digest column while retaining Session.id unchanged.
-- [x] New sessions dual-write the legacy raw primary key and the SHA-256 digest, allowing the previous Worker to continue authenticating during rollback.
-- [x] Existing raw-ID sessions receive tokenHash lazily on successful authentication; the primary key is never rotated in phase one.
-- [x] Logout revokes by digest and, for the original token format, by legacy primary key.
-- [ ] Hash-only cutover and rotation of raw primary keys are a separate later release after all production traffic uses the digest-aware Worker and the rollback target is also digest-aware.
+- [x] New sessions store only a versioned SHA-256 digest in the existing Session.id primary-key column; the raw bearer credential is never persisted.
+- [x] Legacy raw 64-hex session IDs are atomically replaced with their digest on successful authentication.
+- [x] Google identity recent-auth checks use the shared digest-aware session lookup; logout revokes the hashed ID and only the exact legacy token format.
+- [x] No Prisma schema change or production DDL is required for session hashing.
+- [x] Rollback behaviour is explicit: reverting to a pre-hash Worker invalidates hashed sessions; affected users sign in again. No raw credential copy is retained for rollback.
 - [x] Add unit coverage for deterministic SHA-256 output and distinct inputs.
 - [ ] Run full auth regression tests: password login, Google login, cookie transport, explicitly enabled preview Bearer transport, expiry, suspension, logout, account deletion and concurrent legacy-session upgrade.
 - [ ] Confirm no logs, response payloads, analytics, or audit records capture raw session credentials.
 
-No schema migration is required for the current String primary key. Existing sessions are not forcibly invalidated by this change.
+No schema migration is required. Existing raw-ID sessions migrate lazily on successful authentication; the optional resumable backfill is only run after the hash-aware Worker is deployed. A rollback to the pre-hash Worker requires affected users to sign in again.
 
 ### 2. Account deletion and retention
 
@@ -58,7 +58,7 @@ Production already has a shared Durable Object rate-limit authority. The Redis a
 
 #### Monetary field impact profile (read-only production profile, 2026-12-04)
 
-A read-only aggregate query against the active Supabase production database found 38 Listing rows (36 non-null prices, 10 non-null compare-at prices), 5 ShowroomItem rows (3 non-null prices), 0 ListingVariant rows, and 0 PriceSnapshot rows. Every existing non-null value across the five Float-backed money fields was a whole number. Observed ranges: Listing.price 300–1,600,000 UGX; Listing.compareAtPrice 500–300,000 UGX; ShowroomItem.price 42,000–1,900,000 UGX. All 38 Listing rows use UGX. The session table contained 43 legacy 64-hex IDs and zero populated digests at the read-only profile time. Phase one retains raw `Session.id` values for rollback compatibility while adding `tokenHash`. No individual user or session values were selected. After the additive `tokenHash` migration has been applied, the resumable backfill can be run with `DIRECT_URL` set using `npm run db:hash-sessions`; it writes only the digest column and logs counts only. Never rotate primary keys in this compatibility phase.
+A read-only aggregate query against the active Supabase production database found 38 Listing rows (36 non-null prices, 10 non-null compare-at prices), 5 ShowroomItem rows (3 non-null prices), 0 ListingVariant rows, and 0 PriceSnapshot rows. Every existing non-null value across the five Float-backed money fields was a whole number. Observed ranges: Listing.price 300–1,600,000 UGX; Listing.compareAtPrice 500–300,000 UGX; ShowroomItem.price 42,000–1,900,000 UGX. All 38 Listing rows use UGX. The session table contained 43 legacy 64-hex IDs in the read-only profile. New Worker sessions use hashed primary keys, and legacy rows migrate lazily on successful authentication; an optional resumable backfill is available after deployment. No individual user or session values were selected. No secondary token column or Prisma migration is required. A rollback to a pre-hash Worker requires users with migrated sessions to sign in again.
 
 | Field | Writers / derivation | Readers / contract | Migration note |
 |---|---|---|---|
@@ -88,4 +88,4 @@ A read-only aggregate query against the active Supabase production database foun
 6. Money migration: keep PostgreSQL and Prisma column types aligned until the separate whole-UGX DDL release has fixture-conversion coverage, an approved production backup/restore point, reconciliation and a rollback plan.
 7. Deployment: guarded production deploy, live health/auth/catalogue checks, Worker error/CPU telemetry review and post-deploy smoke tests.
 
-No production database migration, production configuration change, or deployment is authorized by this document alone. The session-token compatibility PR requires the additive nullable `tokenHash` column to be applied before deploying its Worker; this is an explicit operator release gate. Do not use `prisma db push`, `migrate reset`, or destructive SQL against production.
+Session hashing uses the existing primary key and requires no production schema migration. The Worker can be deployed after the exact-head CI and live smoke tests pass. Do not use `prisma db push`, `migrate reset`, or destructive SQL against production. The optional session backfill must run only after the hash-aware Worker is live.
