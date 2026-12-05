@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { PrismaClient } from '@prisma/client'
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import sharp from 'sharp'
 import { readStorageEnv, S3Storage } from '../src/lib/storage'
 
@@ -142,6 +142,35 @@ async function main() {
     let photos: unknown
     try { photos = JSON.parse(showroom.photos) } catch { photos = [] }
     if (Array.isArray(photos)) for (const url of photos) if (typeof url === 'string') add(url, showroom.userId, shopCode)
+  }
+
+  // Enumerate the full public prefix as well as database references. This
+  // catches stale/orphaned objects left behind by older upload flows.
+  const publicKeys = new Set<string>()
+  let continuationToken: string | undefined
+  do {
+    const page = await client.send(new ListObjectsV2Command({
+      Bucket: env.bucket,
+      Prefix: 'photos/',
+      ContinuationToken: continuationToken,
+    }))
+    for (const object of page.Contents ?? []) {
+      if (object.Key?.startsWith('photos/')) publicKeys.add(object.Key)
+    }
+    continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined
+  } while (continuationToken)
+
+  const thumbnailSuffix = /(?:\\.thumb\\.webp|-t\\.thumb\\.webp|-t\\.webp)$/i
+  const supportedImageKey = (key: string) => /\\.(?:jpe?g|png|webp)$/i.test(key)
+  const hasFullImageForThumbnail = (thumbnailKey: string) => {
+    const base = thumbnailKey.replace(thumbnailSuffix, '')
+    return ['jpg', 'jpeg', 'png', 'webp'].some((ext) => publicKeys.has(`${base}.${ext}`))
+  }
+  for (const key of publicKeys) {
+    if (references.has(key)) continue
+    if (thumbnailSuffix.test(key) && hasFullImageForThumbnail(key)) continue
+    if (!supportedImageKey(key)) continue
+    references.set(key, { shopCode: null, owners: new Set<string>() })
   }
 
   const manifest: Array<{ key: string; privateKey: string; status: string; ownerCount: number; thumbnailKeys: string[] }> = []
