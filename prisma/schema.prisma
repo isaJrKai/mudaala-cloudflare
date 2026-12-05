@@ -128,8 +128,7 @@ model ShowroomItem {
 }
 
 model Session {
-  id        String   @id // Raw session token retained during rollback-compatible digest migration
-  tokenHash String?  @unique // SHA-256 digest used for new authentication lookups
+  id        String   @id // Versioned SHA-256 digest of bearer token; raw credential is never persisted
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   authMethod String  @default("PASSWORD") // PASSWORD | GOOGLE
