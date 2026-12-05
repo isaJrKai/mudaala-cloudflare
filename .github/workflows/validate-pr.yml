@@ -142,6 +142,79 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
           DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Verify merchandising grammar and wholesale tier migrations in isolated PostgreSQL
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mudaala_merchandising_migration;'
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='mudaala_runtime') THEN
+              CREATE ROLE mudaala_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+            END IF;
+          END
+          $roles$;
+          GRANT USAGE ON SCHEMA public TO mudaala_runtime;
+          CREATE TABLE public."User" ("id" TEXT PRIMARY KEY);
+          CREATE TABLE public."Listing" ("id" TEXT PRIMARY KEY);
+          INSERT INTO public."User" ("id") VALUES ('grammar-fixture-owner');
+          INSERT INTO public."Listing" ("id") VALUES ('grammar-fixture-listing');
+          SQL
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205150000_merchandising_grammar_foundation/migration.sql
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205160000_listing_quantity_price_tiers/migration.sql
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205170000_listing_image_roles/migration.sql
+          rls_tables="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN ('ListingAttribute','ShowroomCategoryGrammar','ShowroomGrammarAudit','ListingPriceTier') AND relrowsecurity")"
+          runtime_policies="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('ListingAttribute','ShowroomCategoryGrammar','ShowroomGrammarAudit','ListingPriceTier') AND policyname='mudaala_runtime_access'")"
+          direct_grants="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('ListingAttribute','ShowroomCategoryGrammar','ShowroomGrammarAudit','ListingPriceTier') AND grantee IN ('anon','authenticated')")"
+          audit_mutation_grants="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name='ShowroomGrammarAudit' AND grantee='mudaala_runtime' AND privilege_type IN ('UPDATE','DELETE')")"
+          image_role_column="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Listing' AND column_name='imageRoles' AND data_type='jsonb'")"
+          if [ "$rls_tables" != "4" ] || [ "$runtime_policies" != "4" ] || [ "$direct_grants" != "0" ] || [ "$audit_mutation_grants" != "0" ] || [ "$image_role_column" != "1" ]; then
+            echo "Merchandising migration verification failed: rls=$rls_tables policies=$runtime_policies direct_grants=$direct_grants audit_mutation_grants=$audit_mutation_grants image_role_column=$image_role_column"
+            exit 1
+          fi
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE mudaala_runtime;
+          INSERT INTO public."ListingAttribute" ("id","listingId","key","label","valueType","numericValue","unit","updatedAt")
+          VALUES ('grammar-attribute-fixture','grammar-fixture-listing','width','Width','MEASUREMENT',2.1,'m',CURRENT_TIMESTAMP);
+          INSERT INTO public."ShowroomCategoryGrammar" ("id","userId","categoryKey","grammarId","source","confirmedAt","createdByUserId","updatedAt")
+          VALUES ('grammar-binding-fixture','grammar-fixture-owner','furniture','ROOM','MERCHANT_CONFIRMED',CURRENT_TIMESTAMP,'grammar-fixture-owner',CURRENT_TIMESTAMP);
+          INSERT INTO public."ShowroomGrammarAudit" ("id","ownerId","actorUserId","categoryKey","grammarId","action")
+          VALUES ('grammar-audit-fixture','grammar-fixture-owner','grammar-fixture-owner','furniture','ROOM','MERCHANT_CONFIRMED');
+          INSERT INTO public."ListingPriceTier" ("id","listingId","minQuantity","maxQuantity","unitPrice","currency","updatedAt")
+          VALUES ('grammar-tier-fixture','grammar-fixture-listing',10,49,29500,'UGX',CURRENT_TIMESTAMP);
+          RESET ROLE;
+          DO $typed$
+          BEGIN
+            BEGIN
+              INSERT INTO public."ListingAttribute" ("id","listingId","key","label","valueType","numericValue","updatedAt")
+              VALUES ('invalid-measurement-fixture','grammar-fixture-listing','height','Height','MEASUREMENT',1.8,CURRENT_TIMESTAMP);
+              RAISE EXCEPTION 'Typed measurement constraint did not reject a missing unit';
+            EXCEPTION WHEN check_violation THEN NULL;
+            END;
+          END
+          $typed$;
+          DO $immutability$
+          BEGIN
+            BEGIN
+              UPDATE public."ShowroomGrammarAudit" SET "action"='CHANGED' WHERE "id"='grammar-audit-fixture';
+              RAISE EXCEPTION 'ShowroomGrammarAudit trigger did not reject UPDATE';
+            EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+            END;
+            BEGIN
+              DELETE FROM public."ShowroomGrammarAudit" WHERE "id"='grammar-audit-fixture';
+              RAISE EXCEPTION 'ShowroomGrammarAudit trigger did not reject DELETE';
+            EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+            END;
+          END
+          $immutability$;
+          SQL
+          echo "Merchandising migration passed: four RLS tables, runtime-only access, typed attributes, merchant binding, append-only audit and quantity tiers."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala_merchandising_migration
+
 
       - name: Build Cloudflare Worker bundle without production credentials
         run: npx @opennextjs/cloudflare build
@@ -1209,6 +1282,14 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261017193000_restricted_runtime_role/migration.sql
+          # These additive tables were materialized by Prisma db push above. Recreate them
+          # through their real migrations so the restricted-role API tests exercise
+          # the same RLS, grants and CHECK constraints that production receives.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DROP TABLE IF EXISTS public."ListingPriceTier", public."ListingAttribute", public."ShowroomGrammarAudit", public."ShowroomCategoryGrammar" CASCADE;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205150000_merchandising_grammar_foundation/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205160000_listing_quantity_price_tiers/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE mudaala_runtime LOGIN PASSWORD 'runtime_test_only';"
           role_flags=$(psql "$DATABASE_URL" -Atc "SELECT rolsuper::int || ',' || rolcreatedb::int || ',' || rolcreaterole::int || ',' || rolreplication::int || ',' || rolbypassrls::int || ',' || rolcanlogin::int FROM pg_roles WHERE rolname='mudaala_runtime'")
           if [ "$role_flags" != "0,0,0,0,0,1" ]; then

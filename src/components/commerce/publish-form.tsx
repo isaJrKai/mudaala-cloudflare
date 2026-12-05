@@ -23,6 +23,7 @@ import { ListingListSkeleton } from './skeletons'
 import { PhotoPicker } from './photo-picker'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
+import { ListingMerchandisingEditor } from './listing-merchandising-editor'
 
 type VariantEditorRow = {
   label: string
@@ -1145,6 +1146,8 @@ export function EditListingForm({ id }: { id: string }) {
       </Field>
 
       </section>
+
+      {loaded.type === 'OFFER' ? <ListingMerchandisingEditor listingId={id} category={form.category} currency={form.currency} photos={form.photos} /> : null}
 
       {errors._ ? (
         <p role="alert" className="text-sm text-destructive">
