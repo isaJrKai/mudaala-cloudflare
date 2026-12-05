@@ -180,9 +180,19 @@ jobs:
               const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
               const failedImageRequests = [];
               const browserErrors = [];
+              const imageResponses = [];
               page.on('pageerror', error => browserErrors.push(error.message.slice(0, 240)));
               page.on('console', message => {
                 if (message.type() === 'error') browserErrors.push(message.text().slice(0, 240));
+              });
+              page.on('response', response => {
+                if (response.request().resourceType() !== 'image') return;
+                try {
+                  const url = new URL(response.url());
+                  imageResponses.push({ status: response.status(), host: url.host, pathname: url.pathname });
+                } catch {
+                  imageResponses.push({ status: response.status(), host: '', pathname: '' });
+                }
               });
               page.on('requestfailed', request => {
                 if (request.resourceType() === 'image') {
@@ -311,12 +321,41 @@ jobs:
                 for (const image of document.images) {
                   try {
                     const url = new URL(image.currentSrc || image.src);
-                    if (keys.some(key => key.host === url.host && key.pathname === url.pathname)) image.loading = 'eager';
+                    if (keys.some(key => key.host === url.host && key.pathname === url.pathname)) {
+                      image.loading = 'eager';
+                      image.scrollIntoView({ block: 'center' });
+                    }
                   } catch {
                     // An unrelated image does not participate in this assertion.
                   }
                 }
               }, expectedPhotoKeys);
+
+              // Image elements are lazy-loaded by default. Wait for the
+              // matching image network/decode lifecycle, not merely for the
+              // React element to exist in the DOM.
+              await page.waitForFunction(
+                keys => {
+                  const images = [...document.images].filter(image => {
+                    try {
+                      const url = new URL(image.currentSrc || image.src);
+                      return keys.some(key => key.host === url.host && key.pathname === url.pathname);
+                    } catch {
+                      return false;
+                    }
+                  });
+                  return images.length === keys.length && images.every(image => image.complete);
+                },
+                expectedPhotoKeys,
+                { timeout: 30000 },
+              ).catch(async () => {
+                const diagnostic = await matchingPhotos();
+                throw new Error('Listing photo did not complete in the browser: ' + JSON.stringify({
+                  images: diagnostic,
+                  imageResponses,
+                  browserErrors,
+                }));
+              });
 
               const images = await matchingPhotos();
               const broken = images.filter(image => !image.complete || image.naturalWidth === 0 || image.naturalHeight === 0);
