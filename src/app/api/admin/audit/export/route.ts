@@ -1,7 +1,7 @@
 import { route, ApiError } from '@/lib/api'
 import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
-import type { NextRequest } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 
 const MAX_ROWS = 10_000
 const MAX_DAYS = 93
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
       ]),
     ]
     const body = rows.map(row => row.map(csvCell).join(',')).join('\r\n')
-    return new Response(body, {
+    return new NextResponse(body, {
       status: 200,
       headers: {
         'content-type': 'text/csv; charset=utf-8',
