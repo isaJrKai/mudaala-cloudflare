@@ -19,7 +19,6 @@ if (apply && process.env.MUDAALA_ALLOW_MERCHANDISING_BACKFILL !== 'YES') {
 }
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, max: 3 }) })
 
-type LegacyScalar = string | number | boolean
 function mapScalar(key: string, value: unknown): { key: string; label: string; valueType: 'TEXT' | 'NUMBER' | 'BOOLEAN'; textValue: string | null; numericValue: number | null; booleanValue: boolean | null; unit: null } | null {
   const normalizedKey = key.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   if (!normalizedKey || normalizedKey.length > 64 || ['brand', 'model', 'sku'].includes(normalizedKey)) return null
