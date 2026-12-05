@@ -169,8 +169,9 @@ jobs:
           runtime_policies="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('ListingAttribute','ShowroomCategoryGrammar','ShowroomGrammarAudit','ListingPriceTier') AND policyname='mudaala_runtime_access'")"
           direct_grants="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('ListingAttribute','ShowroomCategoryGrammar','ShowroomGrammarAudit','ListingPriceTier') AND grantee IN ('anon','authenticated')")"
           audit_mutation_grants="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name='ShowroomGrammarAudit' AND grantee='mudaala_runtime' AND privilege_type IN ('UPDATE','DELETE')")"
-          if [ "$rls_tables" != "4" ] || [ "$runtime_policies" != "4" ] || [ "$direct_grants" != "0" ] || [ "$audit_mutation_grants" != "0" ]; then
-            echo "Merchandising migration verification failed: rls=$rls_tables policies=$runtime_policies direct_grants=$direct_grants audit_mutation_grants=$audit_mutation_grants"
+          image_role_column="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Listing' AND column_name='imageRoles' AND data_type='jsonb'")"
+          if [ "$rls_tables" != "4" ] || [ "$runtime_policies" != "4" ] || [ "$direct_grants" != "0" ] || [ "$audit_mutation_grants" != "0" ] || [ "$image_role_column" != "1" ]; then
+            echo "Merchandising migration verification failed: rls=$rls_tables policies=$runtime_policies direct_grants=$direct_grants audit_mutation_grants=$audit_mutation_grants image_role_column=$image_role_column"
             exit 1
           fi
           psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
