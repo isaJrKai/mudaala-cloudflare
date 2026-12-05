@@ -421,6 +421,11 @@ async function main() {
       priceTiers: [],
     }, alice)
     ok('measurement attributes without a unit are rejected before persistence', invalidMeasurement.status === 400)
+    const invalidMeasurementMagnitude = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', {
+      attributes: [{ key: 'width', label: 'Width', valueType: 'MEASUREMENT', textValue: null, numericValue: 0, booleanValue: null, unit: 'm', displayOrder: 0 }],
+      priceTiers: [],
+    }, alice)
+    ok('zero or negative measurements are rejected', invalidMeasurementMagnitude.status === 400)
     const overlappingTiers = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', {
       attributes: [],
       priceTiers: [{ minQuantity: 10, maxQuantity: 50, unitPrice: 29500 }, { minQuantity: 50, maxQuantity: null, unitPrice: 27000 }],
