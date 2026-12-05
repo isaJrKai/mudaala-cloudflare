@@ -82,7 +82,7 @@ function money(value: number | null, currency: string, negotiable: boolean) {
   return new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 }).format(value) + (currency === 'UGX' ? ' UGX' : ` ${currency}`)
 }
 
-function ProductCard({ product, grammar, accent, templateId, shop, basketQty }: {
+function ProductCard({ product, grammar, accent, templateId, shop, basketQty, showroomSlug }: {
   product: Product; grammar: MerchandisingGrammar; accent: string; templateId: string
   shop: Payload['shop']; basketQty: number; showroomSlug: string
 }) {
@@ -128,7 +128,7 @@ Showroom: ${showroomUrl}${extra ? '\n' + extra : ''}`
   const dimensionValue = dimension?.numericValue ?? null
   const dimensionUnit = dimension?.unit?.toLowerCase() ?? ''
   const roomWidthValue = Number(roomWidth)
-  const roomWidthInSameUnit = dimensionUnit === 'cm' ? roomWidthValue * 100 : dimensionUnit === 'mm' ? roomWidthValue * 1000 : roomWidthValue
+  const roomWidthInSameUnit = dimensionUnit === 'cm' ? roomWidthValue * 100 : dimensionUnit === 'mm' ? roomWidthValue * 1000 : dimensionUnit === 'm' ? roomWidthValue : roomWidthValue
   const fitsRoom = dimensionValue !== null && roomWidth.trim() !== '' && Number.isFinite(roomWidthValue) && roomWidthInSameUnit >= dimensionValue
   return (
     <article className={`min-w-0 ${wide ? 'grid grid-cols-[minmax(88px,18%)_1fr] items-center gap-4 border-b border-current/15 py-4 sm:grid-cols-[minmax(112px,16%)_1fr]' : ''}`}>
@@ -164,7 +164,7 @@ Showroom: ${showroomUrl}${extra ? '\n' + extra : ''}`
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold tabular-nums">Estimated total: {bulkTotal === null ? 'Request a quote' : formatUgx(Math.round(bulkTotal))}</span>{whatsappUrl(whatsappMessage(bulkQuantity, unitPrice)) ? <a href={whatsappUrl(whatsappMessage(bulkQuantity, unitPrice))!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center border border-current/35 px-3 text-[10px] font-semibold uppercase tracking-[.1em]">Request bulk quote ↗</a> : <span className="text-[10px] opacity-70">Seller contact unavailable</span>}</div>
       </div>}
       {grammar.id === 'room' && <div className="mt-3 space-y-3 border-t border-current/15 pt-3">
-        {dimensionValue !== null && <div className="space-y-1"><label className="text-xs font-medium" htmlFor={`room-width-${product.id}`}>Check against your wall width ({dimensionUnit || 'same unit as product'})</label><input id={`room-width-${product.id}`} type="number" min="0" step="any" value={roomWidth} onChange={(event) => setRoomWidth(event.target.value)} placeholder={dimensionUnit === 'm' ? 'e.g. 2.4 metres' : 'Enter wall width'} className="h-10 w-full rounded-md border border-current/25 bg-transparent px-3 text-xs" />{roomWidth.trim() !== '' && Number.isFinite(roomWidthValue) && <p role="status" className="text-[11px] opacity-80">{fitsRoom ? `Width fits with ${(roomWidthInSameUnit - dimensionValue).toFixed(2)} ${dimensionUnit} remaining before side clearance.` : 'This piece is wider than the wall measurement entered.'} Allow extra clearance for access and surrounding furniture.</p>}</div>}
+        {dimensionValue !== null && <div className="space-y-1"><label className="text-xs font-medium" htmlFor={`room-width-${product.id}`}>Check against your wall width (metres)</label><input id={`room-width-${product.id}`} type="number" min="0" step="any" value={roomWidth} onChange={(event) => setRoomWidth(event.target.value)} placeholder="e.g. 2.4 metres" className="h-10 w-full rounded-md border border-current/25 bg-transparent px-3 text-xs" />{roomWidth.trim() !== '' && Number.isFinite(roomWidthValue) && <p role="status" className="text-[11px] opacity-80">{fitsRoom ? `Width fits with ${(roomWidthInSameUnit - dimensionValue).toFixed(2)} ${dimensionUnit} remaining before side clearance.` : 'This piece is wider than the wall measurement entered.'} Allow extra clearance for access and surrounding furniture.</p>}</div>}
         <div className="grid grid-cols-2 gap-2"><label className="space-y-1 text-[11px]">Viewing date<input type="date" value={viewingDate} onChange={(event) => setViewingDate(event.target.value)} className="h-10 w-full rounded-md border border-current/25 bg-transparent px-2 text-xs" /></label><label className="space-y-1 text-[11px]">Preferred time<input type="time" value={viewingTime} onChange={(event) => setViewingTime(event.target.value)} className="h-10 w-full rounded-md border border-current/25 bg-transparent px-2 text-xs" /></label></div>
         {whatsappUrl(whatsappMessage(1, product.price, `I would like to enquire or book a viewing.${viewingDate ? ' Preferred date: ' + viewingDate : ''}${viewingTime ? ' Preferred time: ' + viewingTime : ''}`)) ? <a href={whatsappUrl(whatsappMessage(1, product.price, `I would like to enquire or book a viewing.${viewingDate ? ' Preferred date: ' + viewingDate : ''}${viewingTime ? ' Preferred time: ' + viewingTime : ''}`))!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-full items-center justify-center border border-current/35 px-3 text-[10px] font-semibold uppercase tracking-[.1em]">Enquire / book viewing ↗</a> : <span className="text-[10px] opacity-70">Seller contact unavailable</span>}
       </div>}
