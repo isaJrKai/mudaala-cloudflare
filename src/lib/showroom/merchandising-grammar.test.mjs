@@ -69,7 +69,7 @@ describe('Mudaala merchandising grammars', () => {
   test('identity tokens cannot override grammar presentation tokens', () => {
     const result = composeShowroomTokens(MERCHANDISING_GRAMMARS.aisle, {
       primaryColor: '#0B2E24', accentColor: '#E9B824', fontFamily: 'Inter',
-      ...({ mediaRatio: '4:5', columns: [2, 2, 2], cardDensity: 'image-led' } as unknown as Record<string, string>),
+      ...{ mediaRatio: '4:5', columns: [2, 2, 2], cardDensity: 'image-led' },
     })
     expect(result.grammar.mediaRatio).toBe('1:1')
     expect(result.grammar.columns).toEqual([3, 4, 6])
