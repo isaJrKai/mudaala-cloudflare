@@ -38,10 +38,13 @@ import { addToBasket, setLineQty, restoreLine, markShopDone, isShopDone, readBas
 import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRateLimiter, RateLimitUnavailableError, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_SEARCH_MAX, PUBLIC_LISTING_DETAIL_MAX } from '../src/lib/rate-limit'
 import { businessProfileSchema, MOMO_NETWORKS } from '../src/lib/validation'
 import { hashResetCode, resetCodeMatches, hashPhoneForVerification } from '../src/lib/sms'
+import { auditActorRef } from '../src/lib/audit'
+import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
 const BASE = 'http://localhost:3000'
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL is required for API tests')
+assertDisposableDatabase()
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, max: 5 }) })
 
 // The dev server loads .env; tsx does not. Parse it (without overriding
@@ -1513,6 +1516,7 @@ async function main() {
 
     // ---- Account restrictions: suspend, revoke every session, then reinstate ----
     const restrictedUserId = alice.user?.id ?? ''
+    const adminAuditActorRef = admin.user?.id ? await auditActorRef(db, admin.user.id) : null
     const suspendReason = 'CI test: account restriction lifecycle verification'
     const suspend = restrictedUserId
       ? await call('POST', `/api/admin/people/${restrictedUserId}/restriction`, { action: 'SUSPEND', reason: suspendReason }, admin)
@@ -1524,7 +1528,7 @@ async function main() {
     const remainingSessions = restrictedUserId ? await db.session.count({ where: { userId: restrictedUserId } }) : -1
     ok('suspension is persisted and all sessions are revoked', Boolean(suspendedUser?.suspendedAt && suspendedUser.suspensionReason === suspendReason && remainingSessions === 0))
     const suspensionAudit = restrictedUserId ? await db.auditLog.findFirst({ where: { targetType: 'USER', targetId: restrictedUserId, action: 'SUSPEND_ACCOUNT' }, orderBy: { createdAt: 'desc' } }) : null
-    ok('suspension audit record stores the reason and admin actor', Boolean(suspensionAudit?.reason === suspendReason && suspensionAudit.actorId === admin.user?.id))
+    ok('suspension audit record stores the reason and admin actor', Boolean(suspensionAudit?.reason === suspendReason && suspensionAudit.actorRef === adminAuditActorRef))
     const blockedExistingSession = await call('GET', '/api/notifications', undefined, alice)
     ok('suspended account cannot use an existing session', blockedExistingSession.status === 401)
     const blockedPasswordLogin = await call('POST', '/api/auth/login', { phone: alicePhone, password: 'password321' })
@@ -1536,7 +1540,7 @@ async function main() {
       : { status: 0, json: {} }
     ok('admin can reinstate a suspended account with a documented reason', reinstate.status === 200)
     const reinstatementAudit = restrictedUserId ? await db.auditLog.findFirst({ where: { targetType: 'USER', targetId: restrictedUserId, action: 'REINSTATE_ACCOUNT' }, orderBy: { createdAt: 'desc' } }) : null
-    ok('reinstatement audit record stores the reason and admin actor', Boolean(reinstatementAudit?.reason === reinstateReason && reinstatementAudit.actorId === admin.user?.id))
+    ok('reinstatement audit record stores the reason and admin actor', Boolean(reinstatementAudit?.reason === reinstateReason && reinstatementAudit.actorRef === adminAuditActorRef))
     const freshAliceLogin = await call('POST', '/api/auth/login', { phone: alicePhone, password: 'password321' }, alice)
     storeCookie(alice, freshAliceLogin)
     alice.token = freshAliceLogin.json?.sessionToken
@@ -2155,18 +2159,19 @@ async function main() {
     const actionDenied = queueRow ? await call('POST', `/api/admin/reports/${queueRow.id}/action`, { action: 'DISMISS' }, alice) : { status: 0 }
     ok('non-admin action → 403', actionDenied.status === 403)
 
+    const adminAuditActorRef = admin.user?.id ? await auditActorRef(db, admin.user.id) : null
     // ---- Admin actions: restore, hide, dismiss (each logged) ----
     const restore = queueRow ? await call('POST', `/api/admin/reports/${queueRow.id}/action`, { action: 'RESTORE', reason: 'CI test: restore listing after review' }, admin) : { status: 0 }
     const restored = await call('GET', `/api/listings/${targetId}`)
     ok('admin RESTORE → the ad is ACTIVE again', restore.status === 200 && restored.status === 200 && restored.json?.listing?.status === 'ACTIVE')
     const restoreLog = await db.auditLog.findFirst({ where: { targetType: 'LISTING', targetId, action: 'RESTORE_LISTING' }, orderBy: { createdAt: 'desc' } })
-    ok('restore logged with the admin as actor', Boolean(restoreLog && restoreLog.actorId === admin.user?.id))
+    ok('restore logged with the admin as actor', Boolean(restoreLog && restoreLog.actorRef === adminAuditActorRef))
 
     const hide = queueRow ? await call('POST', `/api/admin/reports/${queueRow.id}/action`, { action: 'HIDE', reason: 'CI test: hide listing while reviewing report' }, admin) : { status: 0 }
     const reHidden = await call('GET', `/api/listings/${targetId}`)
     ok('admin HIDE → the ad is HIDDEN again', hide.status === 200 && reHidden.status === 404)
     const hideLog = await db.auditLog.findFirst({ where: { targetType: 'LISTING', targetId, action: 'HIDE_LISTING' }, orderBy: { createdAt: 'desc' } })
-    ok('admin hide logged with the admin as actor', Boolean(hideLog && hideLog.actorId === admin.user?.id))
+    ok('admin hide logged with the admin as actor', Boolean(hideLog && hideLog.actorRef === adminAuditActorRef))
 
     const ownerAccount = owner.user?.id ? await db.user.findUnique({ where: { id: owner.user.id }, select: { phone: true } }) : null
     const listingAppeal = await call('POST', '/api/appeals', {
@@ -2379,9 +2384,6 @@ async function main() {
       select: { id: true },
     })
     const sectionReportIds = sectionReports.map((r) => r.id)
-    await db.auditLog.deleteMany({
-      where: { OR: [{ targetType: 'LISTING', targetId: { in: fixtureListings } }, { targetType: 'REPORT', targetId: { in: sectionReportIds } }] },
-    })
     await db.report.deleteMany({ where: { id: { in: sectionReportIds } } })
     await db.notification.deleteMany({ where: { listingId: { in: fixtureListings } } })
     await db.listing.deleteMany({ where: { id: { in: fixtureListings } } })
@@ -4073,14 +4075,6 @@ async function main() {
         ],
       },
     })
-    const delAudits = await db.auditLog.deleteMany({
-      where: {
-        OR: [
-          { actorId: { in: ids } },
-          ...(targetIds.length ? [{ targetId: { in: targetIds } }] : []),
-        ],
-      },
-    })
     const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
     // Notifications ABOUT deleted fixture listings (recipients may be real
     // users) and any other notification whose listing no longer exists.
@@ -4090,11 +4084,11 @@ async function main() {
       where: { listingId: { not: null }, ...(liveIds.length ? { NOT: { listingId: { in: liveIds } } } : {}) },
     })
     ok(
-      '22.1 every fixture still alive at sweep time was removed (users, reports, audits, alerts)',
+      '22.1 every fixture still alive at sweep time was removed (users, reports, alerts)',
       delUsers.count === aliveBefore,
     )
     console.log(
-      `swept: ${delUsers.count} user(s), ${delReports.count} report(s), ${delAudits.count} audit row(s), ${delDangling.count} dangling notification(s)`,
+      `swept: ${delUsers.count} user(s), ${delReports.count} report(s), audit history retained, ${delDangling.count} dangling notification(s)`,
     )
     const leftovers = ids.length ? await db.user.count({ where: { id: { in: ids } } }) : 0
     ok('22.2 zero users from this run remain', leftovers === 0)
@@ -4173,7 +4167,7 @@ async function main() {
       leaverReportId = leaverReport.json?.report?.id ?? ''
     }
     const leaverAudit = await db.auditLog.create({
-      data: { actorId: leaver.user?.id ?? null, action: 'HIDE_LISTING', targetType: 'LISTING', targetId: leaverAdId || 'fixture' },
+      data: { actorRef: await auditActorRef(db, leaver.user?.id ?? null), action: 'HIDE_LISTING', targetType: 'LISTING', targetId: leaverAdId || 'fixture' },
     })
 
     // Export: everything, with no secrets in it.
@@ -4289,13 +4283,16 @@ async function main() {
       db.report.findMany({ where: { id: leaverReportId || 'none' } }),
       db.auditLog.findMany({ where: { id: leaverAudit.id } }),
     ])
+    const retainedAuditActor = keptAudits[0]?.actorRef
+      ? await db.auditActor.findUnique({ where: { id: keptAudits[0].actorRef }, select: { userId: true } })
+      : null
     ok(
       '23.9 nothing about the user remains in the database',
       goneUser === null && goneProfile === null && goneListings === 0 && goneCollections === 0 && goneSearches === 0 && goneNotifications === 0 && goneSessions === 0 && goneResets === 0,
     )
     ok(
-      '23.10 filed reports are anonymised (reporterId null), audit rows too',
-      keptReports.every((r) => r.reporterId === null) && keptAudits.length === 1 && keptAudits[0]!.actorId === null,
+      '23.10 report reporter and retained audit actor mapping are anonymised',
+      keptReports.every((r) => r.reporterId === null) && keptAudits.length === 1 && !!keptAudits[0]!.actorRef && retainedAuditActor?.userId === null,
     )
     ok('23.11 the avatar photo is gone from storage', leaverPhotoUrl !== '' && !fs.existsSync(storedPath))
     ok('23.12 the distinct cover photo is also gone from storage', leaverCoverPhotoUrl !== '' && !fs.existsSync(storedCoverPath))
@@ -4308,10 +4305,8 @@ async function main() {
       meAfter.status === 401 || (meAfter.status === 200 && meAfter.json?.user === null),
     )
 
-    // Hermetic tail: the anonymised rows outlived their owner on purpose, but
-    // this suite still leaves nothing behind.
+    // Audit history is intentionally retained after its actor mapping is detached.
     if (leaverReportId) await db.report.delete({ where: { id: leaverReportId } }).catch(() => undefined)
-    await db.auditLog.delete({ where: { id: leaverAudit.id } }).catch(() => undefined)
   }
 
   console.log(`\n========================================`)

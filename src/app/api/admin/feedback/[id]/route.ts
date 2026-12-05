@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/admin'
 import { feedbackAdminUpdateSchema } from '@/lib/validation'
 import { applyShopModeration } from '@/lib/admin-shop-moderation'
 import { db } from '@/lib/db'
+import { auditActorRef } from '@/lib/audit'
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return route(async () => {
@@ -48,7 +49,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
               },
             })
             await tx.auditLog.create({
-              data: { actorId: admin.id, action: 'REINSTATE_ACCOUNT', targetType: 'USER', targetId: target.id, reason },
+              data: { actorRef: await auditActorRef(tx, admin.id), action: 'REINSTATE_ACCOUNT', targetType: 'USER', targetId: target.id, reason },
             })
           } else if (existing.appealTargetType === 'SHOP') {
             const shop = await tx.businessProfile.findUnique({
@@ -62,7 +63,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
             })
             if (activeViolations.count > 0) {
               await tx.auditLog.create({
-                data: { actorId: admin.id, action: 'REVERSE_VIOLATION', targetType: 'SHOP', targetId: shop.id, reason },
+                data: { actorRef: await auditActorRef(tx, admin.id), action: 'REVERSE_VIOLATION', targetType: 'SHOP', targetId: shop.id, reason },
               })
             }
             const result = await applyShopModeration(tx, {
@@ -81,7 +82,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
             })
             if (activeViolations.count > 0) {
               await tx.auditLog.create({
-                data: { actorId: admin.id, action: 'REVERSE_VIOLATION', targetType: 'LISTING', targetId: listing.id, reason },
+                data: { actorRef: await auditActorRef(tx, admin.id), action: 'REVERSE_VIOLATION', targetType: 'LISTING', targetId: listing.id, reason },
               })
             }
             await tx.listing.update({ where: { id: listing.id }, data: { status: 'ACTIVE' } })
@@ -95,7 +96,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
               },
             })
             await tx.auditLog.create({
-              data: { actorId: admin.id, action: 'RESTORE_LISTING', targetType: 'LISTING', targetId: listing.id, reason },
+              data: { actorRef: await auditActorRef(tx, admin.id), action: 'RESTORE_LISTING', targetType: 'LISTING', targetId: listing.id, reason },
             })
           }
         } else if (changes.appealDecision === 'UPHELD') {
@@ -138,7 +139,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         })
         await tx.auditLog.create({
           data: {
-            actorId: admin.id,
+            actorRef: await auditActorRef(tx, admin.id),
             action: changes.appealDecision === 'REVERSED' ? 'APPEAL_REVERSED' : 'APPEAL_UPHELD',
             targetType: 'FEEDBACK',
             targetId: id,
@@ -153,7 +154,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       await tx.feedback.update({ where: { id }, data: changes })
       await tx.auditLog.create({
         data: {
-          actorId: admin.id,
+          actorRef: await auditActorRef(tx, admin.id),
           action: 'UPDATE_FEEDBACK',
           targetType: 'FEEDBACK',
           targetId: id,

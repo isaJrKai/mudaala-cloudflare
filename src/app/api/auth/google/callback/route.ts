@@ -4,6 +4,7 @@ import { ApiError, route, requireUser } from '@/lib/api'
 import { createSession, getCurrentSessionRecord, getSessionUser, setSessionCookie } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { parseGoogleRedirectUri, sha256Hex, verifyGoogleIdToken } from '@/lib/google-oidc'
+import { auditActorRef } from '@/lib/audit'
 
 function returnToApp(result: 'linked' | 'signed-in' | 'error', reason?: string) {
   // Never derive a redirect destination from the incoming Host header. A forged
@@ -155,7 +156,7 @@ export async function GET(request: Request) {
       const session = await createSession(linkedIdentity.userId, 'GOOGLE')
       await db.auditLog.create({
         data: {
-          actorId: linkedIdentity.userId,
+          actorRef: await auditActorRef(db, linkedIdentity.userId),
           action: 'GOOGLE_LOGIN',
           targetType: 'USER',
           targetId: linkedIdentity.userId,
@@ -179,7 +180,7 @@ export async function GET(request: Request) {
         })
         await tx.auditLog.create({
           data: {
-            actorId: linkUserId,
+            actorRef: await auditActorRef(tx, linkUserId),
             action: 'LINK_GOOGLE_IDENTITY',
             targetType: 'USER',
             targetId: linkUserId,

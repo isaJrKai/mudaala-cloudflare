@@ -18,7 +18,9 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { PrismaClient } from '@prisma/client'
+import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
+assertDisposableDatabase()
 const db = new PrismaClient()
 const YES = process.argv.includes('--yes')
 
@@ -55,8 +57,8 @@ async function main() {
   }
 
   if (ids.length > 0) {
-    // Report/audit rows by or about test users and their listings/shops must
-    // go first (their FKs do not all cascade), then the users - cascades take
+    // Report rows by or about test users and their listings/shops must go
+    // first (their FKs do not all cascade), then the users - cascades take
     // listings, shops, sessions, saved searches, notifications, resets.
     const ownedListings = await db.listing.findMany({ where: { userId: { in: ids } }, select: { id: true } })
     const ownedShops = await db.businessProfile.findMany({ where: { userId: { in: ids } }, select: { id: true } })
@@ -69,16 +71,8 @@ async function main() {
         ],
       },
     })
-    const delAudits = await db.auditLog.deleteMany({
-      where: {
-        OR: [
-          { actorId: { in: ids } },
-          ...(targetIds.length ? [{ targetId: { in: targetIds } }] : []),
-        ],
-      },
-    })
     const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
-    console.log(`Removed ${delUsers.count} test users, ${delReports.count} report row(s), ${delAudits.count} audit row(s).`)
+    console.log(`Removed ${delUsers.count} test users and ${delReports.count} report row(s). Audit history was retained.`)
   } else {
     console.log('No test users found.')
   }

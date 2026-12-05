@@ -11,7 +11,7 @@
     "test:showroom-templates": "bun test src/lib/showroom/*.test.mjs",
     "db:push": "node scripts/guard-local-db.mjs && prisma db push",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "node scripts/guard-local-db.mjs && prisma migrate dev",
     "db:reset": "node scripts/guard-local-db.mjs && prisma migrate reset",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node scripts/guard-local-db.mjs && bun scripts/seed.ts",
@@ -35,7 +35,9 @@
     "test:image-metadata": "bun test src/lib/image-metadata.test.mjs src/lib/legacy-photo-migration.test.mjs",
     "test:security-hardening": "tsx --test src/lib/session-token.test.ts src/lib/content-security-policy.test.ts",
     "test:money": "tsx --test src/lib/money.test.ts",
-    "db:hash-sessions": "tsx scripts/migrate-session-token-hashes.ts"
+    "db:hash-sessions": "tsx scripts/migrate-session-token-hashes.ts",
+    "test:disposable-db-guard": "tsx --test scripts/lib/assert-disposable-database.test.ts",
+    "test:local-db-guard": "node --test scripts/guard-local-db.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",

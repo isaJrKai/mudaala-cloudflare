@@ -104,6 +104,7 @@ model User {
   mediaUploadIntents MediaUploadIntent[]
   adCampaigns AdCampaign[]
   mediaEntitlement MerchantMediaEntitlement?
+  auditActor AuditActor?
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -461,22 +462,33 @@ model Report {
   @@index([reporterIp, status])
 }
 
-// Every moderation action leaves a row: who did it, what, on what. The
-// auto-hide (3 distinct reporters) logs with a null actorId - the system
-// itself acted. Admin hides, restores and dismisses log the admin's id.
-model AuditLog {
-  id         String   @id @default(cuid())
-  actorId    String? // admin user id; null = automated (auto-hide)
-  action     String // HIDE_LISTING | RESTORE_LISTING | DISMISS_REPORT | AUTO_HIDE_LISTING
-  targetType String // LISTING | SHOP | REPORT
-  targetId   String
-  createdAt  DateTime @default(now())
+// Pseudonymous actor identity mapping retained independently from immutable events.
+model AuditActor {
+  id        String     @id @default(cuid())
+  userId    String?    @unique
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime   @default(now())
+  events    AuditLog[]
+}
 
+// Append-only moderation and security event history. actorId is a deprecated
+// ingestion-only compatibility field: a DB trigger converts it to actorRef
+// and clears it before storing the row. New code writes actorRef directly.
+model AuditLog {
+  id         String      @id @default(cuid())
+  actorId    String?     // deprecated compatibility input; cleared by INSERT trigger
+  actorRef   String?
+  actor      AuditActor? @relation(fields: [actorRef], references: [id], onDelete: Restrict)
+  action     String
+  targetType String
+  targetId   String
+  createdAt  DateTime    @default(now())
   reason     String?
   metadata   Json?
 
   @@index([action, createdAt])
   @@index([targetType, targetId])
+  @@index([actorRef, createdAt])
 }
 
 // Daily median asking price per category+unit, recorded by the cron sweep

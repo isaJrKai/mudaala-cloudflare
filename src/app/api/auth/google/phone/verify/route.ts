@@ -5,6 +5,7 @@ import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import { resetCodeMatches, hashPhoneForVerification } from '@/lib/sms'
 import { hasSameRequestOrigin } from '@/lib/google-oidc'
+import { auditActorRef } from '@/lib/audit'
 
 const bodySchema = z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') })
 
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
 
     await db.auditLog.create({
       data: {
-        actorId: user.id,
+        actorRef: await auditActorRef(db, user.id),
         action: 'VERIFY_PHONE_FOR_GOOGLE_LINK',
         targetType: 'USER',
         targetId: user.id,

@@ -1,30 +1,69 @@
-// Safety guard for destructive database commands (db:push, db:reset, db:seed).
-// They are only allowed against a database on this computer. If DATABASE_URL
-// points anywhere else (for example Supabase), the command stops here so real
-// data cannot be wiped by accident. To override on purpose, set
-// ALLOW_REMOTE_DB_WRITE=1 for that one command.
+// Safety guard for destructive local database commands (db:push, db:reset,
+// db:migrate and db:seed). Every configured Prisma URL must be local.
+// Explicit environment values override the same key in .env, but a second
+// configured DIRECT_URL is never ignored just because DATABASE_URL is local.
 import fs from 'node:fs'
 
-let url = process.env.DATABASE_URL || ''
-if (!url && fs.existsSync('.env')) {
-  const m = /^DATABASE_URL\s*=\s*["']?([^"'\r\n]+)["']?/m.exec(fs.readFileSync('.env', 'utf8'))
-  if (m) url = m[1]
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+const KEYS = ['DATABASE_URL', 'DIRECT_URL']
+
+function readDotEnv() {
+  try {
+    return fs.readFileSync('.env', 'utf8')
+  } catch {
+    return ''
+  }
 }
 
-let host = ''
+function configuredDatabaseUrls(env = process.env, dotEnvText = readDotEnv()) {
+  const configured = new Map()
+
+  for (const key of KEYS) {
+    const value = typeof env[key] === 'string' ? env[key].trim() : ''
+    if (value) configured.set(key, value)
+  }
+
+  for (const line of dotEnvText.split(/\r?\n/)) {
+    const match = /^\s*(DATABASE_URL|DIRECT_URL)\s*=\s*(.*?)\s*$/.exec(line)
+    if (!match) continue
+    const key = match[1]
+    if (configured.has(key)) continue
+    let value = match[2].trim()
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1)
+    }
+    if (value) configured.set(key, value)
+  }
+
+  return configured
+}
+
+function assertLocalDatabaseUrls(env = process.env, dotEnvText = readDotEnv()) {
+  const urls = configuredDatabaseUrls(env, dotEnvText)
+  if (urls.size === 0) {
+    throw new Error('DATABASE_URL or DIRECT_URL is required; refusing a destructive database command.')
+  }
+
+  for (const [key, value] of urls) {
+    let parsed
+    try {
+      parsed = new URL(value)
+    } catch {
+      throw new Error(`Refusing destructive database command: ${key} is not a valid PostgreSQL URL.`)
+    }
+
+    if (!['postgres:', 'postgresql:'].includes(parsed.protocol) || !LOCAL_HOSTS.has(parsed.hostname.toLowerCase())) {
+      throw new Error(`Refusing destructive database command: ${key} must use localhost, 127.0.0.1 or ::1 (configured host: ${parsed.hostname || 'invalid'}).`)
+    }
+  }
+}
+
 try {
-  host = new URL(url).hostname
-} catch {
-  /* unreadable URL: treated as not local below */
-}
-
-const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)
-if (!local && process.env.ALLOW_REMOTE_DB_WRITE !== '1') {
+  assertLocalDatabaseUrls()
+} catch (error) {
   console.error('')
-  console.error('STOPPED: this command can erase data, and DATABASE_URL does not point at this computer.')
-  console.error(`  database host: ${host || '(not set)'}`)
-  console.error('  Point DATABASE_URL at a local database to run it.')
-  console.error('  If you really mean to run it on the remote database, set ALLOW_REMOTE_DB_WRITE=1 for this one command.')
+  console.error('STOPPED: local database commands cannot run against a remote or unknown database.')
+  console.error(error instanceof Error ? error.message : 'Database URL validation failed.')
   console.error('')
   process.exit(1)
 }

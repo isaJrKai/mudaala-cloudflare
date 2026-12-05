@@ -20,9 +20,11 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { randomBytes, scryptSync } from 'node:crypto'
 import { LISTING_ACTIVE_DAYS } from '../src/lib/constants'
+import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL is required to seed development fixtures')
+assertDisposableDatabase()
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, max: 5 }) })
 
 function hashPassword(password: string): string {

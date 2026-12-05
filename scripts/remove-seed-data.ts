@@ -23,9 +23,11 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
+import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL is required to inspect or remove seed data')
+assertDisposableDatabase()
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, max: 5 }) })
 const SEED_DIR = path.join(process.cwd(), 'public', 'uploads', 'seed')
 const SEED_PATH = '/uploads/seed/'
@@ -112,13 +114,10 @@ async function main() {
   const reports = await db.report.deleteMany({
     where: { OR: [{ reporterId: { in: seedUserIds } }, { targetId: { in: seedTargetIds } }] },
   })
-  const audits = await db.auditLog.deleteMany({
-    where: { OR: [{ actorId: { in: seedUserIds } }, { targetId: { in: seedTargetIds } }] },
-  })
   const users = await db.user.deleteMany({ where: { id: { in: seedUserIds } } })
   console.log(`deleted: ${users.count} seed user(s) (with their listings, shops, sessions, searches, notifications)`)
   console.log(`deleted: ${reports.count} report row(s) by or about seed data`)
-  console.log(`deleted: ${audits.count} audit row(s) by or about seed data`)
+  console.log('retained: audit history by or about seed data (append-only)')
 
   // Seed photo files: the whole folder is the seed folder marker.
   const removed = await fs.rm(SEED_DIR, { recursive: true, force: true }).then(() => true).catch(() => false)

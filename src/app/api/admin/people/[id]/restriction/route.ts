@@ -3,6 +3,7 @@ import { route, jsonOk, parseBody, ApiError } from '@/lib/api'
 import { requireAdmin, isAdminUser } from '@/lib/admin'
 import { adminAccountRestrictionSchema } from '@/lib/validation'
 import { db } from '@/lib/db'
+import { auditActorRef } from '@/lib/audit'
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return route(async () => {
@@ -52,12 +53,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
       await tx.auditLog.create({
         data: {
-          actorId: admin.id,
+          actorRef: await auditActorRef(tx, admin.id),
           action: action === 'SUSPEND' ? 'SUSPEND_ACCOUNT' : 'REINSTATE_ACCOUNT',
           targetType: 'USER',
           targetId: id,
           reason,
-          metadata: { accountName: target.name },
         },
       })
     })

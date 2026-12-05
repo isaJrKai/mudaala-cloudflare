@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { auditActorRef } from '@/lib/audit'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -82,7 +83,7 @@ export async function POST(request: Request, context: Context) {
 
       await tx.auditLog.create({
         data: {
-          actorId: user.id,
+          actorRef: await auditActorRef(tx, user.id),
           action: 'SALE_ATTRIBUTION_LINKED',
           targetType: 'Sale',
           targetId: sale.id,

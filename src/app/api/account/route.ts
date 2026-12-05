@@ -15,8 +15,8 @@
 // What stays, cut loose from the identity:
 //   - reports the user filed: reporterId becomes null, the moderation record
 //     keeps doing its job for the community it was written for
-//   - audit-log rows the user acted in: actorId becomes null - the action
-//     happened; the actor no longer exists
+//   - audit-log rows retain their opaque actor reference and event facts;
+//     the separate AuditActor.userId mapping is detached by ON DELETE SET NULL
 
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { accountDeleteSchema } from '@/lib/validation'
@@ -137,7 +137,6 @@ export async function DELETE(request: Request) {
       // These records outlive the account by design; detach identity before
       // the cascade. Both updates and the deletion are atomic.
       await tx.report.updateMany({ where: { reporterId: user.id }, data: { reporterId: null } })
-      await tx.auditLog.updateMany({ where: { actorId: user.id }, data: { actorId: null } })
       await tx.user.delete({ where: { id: user.id } })
       return [...ownedPhotoUrls]
     })

@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import { hasSameRequestOrigin } from '@/lib/google-oidc'
+import { auditActorRef } from '@/lib/audit'
 
 const RECENT_AUTH_MS = 10 * 60 * 1000
 
@@ -46,7 +47,7 @@ export async function DELETE(request: Request) {
       })
       await tx.auditLog.create({
         data: {
-          actorId: user.id,
+          actorRef: await auditActorRef(tx, user.id),
           action: 'UNLINK_GOOGLE_IDENTITY',
           targetType: 'USER',
           targetId: user.id,

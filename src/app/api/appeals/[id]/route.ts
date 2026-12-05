@@ -4,6 +4,7 @@ import { getSessionUser } from '@/lib/auth'
 import { requireAdmin, isAdminUser } from '@/lib/admin'
 import { applyShopModeration } from '@/lib/admin-shop-moderation'
 import { db } from '@/lib/db'
+import { auditActorRef } from '@/lib/audit'
 
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
@@ -180,29 +181,29 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
             const target = await tx.user.findUnique({ where: { id: existing.targetId }, select: { id: true, suspendedAt: true } })
             if (!target?.suspendedAt) throw new ApiError(409, 'This account is no longer suspended')
             await tx.user.update({ where: { id: target.id }, data: { suspendedAt: null, suspensionReason: null, suspendedBy: null } })
-            await tx.auditLog.create({ data: { actorId: admin.id, action: 'REINSTATE_ACCOUNT', targetType: 'USER', targetId: target.id, reason } })
+            await tx.auditLog.create({ data: { actorRef: await auditActorRef(tx, admin.id), action: 'REINSTATE_ACCOUNT', targetType: 'USER', targetId: target.id, reason } })
             await tx.notification.create({ data: { userId: target.id, type: 'ACCOUNT_REINSTATED', category: 'SYSTEM', priority: 'HIGH', title: 'Your Mudaala account has been reinstated', body: 'Your appeal was accepted. You can sign in again using your usual login details.' } })
           } else if (existing.targetType === 'SHOP') {
             const shop = await tx.businessProfile.findUnique({ where: { id: existing.targetId }, select: { id: true, moderationStatus: true, userId: true } })
             if (!shop || shop.moderationStatus !== 'HIDDEN') throw new ApiError(409, 'This shop is no longer hidden')
             const reversed = await tx.policyViolation.updateMany({ where: { targetType: 'SHOP', targetId: shop.id, reversedAt: null }, data: { reversedAt: new Date(), reversedBy: admin.id, activeKey: null } })
-            if (reversed.count > 0) await tx.auditLog.create({ data: { actorId: admin.id, action: 'REVERSE_VIOLATION', targetType: 'SHOP', targetId: shop.id, reason } })
+            if (reversed.count > 0) await tx.auditLog.create({ data: { actorRef: await auditActorRef(tx, admin.id), action: 'REVERSE_VIOLATION', targetType: 'SHOP', targetId: shop.id, reason } })
             const result = await applyShopModeration(tx, { profileId: shop.id, actorId: admin.id, action: 'RESTORE', reason })
             if (!result.ok) throw new ApiError(409, result.error)
           } else {
             const listing = await tx.listing.findUnique({ where: { id: existing.targetId }, select: { id: true, userId: true, status: true } })
             if (!listing || listing.status !== 'HIDDEN') throw new ApiError(409, 'This listing is no longer hidden')
             const reversed = await tx.policyViolation.updateMany({ where: { targetType: 'LISTING', targetId: listing.id, reversedAt: null }, data: { reversedAt: new Date(), reversedBy: admin.id, activeKey: null } })
-            if (reversed.count > 0) await tx.auditLog.create({ data: { actorId: admin.id, action: 'REVERSE_VIOLATION', targetType: 'LISTING', targetId: listing.id, reason } })
+            if (reversed.count > 0) await tx.auditLog.create({ data: { actorRef: await auditActorRef(tx, admin.id), action: 'REVERSE_VIOLATION', targetType: 'LISTING', targetId: listing.id, reason } })
             await tx.listing.update({ where: { id: listing.id }, data: { status: 'ACTIVE' } })
-            await tx.auditLog.create({ data: { actorId: admin.id, action: 'RESTORE_LISTING', targetType: 'LISTING', targetId: listing.id, reason } })
+            await tx.auditLog.create({ data: { actorRef: await auditActorRef(tx, admin.id), action: 'RESTORE_LISTING', targetType: 'LISTING', targetId: listing.id, reason } })
             await tx.notification.create({ data: { userId: listing.userId, type: 'LISTING_RESTORED', category: 'SYSTEM', priority: 'HIGH', title: 'Your listing has been restored', body: 'Your appeal was accepted and the listing is visible to buyers again.', listingId: listing.id } })
           }
         } else {
           await tx.notification.create({ data: { userId: existing.ownerId, type: 'APPEAL_UPHELD', category: 'SYSTEM', priority: 'HIGH', title: 'Your appeal has been reviewed', body: 'The restriction remains in place after review. Open your appeal case to read the decision.' } })
         }
         await tx.appealCase.update({ where: { id }, data: { decision: changes.decision, decisionReason: reason, decidedBy: admin.id, decidedAt: new Date(), status: 'DECIDED' } })
-        await tx.auditLog.create({ data: { actorId: admin.id, action: changes.decision === 'REVERSED' ? 'APPEAL_REVERSED' : 'APPEAL_UPHELD', targetType: 'APPEAL_CASE', targetId: id, reason } })
+        await tx.auditLog.create({ data: { actorRef: await auditActorRef(tx, admin.id), action: changes.decision === 'REVERSED' ? 'APPEAL_REVERSED' : 'APPEAL_UPHELD', targetType: 'APPEAL_CASE', targetId: id, reason } })
         await tx.appealCaseEvent.create({ data: { caseId: id, actorId: admin.id, eventType: 'DECIDED', details: { decision: changes.decision, reason } } })
       } else {
         await tx.appealCase.update({ where: { id }, data: { status: changes.status, priority: changes.priority, assignedAdminId: changes.assignedAdminId === 'SELF' ? admin.id : changes.assignedAdminId } })
