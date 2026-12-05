@@ -31,6 +31,7 @@
     "test:notification-buttons-browser": "node scripts/test-notification-buttons-browser.cjs",
     "test:workers-dev-migration": "bun test src/lib/workers-dev-migration.test.mjs",
     "test:merchant-media": "bun test src/lib/merchant-media.test.mjs",
+    "photos:protect": "bun scripts/protect-public-photos.ts",
     "test:api-error-logging": "bun test src/lib/safe-error-log.test.ts",
     "test:image-metadata": "bun test src/lib/image-metadata.test.mjs src/lib/legacy-photo-migration.test.mjs",
     "test:security-hardening": "tsx --test src/lib/session-token.test.ts src/lib/content-security-policy.test.ts",
