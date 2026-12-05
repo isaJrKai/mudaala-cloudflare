@@ -13,6 +13,7 @@ type Product = {
   unit: string | null
   priceTiers: { minQuantity: number; maxQuantity: number | null; unitPrice: number; currency: string }[]
   typedAttributes: { key: string; label: string; valueType: string; textValue: string | null; numericValue: number | null; booleanValue: boolean | null; unit: string | null; displayOrder: number }[]
+  variants: { label: string; options: Record<string, unknown>; stockQuantity: number | null; trackInventory: boolean; availabilityStatus: string }[]
 }
 type Section = { heading?: string; body?: string; photoUrl?: string | null }
 type Payload = {
@@ -92,6 +93,12 @@ function ProductCard({ product, grammar, accent, templateId, shop, basketQty, sh
   const imageRatio = grammar.mediaRatio === '4:5' ? 'aspect-[4/5]' : grammar.mediaRatio === '3:2' ? 'aspect-[3/2]' : 'aspect-square'
   const titleStyle = templateId === 'tech-index' || grammar.id === 'specification' ? 'font-mono' : ['atelier-edit','the-collection','maison-noir','skin-notes','living-spaces','small-treasures','home-rituals','the-pantry','made-by-hand','the-footnote'].includes(templateId) ? 'font-serif' : 'font-medium'
   const eyebrow = [product.brand, product.model].filter(Boolean).join(' · ')
+  const sizeVariants = grammar.id === 'editorial' ? product.variants.flatMap((variant) => {
+    const sizeEntry = Object.entries(variant.options || {}).find(([key]) => key.toLowerCase() === 'size')
+    if (!sizeEntry || sizeEntry[1] === null || sizeEntry[1] === undefined) return []
+    const available = variant.trackInventory ? (variant.stockQuantity ?? 0) > 0 : variant.availabilityStatus !== 'OUT_OF_STOCK'
+    return [{ size: String(sizeEntry[1]), available }]
+  }) : []
   const normalized = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
   const attributes = grammar.attributeOrder.map((key) => product.typedAttributes.find((attribute) => normalized(attribute.key) === normalized(key)))
     .filter((attribute): attribute is Product['typedAttributes'][number] => Boolean(attribute))
@@ -144,6 +151,9 @@ Showroom: ${showroomUrl}${extra ? '\n' + extra : ''}`
           {eyebrow && <p className="text-[9px] font-semibold uppercase tracking-[.14em] opacity-65">{eyebrow}</p>}
           <h3 className={`mt-1.5 text-sm leading-snug sm:text-[15px] ${titleStyle}`}>{product.title}</h3>
           {grammar.id !== 'aisle' && product.description && <p className="mt-2 line-clamp-2 text-xs leading-5 opacity-75">{product.description}</p>}
+          {sizeVariants.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Available sizes">
+            {sizeVariants.map((item, index) => <span key={item.size + '-' + index} className={`min-w-8 border px-1.5 py-1 text-center text-[9px] tabular-nums ${item.available ? 'border-current/25 opacity-85' : 'border-current/10 opacity-30 line-through'}`} aria-label={`${item.size}, ${item.available ? 'available' : 'out of stock'}`}>{item.size}</span>)}
+          </div>}
           {attributes.length > 0 && <dl className={`mt-2 ${grammar.id === 'specification' ? 'grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3' : 'flex flex-wrap gap-x-2 gap-y-1'}`}>
             {attributes.map((attribute) => <div key={attribute.key} className="text-[10px] leading-4 opacity-75"><dt className="inline">{attribute.label}: </dt><dd className="inline font-medium">{attributeText(attribute)}</dd></div>)}
           </dl>}
