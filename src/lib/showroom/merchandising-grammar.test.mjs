@@ -43,6 +43,13 @@ describe('Mudaala merchandising grammars', () => {
     expect(after.id).toBe(before.id)
   })
 
+  test('does not guess a grammar when catalogue evidence is absent', () => {
+    const proposal = proposeMerchandisingGrammar({ skuCount: 0 })
+    expect(proposal.grammarId).toBeNull()
+    expect(proposal.confidence).toBe(0)
+    expect(proposal.requiresMerchantConfirmation).toBe(true)
+  })
+
   test('blocks an invalid Editorial proposal for a large technical catalogue', () => {
     const proposal = proposeMerchandisingGrammar({ skuCount: 1500, numericAttributesPerProduct: 8, hasSizeVariant: true })
     expect(proposal.blocked).toBe(true)
