@@ -46,6 +46,8 @@ export async function GET(request: NextRequest) {
         'content-type': 'text/csv; charset=utf-8',
         'content-disposition': `attachment; filename="mudaala-audit-${new Date().toISOString().slice(0,10)}.csv"`,
         'cache-control': 'no-store, max-age=0',
+        'cdn-cache-control': 'no-store',
+        vary: 'Cookie, Authorization',
         'x-content-type-options': 'nosniff',
       },
     })
