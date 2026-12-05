@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS public."ListingPriceTier" (
   "listingId" TEXT NOT NULL,
   "minQuantity" DECIMAL(14,3) NOT NULL,
   "maxQuantity" DECIMAL(14,3),
-  "unitPrice" DECIMAL(14,2) NOT NULL,
+  "unitPrice" INTEGER NOT NULL,
   "currency" TEXT NOT NULL DEFAULT 'UGX',
   "sortOrder" INTEGER NOT NULL DEFAULT 0,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
