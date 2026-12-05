@@ -15,8 +15,8 @@
 // What stays, cut loose from the identity:
 //   - reports the user filed: reporterId becomes null, the moderation record
 //     keeps doing its job for the community it was written for
-//   - audit-log rows the user acted in: actorId becomes null - the action
-//     happened; the actor no longer exists
+//   - audit-log rows retain their opaque actor reference and event facts;
+//     the separate AuditActor.userId mapping is detached by ON DELETE SET NULL
 
 import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { accountDeleteSchema } from '@/lib/validation'
