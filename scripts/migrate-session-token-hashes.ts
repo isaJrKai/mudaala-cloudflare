@@ -1,6 +1,7 @@
-// One-time, resumable backfill for missing session token digests.
-// Run only after a verified backup/restore point has been approved:
-//   npx tsx scripts/migrate-session-token-hashes.ts
+// One-time, resumable backfill of legacy raw session primary keys to SHA-256 IDs.
+// Run only after the hash-aware Worker is deployed:
+//   npm run db:hash-sessions
+// A rollback to the pre-hash Worker invalidates migrated sessions; users sign in again.
 // This script logs counts only; it never prints session credentials.
 
 import { PrismaClient } from '@prisma/client'
@@ -8,6 +9,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { hashSessionToken, isLegacySessionToken } from '../src/lib/session-token'
 
 const BATCH_SIZE = 500
+const HASH_PREFIX = 'sha256:'
 const connectionString = process.env.DIRECT_URL ?? process.env.DATABASE_URL
 if (!connectionString) throw new Error('Set DIRECT_URL or DATABASE_URL before running the session hash backfill')
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString, max: 5, connectionTimeoutMillis: 5_000 }) })
@@ -16,7 +18,7 @@ async function main() {
   let migrated = 0
   for (;;) {
     const rows = await db.session.findMany({
-      where: { tokenHash: null },
+      where: { id: { not: { startsWith: HASH_PREFIX } } },
       select: { id: true },
       orderBy: { id: 'asc' },
       take: BATCH_SIZE,
@@ -29,19 +31,20 @@ async function main() {
       }
     }
 
-    // updateMany makes this safe against a user request upgrading the same row
-    // concurrently after the batch was read. Already-upgraded rows count as 0.
-    const results = await db.$transaction(
+    // Changing only the Session primary key is safe because no other model
+    // references Session.id. The script is resumable: migrated rows leave the
+    // legacy query, and each batch is atomic.
+    await db.$transaction(
       rows.map((row) => db.session.updateMany({
-        where: { id: row.id, tokenHash: null },
-        data: { tokenHash: hashSessionToken(row.id) },
+        where: { id: row.id },
+        data: { id: hashSessionToken(row.id) },
       })),
     )
-    migrated += results.reduce((total, result) => total + result.count, 0)
+    migrated += rows.length
     console.log(`Migrated ${migrated} legacy session rows so far`)
   }
 
-  const remaining = await db.session.count({ where: { tokenHash: null } })
+  const remaining = await db.session.count({ where: { id: { not: { startsWith: HASH_PREFIX } } } })
   if (remaining !== 0) throw new Error(`Session hash backfill incomplete: ${remaining} legacy rows remain`)
   console.log(`Session hash backfill complete. Migrated ${migrated} rows; no unhashed sessions remain.`)
 }
