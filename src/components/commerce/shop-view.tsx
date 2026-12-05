@@ -15,6 +15,7 @@ import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import { ReportButton } from './report-button'
 import QRCode from 'react-qr-code'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { apiFetch, apiGet } from '@/lib/client'
 import type { ShopPage as ShopPageT, ListingShopOwner } from '@/lib/client'
 import { formatPhonePretty } from '@/lib/format'
@@ -24,6 +25,7 @@ import { useAddToBasket } from './basket-hooks'
 import { ListingBlock } from './listing-card'
 import { PublicShopCollections } from './public-shop-collections'
 import { ShopShowroom } from './shop-showroom'
+import { ShopFollowBar } from './shop-follow'
 import { ShopTagsPanel } from './shop-tags-panel'
 import { ListingGridSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
@@ -136,7 +138,6 @@ export function ShopView({ id }: { id: string }) {
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['shop', id, listingPage],
     queryFn: () => apiGet<ShopPageT>(`/api/shops/${encodeURIComponent(id)}?page=${listingPage}`),
-    placeholderData: (previousData) => previousData,
   })
 
   useEffect(() => {
@@ -176,7 +177,9 @@ export function ShopView({ id }: { id: string }) {
     }).catch(() => undefined)
   }, [posterOpen, posterFileReady, posterFile, isOwner, id])
 
-  if (isLoading) {
+  // Never render a previous shop's cached/placeholder payload under a new shop URL.
+  // This is a strict identity boundary: the response owner must match the route owner.
+  if (isLoading || data?.shop.id !== id) {
     return (
       <div className="space-y-3">
         <Button variant="ghost" size="sm" className="-ml-2 gap-1" onClick={() => navigate({ name: 'browse' })}>
@@ -198,7 +201,7 @@ export function ShopView({ id }: { id: string }) {
     )
   }
 
-  const { shop, listings, showroomItems, listingPagination } = data
+  const { shop, listings, showroomItems, listingPagination, media } = data
   const trackShopEngagement = (event: 'CALL_CLICK' | 'WHATSAPP_CLICK' | 'SHARE_CLICK') => {
     void apiFetch(`/api/shops/${encodeURIComponent(shop.id)}/engagement`, {
       method: 'POST',
@@ -255,14 +258,17 @@ export function ShopView({ id }: { id: string }) {
       <section className="overflow-hidden rounded-lg border bg-card" aria-label={`Shop: ${shop.name}`}>
         {shop.coverPhotoUrl ? <div className="relative h-24 overflow-hidden sm:h-32"><img src={shop.coverPhotoUrl} alt={`${shop.name} shop cover`} className="size-full object-cover" /></div> : null}
         <div className="flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
-          {shop.photoUrl ? (
-            <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label={`Enlarge ${shop.name} profile photo`} className="size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary sm:size-16"><img src={shop.photoUrl} alt={`${shop.name} profile`} className="size-full object-cover" /></button>
+          {shop.photoUrl || shop.coverPhotoUrl ? (
+            <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label={`Enlarge ${shop.name} profile photo`} className="size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary sm:size-16"><img src={shop.photoUrl || shop.coverPhotoUrl || ''} alt={`${shop.name} profile`} className="size-full object-cover" /></button>
           ) : <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent font-display text-xl font-semibold text-primary sm:size-16">{shop.name.slice(0,1).toUpperCase()}</div>}
           <div className="min-w-0 flex-1">
-            <h1 className="flex flex-wrap items-center gap-2 font-display text-xl font-semibold leading-tight text-primary sm:text-2xl">
-              {shop.name}
-              {shop.isAdmin ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700"><BadgeCheck className="size-3.5" aria-hidden /> Admin</span> : null}
-            </h1>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <h1 className="flex min-w-0 flex-wrap items-center gap-2 font-display text-xl font-semibold leading-tight text-primary sm:text-2xl">
+                {shop.name}
+                {shop.isAdmin ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700"><BadgeCheck className="size-3.5" aria-hidden /> Admin</span> : null}
+              </h1>
+              <ShopFollowBar shopId={shop.id} />
+            </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
               {shop.category ? <span>{categoryLabel(shop.category)}</span> : null}
               {shop.area || shop.county ? <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{[shop.area, shop.county].filter(Boolean).join(', ')}</span> : null}
@@ -273,26 +279,45 @@ export function ShopView({ id }: { id: string }) {
               <p className="mt-2 text-xs text-muted-foreground">{copy.shop.writeAboutPrompt} <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => navigate({ name: 'account' })}>{copy.shop.writeAbout}</button></p>
             ) : null}
             {!isOwner ? (
-              <div className="mt-3 space-y-3">
-                {shop.activeCount > 0 ? (
-                  <>
-                    <a href="#shop-catalogue" className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      Browse products to ask the shop
-                    </a>
-                    <p className="text-xs leading-relaxed text-muted-foreground">Choose a product below to send a private enquiry. Your conversation stays attached to that item in Mudaala Messages.</p>
-                  </>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-2">
-                  <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`} className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium text-foreground hover:bg-secondary"><WhatsAppIcon className="size-4" />Prefer WhatsApp?</a>
-                  <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')} className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"><Phone className="size-3.5" aria-hidden />Call</a>
-                  {shop.websiteUrl ? <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Website</a> : null}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                  <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
-                  <a href="/contact" className="text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline">
-                    Get help from Mudaala
-                  </a>
-                </div>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className="press inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground">
+                      Contact <ChevronRight className="size-3.5 rotate-90" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" sideOffset={6}>
+                    <DropdownMenuItem asChild>
+                      <a href={`https://wa.me/${(shop.whatsapp || shop.phone).replace(/\D/g, '').replace(/^0/, '256')}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShopEngagement('WHATSAPP_CLICK')} aria-label={`Contact ${shop.name} on WhatsApp`}>
+                        <WhatsAppIcon className="size-4" /> WhatsApp
+                      </a>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <a href={`tel:${shop.phone}`} onClick={() => trackShopEngagement('CALL_CLICK')}>
+                        <Phone className="size-3.5" aria-hidden /> Call
+                      </a>
+                    </DropdownMenuItem>
+                    {shop.websiteUrl ? (
+                      <DropdownMenuItem asChild>
+                        <a href={shop.websiteUrl} target="_blank" rel="noopener noreferrer">
+                          <ExternalLink className="size-3.5" aria-hidden /> Website
+                        </a>
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className="press inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground">
+                      More <ChevronRight className="size-3.5 rotate-90" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" sideOffset={6} className="min-w-44">
+                    <div className="px-1 py-1">
+                      <ReportButton targetType="SHOP" targetId={shop.id} noun="shop" />
+                    </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             ) : null}
           </div>
@@ -411,6 +436,7 @@ export function ShopView({ id }: { id: string }) {
 
       <PublicShopCollections shopId={shop.id} onOpenListing={(listingId) => navigate({ name: 'listing', id: listingId })} />
       <ShopShowroom shopId={shop.id} items={showroomItems ?? []} isOwner={isOwner} />
+      <ShopMediaSection shopId={shop.id} media={media ?? []} />
 
       {/* Shareable shop poster: real shop photos, stable QR destination and Mudaala brand assets. */}
       {posterOpen ? (
@@ -476,6 +502,83 @@ function shopOwnerFrom(shop: ShopPageT['shop']): ListingShopOwner {
   return {
     id: shop.id,
     name: shop.name,
-    profile: { businessName: shop.name, photoUrl: shop.photoUrl, category: shop.category, area: shop.area, county: shop.county, lat: null, lng: null },
+    profile: { businessName: shop.name, photoUrl: shop.photoUrl, coverPhotoUrl: shop.coverPhotoUrl, category: shop.category, area: shop.area, county: shop.county, lat: null, lng: null },
   }
+}
+
+
+function ShopMediaSection({
+  shopId,
+  media,
+}: {
+  shopId: string
+  media: Array<{ id: string; kind: 'IMAGE' | 'VIDEO'; canonicalUrl: string | null; caption: string | null; durationSeconds: number | null; visibility: 'SHOP_ONLY' | 'DISCOVERY'; createdAt: string }>
+}) {
+  const [active, setActive] = useState<string | null>(null)
+  const [playbackUrl, setPlaybackUrl] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  async function play(id: string) {
+    setActive(id)
+    setPlaybackUrl('')
+    setError('')
+    setLoading(true)
+    try {
+      const result = await apiGet<{ iframeUrl: string }>(
+        '/api/media/' + encodeURIComponent(id) + '/playback?shopId=' + encodeURIComponent(shopId),
+      )
+      setPlaybackUrl(result.iframeUrl)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'This video is not available right now.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (media.length === 0) return null
+  return (
+    <section className="space-y-3 border-t border-border/60 pt-4" aria-labelledby="shop-media-heading">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 id="shop-media-heading" className="text-base font-semibold tracking-tight">Inside the shop</h2>
+          <p className="text-xs text-muted-foreground">Short videos from this merchant</p>
+        </div>
+        <span className="text-[11px] text-muted-foreground">{media.length} {media.length === 1 ? 'video' : 'videos'}</span>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {media.map((item) => (
+          <article key={item.id} className="overflow-hidden rounded-lg border bg-card">
+            {item.kind === 'IMAGE' && item.canonicalUrl ? (
+              <img src={item.canonicalUrl} alt={item.caption || 'Shop photo'} loading="lazy" className="aspect-video w-full object-cover" />
+            ) : active === item.id && playbackUrl ? (
+              <iframe
+                src={playbackUrl}
+                title={item.caption || 'Shop video'}
+                className="aspect-video w-full"
+                allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
+                allowFullScreen
+                loading="lazy"
+              />
+            ) : (
+              <button type="button" onClick={() => void play(item.id)} className="flex aspect-video w-full items-center justify-center bg-[#e9e3d7] text-[#315b3b] hover:bg-[#e2dacb]" aria-label={'Play ' + (item.caption || 'shop video')}>
+                <span className="flex size-12 items-center justify-center rounded-full border border-current/30 bg-white/70 text-lg">▶</span>
+              </button>
+            )}
+            <div className="space-y-2 p-3">
+              <p className="line-clamp-2 text-sm">{item.caption || 'Shop video'}</p>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>{item.kind === 'IMAGE' ? 'Shop photo' : item.durationSeconds ? item.durationSeconds + ' seconds' : 'Short video'}</span>
+                <button type="button" onClick={() => void play(item.id)} className="font-semibold text-primary hover:underline">
+                  {item.kind === 'IMAGE' ? 'Photo' : active === item.id && playbackUrl ? 'Reload video' : 'Play video'}
+                </button>
+              </div>
+              {active === item.id && loading ? <p role="status" className="text-xs text-muted-foreground">Preparing video…</p> : null}
+              {active === item.id && error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
 }

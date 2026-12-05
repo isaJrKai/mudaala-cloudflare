@@ -15,7 +15,7 @@ export async function PATCH(request: Request, context: Context) {
     let product
     try {
       product = await db.businessProduct.update({
-        where: { id },
+        where: { id, userId: user.id },
         data: {
           ...(data.name !== undefined ? { name: data.name } : {}),
           ...(data.sku !== undefined ? { sku: data.sku?.trim() || null } : {}),

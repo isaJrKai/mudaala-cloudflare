@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useToast } from '@/hooks/use-toast'
-import { apiPost, storeSessionToken } from '@/lib/client'
+import { apiPost, storeSessionToken, notifySessionChanged } from '@/lib/client'
+import { replaceTenantSession } from '@/lib/tenant-query-cache'
 import type { SessionUser } from '@/lib/client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAppStore } from '@/lib/store'
@@ -119,7 +120,10 @@ function SignInForm({ onDone, onForgot }: { onDone: () => void; onForgot: () => 
     try {
       const res = await apiPost<{ user: SessionUser; sessionToken?: string }>('/api/auth/login', parsed.data)
       if (res.sessionToken) storeSessionToken(res.sessionToken)
-      await queryClient.invalidateQueries()
+      // Remove every cached response from the previous account before the
+      // authenticated UI can render under the newly issued session.
+      replaceTenantSession(queryClient, res.user)
+      notifySessionChanged(res.user.id)
       toast({ title: `Signed in as ${res.user.name}` })
       onDone()
     } catch (err) {
@@ -243,7 +247,8 @@ function RegisterForm({ onDone, onSwitch }: { onDone: () => void; onSwitch: () =
     try {
       const res = await apiPost<{ user: SessionUser; sessionToken: string }>('/api/auth/register', parsed.data)
       if (res.sessionToken) storeSessionToken(res.sessionToken)
-      await queryClient.invalidateQueries()
+      replaceTenantSession(queryClient, res.user)
+      notifySessionChanged(res.user.id)
       toast({ title: `Account created. Welcome, ${res.user.name}` })
       onDone()
     } catch (err) {

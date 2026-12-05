@@ -34,7 +34,7 @@ export async function PATCH(request: Request, context: Context) {
       throw new ApiError(409, 'This offer already has approved MVPs. Create a new offer to advertise a different rate.')
     }
     const updated = await db.affiliateOffer.update({
-      where: { id },
+      where: { id, merchantId: user.id },
       data: {
         ...(data.status ? { status: data.status } : {}),
         ...(data.commissionValue !== undefined ? { commissionValue: data.commissionValue.toFixed(2) } : {}),

@@ -86,7 +86,7 @@ export const SHOP_OWNER_INCLUDE = {
       name: true,
       // profile.lat/lng arrive PRE-ROUNDED to ~100 m (see profile/location
       // route) - enough to order and label distances, never a precise spot.
-      profile: { select: { businessName: true, photoUrl: true, category: true, area: true, county: true, lat: true, lng: true } },
+      profile: { select: { businessName: true, photoUrl: true, coverPhotoUrl: true, category: true, area: true, county: true, lat: true, lng: true } },
     },
   },
 } as const
@@ -745,12 +745,10 @@ export async function refreshListing(listing: Listing): Promise<Listing> {
 
 // Ownership is enforced here - callers pass the authenticated user's id.
 export async function getOwnedListingOr404(id: string, userId: string): Promise<Listing> {
-  const listing = await db.listing.findUnique({ where: { id } })
+  // Keep the tenant predicate in the database query itself; callers never
+  // materialize another owner's private listing before returning a 404.
+  const listing = await db.listing.findFirst({ where: { id, userId } })
   if (!listing) throw new ApiError(404, 'Listing not found')
-  if (listing.userId !== userId) {
-    // Deliberately identical to 404: never confirm existence to non-owners.
-    throw new ApiError(404, 'Listing not found')
-  }
   return listing
 }
 

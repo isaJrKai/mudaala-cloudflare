@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
+import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -99,11 +100,26 @@ export async function POST(request: Request) {
     const body = await parseBody(request, z.object({
       listingId: z.string().trim().min(1).max(128),
       variantId: z.string().trim().min(1).max(128).optional(),
+      items: z.array(z.object({
+        listingId: z.string().trim().min(1).max(128),
+        qty: z.number().finite().positive().max(99).refine((value) => Math.round(value * 1000) === value * 1000),
+      })).min(1).max(20).optional(),
       message: z.string().trim().min(1).max(1200),
     }))
-    const listing = await db.listing.findFirst({
+    const requestItems = body.items ?? [{ listingId: body.listingId, qty: 1 }]
+    if (body.items) {
+      if (body.items[0]?.listingId !== body.listingId) {
+        throw new ApiError(400, 'The first basket item must match the enquiry product.')
+      }
+      if (new Set(body.items.map((item) => item.listingId)).size !== body.items.length) {
+        throw new ApiError(400, 'Each product can appear only once in a basket enquiry.')
+      }
+      if (body.variantId) throw new ApiError(400, 'Product options must be enquired about individually.')
+    }
+
+    const listings = await db.listing.findMany({
       where: {
-        id: body.listingId,
+        id: { in: requestItems.map((item) => item.listingId) },
         type: 'OFFER',
         status: 'ACTIVE',
         isSeed: false,
@@ -116,13 +132,37 @@ export async function POST(request: Request) {
         currency: true,
         price: true,
         unit: true,
+        availabilityStatus: true,
         variants: { select: { id: true, label: true, options: true, sku: true, price: true, availabilityStatus: true, trackInventory: true, stockQuantity: true } },
         user: { select: { profile: { select: { businessName: true } } } },
       },
     })
+    if (listings.length !== requestItems.length) {
+      throw new ApiError(409, 'One or more products are no longer available. Refresh your basket and try again.')
+    }
+    const listingsById = new Map(listings.map((item) => [item.id, item] as const))
+    const listing = listingsById.get(body.listingId)
     if (!listing) throw new ApiError(404, 'This product is no longer available.')
+    if (new Set(listings.map((item) => item.userId)).size !== 1) {
+      throw new ApiError(409, 'A basket enquiry can include products from only one shop.')
+    }
     if (listing.userId === shopper.id) throw new ApiError(409, 'You cannot send an enquiry to your own shop.')
     if (!listing.user.profile) throw new ApiError(409, 'This seller does not have an active shop.')
+
+    const basketSnapshot = body.items
+      ? requestItems.map((item) => {
+          const product = listingsById.get(item.listingId)!
+          return {
+            listingId: product.id,
+            title: product.title,
+            quantity: item.qty,
+            price: product.price,
+            currency: product.currency,
+            unit: product.unit,
+            availabilityStatus: product.availabilityStatus,
+          }
+        })
+      : undefined
     const selectedVariant = body.variantId
       ? listing.variants.find((variant) => variant.id === body.variantId)
       : null
@@ -198,6 +238,7 @@ export async function POST(request: Request) {
           body: body.message + (selectedVariant
             ? '\n\nSelected option: ' + selectedVariant.label + (selectedVariant.sku ? ' · SKU ' + selectedVariant.sku : '') + ' · Price: ' + (selectedVariant.price ?? listing.price ?? 'Ask seller') + ' ' + listing.currency + (listing.unit ? ' per ' + listing.unit : '')
             : ''),
+          ...(basketSnapshot ? { basketSnapshot } : {}),
           // For WEB, SENT means durably accepted into the Mudaala thread;
           // it does not claim that the merchant has read the message.
           deliveryStatus: 'SENT',
@@ -213,6 +254,7 @@ export async function POST(request: Request) {
           variantSnapshot: selectedVariant ? variantSnapshot : Prisma.DbNull,
         },
       })
+      await restoreEnquiryInboxForIncoming(tx, enquiry.id, listing.userId, message.createdAt)
       await tx.notification.create({
         data: {
           userId: listing.userId,
@@ -220,7 +262,9 @@ export async function POST(request: Request) {
           category: 'SOCIAL',
           priority: 'HIGH',
           title: 'New customer enquiry',
-          body: shopper.name + ' sent a message about ' + listing.title + '.',
+          body: body.items && body.items.length > 1
+            ? shopper.name + ' sent a basket enquiry for ' + body.items.length + ' products.'
+            : shopper.name + ' sent a message about ' + listing.title + '.',
           listingId: listing.id,
           actionUrl: '/#/enquiries',
           actionLabel: 'Open enquiry',
@@ -234,6 +278,7 @@ export async function POST(request: Request) {
       enquiry: { id: created.enquiryId, listingId: listing.id, listingTitle: listing.title },
       messageId: created.messageId,
       shopName: listing.user.profile.businessName || 'Mudaala shop',
+      ...(basketSnapshot ? { basketItemCount: basketSnapshot.length } : {}),
     }, 201)
   })
 }

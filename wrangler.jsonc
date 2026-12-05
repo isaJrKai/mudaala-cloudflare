@@ -8,10 +8,15 @@
     "nodejs_compat_populate_process_env"
   ],
   "keep_names": false,
+  "workers_dev": true,
+  "preview_urls": false,
   // Keep non-sensitive runtime settings in vars. Configure OPENAI_MODERATION_API_KEY
   // separately as a Cloudflare Worker secret; never commit its value here.
   "vars": {
     "RATE_LIMIT_REQUIRE_SHARED": "1",
+    "MEDIA_PUBLISHING_ENABLED": "false",
+    "MEDIA_TESTING_ENABLED": "false",
+    "ADVERTISING_ENABLED": "false",
     "APP_ORIGIN": "https://mudaala.store",
     "GOOGLE_CLIENT_ID": "727596049652-gj8mj799v0n07rd49aej6t2ig0vpvbet.apps.googleusercontent.com",
     "GOOGLE_REDIRECT_URI": "https://mudaala.store/api/auth/google/callback",
@@ -28,8 +33,16 @@
   ],
   "assets": {
     "directory": ".open-next/assets",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "html_handling": "none",
+    // Execute hostname-specific document routing before the static app shell.
+    // Other static assets retain the fast asset-first path.
+    "run_worker_first": ["/", "/index.html"]
   },
+  // Re-encode legacy public PNG/WebP photos for Telegram inline search.
+  "images": { "binding": "IMAGES" },
+  // Cache immutable image derivatives so a Telegram re-fetch does not re-transform.
+  "cache": { "enabled": true },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

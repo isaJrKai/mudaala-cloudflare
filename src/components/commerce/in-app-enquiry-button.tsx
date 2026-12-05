@@ -15,12 +15,23 @@ import { apiFetch } from '@/lib/client'
 import { useSession } from '@/hooks/use-session'
 import { useAppStore } from '@/lib/store'
 import { useToast } from '@/hooks/use-toast'
+import { formatPrice } from '@/lib/format'
+
+type BasketEnquiryItem = {
+  listingId: string
+  title: string
+  qty: number
+  price: number | null
+  currency: string
+  unit: string | null
+}
 
 type Props = {
   listingId: string
   variantId?: string
   shopName: string
   initialMessage: string
+  basketItems?: BasketEnquiryItem[]
   label?: string
   className?: string
   variant?: 'default' | 'outline'
@@ -31,6 +42,7 @@ export function InAppEnquiryButton({
   variantId,
   shopName,
   initialMessage,
+  basketItems,
   label = 'Ask the shop',
   className,
   variant = 'outline',
@@ -62,7 +74,12 @@ export function InAppEnquiryButton({
     try {
       await apiFetch('/api/enquiries', {
         method: 'POST',
-        body: JSON.stringify({ listingId, ...(variantId ? { variantId } : {}), message }),
+        body: JSON.stringify({
+          listingId,
+          ...(variantId ? { variantId } : {}),
+          ...(basketItems?.length ? { items: basketItems.map((item) => ({ listingId: item.listingId, qty: item.qty })) } : {}),
+          message,
+        }),
       })
       setOpen(false)
       toast({
@@ -86,11 +103,28 @@ export function InAppEnquiryButton({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Ask about this product</DialogTitle>
+            <DialogTitle>{basketItems?.length ? `Ask about ${basketItems.length} products` : 'Ask about this product'}</DialogTitle>
             <DialogDescription>
-              Your enquiry goes to {shopName}&apos;s Mudaala Enquiries inbox with this product attached. You can continue the conversation from Messages.
+              {basketItems?.length
+                ? `Your one enquiry goes to ${shopName}'s Mudaala inbox with every product and quantity attached. Continue the same conversation from Messages.`
+                : `Your enquiry goes to ${shopName}'s Mudaala Enquiries inbox with this product attached. You can continue the conversation from Messages.`}
             </DialogDescription>
           </DialogHeader>
+          {basketItems?.length ? (
+            <div className="max-h-40 overflow-y-auto rounded-md border bg-secondary/30 px-3">
+              <ul className="divide-y">
+                {basketItems.map((item) => (
+                  <li key={item.listingId} className="flex items-start justify-between gap-3 py-2 text-xs">
+                    <span className="min-w-0 flex-1 font-medium">{item.title}</span>
+                    <span className="shrink-0 text-right tabular-nums text-muted-foreground">
+                      <span className="block">Qty {item.qty}{item.unit ? ` ${item.unit}` : ''}</span>
+                      <span className="block">{item.price !== null ? formatPrice(item.price, item.unit, item.currency) : 'Ask seller'}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <Textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}

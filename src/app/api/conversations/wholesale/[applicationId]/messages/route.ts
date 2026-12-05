@@ -3,6 +3,7 @@ import { ApiError, jsonOk, parseBody, requireSeller, requireUser, route } from '
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { canSendWholesaleConversation, touchWholesaleConversation, wholesaleConversationRole } from '@/lib/wholesale-conversations'
+import { restoreWholesaleInboxForIncoming } from '@/lib/conversation-inbox-state'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -197,7 +198,8 @@ export async function POST(request: Request, context: Context) {
           },
           select: { id: true, body: true, senderUserId: true, createdAt: true },
         })
-        await touchWholesaleConversation(tx, applicationId, message.createdAt)
+        await touchWholesaleConversation(tx, applicationId, message.createdAt, senderUserId)
+        await restoreWholesaleInboxForIncoming(tx, conversation.id, recipientId, message.createdAt)
         await tx.notification.upsert({
           where: { userId_dedupeKey: { userId: recipientId, dedupeKey: 'wholesale-conversation-message:' + message.id } },
           create: {

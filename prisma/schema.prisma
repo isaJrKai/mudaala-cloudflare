@@ -57,6 +57,8 @@ model User {
   merchantEnquiries Enquiry[] @relation("EnquiryMerchant")
   sentEnquiryMessages EnquiryMessage[] @relation("EnquiryMessageSender")
   sentWholesaleConversationMessages WholesaleConversationMessage[] @relation("WholesaleConversationMessageSender")
+  enquiryInboxStates EnquiryInboxState[]
+  wholesaleConversationInboxStates WholesaleConversationInboxState[]
   telegramContactTokens EnquiryContactToken[]
   shopperTelegramContactTokens EnquiryContactToken[] @relation("EnquiryContactTokenShopper")
   savedSearches  SavedSearch[]
@@ -98,6 +100,10 @@ model User {
   retailerApplications RetailerApplication[] @relation("RetailerApplicationRetailer")
   wholesalePartnerships WholesalePartnership[] @relation("WholesalePartnershipRetailer")
   retailerApplicationEvents RetailerApplicationEvent[] @relation("RetailerApplicationEventActor")
+  merchantMedia MerchantMedia[]
+  mediaUploadIntents MediaUploadIntent[]
+  adCampaigns AdCampaign[]
+  mediaEntitlement MerchantMediaEntitlement?
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -248,6 +254,7 @@ model Listing {
   affiliateOffers AffiliateOffer[]
   affiliateConversions AffiliateConversion[]
   wholesaleProgrammeProducts WholesaleProgrammeProduct[]
+  merchantMedia MerchantMedia[]
 }
 
 // Shop-owned curated groups for seasonal edits, new arrivals and themed collections.
@@ -748,9 +755,11 @@ model WholesaleConversation {
   applicationId String   @unique
   application   RetailerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   lastMessageAt DateTime @default(now())
+  lastActivityActorUserId String? // participant who authored the latest human message or public workflow event
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   messages      WholesaleConversationMessage[]
+  inboxStates   WholesaleConversationInboxState[]
 
   @@index([lastMessageAt, id])
 }
@@ -1249,6 +1258,7 @@ model Enquiry {
   merchant           User     @relation("EnquiryMerchant", fields: [merchantId], references: [id], onDelete: Cascade)
   shopper            User?    @relation("EnquiryShopper", fields: [shopperId], references: [id], onDelete: SetNull)
   messages           EnquiryMessage[]
+  inboxStates        EnquiryInboxState[]
 
   @@index([merchantId, status, lastMessageAt])
   @@index([shopperId, status, lastMessageAt])
@@ -1267,6 +1277,7 @@ model EnquiryMessage {
   senderType    String   // SHOPPER | MERCHANT
   senderUserId  String?
   body          String
+  basketSnapshot Json? // Product and quantity snapshot for a multi-product basket enquiry
   deliveryStatus String  @default("PENDING") // PENDING | SENT | FAILED
   deliveryAttempts Int @default(0)
   nextDeliveryAt DateTime?
@@ -1274,10 +1285,12 @@ model EnquiryMessage {
   deliveredAt DateTime?
   deliveryLastError String?
   telegramUpdateId BigInt? @unique
+  clientMessageId String? @db.Uuid // optional idempotency key for authenticated in-app retries
   createdAt     DateTime @default(now())
   enquiry       Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
   sender        User?    @relation("EnquiryMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
 
+  @@unique([enquiryId, senderUserId, clientMessageId])
   @@index([enquiryId, createdAt, id])
   @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil], map: "EnquiryMessage_delivery_retry_idx")
   @@index([senderUserId])
@@ -1285,6 +1298,47 @@ model EnquiryMessage {
 
 // Opaque, single-use Telegram deep-link capability, bound to one listing.
 // Only the SHA-256 token digest is stored; the raw token is returned once.
+
+// Participant-owned inbox state. These rows hide or mark a thread only for
+// one participant; they never mutate the enquiry, messages, sales or reports.
+model EnquiryInboxState {
+  id           String   @id @default(cuid())
+  enquiryId    String
+  enquiry      Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  archivedAt   DateTime?
+  deletedAt    DateTime?
+  lastReadAt   DateTime?
+  unreadAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([enquiryId, userId])
+  @@index([userId, archivedAt, deletedAt])
+  @@index([userId, unreadAt, lastReadAt])
+}
+
+// Wholesale inbox state is anchored to the typed WholesaleConversation FK,
+// not a generic conversation kind/id pair.
+model WholesaleConversationInboxState {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   WholesaleConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  archivedAt     DateTime?
+  deletedAt      DateTime?
+  lastReadAt     DateTime?
+  unreadAt  DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([conversationId, userId])
+  @@index([userId, archivedAt, deletedAt])
+  @@index([userId, unreadAt, lastReadAt])
+}
+
 model EnquiryContactToken {
   id          String   @id @default(cuid())
   tokenHash   String   @unique
@@ -1364,4 +1418,132 @@ model ShopTagDailyStat {
   qrScans Int     @default(0)
 
   @@unique([tagId, day])
+}
+
+
+// Merchant-owned media is separate from catalogue photos and advertising.
+// Publication is server-controlled; a client cannot mark media approved.
+model MerchantMedia {
+  id                String   @id @default(cuid())
+  ownerId           String
+  owner             User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  listingId         String?
+  listing           Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  kind              String   // IMAGE | VIDEO
+  scope             String   @default("SHOP") // SHOP | LISTING
+  status            String   @default("PROCESSING") // PROCESSING | PENDING_REVIEW | APPROVED | PUBLISHED | REJECTED | PROCESSING_FAILED | DELETED
+  moderationStatus  String   @default("PENDING") // PENDING | APPROVED | REJECTED | UNAVAILABLE
+  visibility        String   @default("SHOP_ONLY") // SHOP_ONLY | DISCOVERY
+  caption           String?  @db.VarChar(500)
+  altText           String?  @db.VarChar(300)
+  provider          String   // SUPABASE_STORAGE | CLOUDFLARE_STREAM | LOCAL
+  providerAssetId   String?
+  playbackId        String?
+  canonicalUrl      String?
+  thumbnailUrl      String?
+  durationSeconds   Int?
+  width             Int?
+  height            Int?
+  byteSize          BigInt?
+  discoveryEligible Boolean  @default(false)
+  publishedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  adCreatives       AdCreative[]
+
+  @@unique([provider, providerAssetId])
+  @@index([ownerId, status, createdAt])
+  @@index([ownerId, visibility, publishedAt])
+  @@index([listingId, status, publishedAt])
+  @@index([status, moderationStatus, createdAt])
+}
+
+model MediaUploadIntent {
+  id                 String   @id @default(cuid())
+  ownerId            String
+  owner              User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  provider           String // CLOUDFLARE_STREAM | SUPABASE_STORAGE
+  providerUploadId   String   @unique
+  purpose            String // SHOP_STORY | LISTING_MEDIA | AD_CREATIVE
+  expectedKind       String // IMAGE | VIDEO
+  status             String   @default("CREATED") // CREATED | UPLOADING | QUARANTINED | PROCESSING | COMPLETED | REJECTED | EXPIRED
+  maxBytes           BigInt
+  maxDurationSeconds Int?
+  expiresAt          DateTime
+  completedAt        DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([ownerId, status, createdAt])
+  @@index([status, expiresAt])
+}
+
+model AdCampaign {
+  id               String   @id @default(cuid())
+  advertiserId     String
+  advertiser       User     @relation(fields: [advertiserId], references: [id], onDelete: Cascade)
+  name             String   @db.VarChar(120)
+  status           String   @default("DRAFT") // DRAFT | PENDING_REVIEW | SCHEDULED | ACTIVE | PAUSED | COMPLETED | REJECTED | CANCELLED
+  objective        String   @default("AWARENESS") // AWARENESS | SHOP_VISITS | PRODUCT_CLICKS
+  currency         String   @default("UGX")
+  budgetMinorUnits BigInt?
+  startsAt         DateTime?
+  endsAt           DateTime?
+  targeting        Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  creatives        AdCreative[]
+  dailyStats       AdDailyStat[]
+
+  @@index([advertiserId, status, createdAt])
+  @@index([status, startsAt, endsAt])
+}
+
+model AdCreative {
+  id             String       @id @default(cuid())
+  campaignId     String
+  campaign       AdCampaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  mediaId        String?
+  media          MerchantMedia? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  placement      String // DESKTOP_RIGHT_RAIL | DISCOVERY_NATIVE | SHOP_SPOTLIGHT
+  headline       String?      @db.VarChar(90)
+  body           String?      @db.VarChar(240)
+  destinationUrl String?
+  status         String       @default("DRAFT") // DRAFT | PENDING_REVIEW | APPROVED | REJECTED | PAUSED
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([campaignId, status])
+  @@index([placement, status])
+  @@index([mediaId])
+}
+
+model AdDailyStat {
+  id              String     @id @default(cuid())
+  campaignId      String
+  campaign        AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  day             String // UTC date YYYY-MM-DD
+  impressions     BigInt     @default(0)
+  clicks          BigInt     @default(0)
+  spendMinorUnits BigInt     @default(0)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@unique([campaignId, day])
+  @@index([day])
+}
+
+model MerchantMediaEntitlement {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    String   @default("INACTIVE") // INACTIVE | ACTIVE | SUSPENDED | EXPIRED
+  startsAt  DateTime @default(now())
+  endsAt    DateTime?
+  grantedAt DateTime?
+  grantedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, startsAt, endsAt])
 }

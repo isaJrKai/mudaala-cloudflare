@@ -18,7 +18,7 @@ export async function PATCH(request: Request, context: Context) {
     if (!tag) throw new ApiError(404, 'This tag was not found in your shop')
 
     await db.shopTag.update({
-      where: { id: tag.id },
+      where: { id: tag.id, ownerId: user.id },
       data: {
         ...(data.label !== undefined ? { label: data.label } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),

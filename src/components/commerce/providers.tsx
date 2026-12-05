@@ -12,6 +12,7 @@ const HomeDashboard = lazy(() => import('./home-view').then((module) => ({ defau
 const ListingDetail = lazy(() => import('./listing-detail').then((module) => ({ default: module.ListingDetail })))
 const RecentlyAddedView = lazy(() => import('./recently-added-view').then((module) => ({ default: module.RecentlyAddedView })))
 const ShopView = lazy(() => import('./shop-view').then((module) => ({ default: module.ShopView })))
+const MemberProfileView = lazy(() => import('./member-profile-view').then((module) => ({ default: module.MemberProfileView })))
 const BasketView = lazy(() => import('./basket-view').then((module) => ({ default: module.BasketView })))
 const PublishForm = lazy(() => import('./publish-form').then((module) => ({ default: module.PublishForm })))
 const EditListingForm = lazy(() => import('./publish-form').then((module) => ({ default: module.EditListingForm })))
@@ -21,11 +22,11 @@ const NotificationsView = lazy(() => import('./notifications-view').then((module
 const AccountView = lazy(() => import('./account-view').then((module) => ({ default: module.AccountView })))
 const SettingsView = lazy(() => import('./settings-view').then((module) => ({ default: module.SettingsView })))
 const EnquiriesView = lazy(() => import('./enquiries-view').then((module) => ({ default: module.EnquiriesView })))
-const ShopFollowBar = lazy(() => import('./shop-follow').then((module) => ({ default: module.ShopFollowBar })))
 const FollowingView = lazy(() => import('./shop-follow').then((module) => ({ default: module.FollowingView })))
 
 // Business and programme screens were already split; keep those bundles isolated too.
 const BusinessDashboard = lazy(() => import('./business-dashboard').then((module) => ({ default: module.BusinessDashboard })))
+const BusinessRecordsPanel = lazy(() => import('./business-records-panel').then((module) => ({ default: module.BusinessRecordsPanel })))
 const MvpsView = lazy(() => import('./mvps-view').then((module) => ({ default: module.MvpsView })))
 const PartnershipsView = lazy(() => import('./partnerships-view').then((module) => ({ default: module.PartnershipsView })))
 const RetailerProgrammeView = lazy(() => import('./retailer-programme-view').then((module) => ({ default: module.RetailerProgrammeView })))
@@ -68,6 +69,8 @@ function CurrentViewContent() {
           <BusinessDashboard />
         </Suspense>
       )
+    case 'records':
+      return <Suspense fallback={<ViewLoading label="Loading sales and stock..." />}><BusinessRecordsPanel /></Suspense>
     case 'recently-added':
       return <Suspense fallback={<ViewLoading label="Loading recently added products..." />}><RecentlyAddedView county={view.id} /></Suspense>
     case 'listing':
@@ -76,12 +79,14 @@ function CurrentViewContent() {
       return view.id ? (
         <div className="w-full min-w-0 max-w-full space-y-4">
           <Suspense fallback={<ViewLoading label="Loading shop..." />}><ShopView key={view.id} id={view.id} /></Suspense>
-          <Suspense fallback={<ViewLoading />}><ShopFollowBar shopId={view.id} /></Suspense>
         </div>
       ) : <ListingsBrowse />
+    case 'member':
+      return view.id ? <Suspense fallback={<ViewLoading label="Loading member profile..." />}><MemberProfileView key={view.id} id={view.id} /></Suspense> : <ListingsBrowse />
     case 'basket':
       return <Suspense fallback={<ViewLoading label="Loading basket..." />}><BasketView /></Suspense>
     case 'publish':
+    case 'add':
       return <Suspense fallback={<ViewLoading label="Opening post form..." />}><PublishForm /></Suspense>
     case 'edit':
       return view.id ? <Suspense fallback={<ViewLoading label="Loading editor..." />}><EditListingForm id={view.id} /></Suspense> : <Suspense fallback={<ViewLoading />}><MyListings /></Suspense>

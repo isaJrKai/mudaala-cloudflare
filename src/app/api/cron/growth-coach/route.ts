@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { productPostGapStage, recommendMerchantActions } from '@/lib/merchant-growth'
 import { deliverPushNotification, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS } from '@/lib/push-delivery'
+import { activeNotificationDeliveryWhere, dueSnoozeWhere, pushRetryWhere } from '@/lib/notification-policy'
 import { GROWTH_COACH_DAILY_CAP, GROWTH_COACH_INACTIVITY_HOURS, GROWTH_COACH_SCHEDULED_HOURS, canCreateGrowthCoachNotification, isGrowthCoachQuietHour } from '@/lib/growth-coach-policy'
 
 const SCHEDULED_HOURS = new Set<number>(GROWTH_COACH_SCHEDULED_HOURS)
@@ -94,17 +95,12 @@ export async function POST() {
     // Re-activate due snoozed Growth Coach reminders. The quarter-hour cron
     // keeps 15-minute snoozes useful without a separate queue service.
     const dueNotifications = await db.notification.findMany({
-      where: {
-        category: 'GROWTH',
-        snoozedUntil: { lte: now },
-        archivedAt: null,
-        dismissedAt: null,
-        completedAt: null,
-      },
+      where: dueSnoozeWhere(now),
       orderBy: [{ snoozedUntil: 'asc' }, { id: 'asc' }],
       take: SNOOZE_BATCH_SIZE,
       select: {
         id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true,
+        pushDeliveryAttempts: true,
         user: { select: { timezone: true } },
       },
     })
@@ -113,29 +109,26 @@ export async function POST() {
     const deliverableDueNotifications = dueNotifications.filter((notification) =>
       !isGrowthCoachQuietHour(localParts(now, notification.user.timezone || 'Africa/Kampala').hour),
     )
+    // Only re-send to devices for alerts that previously entered the push
+    // pipeline. In-app-only notifications are reactivated in the inbox only.
+    const repushSnoozeIds = dueNotifications
+      .filter((notification) => notification.pushDeliveryAttempts > 0)
+      .map((notification) => notification.id)
     const dueSnoozes = await db.notification.updateMany({
       where: {
         id: { in: deliverableDueNotifications.map((item) => item.id) },
-        category: 'GROWTH',
-        snoozedUntil: { lte: now },
-        archivedAt: null,
-        dismissedAt: null,
-        completedAt: null,
+        ...dueSnoozeWhere(now),
       },
       data: { snoozedUntil: null, read: false, pushDeliveryStatus: 'NOT_ATTEMPTED', pushDeliveryAttempts: 0, pushLastAttemptAt: null, pushDeliveryLeaseUntil: null, pushDeliveredAt: null, pushLastError: null },
     })
     // A concurrent sweep can reactivate only part of this page. Deliver
     // every row that is now active and still unclaimed; the push lease makes
     // overlapping sweeps safe without dropping the successful subset.
-    const reactivatedSnoozes = dueSnoozes.count > 0
+    const reactivatedSnoozes = dueSnoozes.count > 0 && repushSnoozeIds.length > 0
       ? await db.notification.findMany({
           where: {
-            id: { in: deliverableDueNotifications.map((item) => item.id) },
-            category: 'GROWTH',
-            snoozedUntil: null,
-            archivedAt: null,
-            dismissedAt: null,
-            completedAt: null,
+            id: { in: repushSnoozeIds },
+            ...activeNotificationDeliveryWhere(),
             pushDeliveryStatus: 'NOT_ATTEMPTED',
             pushDeliveryAttempts: 0,
           },
@@ -150,29 +143,7 @@ export async function POST() {
     }
 
     const retryCandidates = await db.notification.findMany({
-      where: {
-        category: 'GROWTH',
-        id: { notIn: dueNotifications.map((item) => item.id) },
-        OR: [
-          {
-            pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
-            pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
-            pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) },
-          },
-          {
-            // Recover a Worker that stopped after creating a notification
-            // or claiming a push before recording the outcome. Never-attached
-            // work is due immediately; claimed work respects the retry delay.
-            pushDeliveryStatus: 'NOT_ATTEMPTED',
-            pushDeliveryAttempts: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
-            OR: [
-              { pushLastAttemptAt: null },
-              { pushLastAttemptAt: { lte: new Date(now.getTime() - PUSH_DELIVERY_RETRY_DELAY_MS) } },
-            ],
-          },
-        ],
-        createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
-      },
+      where: pushRetryWhere(now, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS),
       orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],
       take: PUSH_RETRY_BATCH_SIZE,
       select: {

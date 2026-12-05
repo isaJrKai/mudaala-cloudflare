@@ -41,10 +41,15 @@ export async function touchWholesaleConversation(
   tx: Prisma.TransactionClient,
   applicationId: string,
   activityAt: Date,
+  activityActorUserId: string | null = null,
 ): Promise<void> {
   await tx.$executeRaw`
     UPDATE "WholesaleConversation"
-    SET "lastMessageAt" = GREATEST("lastMessageAt", ${activityAt}),
+    SET "lastActivityActorUserId" = CASE
+          WHEN ${activityAt} >= "lastMessageAt" THEN ${activityActorUserId}
+          ELSE "lastActivityActorUserId"
+        END,
+        "lastMessageAt" = GREATEST("lastMessageAt", ${activityAt}),
         "updatedAt" = CURRENT_TIMESTAMP
     WHERE "applicationId" = ${applicationId}
   `

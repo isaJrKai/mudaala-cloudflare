@@ -15,6 +15,12 @@ Mudaala must look and behave like one intentionally designed product. Remove gen
 - Use real product/shop photography where available. Never fabricate merchants, products, testimonials, activity, trust signals, or imagery presented as real.
 - Typography, spacing, geometry, surfaces, and motion must be consistent and purposeful. Avoid effects added only to make a screen look "AI-designed".
 
+## Third-party channel identity
+
+- When the Telegram bot is linked or mentioned in the product, use the reusable `TelegramIcon` component with Telegram's recognisable paper-plane mark and restrained official blue. Do not substitute a generic message/send icon or emoji.
+- Keep Telegram visually distinct from the Mudaala logo. Use the official bot handle `@MudaalaMerchantbot` and link to `https://t.me/MudaalaMerchantbot`; the merchant Mini App remains `https://mudaala.store/telegram`.
+- Label Telegram as the current messaging channel. Do not imply WhatsApp Business integration is live until its production integration is enabled and verified.
+
 ## Remove or redesign
 
 - Generic iconography used as a substitute for Mudaala's identity.

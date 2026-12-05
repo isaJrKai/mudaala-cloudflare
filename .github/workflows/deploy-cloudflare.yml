@@ -1,6 +1,7 @@
 name: Deploy Mudaala to Cloudflare Workers
 
 # Explicit release trigger: keep the production deploy workflow eligible for workflow_dispatch and main pushes.
+# Release note: PR #490 moves Design showroom into Shop profile and adds Sell Wholesale to primary seller navigation.
 
 on:
   push:
@@ -138,22 +139,51 @@ jobs:
           APP_URL: https://mudaala.store
         run: |
           set -euo pipefail
-          body="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-connrefused \
-            --header 'Cookie: mudaala_session=not-a-real-session' \
-            "$APP_URL/api/auth/me")"
-          printf '%s' "$body" | node -e '
-            let raw = "";
-            process.stdin.on("data", chunk => raw += chunk);
-            process.stdin.on("end", () => {
-              let payload;
-              try { payload = JSON.parse(raw); } catch { console.error("Cookie-bearing auth check returned invalid JSON"); process.exit(1); }
-              if (payload.user !== null) {
-                console.error("Cookie-bearing unauthenticated request did not return user:null");
-                process.exit(1);
-              }
-              console.log(JSON.stringify({ cookieBearingAuth: "ok", user: null }));
+          node --input-type=module <<'NODE'
+          import { randomUUID } from 'node:crypto';
+
+          const base = process.env.APP_URL;
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            const nonce = randomUUID();
+            const url = new URL('/api/auth/me', base);
+            url.searchParams.set('_release_probe', nonce);
+            const response = await fetch(url, {
+              cache: 'no-store',
+              headers: {
+                cookie: `mudaala_session=invalid-${nonce}`,
+                'cache-control': 'no-cache, no-store',
+                pragma: 'no-cache',
+              },
             });
-          '
+            const body = await response.text();
+            let payload;
+            try {
+              payload = JSON.parse(body);
+            } catch {
+              console.error(JSON.stringify({ cookieBearingAuth: 'fail', status: response.status, reason: 'invalid_json' }));
+              process.exit(1);
+            }
+
+            const cacheControl = response.headers.get('cache-control') || '';
+            const vary = response.headers.get('vary') || '';
+            const diagnostic = {
+              attempt: attempt + 1,
+              status: response.status,
+              userType: payload.user === null ? 'null' : typeof payload.user,
+              userKeys: payload.user && typeof payload.user === 'object' ? Object.keys(payload.user).sort() : [],
+              cacheControl,
+              vary,
+              cfCacheStatus: response.headers.get('cf-cache-status') || 'unreported',
+            };
+
+            if (!response.ok || payload.user !== null || !/no-store/i.test(cacheControl) ||
+                !vary.toLowerCase().split(',').map((value) => value.trim()).includes('cookie')) {
+              console.error(JSON.stringify({ cookieBearingAuth: 'fail', ...diagnostic }));
+              process.exit(1);
+            }
+            console.log(JSON.stringify({ cookieBearingAuth: 'ok', ...diagnostic }));
+          }
+          NODE
 
       - name: Verify live authenticated photo upload, moderation, and public retrieval
         if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
@@ -173,6 +203,8 @@ jobs:
           let uploadPassed = false;
           let publicImageAttempted = false;
           let publicImagePassed = false;
+          let telegramPhotoConversionAttempted = false;
+          let telegramPhotoConversionPassed = false;
           let cleanupPassed = false;
           let operationFailure = null;
           let cleanupFailure = null;
@@ -273,6 +305,25 @@ jobs:
               throw new Error('Published photo could not be fetched from its public URL');
             }
             publicImagePassed = true;
+
+            // Exercise the same JPEG derivative Telegram receives for a legacy PNG/WebP object.
+            const uploadedPath = decodeURIComponent(new URL(payload.url).pathname);
+            const objectMatch = /\/(photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(?:png|webp))$/.exec(uploadedPath);
+            if (!objectMatch) throw new Error('Published image URL does not point to an eligible public PNG/WebP object');
+            const proxyToken = Buffer.from(objectMatch[1], 'utf8').toString('base64url') + '.jpg';
+            telegramPhotoConversionAttempted = true;
+            const converted = await fetch(`${base}/api/telegram/photo/${proxyToken}`);
+            const convertedBytes = Buffer.from(await converted.arrayBuffer());
+            if (
+              !converted.ok ||
+              converted.headers.get('content-type') !== 'image/jpeg' ||
+              convertedBytes.length < 4 ||
+              convertedBytes[0] !== 0xff ||
+              convertedBytes[1] !== 0xd8
+            ) {
+              throw new Error(`Telegram JPEG photo conversion failed: HTTP ${converted.status}`);
+            }
+            telegramPhotoConversionPassed = true;
           } catch (error) {
             operationFailure = error instanceof Error ? error : new Error(String(error));
           } finally {
@@ -302,6 +353,7 @@ jobs:
             authenticatedPhotoUpload: uploadPassed ? 'pass' : uploadAttempted ? 'fail' : 'not_reached',
             moderation: uploadPassed ? 'pass' : uploadAttempted ? 'fail' : 'not_reached',
             publicImageRetrieval: publicImagePassed ? 'pass' : publicImageAttempted ? 'fail' : 'not_reached',
+            telegramJpegPhotoConversion: telegramPhotoConversionPassed ? 'pass' : telegramPhotoConversionAttempted ? 'fail' : 'not_reached',
             disposableAccountCleanup: cleanupPassed ? 'pass' : registered ? 'fail' : 'not_required',
           }));
           if (operationFailure) console.error(`Smoke operation failed: ${operationFailure.message}`);
@@ -440,6 +492,82 @@ jobs:
             echo "Production must remain cookie-only; missing or enabled Bearer mode is a deployment failure."
             exit 1
           fi
+
+      - name: Verify workers.dev migration page and preserve API/asset traffic
+        if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const legacyBase = 'https://mudaala-cloudflare.kaisoisaac.workers.dev';
+          const navigationHeaders = {
+            accept: 'text/html,application/xhtml+xml',
+            'sec-fetch-mode': 'navigate',
+            'sec-fetch-dest': 'document',
+          };
+
+          for (const path of ['/', '/some/legacy/page?release_probe=workers-dev']) {
+            const response = await fetch(new URL(path, legacyBase), {
+              headers: navigationHeaders,
+              cache: 'no-store',
+              redirect: 'manual',
+            });
+            const body = await response.text();
+            const contentType = response.headers.get('content-type') || '';
+            const robots = response.headers.get('x-robots-tag') || '';
+            if (response.status !== 200 || !contentType.includes('text/html') ||
+                !body.includes('<h1 id="page-title">Mudaala has moved.</h1>') ||
+                !body.includes('href="https://mudaala.store/"') ||
+                !/noindex/i.test(robots) || response.headers.has('location')) {
+              console.error(JSON.stringify({
+                path, status: response.status, contentType, robots,
+                migrationPage: body.includes('Mudaala has moved.'),
+              }));
+              process.exit(1);
+            }
+            console.log(JSON.stringify({ legacyPath: path, status: response.status, migrationPage: 'pass' }));
+          }
+
+          const logo = await fetch(new URL('/logo.svg', legacyBase), {
+            headers: { accept: 'image/svg+xml', 'sec-fetch-dest': 'image' },
+            cache: 'no-store',
+          });
+          if (!logo.ok || !(logo.headers.get('content-type') || '').startsWith('image/svg+xml')) {
+            console.error(JSON.stringify({ legacyLogo: 'fail', status: logo.status, contentType: logo.headers.get('content-type') }));
+            process.exit(1);
+          }
+
+          const legacyHealth = await fetch(new URL('/api/health', legacyBase), {
+            headers: { accept: 'application/json' },
+            cache: 'no-store',
+          });
+          const health = await legacyHealth.json().catch(() => null);
+          if (!legacyHealth.ok || health?.ok !== true || health?.app !== 'up' || health?.database !== 'up') {
+            console.error(JSON.stringify({ legacyApi: 'fail', status: legacyHealth.status, health }));
+            process.exit(1);
+          }
+
+          const canonical = await fetch('https://mudaala.store/', {
+            headers: navigationHeaders,
+            cache: 'no-store',
+            redirect: 'manual',
+          });
+          const canonicalBody = await canonical.text();
+          if (canonical.status !== 200 || canonicalBody.includes('<h1 id="page-title">Mudaala has moved.</h1>')) {
+            console.error(JSON.stringify({
+              canonicalHomepage: 'fail',
+              status: canonical.status,
+              migrationPage: canonicalBody.includes('Mudaala has moved.'),
+            }));
+            process.exit(1);
+          }
+
+          console.log(JSON.stringify({
+            legacyBrowserPage: 'pass',
+            legacyLogoAsset: 'pass',
+            legacyApiAndDatabase: 'pass',
+            canonicalHomepage: 'unchanged',
+          }));
+          NODE
 
       - name: Roll back to the previous Worker version if deployment or health smoke fails
         id: rollback

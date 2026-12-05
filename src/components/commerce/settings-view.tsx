@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useToast } from '@/hooks/use-toast'
-import { apiDeleteJson, apiFetch, apiPost, clearSessionToken } from '@/lib/client'
+import { apiDeleteJson, apiFetch, apiPost, clearSessionToken, notifySessionChanged } from '@/lib/client'
 import type { SessionUser } from '@/lib/client'
 import { copy } from '@/lib/copy'
 import { useAppStore } from '@/lib/store'
@@ -26,6 +26,7 @@ import { useSession } from '@/hooks/use-session'
 import { EmptyState } from './empty-state'
 import { PushNotificationControl } from './push-notification-control'
 import { ListingListSkeleton } from './skeletons'
+import { TelegramIcon } from '@/components/ui/telegram-icon'
 
 export function SettingsView() {
   const { navigate, setAuthOpen } = useAppStore()
@@ -102,6 +103,7 @@ export function SettingsView() {
       // Password reset revokes all sessions. Clear this browser's token too.
       clearSessionToken()
       queryClient.clear()
+      notifySessionChanged(null)
       setStep('request'); setCode(''); setPassword(''); setConfirmPassword('')
       setAuthOpen(true)
     } catch (err) {
@@ -414,7 +416,7 @@ function TelegramEnquirySettings() {
           {code ? <div className="rounded-md bg-muted p-3"><p className="text-xs text-muted-foreground">Your one-time link code · expires in 10 minutes</p><p className="my-1 font-mono text-xl font-bold tracking-widest">{code}</p><p className="text-sm">In Telegram, send <strong>/link {code}</strong> to <strong>@MudaalaMerchantbot</strong>, then press Start if prompted.</p></div> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={busy} onClick={() => void connect()}>{busy ? 'Preparing…' : code ? 'Generate a new code' : 'Connect Telegram'}</Button>
-            <Button type="button" variant="outline" onClick={() => window.open('https://t.me/MudaalaMerchantbot', '_blank', 'noopener,noreferrer')}>Open Telegram bot</Button>
+            <Button type="button" variant="outline" className="gap-2" onClick={() => window.open('https://t.me/MudaalaMerchantbot', '_blank', 'noopener,noreferrer')}><TelegramIcon className="size-4 text-[#229ED9]" /> Open Telegram bot</Button>
             <Button type="button" variant="ghost" onClick={() => void refresh()}>I pressed Start · Refresh</Button>
           </div>
         </>

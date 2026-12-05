@@ -45,12 +45,12 @@ async function createUser(label: string): Promise<TestUser> {
   return { id: user.id, phone: user.phone, token }
 }
 
-async function createListing(userId: string, phone: string, index: number) {
+async function createListing(userId: string, phone: string, index: number, photos: string[] = ['/uploads/test-telegram-product.jpg'], titleTag = '') {
   const listing = await db.listing.create({
     data: {
       userId,
       type: 'OFFER',
-      title: 'Telegram boundary test product ' + suffix + ' ' + index,
+      title: 'Telegram boundary test product ' + suffix + ' ' + index + (titleTag ? ' ' + titleTag : ''),
       description: 'A real database fixture used only by the Telegram commerce test.',
       category: 'electronics',
       price: 15000 + index,
@@ -58,7 +58,7 @@ async function createListing(userId: string, phone: string, index: number) {
       county: 'Kampala',
       country: 'UG',
       contactPhone: phone,
-      photos: '[]',
+      photos: JSON.stringify(photos),
       expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
     },
     select: { id: true },
@@ -117,6 +117,13 @@ async function postTelegramUpdate(update: Record<string, unknown>) {
 async function run() {
   const webhookRegistration = await readFile(new URL('./register-telegram-webhook.mjs', import.meta.url), 'utf8')
   assert.match(webhookRegistration, /allowed_updates:\s*\[[^\]]*'message'[^\]]*'callback_query'/, 'Telegram webhook must subscribe to callback_query so buyers can confirm enquiries')
+  assert.match(webhookRegistration, /allowed_updates:\s*\[[^\]]*'inline_query'/, 'Telegram webhook must subscribe to inline_query so inline mode receives updates')
+  assert.match(webhookRegistration, /telegram\('getMe'\)/, 'Telegram registration must verify its bot token before calling setWebhook')
+  assert.match(webhookRegistration, /MudaalaMerchantbot/, 'Telegram registration must reject tokens for the wrong bot')
+  const webhookWorkflow = await readFile(new URL('../.github/workflows/register-telegram-webhook.yml', import.meta.url), 'utf8')
+  assert.match(webhookWorkflow, /--verify-only/, 'Webhook workflow must preflight the Telegram token before changing Worker secrets')
+  assert.match(webhookWorkflow, /secret put TELEGRAM_BOT_TOKEN/, 'Webhook workflow must keep the production Worker token synchronized with GitHub Actions')
+  assert.match(webhookWorkflow, /createHmac\('sha256', token\)/, 'Webhook workflow must derive a stable secret so retries do not desynchronize the Worker and Telegram')
   const merchant = await createUser('merchant')
   const shopper = await createUser('shopper')
   const stranger = await createUser('stranger')
@@ -124,9 +131,18 @@ async function run() {
     data: { userId: merchant.id, businessName: 'Telegram boundary test shop ' + suffix, phone: merchant.phone },
   })
   const merchantListing = await createListing(merchant.id, merchant.phone, 0)
+  const noPhotoListing = await createListing(merchant.id, merchant.phone, 101, [])
+  // Telegram inline photo results are JPEG-only; web uploads can be PNG or WebP.
+  const pngTag = 'pngphoto' + suffix.toLowerCase()
+  const webpTag = 'webpphoto' + suffix.toLowerCase()
+  const pngListing = await createListing(merchant.id, merchant.phone, 102, ['/uploads/test-telegram-product.png'], pngTag)
+  const webpListing = await createListing(merchant.id, merchant.phone, 103, ['/uploads/test-telegram-product.webp'], webpTag)
 
   // Use a separate listing fixture so the Telegram token test can count its own enquiries independently.
   const inAppListing = await createListing(merchant.id, merchant.phone, 98)
+  const basketPrimaryListing = await createListing(merchant.id, merchant.phone, 97, [], 'basket-first')
+  const basketSecondListing = await createListing(merchant.id, merchant.phone, 96, [], 'basket-second')
+  const crossShopListing = await createListing(stranger.id, stranger.phone, 95, [], 'cross-shop')
 
   // Native Mudaala messaging must create a durable WEB enquiry without any
   // Telegram opt-in, notify the seller inbox, and keep both sides private.
@@ -160,6 +176,74 @@ async function run() {
   assert.equal(sellerEnquiryItem?.sellerPhone, null, 'merchant inbox does not receive a buyer contact number')
   const privateMessages = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {}, stranger.token)
   assertStatus(privateMessages.status, 404, 'unrelated account cannot read native conversation')
+
+  // A basket creates one existing WEB conversation, with every active same-shop
+  // product and quantity stored as a private, durable message snapshot.
+  const basketEnquiryResponse = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: basketPrimaryListing.id,
+      items: [
+        { listingId: basketPrimaryListing.id, qty: 2 },
+        { listingId: basketSecondListing.id, qty: 1.5 },
+      ],
+      message: 'Please confirm availability and the final prices for these products.',
+    }),
+  }, shopper.token)
+  assertStatus(basketEnquiryResponse.status, 201, 'multi-product basket enquiry')
+  const basketEnquiryId = basketEnquiryResponse.body.enquiry?.id
+  assert.ok(basketEnquiryId, 'basket enquiry returns one conversation id')
+  assert.equal(basketEnquiryResponse.body.basketItemCount, 2, 'basket response confirms both products were attached')
+  const basketEnquiry = await db.enquiry.findUnique({ where: { id: basketEnquiryId } })
+  assert.equal(basketEnquiry?.contactChannel, 'WEB', 'basket enquiry reuses the native WEB conversation channel')
+  assert.equal(await db.enquiry.count({
+    where: {
+      listingId: { in: [basketPrimaryListing.id, basketSecondListing.id] },
+      merchantId: merchant.id,
+      shopperId: shopper.id,
+      status: 'OPEN',
+      contactChannel: 'WEB',
+    },
+  }), 1, 'one basket creates one conversation, not one thread per product')
+  const basketMessage = await db.enquiryMessage.findFirst({
+    where: { enquiryId: basketEnquiryId, senderUserId: shopper.id },
+    orderBy: { createdAt: 'desc' },
+    select: { basketSnapshot: true },
+  })
+  const basketSnapshot = basketMessage?.basketSnapshot as Array<{
+    listingId: string; title: string; quantity: number; price: number | null; currency: string; unit: string | null; availabilityStatus: string
+  }> | null
+  assert.equal(basketSnapshot?.length, 2, 'message snapshot retains both basket products')
+  assert.equal(basketSnapshot?.[0]?.listingId, basketPrimaryListing.id, 'basket keeps the lead listing first')
+  assert.equal(basketSnapshot?.[0]?.quantity, 2, 'first product quantity is preserved')
+  assert.equal(basketSnapshot?.[1]?.listingId, basketSecondListing.id, 'second product is not lost')
+  assert.equal(basketSnapshot?.[1]?.quantity, 1.5, 'fractional product quantity is preserved')
+  assert.equal(basketSnapshot?.[1]?.title.includes('basket-second'), true, 'snapshot captures current product title')
+
+  const crossShopBasket = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: basketPrimaryListing.id,
+      items: [
+        { listingId: basketPrimaryListing.id, qty: 1 },
+        { listingId: crossShopListing.id, qty: 1 },
+      ],
+      message: 'This cross-shop basket must be rejected.',
+    }),
+  }, shopper.token)
+  assertStatus(crossShopBasket.status, 409, 'one enquiry cannot mix products from different sellers')
+
+  const sellerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, merchant.token)
+  assertStatus(sellerConversationInbox.status, 200, 'seller conversation inbox returns basket context')
+  const sellerBasketThread = sellerConversationInbox.body.conversations.find((item: { id: string }) => item.id === basketEnquiryId)
+  assert.equal(sellerBasketThread?.basketItems?.length, 2, 'seller sees every attached basket product in the existing inbox')
+  assert.equal(sellerBasketThread?.contextLabel, 'Basket enquiry · 2 products', 'seller inbox identifies a multi-product enquiry')
+  assert.equal(sellerBasketThread?.sellerPhone, null, 'basket context does not expose buyer contact details to the seller')
+  const buyerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, shopper.token)
+  const buyerBasketThread = buyerConversationInbox.body.conversations.find((item: { id: string }) => item.id === basketEnquiryId)
+  assert.equal(buyerBasketThread?.basketItems?.length, 2, 'buyer sees the same full basket context')
+  const strangerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, stranger.token)
+  assert.equal(strangerConversationInbox.body.conversations.some((item: { id: string }) => item.id === basketEnquiryId), false, 'unrelated account cannot read basket products')
 
   const inAppReply = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {
     method: 'POST',
@@ -467,13 +551,28 @@ async function run() {
   assert.ok(telegramRequests.some((item) => item.method === 'setMyCommands'), 'linked merchant start registers the human-readable command menu')
   const merchantStartMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Welcome to Mudaala Merchant Assistant')).at(-1)
   assert.ok(merchantStartMessage?.body.reply_markup, 'merchant /start presents an inline keyboard')
-  const startKeyboard = (merchantStartMessage!.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string }>> }).inline_keyboard || []
-  const startActions = startKeyboard.flat().map((button) => button.callback_data)
+  const startKeyboard = (merchantStartMessage!.body.reply_markup as { inline_keyboard?: Array<Array<{ callback_data?: string; url?: string; web_app?: { url?: string } }>> }).inline_keyboard || []
+  const startButtons = startKeyboard.flat()
+  const startActions = startButtons.map((button) => button.callback_data)
   assert.ok(startActions.includes('menu:post'), 'main menu includes product posting')
   assert.ok(startActions.includes('menu:collections'), 'main menu includes collections')
   assert.ok(startActions.includes('menu:enquiries'), 'main menu includes customer enquiries')
-  assert.ok(startActions.includes('menu:search'), 'main menu includes product discovery')
+  assert.ok(startActions.includes('menu:search'), 'main menu includes in-chat product discovery')
+  assert.ok(startButtons.some((button) => button.url === 'https://mudaala.store/#/browse'), 'main menu offers public Mudaala Browse without account creation')
+  assert.ok(startButtons.some((button) => button.web_app?.url === 'https://mudaala.store/telegram'), 'main menu launches the authenticated Mudaala Merchant Mini App')
+  const registeredCommands = telegramRequests.filter((item) => item.method === 'setMyCommands').at(-1)?.body.commands as Array<{ command?: string }> | undefined
+  assert.ok(registeredCommands?.some((item) => item.command === 'browse'), 'Telegram command menu includes public Browse')
   assert.ok(await db.appSetting.findUnique({ where: { key: merchantChatKey } }), 'merchant /start creates a private chat route')
+
+  const browseCommand = await postTelegramUpdate({
+    update_id: updateBase + 204,
+    message: { text: '/browse', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(browseCommand.status, 200, 'public Browse command')
+  const browseMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Browse Mudaala products and local shops')).at(-1)
+  const browseButtons = ((browseMessage?.body.reply_markup as { inline_keyboard?: Array<Array<{ url?: string; callback_data?: string }>> } | undefined)?.inline_keyboard || []).flat()
+  assert.ok(browseButtons.some((button) => button.url === 'https://mudaala.store/#/browse'), '/browse opens the public Mudaala marketplace')
+  assert.ok(browseButtons.some((button) => button.callback_data === 'menu:search'), '/browse retains in-chat search as an alternate path')
 
   // The merchant inbox is navigated through inline buttons. The merchant
   // chooses an enquiry, taps Reply, then types only the message body.
@@ -552,6 +651,83 @@ async function run() {
   const fallbackMessage = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === buyerTelegramId).at(-1)
   assert.ok(fallbackMessage && String(fallbackMessage.body.text).includes('assistant is unavailable') && String(fallbackMessage.body.text).includes('/search'), 'without a provider key, assistant gives a truthful discovery fallback')
   assert.ok(!String(fallbackMessage?.body.text).includes('Open My Shop'), 'shopper fallback does not assume the user is a merchant')
+
+  // Inline mode (`@bot query` in any chat) answers from the same public
+  // catalogue as /search, needs no linked account and stores nothing per query.
+  const inlineFromId = merchantTelegramId + 50
+  const inlineUpdateId = updateBase + 900
+  const inlineSearch = await postTelegramUpdate({
+    update_id: inlineUpdateId,
+    inline_query: { id: 'inline-search-' + suffix, from: { id: inlineFromId }, query: 'Telegram boundary test product ' + suffix, offset: '' },
+  })
+  assertStatus(inlineSearch.status, 200, 'inline search webhook')
+  const inlineAnswer = telegramRequests.filter((item) => item.method === 'answerInlineQuery' && item.body.inline_query_id === 'inline-search-' + suffix).at(-1)
+  assert.ok(inlineAnswer, 'inline query is answered through answerInlineQuery')
+  const inlineResults = inlineAnswer.body.results as Array<{ type?: string; id?: string; title?: string; description?: string; photo_url?: string; thumbnail_url?: string; caption?: string; input_message_content?: { message_text?: string }; reply_markup?: { inline_keyboard?: Array<Array<{ url?: string }>> } }>
+  assert.ok(Array.isArray(inlineResults) && inlineResults.length >= 1, 'inline search returns real active listings')
+  const inlineHit = inlineResults.find((result) => result.id === merchantListing.id)
+  assert.ok(inlineHit, 'inline results include the matching active listing')
+  assert.equal(inlineHit.type, 'photo', 'listings with photos use visual photo results')
+  assert.equal(inlineHit.photo_url, 'https://mudaala.store/uploads/test-telegram-product.jpg', 'relative upload path is normalized to the canonical public image URL')
+  assert.equal(inlineHit.thumbnail_url, inlineHit.photo_url, 'photo result provides Telegram a thumbnail URL')
+  assert.ok(String(inlineHit.caption).includes('https://mudaala.store/l/' + encodeURIComponent(merchantListing.id)), 'photo caption links to the public listing')
+  const noPhotoHit = inlineResults.find((result) => result.id === noPhotoListing.id)
+  assert.equal(noPhotoHit?.type, 'article', 'listings without photos retain a text result fallback')
+  assert.equal(inlineResults.find((result) => result.id === pngListing.id)?.type, 'article', 'PNG photos are not sent as inline photo results (Telegram accepts JPEG only)')
+  assert.equal(inlineResults.find((result) => result.id === webpListing.id)?.type, 'article', 'WebP photos are not sent as inline photo results (Telegram accepts JPEG only)')
+  assert.equal(inlineHit.reply_markup?.inline_keyboard?.[0]?.[0]?.url, 'https://mudaala.store/l/' + encodeURIComponent(merchantListing.id), 'inline result has a View listing link button')
+  assert.equal(inlineAnswer.body.is_personal, false, 'inline results are public and not personalised')
+  assert.ok(!JSON.stringify(inlineAnswer.body).includes(merchant.phone), 'inline results never expose the seller phone number')
+  assert.ok(!JSON.stringify(inlineAnswer.body).includes(String(merchantTelegramId)), 'inline results never expose seller Telegram identifiers')
+  const inlineTooShort = await postTelegramUpdate({
+    update_id: inlineUpdateId + 1,
+    inline_query: { id: 'inline-short-' + suffix, from: { id: inlineFromId }, query: 'a', offset: '' },
+  })
+  assertStatus(inlineTooShort.status, 200, 'inline one-letter query webhook')
+  const shortAnswer = telegramRequests.filter((item) => item.method === 'answerInlineQuery' && item.body.inline_query_id === 'inline-short-' + suffix).at(-1)
+  assert.deepEqual(shortAnswer?.body.results, [], 'a query with no searchable word returns no results')
+  const inlineMalformed = await postTelegramUpdate({ update_id: inlineUpdateId + 2, inline_query: { id: 'inline-nofrom-' + suffix, query: 'x' } })
+  assertStatus(inlineMalformed.status, 200, 'inline query without a sender is ignored safely')
+  assert.ok(!telegramRequests.some((item) => item.method === 'answerInlineQuery' && item.body.inline_query_id === 'inline-nofrom-' + suffix), 'inline query without a sender is not answered')
+  assert.equal(await db.appSetting.count({ where: { key: { in: ['telegram:update:' + inlineUpdateId, 'telegram:update:' + (inlineUpdateId + 1)] } } }), 0, 'inline queries do not write per-update dedupe rows')
+
+  // /search in the bot chat shows a photo card for listings with a Telegram-supported photo.
+  const pngSearchChatId = inlineFromId + 1
+  const pngSearch = await postTelegramUpdate({
+    update_id: inlineUpdateId + 10,
+    message: { text: '/search ' + pngTag, chat: { id: pngSearchChatId, type: 'private' }, from: { id: pngSearchChatId } },
+  })
+  assertStatus(pngSearch.status, 200, 'chat search for a PNG-photo listing')
+  const pngCard = telegramRequests.find((item) => item.method === 'sendPhoto' && item.body.chat_id === pngSearchChatId)
+  assert.ok(pngCard, 'chat search sends a photo card for a PNG listing photo')
+  assert.equal(pngCard.body.photo, 'https://mudaala.store/uploads/test-telegram-product.png', 'photo card uses the canonical public photo URL')
+  assert.ok(String(pngCard.body.caption).includes(pngTag), 'photo card caption names the listing')
+  assert.equal((pngCard.body.reply_markup as { inline_keyboard?: Array<Array<{ url?: string }>> })?.inline_keyboard?.[0]?.[0]?.url, 'https://mudaala.store/l/' + encodeURIComponent(pngListing.id), 'photo card has a View listing link button')
+  const pngSearchSummary = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === pngSearchChatId).at(-1)
+  assert.ok(pngSearchSummary && String(pngSearchSummary.body.text).includes('everything I found'), 'search ends with a closing message and main menu after photo cards')
+
+  // WebP is not dependable for Telegram photo sends, so it falls back to the text list.
+  const webpSearchChatId = inlineFromId + 2
+  const webpSearch = await postTelegramUpdate({
+    update_id: inlineUpdateId + 11,
+    message: { text: '/search ' + webpTag, chat: { id: webpSearchChatId, type: 'private' }, from: { id: webpSearchChatId } },
+  })
+  assertStatus(webpSearch.status, 200, 'chat search for a WebP-photo listing')
+  assert.ok(!telegramRequests.some((item) => item.method === 'sendPhoto' && item.body.chat_id === webpSearchChatId), 'WebP listing photo is not sent as a Telegram photo')
+  const webpSearchText = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === webpSearchChatId).at(-1)
+  assert.ok(webpSearchText && String(webpSearchText.body.text).includes('Active Mudaala listings for') && String(webpSearchText.body.text).includes(webpTag), 'WebP listing remains discoverable in the text list')
+
+  // A linked merchant's /products adds a few visual cards but retains the complete text catalogue.
+  const productsCommand = await postTelegramUpdate({
+    update_id: inlineUpdateId + 12,
+    message: { text: '/products', chat: { id: merchantTelegramId, type: 'private' }, from: { id: merchantTelegramId } },
+  })
+  assertStatus(productsCommand.status, 200, 'merchant /products webhook')
+  const productCards = telegramRequests.filter((item) => item.method === 'sendPhoto' && item.body.chat_id === merchantTelegramId && item.body.photo === 'https://mudaala.store/uploads/test-telegram-product.jpg')
+  assert.ok(productCards.length >= 1, '/products sends photo cards for listings with a JPEG photo')
+  assert.ok(productCards.length <= 3, '/products sends at most three photo cards')
+  const productsText = telegramRequests.filter((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('Your latest active products')).at(-1)
+  assert.ok(productsText, '/products still sends the full text list after the photo cards')
 
   const webReply = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/messages', {
     method: 'POST', body: JSON.stringify({ message: 'A message sent from the Mudaala web inbox.' }),
@@ -757,31 +933,27 @@ async function run() {
   const afterRemove = await requestJson('/api/saved-products', {}, shopper.token)
   assert.equal(afterRemove.body.products.length, 39, 'shortlist count updates after removal')
 
-  // A new buyer like creates a private seller alert and a push delivery attempt.
-  // The notification deliberately contains no buyer identity and repeat saves
-  // do not create a second alert for the same product.
+  // A saved product is a private buyer shortlist entry, not a seller signal.
+  // Saving or repeating the save must never create a notification or push alert.
   const likedListing = await createListing(merchant.id, merchant.phone, 100)
   const liked = await requestJson('/api/saved-products', {
     method: 'POST',
     body: JSON.stringify({ listingId: likedListing.id }),
   }, shopper.token)
-  assertStatus(liked.status, 201, 'shopper likes a seller product')
-  const likeAlerts = await db.notification.findMany({
+  assertStatus(liked.status, 201, 'shopper saves a seller product')
+  assert.equal(await db.notification.count({
     where: { userId: merchant.id, type: 'PRODUCT_LIKED', listingId: likedListing.id },
-  })
-  assert.equal(likeAlerts.length, 1, 'seller receives one private product-liked notification')
-  assert.equal(likeAlerts[0]!.category, 'SOCIAL', 'product-like alert is categorized as social')
-  assert.ok(!likeAlerts[0]!.body.includes(shopper.phone), 'seller alert does not reveal buyer phone')
+  }), 0, 'saving a product does not notify the seller')
   const repeatedLike = await requestJson('/api/saved-products', {
     method: 'POST',
     body: JSON.stringify({ listingId: likedListing.id }),
   }, shopper.token)
-  assertStatus(repeatedLike.status, 201, 'repeated like remains idempotent')
+  assertStatus(repeatedLike.status, 201, 'repeated save remains idempotent')
   assert.equal(await db.notification.count({
     where: { userId: merchant.id, type: 'PRODUCT_LIKED', listingId: likedListing.id },
-  }), 1, 'repeated like does not spam the seller')
+  }), 0, 'repeated save remains private and does not notify the seller')
 
-  console.log('Telegram commerce tests passed: account-bound contact, one-to-one Telegram linking, identity revocation, /unlink, seller opt-in, enquiry privacy, shortlist cap and private product-like alerts.')
+  console.log('Telegram commerce tests passed: account-bound contact, one-to-one Telegram linking, identity revocation, /unlink, seller opt-in, enquiry privacy, shortlist cap and private saved products.')
 }
 
 run()

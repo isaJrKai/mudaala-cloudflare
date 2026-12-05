@@ -1,5 +1,6 @@
 // @ts-ignore .open-next/worker.js is generated during the OpenNext build.
 import { default as handler } from './.open-next/worker.js'
+import { getWorkersDevMigrationResponse } from './src/lib/workers-dev-migration.mjs'
 export { RateLimitShard } from './src/lib/rate-limit-do'
 
 type MudaalaWorkerEnv = CloudflareEnv & {
@@ -60,8 +61,42 @@ async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv
   }
 }
 
+async function handleFetch(...args: Parameters<typeof handler.fetch>): Promise<Response> {
+  const [request] = args
+
+  // Retire only browser page visits to workers.dev. API calls, bot webhooks,
+  // static assets and machine clients continue through the existing handler.
+  const migrationResponse = getWorkersDevMigrationResponse(request)
+  if (migrationResponse) return migrationResponse
+
+  const response = await handler.fetch(...args)
+  const pathname = new URL(request.url).pathname
+  const hasAuthCredential = request.headers.has('cookie') || request.headers.has('authorization')
+  if (pathname !== '/api/auth/me' && !(pathname.startsWith('/api/') && hasAuthCredential)) return response
+
+  // Next.js/OpenNext can rewrite framework Vary headers after the App Router
+  // handler returns. Enforce private cache policy at the outer Worker boundary
+  // for every authenticated API response, not just the session endpoint.
+  const headers = new Headers(response.headers)
+  headers.set('Cache-Control', 'private, no-store, max-age=0, must-revalidate')
+  headers.set('CDN-Cache-Control', 'no-store')
+  const vary = (headers.get('Vary') ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+  if (!vary.some((value) => value.toLowerCase() === 'cookie')) vary.push('Cookie')
+  if (request.headers.has('authorization') && !vary.some((value) => value.toLowerCase() === 'authorization')) vary.push('Authorization')
+  headers.set('Vary', vary.join(', '))
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
 const worker = {
-  fetch: handler.fetch,
+  fetch: handleFetch,
   scheduled(event: ScheduledEventLike, env: MudaalaWorkerEnv, ctx: ScheduledContextLike) {
     ctx.waitUntil(runScheduledJobs(event, env))
   },

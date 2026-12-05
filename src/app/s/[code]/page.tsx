@@ -26,6 +26,7 @@ import { ShopProductBrowser, type ShopBrowserProduct } from '@/components/commer
 import { TagTapBeacon } from '@/components/commerce/tag-tap-beacon'
 import { TagSafetyNotice } from '@/components/commerce/tag-safety-notice'
 import { normalizeTagCode } from '@/lib/shop-tags'
+import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,7 +43,7 @@ const loadShop = cache(async (raw: string) => {
   if (!code) return null
 
   return db.businessProfile.findUnique({
-    where: { shopCode: code },
+    where: { shopCode: code, user: { is: publicShopOwnerWhere } },
     include: {
       user: {
         select: {
@@ -83,7 +84,8 @@ function shopPlace(shop: ShopRow): string {
 function shopImage(shop: ShopRow): string | undefined {
   const photo =
     photosOf(shop.user.listings[0]?.photos ?? '[]').find((p) => !p.includes('/uploads/seed/')) ??
-    (shop.photoUrl && !shop.photoUrl.includes('/uploads/seed/') ? shop.photoUrl : undefined)
+    (shop.photoUrl && !shop.photoUrl.includes('/uploads/seed/') ? shop.photoUrl : undefined) ??
+    (shop.coverPhotoUrl && !shop.coverPhotoUrl.includes('/uploads/seed/') ? shop.coverPhotoUrl : undefined)
   return photo ? absolutePhoto(photo) : undefined
 }
 
@@ -188,12 +190,21 @@ export default async function ShopPage({ params, searchParams }: PageProps) {
         {/* Identity - real account facts only, same honesty rules as the
             ad pages: name, real code, real start date, what the seller
             actually filled in. No badges, no ratings. */}
-        <section className="rounded-lg border bg-card p-4 sm:p-5" aria-label="About this shop">
-          <div className="flex items-center gap-3">
-            {shop.photoUrl ? (
-              <img src={shop.photoUrl} alt="" className="size-14 shrink-0 rounded-lg border object-cover" />
+        <section className="overflow-hidden rounded-lg border bg-card" aria-label="About this shop">
+          {shop.coverPhotoUrl ? (
+            <div className="h-32 overflow-hidden bg-secondary sm:h-44">
+              <img src={absolutePhoto(shop.coverPhotoUrl)} alt={`${name} shop cover`} className="size-full object-cover" />
+            </div>
+          ) : null}
+          <div className="flex items-center gap-3 p-4 sm:p-5">
+            {shop.photoUrl || shop.coverPhotoUrl ? (
+              <img
+                src={absolutePhoto(shop.photoUrl || shop.coverPhotoUrl || '')}
+                alt={`${name} shop photo`}
+                className="size-16 shrink-0 rounded-lg border object-cover sm:size-20"
+              />
             ) : (
-              <span className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent text-xl font-semibold text-accent-foreground">
+              <span className="flex size-16 shrink-0 items-center justify-center rounded-lg bg-accent text-xl font-semibold text-accent-foreground sm:size-20">
                 {name.charAt(0).toUpperCase()}
               </span>
             )}
@@ -203,21 +214,24 @@ export default async function ShopPage({ params, searchParams }: PageProps) {
                 Active since {new Date(shop.user.createdAt).toLocaleDateString('en', { month: 'short', year: 'numeric' })}
                 {place ? ` · ${place}` : ''}
               </p>
+              {shop.category ? <p className="mt-1 text-xs text-muted-foreground">{categoryLabel(shop.category)}</p> : null}
             </div>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Shop code{' '}
-            <span className="rounded border bg-secondary px-1.5 py-0.5 text-[13px] font-semibold tracking-widest text-foreground tabular-nums">
-              {shop.shopCode}
-            </span>{' '}
-            Type it into Mudaala search to find this shop again.
-          </p>
-          {shop.description ? <p className="mt-2 text-sm leading-relaxed text-foreground/90">{shop.description}</p> : null}
-          {shop.hours ? (
-            <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Clock className="size-4" aria-hidden /> {shop.hours}
+          <div className="space-y-2 px-4 pb-4 sm:px-5">
+            <p className="text-sm text-muted-foreground">
+              Shop code{' '}
+              <span className="rounded border bg-secondary px-1.5 py-0.5 text-[13px] font-semibold tracking-widest text-foreground tabular-nums">
+                {shop.shopCode}
+              </span>{' '}
+              Type it into Mudaala search to find this shop again.
             </p>
-          ) : null}
+            {shop.description ? <p className="text-sm leading-relaxed text-foreground/90">{shop.description}</p> : null}
+            {shop.hours ? (
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Clock className="size-4" aria-hidden /> {shop.hours}
+              </p>
+            ) : null}
+          </div>
         </section>
 
         {visibleShopCollections.length > 0 ? (

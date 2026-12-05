@@ -101,10 +101,18 @@ async function verifySavedSearch(browser) {
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
     await accountButton.waitFor({ state: 'visible', timeout });
+    // The first-run dialog can briefly race the header during profile hydration.
+    // Wait for the actual Browse search control to be interactable after it closes.
+    const browseSearch = page.getByPlaceholder('Search products, shops or MU-CODE');
+    if (await shopSetupDialog.isVisible().catch(() => false)) {
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
+    await browseSearch.waitFor({ state: 'visible', timeout });
 
     // Give the saved search meaningful filters so Apply is verified as a
     // state-restoring action, not merely a navigation to Browse.
-    await page.getByRole('searchbox', { name: /search/i }).fill(searchTerm);
+    await browseSearch.fill(searchTerm);
     await page.waitForTimeout(500); // matches the UI's 350 ms debounce
 
     const saveButton = page.getByRole('button', { name: /save (this )?search/i });
@@ -249,6 +257,163 @@ async function verifySavedSearch(browser) {
   }
 }
 
+async function verifyAccountDropdown(browser) {
+  const fixture = reusableBrowserAccounts.retailer;
+  if (!fixture) throw new Error('Account dropdown journey requires the disposable retailer account created by the saved-search browser journey.');
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
+  const page = await context.newPage();
+
+  try {
+    const login = await context.request.post(base + '/api/auth/login', {
+      data: { phone: fixture.phone, password: fixture.password },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (login.status() !== 200) {
+      throw new Error('Could not sign in for account-dropdown browser test: HTTP ' + login.status());
+    }
+    await syncSessionCookie(context, login);
+
+    const profileResponsePromise = page.waitForResponse((response) => {
+      return new URL(response.url()).pathname === '/api/profile';
+    }, { timeout });
+    await page.goto(base + '/#/browse', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const profileResponse = await profileResponsePromise;
+    if (!profileResponse.ok()) {
+      throw new Error('Account-dropdown profile request failed: HTTP ' + profileResponse.status());
+    }
+
+    // A newly registered disposable account can receive the first-run shop
+    // setup prompt after its profile query resolves. Dismiss it before opening
+    // the account menu so its modal overlay cannot intercept pointer events.
+    const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    const sessionButton = page.locator('header button').filter({ hasText: fixture.name }).first();
+    await shopSetupDialog.or(sessionButton).first().waitFor({ state: 'visible', timeout });
+    if (await shopSetupDialog.isVisible().catch(() => false)) {
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
+    await sessionButton.waitFor({ state: 'visible', timeout });
+
+    // Desktop and narrow mobile widths exercise the same real Radix dropdown,
+    // including its collision handling against the right edge of the viewport.
+    for (const width of [1365, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await sessionButton.click();
+      const menu = page.getByRole('menu');
+      await menu.waitFor({ state: 'visible', timeout });
+
+      for (const label of [
+        'View personal profile',
+        'My Business',
+        'Messages',
+        'Notifications',
+        'Saved',
+        'Settings',
+        'Help & support',
+        'Sign out',
+      ]) {
+        await menu.getByRole('menuitem').filter({ hasText: label }).first().waitFor({ state: 'visible', timeout });
+      }
+
+      for (const removed of ['My products', 'Partnerships', 'Become an MVP', 'Account & profile', 'Telegram bot']) {
+        if (await menu.getByText(removed, { exact: true }).count()) {
+          throw new Error('Legacy account-dropdown item is still visible: ' + removed);
+        }
+      }
+
+      const bounds = await menu.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+      });
+      if (bounds.left < -1 || bounds.right > width + 1 || bounds.top < -1 || bounds.bottom > 844 + 1) {
+        throw new Error('Account dropdown is clipped or outside the ' + width + 'px viewport: ' + JSON.stringify(bounds));
+      }
+
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden', timeout });
+    }
+
+    // Verify the personal-profile shortcut actually navigates, not merely renders.
+    await sessionButton.click();
+    const menu = page.getByRole('menu');
+    await menu.waitFor({ state: 'visible', timeout });
+    await menu.getByRole('menuitem', { name: 'View personal profile' }).click();
+    await page.waitForFunction(() => window.location.hash === '#/account', null, { timeout });
+
+    console.log(JSON.stringify({
+      accountDropdown: 'pass',
+      viewports: 'desktop 1365px, mobile 390px and narrow mobile 320px',
+      contents: 'all seven destinations plus personal-profile shortcut visible; legacy duplicate items absent',
+      positioning: 'menu remains fully inside each viewport',
+      navigation: 'personal profile shortcut opens the account view',
+    }, null, 2));
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyTelegramMiniAppJourney(browser) {
+  const fixture = reusableBrowserAccounts.retailer;
+  if (!fixture) throw new Error('Telegram Mini App journey requires the disposable retailer account created by the saved-search browser journey.');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+  const page = await context.newPage();
+  const shopName = 'Telegram Mini App Shop ' + Date.now();
+
+  try {
+    await page.goto(base + '/telegram', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('button', { name: /Browse Mudaala without an account/i }).click();
+    await page.waitForFunction(() => window.location.hash === '#/browse', null, { timeout });
+    await page.getByRole('searchbox', { name: /search/i }).waitFor({ state: 'visible', timeout });
+
+    await page.goto(base + '/telegram', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('button', { name: 'Sign in here', exact: true }).click();
+    await page.getByLabel('Ugandan phone number').fill(fixture.phone);
+    await page.getByLabel('Password', { exact: true }).fill(fixture.password);
+    const loginResponsePromise = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/auth/login', { timeout });
+    await page.getByRole('button', { name: 'Sign in and connect Telegram', exact: true }).click();
+    const loginResponse = await loginResponsePromise;
+    if (loginResponse.status() !== 200) throw new Error('Mini App sign-in failed: HTTP ' + loginResponse.status() + ' ' + (await loginResponse.text()).slice(0, 300));
+    const loginPayload = await loginResponse.json();
+    const userId = loginPayload?.user?.id;
+    if (!userId) throw new Error('Mini App sign-in did not return the existing Mudaala account id');
+
+    await page.getByLabel('Shop name').waitFor({ state: 'visible', timeout });
+    await page.getByLabel('Shop name').fill(shopName);
+    await page.locator('select').nth(0).selectOption('textiles-clothing');
+    await page.locator('select').nth(1).selectOption('Kampala');
+    await page.getByPlaceholder('e.g. Ntinda').fill('Ntinda');
+    const profileSavePromise = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === '/api/profile', { timeout });
+    await page.getByRole('button', { name: 'Create my shop', exact: true }).click();
+    const profileSave = await profileSavePromise;
+    if (profileSave.status() !== 200) throw new Error('Telegram Mini App shop creation failed: HTTP ' + profileSave.status() + ' ' + (await profileSave.text()).slice(0, 500));
+    const profilePayload = await profileSave.json();
+    if (profilePayload?.profile?.businessName !== shopName || !/[A-Z]{2}-\d{4}/.test(profilePayload?.profile?.shopCode || '')) {
+      throw new Error('Mini App shop creation did not return the saved shop identity and MU-CODE: ' + JSON.stringify({ businessName: profilePayload?.profile?.businessName, shopCode: profilePayload?.profile?.shopCode }));
+    }
+    await page.getByRole('heading', { name: shopName, exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByText(profilePayload.profile.shopCode, { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('button', { name: 'Browse', exact: true }).waitFor({ state: 'visible', timeout });
+
+    const publicShopResponse = await context.request.get(base + '/api/shops/' + encodeURIComponent(userId), { headers: { origin: base, referer: base + '/' }, timeout });
+    if (!publicShopResponse.ok()) throw new Error('Telegram-created shop is not publicly discoverable: HTTP ' + publicShopResponse.status() + ' ' + (await publicShopResponse.text()).slice(0, 300));
+    const publicShopPayload = await publicShopResponse.json();
+    if (publicShopPayload?.shop?.name !== shopName) throw new Error('Public shop API did not return the newly created Mudaala shop name');
+
+    const viewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+    if (viewport.scrollWidth > viewport.width + 1) throw new Error('Telegram Mini App shop setup/dashboard overflows mobile viewport: ' + JSON.stringify(viewport));
+    console.log(JSON.stringify({
+      telegramMiniApp: 'pass (existing account sign-in, shop creation and dashboard)',
+      guestDiscovery: 'pass (Browse opens without account creation)',
+      canonicalShop: 'pass (existing profile API and MU-CODE)',
+      publicShop: 'pass (new shop resolves through public shop API)',
+      mobile: 'pass (390px viewport, no horizontal overflow)',
+    }, null, 2));
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyListingLifecycle(browser) {
   const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
   const page = await context.newPage();
@@ -291,7 +456,7 @@ async function verifyListingLifecycle(browser) {
       data: {
         businessName: 'Browser Lifecycle Shop',
         photoUrl: null,
-        coverPhotoUrl: null,
+        coverPhotoUrl: base + '/logo.svg',
         category: null,
         description: 'Temporary browser regression fixture for public shop QR rendering.',
         county: null,
@@ -306,6 +471,9 @@ async function verifyListingLifecycle(browser) {
     if (profileSave.status() !== 200) {
       throw new Error('Could not create disposable named shop profile: HTTP ' + profileSave.status());
     }
+    const savedProfilePayload = await profileSave.json();
+    const publicShopCode = savedProfilePayload?.profile?.shopCode;
+    if (!publicShopCode) throw new Error('Listing lifecycle shop did not receive its public MU-CODE');
 
     const sessionResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/me' && response.request().method() === 'GET', { timeout });
     const profileResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/profile' && response.request().method() === 'GET', { timeout });
@@ -413,6 +581,35 @@ async function verifyListingLifecycle(browser) {
     await page.waitForFunction(() => window.location.hash.startsWith('#/listing/'), null, { timeout });
     await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });
 
+    // Verify the canonical public shop-code page, not only the in-app shop API.
+    // This seller intentionally has no profile photo but does have a cover image.
+    const listingRoute = new URL(page.url()).hash;
+    const publicShopResponse = await context.request.get(base + '/s/' + encodeURIComponent(publicShopCode), {
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (!publicShopResponse.ok()) throw new Error('Public MU-CODE shop page failed: HTTP ' + publicShopResponse.status());
+    await page.goto(base + '/s/' + encodeURIComponent(publicShopCode), { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Browser Lifecycle Shop', exact: true }).waitFor({ state: 'visible', timeout });
+    const fallbackAvatar = page.locator('img[alt="Browser Lifecycle Shop shop photo"]');
+    await fallbackAvatar.waitFor({ state: 'visible', timeout });
+    if (!(await fallbackAvatar.evaluate((image) => image.complete && image.naturalWidth > 0))) {
+      throw new Error('Public MU-CODE page did not render the cover image as its profile-photo fallback');
+    }
+    const shopSearch = page.getByRole('searchbox', { name: 'Search this shop' });
+    await shopSearch.fill(title);
+    await page.getByText('1 of 1', { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });
+    await shopSearch.fill('no matching browser product');
+    await page.getByText('No products match that search. Try another word or clear the filters.', { exact: true }).waitFor({ state: 'visible', timeout });
+    const publicMobileViewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+    if (publicMobileViewport.scrollWidth > publicMobileViewport.width + 1) {
+      throw new Error('Public MU-CODE shop page overflows mobile viewport: ' + JSON.stringify(publicMobileViewport));
+    }
+    await page.goto(base + '/' + listingRoute, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });
+
+
     const gallery = page.locator('[aria-roledescription="carousel"]');
     const gallerySection = gallery.locator('xpath=..');
     await gallery.waitFor({ state: 'visible', timeout });
@@ -488,7 +685,7 @@ async function verifyListingLifecycle(browser) {
     // Verify the chosen shop's accessible label matches the card heading and
     // that the QR SVG renders; the pure rotation policy has separate tests.
     await page.goto(base + '/#/browse', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    const featuredShop = page.locator('aside[aria-label="Featured shop from your results"]');
+    const featuredShop = page.locator('aside[aria-label="Featured shops and sponsored promotions"]');
     await featuredShop.waitFor({ state: 'visible', timeout });
     const shopQr = featuredShop.getByRole('img', { name: /^QR code for .+'s shop$/ });
     await shopQr.waitFor({ state: 'visible', timeout });
@@ -573,6 +770,7 @@ async function verifyListingLifecycle(browser) {
     await page.getByText(editedTitle, { exact: true }).waitFor({ state: 'detached', timeout });
 
     console.log(JSON.stringify({
+      publicShopCodePage: 'pass (cover fallback, real product search and mobile layout)',
       listingLifecycle: 'pass',
       create: 'listing published and opened',
       edit: 'updated title persisted',
@@ -604,6 +802,7 @@ async function verifyOpeningHoursSchedule(browser) {
     if (registration.status() !== 201) {
       throw new Error('Could not create disposable opening-hours account: HTTP ' + registration.status());
     }
+    await syncSessionCookie(context, registration);
 
     const profileResponsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -613,13 +812,22 @@ async function verifyOpeningHoursSchedule(browser) {
     const profileResponse = await profileResponsePromise;
     if (!profileResponse.ok()) throw new Error('Opening-hours profile request failed: HTTP ' + profileResponse.status());
 
+    // A freshly registered account has an incomplete shop, so the first-run
+    // setup dialog is expected. Wait for it explicitly: checking visibility
+    // immediately after the API response races React Query hydration, and the
+    // modal can appear later and intercept the opening-hours control.
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    if (await shopSetupDialog.isVisible().catch(() => false)) {
-      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
-    }
+    await shopSetupDialog.waitFor({ state: 'visible', timeout });
+    await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+    await shopSetupDialog.waitFor({ state: 'hidden', timeout });
 
-    await page.getByRole('button', { name: 'Build a weekly schedule', exact: true }).click();
+    // The profile API response can arrive before React Query data has been
+    // hydrated into the form. Wait for the actual hours control (which is
+    // rendered only after hydration) before looking for its schedule action.
+    await page.locator('#bp-hours').waitFor({ state: 'visible', timeout });
+    const scheduleToggle = page.locator('button[aria-controls="bp-weekly-schedule"]');
+    await scheduleToggle.waitFor({ state: 'visible', timeout });
+    await scheduleToggle.click();
     const builder = page.getByRole('group', { name: 'Weekly opening schedule' });
     await builder.waitFor({ state: 'visible', timeout });
     await builder.getByRole('button', { name: 'Daily', exact: true }).click();
@@ -954,13 +1162,33 @@ async function verifyProductCollections(browser) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    // Product collections live inside the same progressive-disclosure
-    // section as analytics; open it before testing the collection workflow.
-    const moreTools = page.getByRole('button', { name: /More business tools/i });
-    await moreTools.waitFor({ state: 'visible', timeout });
-    if (await moreTools.getAttribute('aria-expanded') !== 'true') {
-      await moreTools.click();
+    // Merchant navigation stays direct: four frequent actions remain in
+    // the bottom bar, while the header drawer exposes every other destination.
+    const bottomNavigation = page.getByRole('navigation', { name: 'Business workspace navigation' });
+    await bottomNavigation.waitFor({ state: 'visible', timeout });
+    const bottomActions = await bottomNavigation.getByRole('button').count();
+    if (bottomActions !== 4) throw new Error('Merchant mobile bottom navigation should have exactly four actions; found ' + bottomActions);
+    const alertsButton = page.getByRole('button', { name: /Alerts/ });
+    await alertsButton.waitFor({ state: 'visible', timeout });
+    await alertsButton.click();
+    await bottomNavigation.waitFor({ state: 'visible', timeout });
+    await bottomNavigation.getByRole('button', { name: 'Overview', exact: true }).click();
+    const drawerTrigger = page.getByRole('button', { name: 'Open business navigation' });
+    await drawerTrigger.waitFor({ state: 'visible', timeout });
+    await drawerTrigger.click();
+    const navigationDrawer = page.getByRole('dialog', { name: 'Business navigation' });
+    await navigationDrawer.waitFor({ state: 'visible', timeout });
+    for (const destination of ['Sales & stock', 'Sell Wholesale', 'MVP programme', 'Shop Profile', 'Settings']) {
+      await navigationDrawer.getByRole('button', { name: destination, exact: true }).waitFor({ state: 'visible', timeout });
     }
+    if (await navigationDrawer.getByRole('button', { name: 'More', exact: true }).count()) {
+      throw new Error('Merchant navigation must not contain a More destination');
+    }
+    await navigationDrawer.getByRole('button', { name: 'Products', exact: true }).click();
+    await navigationDrawer.waitFor({ state: 'hidden', timeout });
+    const collectionsDisclosure = page.locator('summary').filter({ hasText: 'Organise products into collections' });
+    await collectionsDisclosure.waitFor({ state: 'visible', timeout });
+    await collectionsDisclosure.click();
     try {
       await page.getByRole('heading', { name: 'Product collections', exact: true }).waitFor({ state: 'visible', timeout });
     } catch (error) {
@@ -970,7 +1198,7 @@ async function verifyProductCollections(browser) {
         bodyText: document.body.innerText.slice(0, 2500),
         dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((element) => (element.textContent || '').trim().slice(0, 250)),
       }));
-      throw new Error('My Business collection dashboard did not render: ' + JSON.stringify(diagnostic) + '; original: ' + String(error));
+      throw new Error('Products collection manager did not render: ' + JSON.stringify(diagnostic) + '; original: ' + String(error));
     }
 
     const collectionTitle = 'Browser collection ' + Date.now();
@@ -1227,17 +1455,17 @@ async function verifyWholesalePartnerships(browser) {
       throw new Error('Supplier directory returned the wrong business name. Expected "' + supplierName + '", received "' + (directorySupplier.supplier?.name ?? 'null') + '".');
     }
 
-    // The supplier sees and manages the programme in the existing Partnerships workspace.
+    // The supplier sees and manages the programme in the Sell Wholesale workspace.
     await supplierPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
     // Supplier-only profiles must not be prompted to build a consumer shop.
     const supplierSetupDialog = supplierPage.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    await supplierPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    await supplierPage.getByRole('heading', { name: 'Sell Wholesale', exact: true }).waitFor({ state: 'visible', timeout });
     if (await supplierSetupDialog.isVisible().catch(() => false)) {
       throw new Error('Supplier-only account was shown the retail shop setup prompt');
     }
     await supplierPage.getByRole('heading', { name: 'Supply to retailers', exact: true }).waitFor({ state: 'visible', timeout });
     const supplierProgrammeTitle = await supplierPage.locator('#wholesale-title').inputValue();
-    if (supplierProgrammeTitle !== programmeTitle) throw new Error('Supplier programme title did not load in the Partnerships editor');
+    if (supplierProgrammeTitle !== programmeTitle) throw new Error('Supplier programme title did not load in the Sell Wholesale editor');
 
     // A retailer discovers the supplier's published offer and applies through the public UI.
     await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -1247,7 +1475,7 @@ async function verifyWholesalePartnerships(browser) {
       await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await retailerSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    await retailerPage.getByRole('heading', { name: 'Partnerships', exact: true }).waitFor({ state: 'visible', timeout });
+    await retailerPage.getByRole('heading', { name: 'Sell Wholesale', exact: true }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('button', { name: 'Find Suppliers', exact: true }).click();
     await retailerPage.getByRole('textbox', { name: 'Search suppliers by business, product or area' }).fill(listingTitle);
     const supplierCard = retailerPage.locator('article').filter({ hasText: programmeTitle });
@@ -1368,6 +1596,8 @@ async function verifyWholesalePartnerships(browser) {
   const browser = await chromium.launch({ headless: true });
   try {
     await verifySavedSearch(browser);
+    await verifyAccountDropdown(browser);
+    await verifyTelegramMiniAppJourney(browser);
     await verifyListingLifecycle(browser);
     await verifyOpeningHoursSchedule(browser);
     await verifyMobileCart(browser);

@@ -2,6 +2,7 @@ import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { touchWholesaleConversation } from '@/lib/wholesale-conversations'
+import { restoreWholesaleInboxForApplicationIncoming } from '@/lib/conversation-inbox-state'
 import { retailerApplicationDecisionSchema, WHOLESALE_TERMS_VERSION } from '@/lib/wholesale-partnerships'
 
 type Context = { params: Promise<{ id: string }> }
@@ -110,7 +111,7 @@ export async function PATCH(request: Request, context: Context) {
       }
 
       await tx.retailerApplication.update({
-        where: { id: application.id },
+        where: { id: application.id, programme: { is: { wholesalerId: wholesaler.id } } },
         data: {
           status,
           informationRequest: data.action === 'REQUEST_INFORMATION' ? data.message : null,
@@ -129,7 +130,8 @@ export async function PATCH(request: Request, context: Context) {
         },
         select: { createdAt: true },
       })
-      await touchWholesaleConversation(tx, application.id, publicEvent.createdAt)
+      await touchWholesaleConversation(tx, application.id, publicEvent.createdAt, wholesaler.id)
+      await restoreWholesaleInboxForApplicationIncoming(tx, application.id, application.retailerId, publicEvent.createdAt)
       if ('internalNote' in data && data.internalNote?.trim()) {
         await tx.retailerApplicationEvent.create({
           data: {

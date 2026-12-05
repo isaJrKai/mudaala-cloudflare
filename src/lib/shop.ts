@@ -5,6 +5,8 @@
 // actually filled in, and the badge says exactly that.
 
 import { db } from '@/lib/db'
+import { mediaPublishingEnabled, mediaTestingModeEnabled, isMediaTestAdmin } from '@/lib/merchant-media'
+import { getSessionUser } from '@/lib/auth'
 import type { BusinessProfile } from '@prisma/client'
 import { SHOP_OWNER_INCLUDE, serializeListing } from '@/lib/listings'
 import { activeListingExpiryFilter } from '@/lib/listing-visibility'
@@ -48,6 +50,7 @@ export interface ShopShowroomItem {
 }
 
 interface ShopPageData {
+  media: { id: string; kind: string; canonicalUrl: string | null; caption: string | null; durationSeconds: number | null; visibility: string; createdAt: string }[]
   showroomItems: ShopShowroomItem[]
   standaloneShowrooms: { slug: string; title: string; headline: string | null; coverPhotoUrl: string | null }[]
   shop: {
@@ -139,6 +142,7 @@ export async function lookupShopByCode(raw: string): Promise<ShopLookupResult | 
     select: {
       businessName: true,
       photoUrl: true,
+      coverPhotoUrl: true,
       area: true,
       county: true,
       shopCode: true,
@@ -149,7 +153,7 @@ export async function lookupShopByCode(raw: string): Promise<ShopLookupResult | 
   return {
     id: row.user.id,
     name: row.businessName?.trim() || row.user.name,
-    photoUrl: row.photoUrl ?? null,
+    photoUrl: row.photoUrl ?? row.coverPhotoUrl ?? null,
     area: row.area ?? null,
     county: row.county ?? null,
     country: row.user.country ?? 'UG',
@@ -176,9 +180,16 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
   })
   if (!user || user.suspendedAt || (user.profile && (user.profile.moderationStatus !== 'ACTIVE' || !user.profile.retailStorefrontEnabled))) return null
 
+  let currentUser: Awaited<ReturnType<typeof getSessionUser>> = null
+  if (mediaTestingModeEnabled()) {
+    try { currentUser = await getSessionUser() } catch { currentUser = null }
+  }
+  const canViewPrivateTestMedia = Boolean(currentUser && isMediaTestAdmin(currentUser.id, isAdminUser(currentUser)))
+  const canLoadMedia = mediaTestingModeEnabled() ? canViewPrivateTestMedia : mediaPublishingEnabled()
+
   const now = new Date()
   const activeListingsWhere = { userId, status: 'ACTIVE' as const, ...activeListingExpiryFilter(now) }
-  const [listings, activeCount, showroomItems, standaloneShowrooms] = await Promise.all([
+  const [listings, activeCount, showroomItems, standaloneShowrooms, media] = await Promise.all([
     db.listing.findMany({
       where: activeListingsWhere,
       orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
@@ -209,6 +220,12 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
       take: 6,
       select: { slug: true, title: true, headline: true, coverPhotoUrl: true },
     }),
+    canLoadMedia ? db.merchantMedia.findMany({
+      where: { ownerId: userId, scope: 'SHOP', status: 'PUBLISHED', moderationStatus: 'APPROVED' },
+      orderBy: { publishedAt: 'desc' },
+      take: 12,
+      select: { id: true, kind: true, canonicalUrl: true, caption: true, durationSeconds: true, visibility: true, createdAt: true },
+    }) : Promise.resolve([]),
   ])
 
   const profile = user.profile
@@ -216,6 +233,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
   const country = user.country ?? 'UG'
 
   return {
+    media: media.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
     standaloneShowrooms,
     showroomItems: showroomItems.map((item) => ({
       ...item,

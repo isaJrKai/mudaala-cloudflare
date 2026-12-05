@@ -48,11 +48,23 @@ jobs:
       - name: Set up Bun for content-policy tests
         uses: oven-sh/setup-bun@v2
 
+      - name: Test API error logging redaction
+        run: npm run test:api-error-logging
+
+      - name: Test tenant query cache isolation
+        run: npm run test:tenant-isolation
+
+      - name: Test provider-neutral merchant intelligence contracts
+        run: npm run test:telegram-intelligence
+
       - name: Test Telegram merchant knowledge base
         run: npm run test:merchant-kb
 
       - name: Test marketplace content policy
         run: npm run test:content-policy
+
+      - name: Test WhatsApp webhook security helpers
+        run: npm run test:whatsapp
 
       - name: Test standalone showroom template catalogue
         run: npm run test:showroom-templates
@@ -66,13 +78,20 @@ jobs:
       - name: Test commerce taxonomy and discovery ranking
         run: npm run test:commerce-discovery
 
+      - name: Test notification lifecycle, delivery policy and deep links
+        run: npm run test:notifications
+
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
+
       - name: Test upload image metadata sanitization
         run: npm run test:image-metadata
 
       - name: Test wholesale programme and retailer requirement rules
         run: bun test src/lib/wholesale-partnerships.test.mjs
+
+      - name: Test merchant media entitlement, MIME and Stream webhook policy
+        run: npm run test:merchant-media
 
       - name: Test public listing continues when expiry sweep fails
         run: npm run test:public-listing-expiry
@@ -145,6 +164,7 @@ jobs:
           no_cookie_status="000"
           for attempt in $(seq 1 60); do
             no_cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 \
+              --dump-header /tmp/mudaala-cookie-no-cookie.headers \
               --output /tmp/mudaala-cookie-no-cookie.json --write-out '%{http_code}' \
               http://127.0.0.1:8791/api/auth/me || true)"
             if [ "$no_cookie_status" != "000" ]; then ready=1; break; fi
@@ -156,7 +176,27 @@ jobs:
             exit 1
           fi
           grep -q '"user":null' /tmp/mudaala-cookie-no-cookie.json
+          assert_auth_cache_headers() {
+            local header_file="$1"
+            if ! grep -Eiq '^cache-control:.*no-store' "$header_file"; then
+              echo "Auth response is missing Cache-Control: no-store"
+              cat "$header_file"
+              exit 1
+            fi
+            if ! grep -Eiq '^vary:.*cookie' "$header_file"; then
+              echo "Auth response Vary header is missing Cookie"
+              cat "$header_file"
+              exit 1
+            fi
+            if ! grep -Eiq '^cdn-cache-control:.*no-store' "$header_file"; then
+              echo "Auth response is missing CDN-Cache-Control: no-store"
+              cat "$header_file"
+              exit 1
+            fi
+          }
+          assert_auth_cache_headers /tmp/mudaala-cookie-no-cookie.headers
           cookie_status="$(curl --silent --show-error --connect-timeout 2 --max-time 15 \
+            --dump-header /tmp/mudaala-cookie-with-cookie.headers \
             --output /tmp/mudaala-cookie-with-cookie.json --write-out '%{http_code}' \
             --header 'Cookie: mudaala_session=not-a-real-session' \
             http://127.0.0.1:8791/api/auth/me || true)"
@@ -167,6 +207,7 @@ jobs:
             exit 1
           fi
           grep -q '"user":null' /tmp/mudaala-cookie-with-cookie.json
+          assert_auth_cache_headers /tmp/mudaala-cookie-with-cookie.headers
           if grep -Eq "Cannot read properties of undefined.*parse|cookieParser" /tmp/mudaala-cookie-worker.log; then
             echo "Cookie parser regression detected in Worker log"
             cat /tmp/mudaala-cookie-worker.log
@@ -1000,6 +1041,73 @@ jobs:
           print("SQLite showroom migration passed: owner foreign key, title/description, availability and indexes.")
           PY
 
+      - name: Apply and verify enquiry inbox state migration in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          # db:push has already applied the Prisma schema; remove only these new
+          # objects so CI proves the committed additive migration itself.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mudaala_runtime') THEN
+              CREATE ROLE mudaala_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+            END IF;
+          END
+          $roles$;
+          DROP TABLE IF EXISTS public."EnquiryInboxState", public."WholesaleConversationInboxState" CASCADE;
+          ALTER TABLE public."EnquiryMessage" DROP COLUMN IF EXISTS "clientMessageId";
+          ALTER TABLE public."WholesaleConversation" DROP COLUMN IF EXISTS "lastActivityActorUserId";
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261127170000_enquiry_inbox_management/migration.sql
+
+          rls_tables="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('EnquiryInboxState','WholesaleConversationInboxState') AND c.relrowsecurity")"
+          state_policies="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('EnquiryInboxState','WholesaleConversationInboxState') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")"
+          runtime_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EnquiryInboxState','WholesaleConversationInboxState') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")"
+          direct_api_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('EnquiryInboxState','WholesaleConversationInboxState') AND grantee IN ('anon','authenticated')")"
+          client_key_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")"
+          wholesale_author_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='WholesaleConversation' AND column_name='lastActivityActorUserId'")"
+          if [ "$rls_tables" != "2" ] || [ "$state_policies" != "4" ] || [ "$runtime_grants" != "8" ] || [ "$direct_api_grants" != "0" ] || [ "$client_key_index" != "1" ] || [ "$wholesale_author_column" != "1" ]; then
+            echo "Enquiry inbox migration failed: rls=$rls_tables policies=$state_policies runtime_grants=$runtime_grants direct_api_grants=$direct_api_grants client_key_index=$client_key_index wholesale_author_column=$wholesale_author_column"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE mudaala_runtime;
+          SELECT count(*) FROM public."EnquiryInboxState";
+          SELECT count(*) FROM public."WholesaleConversationInboxState";
+          RESET ROLE;
+          SQL
+          echo "Enquiry inbox migration passed: participant state tables, idempotency index, RLS and restricted-role grants verified."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
+      - name: Apply and verify multi-product enquiry snapshot migration in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          # db:push has already created the current Prisma shape. Remove only
+          # this feature's column so CI proves the committed additive migration.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public."EnquiryMessage"
+            DROP CONSTRAINT IF EXISTS "EnquiryMessage_basketSnapshot_array_check";
+          ALTER TABLE public."EnquiryMessage"
+            DROP COLUMN IF EXISTS "basketSnapshot";
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261204230000_enquiry_basket_message_snapshots/migration.sql
+
+          column_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='basketSnapshot' AND data_type='jsonb'")"
+          constraint_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conrelid=(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace) AND conname='EnquiryMessage_basketSnapshot_array_check' AND contype='c'")"
+          rls_enabled="$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity FROM pg_class WHERE oid=(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace)")"
+          runtime_access="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime',(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace),'SELECT,INSERT,UPDATE,DELETE')")"
+          direct_api_access="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('anon',(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace),'SELECT') OR has_table_privilege('authenticated',(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace),'SELECT')")"
+          if [ "$column_count" != "1" ] || [ "$constraint_count" != "1" ] || [ "$rls_enabled" != "t" ] || [ "$runtime_access" != "t" ] || [ "$direct_api_access" != "f" ]; then
+            echo "Basket snapshot migration failed: column=$column_count constraint=$constraint_count rls=$rls_enabled runtime_access=$runtime_access direct_api_access=$direct_api_access"
+            exit 1
+          fi
+          echo "Basket snapshot migration passed: JSONB snapshot, bounded-array constraint and existing participant-table security preserved."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Seed development fixtures into disposable PostgreSQL
         run: npx tsx scripts/seed.ts
         env:
@@ -1266,6 +1374,15 @@ jobs:
         env:
           APP_URL: http://localhost:3000
 
+      - name: Verify notification buttons end to end in a mobile browser
+        run: npm run test:notification-buttons-browser
+        env:
+          APP_URL: http://localhost:3000
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
+      - name: Validate dependency-free service worker syntax
+        run: node --check public/sw.js
 
       - name: Check Browse for horizontal overflow on mobile viewports
         run: node scripts/test-mobile-viewport.cjs

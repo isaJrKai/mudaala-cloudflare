@@ -183,7 +183,7 @@ export default async function AdPage({ params }: Params) {
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const priceLabel = priceLabelOf(listing)
   const shopDisplayName = owner.profile?.businessName?.trim() || owner.name
-  const shopPhoto = owner.profile?.photoUrl ?? null
+  const shopPhoto = owner.profile?.photoUrl ?? owner.profile?.coverPhotoUrl ?? null
   const activeSince = owner.profile?.createdAt ?? owner.createdAt
   const directionsUrl = mapsSearchUrl({ area: listing.area, county: listing.county, country: countryDef(listing.country ?? 'UG').name })
   const market = await marketContext(listing)

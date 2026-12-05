@@ -219,8 +219,13 @@ async function run() {
 
   const wholesalerInbox = await requestJson('/api/conversations?limit=40', {}, wholesaler.token)
   assertStatus(wholesalerInbox.status, 200, 'wholesaler can view their unified Conversations inbox')
-  const wholesalerThread = wholesalerInbox.body.conversations.find((item: { id: string; kind: string }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
+  const wholesalerThread = wholesalerInbox.body.conversations.find((item: { id: string; kind: string; isUnread: boolean }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
   assert.ok(wholesalerThread, 'wholesaler sees an application under their own programme')
+  assert.equal(wholesalerThread.isUnread, true, 'new retailer application appears unread for the wholesaler')
+  const newApplicationUnread = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(newApplicationUnread.body.conversations.some((item: { id: string }) => item.id === applicationId), 'application submission is included in the supplier unread inbox')
+  const initialNeedsReply = await requestJson('/api/conversations?limit=40&filter=needs_reply', {}, wholesaler.token)
+  assert.ok(initialNeedsReply.body.conversations.some((item: { id: string }) => item.id === applicationId), 'a newly submitted retailer application appears in the wholesaler Needs reply filter')
   assert.equal(wholesalerThread.contextRole, 'WHOLESALER', 'wholesaler is identified as the supplier side')
   assert.equal(wholesalerThread.shopName, 'Wholesale test retailer shop ' + suffix, 'wholesaler sees the applying retailer business identity')
   const outsiderInbox = await requestJson('/api/conversations?limit=40', {}, outsider.token)
@@ -241,6 +246,80 @@ async function run() {
     method: 'POST', body: JSON.stringify(firstWholesaleMessage),
   }, retailer.token)
   assertStatus(firstMessage.status, 201, 'retailer can send a private application message')
+
+  const wholesalerUnread = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assertStatus(wholesalerUnread.status, 200, 'wholesaler can filter their own unread conversations')
+  const unreadAfterRetailerMessage = wholesalerUnread.body.conversations.find((item: { id: string; kind: string }) => item.id === applicationId && item.kind === 'WHOLESALE_APPLICATION')
+  assert.ok(unreadAfterRetailerMessage?.isUnread, 'an incoming retailer message marks only the wholesaler inbox unread')
+  const needsReply = await requestJson('/api/conversations?limit=40&filter=needs_reply', {}, wholesaler.token)
+  assertStatus(needsReply.status, 200, 'merchant can filter conversations that need a reply')
+  assert.ok(needsReply.body.conversations.some((item: { id: string }) => item.id === applicationId), 'a latest retailer message appears in Needs reply')
+
+  const outsiderInboxAction = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'WHOLESALE_APPLICATION', id: applicationId, action: 'DELETE_FROM_INBOX' }),
+  }, outsider.token)
+  assertStatus(outsiderInboxAction.status, 404, 'unrelated user cannot archive or delete another participant thread')
+
+  const markRead = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'WHOLESALE_APPLICATION', id: applicationId, action: 'MARK_READ' }),
+  }, wholesaler.token)
+  assertStatus(markRead.status, 200, 'participant can mark their own wholesale thread read')
+  const unreadAfterRead = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assertStatus(unreadAfterRead.status, 200, 'unread inbox remains available after marking read')
+  assert.equal(unreadAfterRead.body.conversations.some((item: { id: string }) => item.id === applicationId), false, 'mark read clears only the caller unread marker')
+
+  const markUnread = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'WHOLESALE_APPLICATION', id: applicationId, action: 'MARK_UNREAD' }),
+  }, wholesaler.token)
+  assertStatus(markUnread.status, 200, 'participant can mark their own wholesale thread unread')
+  const unreadAfterManual = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(unreadAfterManual.body.conversations.some((item: { id: string; isUnread: boolean }) => item.id === applicationId && item.isUnread), 'manual unread state is private to the wholesaler')
+
+  const archive = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'WHOLESALE_APPLICATION', id: applicationId, action: 'ARCHIVE' }),
+  }, wholesaler.token)
+  assertStatus(archive.status, 200, 'participant can archive their own wholesale thread')
+  const archivedInbox = await requestJson('/api/conversations?limit=40&filter=archived', {}, wholesaler.token)
+  assertStatus(archivedInbox.status, 200, 'archived filter returns participant-owned archived threads')
+  assert.ok(archivedInbox.body.conversations.some((item: { id: string; isArchived: boolean }) => item.id === applicationId && item.isArchived), 'archived state is returned to its owner')
+  const hiddenFromWholesaler = await requestJson('/api/conversations?limit=40', {}, wholesaler.token)
+  assert.equal(hiddenFromWholesaler.body.conversations.some((item: { id: string }) => item.id === applicationId), false, 'archived thread is hidden from the default inbox')
+  const stillVisibleToRetailer = await requestJson('/api/conversations?limit=40', {}, retailer.token)
+  assert.ok(stillVisibleToRetailer.body.conversations.some((item: { id: string }) => item.id === applicationId), 'archiving by the wholesaler never hides the retailer copy')
+
+  const retailerIncomingAfterArchive = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'Following up on the collection arrangement.', clientMessageId: randomUUID() }),
+  }, retailer.token)
+  assertStatus(retailerIncomingAfterArchive.status, 201, 'retailer can send a new message after the wholesaler archives')
+  const restoredAfterArchive = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(restoredAfterArchive.body.conversations.some((item: { id: string; isUnread: boolean; isArchived: boolean }) =>
+    item.id === applicationId && item.isUnread && !item.isArchived), 'new incoming message restores an archived thread and marks it unread')
+  const archivedAfterIncoming = await requestJson('/api/conversations?limit=40&filter=archived', {}, wholesaler.token)
+  assert.equal(archivedAfterIncoming.body.conversations.some((item: { id: string }) => item.id === applicationId), false, 'incoming message removes thread from archived view')
+
+  const deleteForMe = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'WHOLESALE_APPLICATION', id: applicationId, action: 'DELETE_FROM_INBOX' }),
+  }, wholesaler.token)
+  assertStatus(deleteForMe.status, 200, 'participant can hide a thread from their own inbox')
+  const deletedHidden = await requestJson('/api/conversations?limit=40', {}, wholesaler.token)
+  assert.equal(deletedHidden.body.conversations.some((item: { id: string }) => item.id === applicationId), false, 'delete from my inbox hides only the caller copy')
+  const otherCopyAfterDelete = await requestJson('/api/conversations?limit=40', {}, retailer.token)
+  assert.ok(otherCopyAfterDelete.body.conversations.some((item: { id: string }) => item.id === applicationId), 'delete from my inbox does not delete the other participant copy')
+  const retailerIncomingAfterDelete = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'One more detail for the collection plan.', clientMessageId: randomUUID() }),
+  }, retailer.token)
+  assertStatus(retailerIncomingAfterDelete.status, 201, 'retailer can send an incoming message after the wholesaler hides the thread')
+  const restoredAfterDelete = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(restoredAfterDelete.body.conversations.some((item: { id: string; isUnread: boolean }) => item.id === applicationId && item.isUnread), 'new incoming message restores a deleted-for-me thread as unread')
+  const retailerStateStayedPrivate = await requestJson('/api/conversations?limit=40&filter=all', {}, retailer.token)
+  assert.ok(retailerStateStayedPrivate.body.conversations.some((item: { id: string }) => item.id === applicationId), 'wholesaler archive/delete state never affects retailer visibility')
   const retriedMessage = await requestJson('/api/conversations/wholesale/' + encodeURIComponent(applicationId) + '/messages', {
     method: 'POST', body: JSON.stringify(firstWholesaleMessage),
   }, retailer.token)
@@ -262,6 +341,108 @@ async function run() {
     method: 'POST', body: JSON.stringify({ message: 'Unauthorised message', clientMessageId: randomUUID() }),
   }, outsider.token)
   assertStatus(outsiderSend.status, 404, 'unrelated user cannot send to the application thread')
+
+  // Product enquiries use their own participant-local state and message
+  // idempotency key; verify this does not collide with wholesale thread IDs.
+  const productEnquiry = await db.enquiry.create({
+    data: {
+      listingId: listing.id,
+      merchantId: wholesaler.id,
+      shopperId: retailer.id,
+      contactChannel: 'WEB',
+    },
+    select: { id: true },
+  })
+  const productMessageKey = randomUUID()
+  const productMessageBody = {
+    message: 'Is the cooking oil available for collection this afternoon?',
+    clientMessageId: productMessageKey,
+  }
+  const productMessage = await requestJson('/api/enquiries/' + encodeURIComponent(productEnquiry.id) + '/messages', {
+    method: 'POST', body: JSON.stringify(productMessageBody),
+  }, retailer.token)
+  assertStatus(productMessage.status, 201, 'shopper can send a message on a product enquiry')
+  assert.equal(productMessage.body.message.deliveryStatus, 'SENT', 'WEB message is recorded as saved on Mudaala, not Telegram pending')
+  const productRetry = await requestJson('/api/enquiries/' + encodeURIComponent(productEnquiry.id) + '/messages', {
+    method: 'POST', body: JSON.stringify(productMessageBody),
+  }, retailer.token)
+  assertStatus(productRetry.status, 200, 'product message retries are idempotent')
+  assert.equal(productRetry.body.message.id, productMessage.body.message.id, 'product retry returns the same message row')
+  const productConflictingRetry = await requestJson('/api/enquiries/' + encodeURIComponent(productEnquiry.id) + '/messages', {
+    method: 'POST', body: JSON.stringify({ ...productMessageBody, message: 'Different product message body.' }),
+  }, retailer.token)
+  assertStatus(productConflictingRetry.status, 409, 'product message idempotency key cannot be reused for different content')
+
+  const merchantProductUnread = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(merchantProductUnread.body.conversations.some((item: { id: string; kind: string; isUnread: boolean }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY' && item.isUnread), 'incoming product enquiry marks the merchant copy unread')
+  const shopperProductUnread = await requestJson('/api/conversations?limit=40&filter=unread', {}, retailer.token)
+  assert.equal(shopperProductUnread.body.conversations.some((item: { id: string; kind: string }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY'), false, 'the sender does not receive an unread marker for their own message')
+  const merchantNeedsReply = await requestJson('/api/conversations?limit=40&filter=needs_reply', {}, wholesaler.token)
+  assert.ok(merchantNeedsReply.body.conversations.some((item: { id: string; kind: string }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY'), 'product enquiry with a latest shopper message appears in Needs reply')
+  const productSearch = await requestJson('/api/conversations?limit=40&q=' + encodeURIComponent('cooking oil'), {}, wholesaler.token)
+  assert.ok(productSearch.body.conversations.some((item: { id: string; kind: string }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY'), 'conversation search matches product listing context')
+
+  const productRead = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'PRODUCT_ENQUIRY', id: productEnquiry.id, action: 'MARK_READ' }),
+  }, wholesaler.token)
+  assertStatus(productRead.status, 200, 'merchant can mark their product enquiry read')
+  const merchantUnreadAfterProductRead = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.equal(merchantUnreadAfterProductRead.body.conversations.some((item: { id: string; kind: string }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY'), false, 'product enquiry mark-read clears the merchant unread marker')
+  const productArchive = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'PRODUCT_ENQUIRY', id: productEnquiry.id, action: 'ARCHIVE' }),
+  }, wholesaler.token)
+  assertStatus(productArchive.status, 200, 'merchant can archive their product enquiry')
+  const merchantProductArchived = await requestJson('/api/conversations?limit=40&filter=archived', {}, wholesaler.token)
+  assert.ok(merchantProductArchived.body.conversations.some((item: { id: string; kind: string; isArchived: boolean }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY' && item.isArchived), 'product archive is visible in the merchant archived view')
+  const shopperAfterProductArchive = await requestJson('/api/conversations?limit=40', {}, retailer.token)
+  assert.ok(shopperAfterProductArchive.body.conversations.some((item: { id: string; kind: string }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY'), 'merchant product archive does not hide the shopper copy')
+
+  const incomingAfterProductArchive = await requestJson('/api/enquiries/' + encodeURIComponent(productEnquiry.id) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'Yes, the oil is available for collection.', clientMessageId: randomUUID() }),
+  }, retailer.token)
+  assertStatus(incomingAfterProductArchive.status, 201, 'shopper can send a follow-up after merchant archive')
+  const productRestoredUnread = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(productRestoredUnread.body.conversations.some((item: { id: string; kind: string; isUnread: boolean; isArchived: boolean }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY' && item.isUnread && !item.isArchived), 'incoming product message restores archived state and marks merchant copy unread')
+
+  const productDelete = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'PRODUCT_ENQUIRY', id: productEnquiry.id, action: 'DELETE_FROM_INBOX' }),
+  }, wholesaler.token)
+  assertStatus(productDelete.status, 200, 'merchant can hide product enquiry from their own inbox')
+  const productHiddenForMerchant = await requestJson('/api/conversations?limit=40', {}, wholesaler.token)
+  assert.equal(productHiddenForMerchant.body.conversations.some((item: { id: string; kind: string }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY'), false, 'delete-for-me hides the product enquiry only for the merchant')
+  const productVisibleForShopper = await requestJson('/api/conversations?limit=40', {}, retailer.token)
+  assert.ok(productVisibleForShopper.body.conversations.some((item: { id: string; kind: string }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY'), 'delete-for-me preserves the shopper product enquiry')
+  const incomingAfterProductDelete = await requestJson('/api/enquiries/' + encodeURIComponent(productEnquiry.id) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'I can arrive at 3 PM.', clientMessageId: randomUUID() }),
+  }, retailer.token)
+  assertStatus(incomingAfterProductDelete.status, 201, 'shopper can send a new message after merchant delete-for-me')
+  const productReappears = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(productReappears.body.conversations.some((item: { id: string; kind: string; isUnread: boolean }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY' && item.isUnread), 'new product message restores delete-for-me state as unread')
+
+  const merchantProductReply = await requestJson('/api/enquiries/' + encodeURIComponent(productEnquiry.id) + '/messages', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'We can have it ready at 3 PM.', clientMessageId: randomUUID() }),
+  }, wholesaler.token)
+  assertStatus(merchantProductReply.status, 201, 'merchant can reply to the product enquiry')
+  const needsReplyAfterMerchantReply = await requestJson('/api/conversations?limit=40&filter=needs_reply', {}, wholesaler.token)
+  assert.equal(needsReplyAfterMerchantReply.body.conversations.some((item: { id: string; kind: string }) =>
+    item.id === productEnquiry.id && item.kind === 'PRODUCT_ENQUIRY'), false, 'merchant reply clears the product enquiry Needs reply filter')
 
   const duplicate = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id) + '/applications', {
     method: 'POST',
@@ -299,6 +480,8 @@ async function run() {
   const threadTextAfterDecision = JSON.stringify(threadAfterDecision.body)
   assert.equal(threadTextAfterDecision.includes('PRIVATE INTERNAL REVIEW NOTE'), false, 'internal reviewer notes never enter the retailer conversation')
   assert.ok(threadAfterDecision.body.messages.some((item: { senderType: string; body: string }) => item.senderType === 'SYSTEM' && item.body.includes('approved with conditions')), 'public supplier decisions are visible in the conversation timeline')
+  const retailerUnreadAfterDecision = await requestJson('/api/conversations?limit=40&filter=unread', {}, retailer.token)
+  assert.ok(retailerUnreadAfterDecision.body.conversations.some((item: { id: string }) => item.id === applicationId), 'public supplier decisions mark the retailer inbox unread')
 
   const retailerHome = await requestJson('/api/my/retailer-applications', {}, retailer.token)
   assertStatus(retailerHome.status, 200, 'retailer can view their own application status')
@@ -339,6 +522,8 @@ async function run() {
   assertStatus(acceptance.status, 200, 'retailer explicitly accepts the proposed wholesale terms')
   assert.equal(acceptance.body.partnership.status, 'CONDITIONAL', 'accepted conditional offer activates only its approved product scope')
   assert.ok(acceptance.body.partnership.acceptedTermsAt, 'retailer acceptance timestamp is recorded')
+  const wholesalerUnreadAfterAcceptance = await requestJson('/api/conversations?limit=40&filter=unread', {}, wholesaler.token)
+  assert.ok(wholesalerUnreadAfterAcceptance.body.conversations.some((item: { id: string }) => item.id === applicationId), 'retailer terms acceptance marks the supplier inbox unread')
 
   const duplicateAfterApproval = await requestJson('/api/wholesale-programmes/' + encodeURIComponent(programme.id) + '/applications', {
     method: 'POST',

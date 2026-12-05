@@ -7,6 +7,16 @@ import type { ListingType, ListingStatus } from './constants'
 // where cookie behavior requires it. Production should remain cookie-only; the
 // server response capability header clears any old localStorage token.
 const SESSION_TOKEN_KEY = 'mudaala_session_token'
+const SESSION_CHANGE_KEY = 'mudaala_session_changed'
+
+/** Notify other open tabs that the browser's authenticated identity changed. */
+export function notifySessionChanged(userId: string | null): void {
+  try {
+    localStorage.setItem(SESSION_CHANGE_KEY, JSON.stringify({ userId, changedAt: Date.now() }))
+  } catch {
+    // The current tab still clears its own query cache; storage may be unavailable.
+  }
+}
 
 export function storeSessionToken(token: string): void {
   try {
@@ -165,6 +175,7 @@ export interface ListingShopOwner {
   profile: {
     businessName: string
     photoUrl: string | null
+    coverPhotoUrl?: string | null
     category: string | null
     area: string | null
     county: string | null
@@ -313,8 +324,19 @@ export interface ShopListingPagination {
   total: number
 }
 
+export interface ShopMediaItemT {
+  id: string
+  kind: 'IMAGE' | 'VIDEO'
+  canonicalUrl: string | null
+  caption: string | null
+  durationSeconds: number | null
+  visibility: 'SHOP_ONLY' | 'DISCOVERY'
+  createdAt: string
+}
+
 export interface ShopPage {
   shop: ShopInfo
+  media: ShopMediaItemT[]
   listings: Listing[]
   listingPagination: ShopListingPagination
   showroomItems: ShopShowroomItemT[]

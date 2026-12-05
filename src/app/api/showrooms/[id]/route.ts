@@ -69,7 +69,7 @@ export async function PATCH(request: Request, { params }: Params) {
     }
 
     const updated = await db.shopShowroom.update({
-      where: { id: current.id },
+      where: { id: current.id, userId: user.id },
       data: {
         ...(data.templateId !== undefined ? { templateId: data.templateId, templateVersion: 1 } : {}),
         ...(data.title !== undefined ? { title: data.title } : {}),

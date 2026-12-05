@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, Package, MessageSquare, Handshake, LifeBuoy, Megaphone } from 'lucide-react'
+import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, MessageSquare, LifeBuoy } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession, useSignOut } from '@/hooks/use-session'
@@ -23,12 +23,14 @@ import { copy } from '@/lib/copy'
 import { apiGet, type NotificationT } from '@/lib/client'
 import { BasketGlyph } from './basket-icon'
 import { useBellShake } from '@/hooks/use-bell-shake'
+import { MerchantNavigationDrawer } from './merchant-workspace-navigation'
 
 export function AppHeader() {
   const { view, navigate, setAuthOpen } = useAppStore()
   const { user, isLoading: sessionLoading } = useSession()
   const signOut = useSignOut()
   const { toast } = useToast()
+  const merchantWorkspace = isMerchantWorkspaceView(view.name, view.id)
 
   // The top bar belongs to the marketplace on every screen. The merchant
   // workspace adds a focused navigation rail below this shared header.
@@ -130,13 +132,14 @@ export function AppHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
+        {user && merchantWorkspace ? <MerchantNavigationDrawer /> : null}
         <button type="button" onClick={() => navigate({ name: 'browse' })} className="flex shrink-0 items-center gap-1.5" aria-label="Mudaala home">
           <img src="/logo.svg" alt="Mudaala" width="142" height="44" className="h-9 w-auto object-contain" />
         </button>
 
         <nav aria-label="Main navigation" className="ml-5 hidden items-center gap-1 md:flex">
-          {isMerchantWorkspaceView(view.name) ? (
+          {merchantWorkspace ? (
             <button type="button" onClick={() => navigate({ name: "browse" })} className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
               Explore marketplace
             </button>
@@ -153,14 +156,14 @@ export function AppHeader() {
 
         <div className="ml-auto flex items-center gap-2">
           {user ? (
-            <span className="relative hidden shrink-0 lg:inline-flex">
+            <span className={cn("relative shrink-0", merchantWorkspace ? "inline-flex" : "hidden lg:inline-flex")}>
               <button
                 type="button"
-                onClick={() => navigate({ name: 'notifications' })}
+                onClick={() => navigate({ name: 'notifications', ...(merchantWorkspace ? { id: 'merchant' } : {}) })}
                 aria-label={unread > 0 ? `Alerts, ${unread} unread` : 'Alerts'}
                 aria-current={view.name === 'notifications' ? 'page' : undefined}
                 className={cn(
-                  'press inline-flex size-10 items-center justify-center rounded-lg',
+                  'press inline-flex size-9 items-center justify-center rounded-lg lg:size-10',
                   view.name === 'notifications' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
                 )}
               >
@@ -220,28 +223,31 @@ export function AppHeader() {
                   {user.isAdmin ? <BadgeCheck className="size-4 shrink-0 text-emerald-600" aria-label="Verified Mudaala administrator" /> : null}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="text-xs text-muted-foreground">{user.phone}</DropdownMenuLabel>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuLabel className="px-3 py-2 font-normal">
+                  <span className="flex items-center gap-2.5">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+                      {user.name.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-foreground">{user.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{user.phone}</span>
+                    </span>
+                  </span>
+                </DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => navigate({ name: "account" })} className="text-xs text-primary">
+                  <User className="size-4" aria-hidden /> View personal profile
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate({ name: "business" })}><Store className="size-4" aria-hidden /> My Business</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "partnerships" })}><Handshake className="size-4" aria-hidden /> Partnerships</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "mvps" })}><Megaphone className="size-4" aria-hidden /> Become an MVP</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "my-listings" })}><Package className="size-4" aria-hidden /> My products</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "messages" })}><MessageSquare className="size-4" aria-hidden /> Messages</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "notifications" })}><Bell className="size-4" aria-hidden /> Alerts</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "home" })}><User className="size-4" aria-hidden /> My activity</DropdownMenuItem>
-                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate({ name: "notifications" })}><Bell className="size-4" aria-hidden /> Notifications</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: "saved" })}><Bookmark className="size-4" aria-hidden /> Saved</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "account" })}>
-                  <User className="size-4" aria-hidden /> Account & profile
-                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate({ name: 'settings' })}><Settings className="size-4" aria-hidden /> Settings</DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/contact">
                     <LifeBuoy className="size-4" aria-hidden /> Help & support
                   </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: 'settings' })}>
-                  <Settings className="size-4" aria-hidden /> Settings
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

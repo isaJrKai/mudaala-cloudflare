@@ -2,6 +2,7 @@ import { route, jsonOk, parseBody, requireUser, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { missingRequiredAnswers, retailerApplicationSubmitSchema } from '@/lib/wholesale-partnerships'
+import { restoreWholesaleInboxForIncoming } from '@/lib/conversation-inbox-state'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -68,9 +69,11 @@ export async function POST(request: Request, context: Context) {
         data: { applicationId: created.id, actorId: retailer.id, eventType: 'SUBMITTED', message: 'Application submitted for review.' },
         select: { createdAt: true },
       })
-      await tx.wholesaleConversation.create({
-        data: { applicationId: created.id, lastMessageAt: submittedEvent.createdAt },
+      const conversation = await tx.wholesaleConversation.create({
+        data: { applicationId: created.id, lastMessageAt: submittedEvent.createdAt, lastActivityActorUserId: retailer.id },
+        select: { id: true },
       })
+      await restoreWholesaleInboxForIncoming(tx, conversation.id, programme.wholesalerId, submittedEvent.createdAt)
       await tx.notification.create({
         data: {
           userId: programme.wholesalerId, type: 'RETAILER_APPLICATION_RECEIVED',

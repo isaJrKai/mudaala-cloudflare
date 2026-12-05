@@ -47,7 +47,7 @@ function CommerceFrame() {
     void syncShortlist()
     return () => { cancelled = true }
   }, [userId])
-  const workspace = isMerchantWorkspaceView(view.name)
+  const workspace = isMerchantWorkspaceView(view.name, view.id)
 
   return (
     <>

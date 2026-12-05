@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, Check, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, LayoutDashboard } from 'lucide-react'
+import { BadgeCheck, Check, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, LayoutDashboard, PanelsTopLeft, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -241,7 +241,8 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const queryClient = useQueryClient()
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['profile'],
+    // Profile data is session-bound: never reuse one merchant's cache for another account.
+    queryKey: ['profile', user.id],
     queryFn: () => apiGet<{ profile: BusinessProfileT | null }>('/api/profile'),
   })
 
@@ -268,7 +269,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const [closingTime, setClosingTime] = useState('17:00')
   const [hoursScheduleError, setHoursScheduleError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [hydrated, setHydrated] = useState(false)
+  const [hydratedUserId, setHydratedUserId] = useState<string | null>(null)
   const [codeCopied, setCodeCopied] = useState(false)
   const codeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => {
@@ -276,7 +277,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   }, [])
 
   useEffect(() => {
-    if (!data || hydrated) return
+    if (!data || hydratedUserId === user.id) return
     const timer = window.setTimeout(() => {
       const p = data.profile
       setForm({
@@ -301,10 +302,10 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         setOpeningTime(savedSchedule.opening)
         setClosingTime(savedSchedule.closing)
       }
-      setHydrated(true)
+      setHydratedUserId(user.id)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [data, hydrated, user])
+  }, [data, hydratedUserId, user.id, user.name, user.phone])
 
   // Live same-name guard: while the seller types a shop name that another
   // shop already uses, say so gently and point at the fix (add your area).
@@ -326,6 +327,8 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
 
   if (isLoading) return <ListingListSkeleton count={1} />
   if (isError) return <ErrorState message={error instanceof Error ? error.message : 'Could not load profile'} onRetry={() => refetch()} />
+  // Do not expose or allow saving another account's form while this user's profile hydrates.
+  if (hydratedUserId !== user.id) return <ListingListSkeleton count={1} />
 
   const nameClash = checkedName !== '' && nameCheck?.taken === true
   const clashPlace = [nameCheck?.matches?.[0]?.area, nameCheck?.matches?.[0]?.county].filter(Boolean).join(', ')
@@ -512,6 +515,11 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         <div>
           <h3 id="shop-appearance-heading" className="text-sm font-semibold">Appearance</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">Use a recognisable shop image and a wider cover photo.</p>
+          <a href="/seller/showrooms" className="inline-flex min-h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-secondary">
+            <PanelsTopLeft className="size-4 text-primary" aria-hidden />
+            Design showroom
+            <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden />
+          </a>
         </div>
         <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <div className="min-w-0 rounded-lg border bg-secondary/30 p-3">

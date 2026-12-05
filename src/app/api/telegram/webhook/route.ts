@@ -6,27 +6,47 @@ import { replyToTelegramMerchant } from '@/lib/telegram-assistant'
 import { merchantKnowledgeAnswer } from '@/lib/telegram-merchant-kb'
 import { recordTelegramActivation } from '@/lib/telegram-merchant'
 import { telegramApiUrl } from '@/lib/telegram-api'
+import { CHAT_PHOTO_FORMATS, INLINE_PHOTO_FORMATS, telegramListingPhotoUrl } from '@/lib/telegram-listing-photo'
+import { isProxyablePhotoKey, telegramPhotoProxyUrl } from '@/lib/telegram-photo-proxy'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
+import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
 import { CATEGORY_KEYS } from '@/lib/constants'
 import { listingCreateSchema } from '@/lib/validation'
 import { publishListingForSeller } from '@/lib/listing-publisher'
 import { importTelegramProductPhoto } from '@/lib/telegram-product-photo'
-import { chooseStorage } from '@/lib/storage'
+import { chooseStorage, S3Storage } from '@/lib/storage'
 import { taxonomyAncestors } from '@/lib/product-taxonomy'
 import { parseTelegramAttributes, resolveTelegramTaxonomyPath } from '@/lib/telegram-product-details'
+import {
+  appendTelegramIntakeSessionEvidence,
+  cancelTelegramIntakeSession,
+  getTelegramIntakeSession,
+  startTelegramIntakeSession,
+  submitTelegramIntakeSessionForReview,
+  telegramIntakeSessionKey,
+  cleanupExpiredTelegramIntakeSessions,
+} from '@/lib/intelligence/telegram-intake-store'
+import { telegramIntakeSummary } from '@/lib/intelligence/telegram-intake-session'
+import { telegramIntakeEvidenceFromMessage } from '@/lib/intelligence/telegram-intake-message'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 type TelegramMessage = {
+  message_id?: number
+  date?: number
   text?: string
   caption?: string
-  photo?: Array<{ file_id?: string; file_size?: number; width?: number; height?: number }>
+  photo?: Array<{ file_id?: string; file_unique_id?: string; file_size?: number; width?: number; height?: number }>
+  document?: { file_id?: string; file_unique_id?: string; file_name?: string; mime_type?: string; file_size?: number }
+  voice?: { file_id?: string; file_unique_id?: string; mime_type?: string; file_size?: number }
+  location?: { latitude?: number; longitude?: number }
   chat?: { id?: number; type?: string }
   from?: { id?: number }
 }
 type TelegramCallbackQuery = { id?: string; data?: string; from?: { id?: number }; message?: TelegramMessage }
-type TelegramUpdate = { update_id?: number; message?: TelegramMessage; callback_query?: TelegramCallbackQuery }
+type TelegramInlineQuery = { id?: string; query?: string; offset?: string; from?: { id?: number; is_bot?: boolean } }
+type TelegramUpdate = { update_id?: number; message?: TelegramMessage; callback_query?: TelegramCallbackQuery; inline_query?: TelegramInlineQuery }
 
 function secretMatches(expected: string, supplied: string | null): boolean {
   if (!supplied) return false
@@ -111,6 +131,20 @@ async function sendMessage(chatId: number, text: string, replyMarkup?: Record<st
   if (!result.ok) throw new Error('Telegram rejected sendMessage')
 }
 
+async function sendPhoto(chatId: number, photoUrl: string, caption: string, replyMarkup?: Record<string, unknown>): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN
+  if (!token) throw new Error('Telegram bot is not configured')
+  const response = await fetch(telegramApiUrl(token, 'sendPhoto'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, photo: photoUrl, caption: caption.slice(0, 1024), ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
+    signal: AbortSignal.timeout(6000),
+  })
+  if (!response.ok) throw new Error('Telegram sendPhoto failed with HTTP ' + response.status)
+  const result = await response.json() as { ok?: boolean }
+  if (!result.ok) throw new Error('Telegram rejected sendPhoto')
+}
+
 async function setShopMenuButton(chatId: number): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN
   if (!token) throw new Error('Telegram bot is not configured')
@@ -143,11 +177,16 @@ async function setBotCommands(): Promise<void> {
         { command: 'start', description: 'Start using Mudaala' },
         { command: 'menu', description: 'Show merchant actions and help' },
         { command: 'post', description: 'Post a product using a photo' },
+        { command: 'intake', description: 'Collect shop information and product materials' },
+        { command: 'intake-finish', description: 'Submit collected shop information for review' },
+        { command: 'intake-status', description: 'Check your current information intake' },
+        { command: 'intake-cancel', description: 'Cancel your current information intake' },
         { command: 'products', description: 'View your active products' },
         { command: 'collections', description: 'View your shop collections' },
         { command: 'enquiries', description: 'View customer enquiries' },
         { command: 'publicshop', description: 'Get your public shop link' },
         { command: 'search', description: 'Find products on Mudaala' },
+        { command: 'browse', description: 'Browse products and shops without an account' },
         { command: 'feedback', description: 'Send feedback to Mudaala' },
         { command: 'help', description: 'Get help with Mudaala' },
       ],
@@ -244,6 +283,7 @@ async function cleanupTelegramRecords(): Promise<void> {
       }
     }
   }
+  await cleanupExpiredTelegramIntakeSessions(100)
   const staleConversations = await db.appSetting.findMany({
     where: { key: { startsWith: 'telegram:conversation:' }, updatedAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } },
     select: { key: true },
@@ -262,14 +302,208 @@ const shopKeyboard = {
     [{ text: 'Post a product', callback_data: 'menu:post' }, { text: 'My products', callback_data: 'menu:products' }],
     [{ text: 'Customer enquiries', callback_data: 'menu:enquiries' }, { text: 'Collections', callback_data: 'menu:collections' }],
     [{ text: 'My shop link', callback_data: 'menu:shoplink' }, { text: 'Find products', callback_data: 'menu:search' }],
+    [{ text: 'Prepare shop information', callback_data: 'menu:intake' }],
+    [{ text: 'Browse Mudaala', url: 'https://mudaala.store/#/browse' }],
     [{ text: 'Send feedback', callback_data: 'menu:feedback' }, { text: 'Help & instructions', callback_data: 'menu:help' }],
-    [{ text: 'Open my shop', url: 'https://mudaala.store/telegram' }],
+    [{ text: 'Open My Shop', web_app: { url: 'https://mudaala.store/telegram' } }],
   ],
 }
 
 function navigationKeyboard(rows: Array<Array<Record<string, string>>> = []): { inline_keyboard: Array<Array<Record<string, string>>> } {
   return { inline_keyboard: [...rows, [{ text: 'Main menu', callback_data: 'menu:home' }]] }
 }
+
+function searchTerms(query: string): string[] {
+  return [...new Set(query.toLocaleLowerCase().normalize('NFKC')
+    .split(/\s+/)
+    .map((term) => term.replace(/[^\p{L}\p{N}-]/gu, ''))
+    .filter((term) => term.length >= 2))].slice(0, 5)
+}
+
+// Shared by the /search command and inline mode so both only ever expose the
+// same public, active, non-seed listings. An empty term list returns the
+// newest listings, which inline mode uses before the user has typed anything.
+async function findActiveListings(terms: string[], take: number) {
+  return db.listing.findMany({
+    where: {
+      type: 'OFFER',
+      status: 'ACTIVE',
+      isSeed: false,
+      expiresAt: { gt: new Date() },
+      ...(terms.length ? {
+        AND: terms.map((term) => ({
+          OR: [
+            { title: { contains: term, mode: 'insensitive' as const } },
+            { description: { contains: term, mode: 'insensitive' as const } },
+            { category: { contains: term, mode: 'insensitive' as const } },
+            { county: { contains: term, mode: 'insensitive' as const } },
+            { area: { contains: term, mode: 'insensitive' as const } },
+          ],
+        })),
+      } : {}),
+    },
+    select: {
+      id: true, title: true, photos: true, price: true, currency: true, county: true, area: true, availabilityStatus: true, availabilityUpdatedAt: true,
+      user: { select: { profile: { select: { businessName: true } } } },
+    },
+    orderBy: [{ refreshedAt: 'desc' }, { publishedAt: 'desc' }],
+    take,
+  })
+}
+
+type ActiveListing = Awaited<ReturnType<typeof findActiveListings>>[number]
+
+// Telegram fetches inline-result images from its own servers, so give it an
+// absolute, HTTPS URL. Our upload paths are stored relative to the canonical
+// Mudaala origin; externally hosted photos must already be public HTTPS URLs.
+function listingSummaryText(item: ActiveListing): string {
+  const location = listingLocationText(item)
+  const shop = item.user.profile?.businessName
+  return item.title + '\n' + listingPriceText(item) + ' · ' + listingAvailabilityText(item) + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
+}
+
+// Older web uploads are stored as WebP, which Telegram will not render in
+// inline photo results. Photos in our public storage are converted on demand.
+function telegramPhotoConverter(): ((absoluteUrl: string) => string | null) | undefined {
+  try {
+    const storage = chooseStorage()
+    if (!(storage instanceof S3Storage)) return undefined
+    return (absoluteUrl) => {
+      const key = storage.objectKeyFor(absoluteUrl)
+      return key && isProxyablePhotoKey(key) ? telegramPhotoProxyUrl(key) : null
+    }
+  } catch {
+    return undefined
+  }
+}
+
+// Best-effort photo cards in the bot chat. A failed send never blocks the text
+// response; the first failure stops further attempts to avoid stalling a reply.
+type ListingPhotoCard = { id: string; photos: string; caption: string }
+
+async function sendListingPhotoCards(chatId: number, cards: ListingPhotoCard[], max: number): Promise<Set<string>> {
+  const sent = new Set<string>()
+  const convert = telegramPhotoConverter()
+  for (const item of cards) {
+    if (sent.size >= max) break
+    const photoUrl = telegramListingPhotoUrl(item.photos, CHAT_PHOTO_FORMATS, convert)
+    if (!photoUrl) continue
+    try {
+      await sendPhoto(chatId, photoUrl, item.caption, {
+        inline_keyboard: [[{ text: 'View listing', url: 'https://mudaala.store/l/' + encodeURIComponent(item.id) }]],
+      })
+      sent.add(item.id)
+    } catch (error) {
+      console.error('[telegram-photo-card] send failed', error instanceof Error ? error.message : 'unknown')
+      break
+    }
+  }
+  return sent
+}
+
+// Inline photo results are JPEG-only on Telegram's side, and Telegram rejects
+// the entire answer if one result is unusable, so only JPEG photos qualify.
+// Everything else stays discoverable as a text result.
+function inlineListingResult(item: ActiveListing, includePhoto: boolean, convert?: (absoluteUrl: string) => string | null): Record<string, unknown> {
+  const location = listingLocationText(item)
+  const shop = item.user.profile?.businessName
+  const url = listingUrl(item)
+  const description = [listingPriceText(item), location, shop].filter(Boolean).join(' · ').slice(0, 200)
+  const caption = listingSummaryText(item) + '\n\n' + url
+  const photoUrl = includePhoto ? telegramListingPhotoUrl(item.photos, INLINE_PHOTO_FORMATS, convert) : null
+  const reply_markup = { inline_keyboard: [[{ text: 'View listing', url }]] }
+  if (photoUrl) {
+    return {
+      type: 'photo',
+      id: item.id.slice(0, 64),
+      photo_url: photoUrl,
+      thumbnail_url: photoUrl,
+      title: item.title.slice(0, 100),
+      description,
+      caption: caption.slice(0, 1024),
+      reply_markup,
+    }
+  }
+  return {
+    type: 'article',
+    id: item.id.slice(0, 64),
+    title: item.title.slice(0, 100),
+    description,
+    input_message_content: { message_text: caption },
+    reply_markup,
+  }
+}
+
+function listingPriceText(item: ActiveListing): string {
+  return item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')
+}
+
+function listingLocationText(item: ActiveListing): string {
+  return [item.area, item.county].filter(Boolean).join(', ')
+}
+
+function listingAvailabilityText(item: ActiveListing): string {
+  const reported = item.availabilityStatus === 'IN_STOCK' ? 'in stock' : item.availabilityStatus === 'AVAILABLE_ON_ORDER' ? 'available on order' : item.availabilityStatus === 'OUT_OF_STOCK' ? 'out of stock' : null
+  const updated = item.availabilityUpdatedAt ? ' · seller update ' + item.availabilityUpdatedAt.toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+  return reported ? 'Seller reports ' + reported + updated : 'Availability not confirmed'
+}
+
+function listingUrl(item: ActiveListing): string {
+  return 'https://mudaala.store/l/' + encodeURIComponent(item.id)
+}
+
+async function answerInlineQuery(inlineQueryId: string, results: Array<Record<string, unknown>>, cacheTime: number): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN
+  if (!token) throw new Error('Telegram bot is not configured')
+  const response = await fetch(telegramApiUrl(token, 'answerInlineQuery'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    // Results are public listings and identical for everyone, so they are not
+    // personal and can be cached briefly by Telegram.
+    body: JSON.stringify({ inline_query_id: inlineQueryId, results, cache_time: cacheTime, is_personal: false }),
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!response.ok) throw new Error('Telegram answerInlineQuery failed with HTTP ' + response.status)
+  const result = await response.json() as { ok?: boolean }
+  if (!result.ok) throw new Error('Telegram rejected answerInlineQuery')
+}
+
+// Inline mode: `@bot sneakers` in any chat. Read-only and stateless, so it
+// needs no linked account and stores nothing about the person asking.
+async function handleInlineQuery(inlineQuery: TelegramInlineQuery): Promise<void> {
+  const inlineQueryId = inlineQuery.id
+  const fromId = inlineQuery.from?.id
+  if (typeof inlineQueryId !== 'string' || !inlineQueryId || inlineQueryId.length > 256) return
+  if (typeof fromId !== 'number' || !Number.isSafeInteger(fromId)) return
+  const query = (typeof inlineQuery.query === 'string' ? inlineQuery.query : '').trim().slice(0, 120)
+  const limit = await hit('telegram:inline:' + fromId, 40, 60 * 1000)
+  if (!limit.ok) {
+    await answerInlineQuery(inlineQueryId, [], 5)
+    return
+  }
+  const terms = searchTerms(query)
+  // Text was typed but nothing searchable (for example one letter): show nothing
+  // rather than the newest listings, which would look like a wrong match.
+  if (query && !terms.length) {
+    await answerInlineQuery(inlineQueryId, [], 5)
+    return
+  }
+  const listings = await findActiveListings(terms, 10)
+  const cacheTime = query ? 30 : 60
+  const convert = telegramPhotoConverter()
+  const results = listings.map((item) => inlineListingResult(item, true, convert))
+  try {
+    await answerInlineQuery(inlineQueryId, results, cacheTime)
+  } catch (error) {
+    if (!results.some((result) => result.type === 'photo')) throw error
+    // A photo Telegram cannot fetch (too large, host unreachable) rejects the
+    // whole answer. Retry once as text so the person still gets results.
+    console.error('[telegram-inline] photo results rejected, retrying as text', error instanceof Error ? error.message : 'unknown')
+    await answerInlineQuery(inlineQueryId, listings.map((item) => inlineListingResult(item, false)), cacheTime)
+  }
+}
+
+const MAX_SEARCH_PHOTO_CARDS = 3
 
 async function searchListings(chatId: number, rawQuery: string): Promise<void> {
   const query = rawQuery.trim().slice(0, 120)
@@ -282,56 +516,35 @@ async function searchListings(chatId: number, rawQuery: string): Promise<void> {
     await sendMessage(chatId, 'You have made several searches recently. Please try again in a little while.')
     return
   }
-  const terms = [...new Set(query.toLocaleLowerCase().normalize('NFKC')
-    .split(/\s+/)
-    .map((term) => term.replace(/[^\p{L}\p{N}-]/gu, ''))
-    .filter((term) => term.length >= 2))].slice(0, 5)
+  const terms = searchTerms(query)
   if (!terms.length) {
     await sendMessage(chatId, 'Please include a product or service name with at least two letters.')
     return
   }
-  const listings = await db.listing.findMany({
-    where: {
-      type: 'OFFER',
-      status: 'ACTIVE',
-      isSeed: false,
-      expiresAt: { gt: new Date() },
-      AND: terms.map((term) => ({
-        OR: [
-          { title: { contains: term, mode: 'insensitive' } },
-          { description: { contains: term, mode: 'insensitive' } },
-          { category: { contains: term, mode: 'insensitive' } },
-          { county: { contains: term, mode: 'insensitive' } },
-          { area: { contains: term, mode: 'insensitive' } },
-        ],
-      })),
-    },
-    select: {
-      id: true, title: true, price: true, currency: true, county: true, area: true, availabilityStatus: true, availabilityUpdatedAt: true,
-      user: { select: { profile: { select: { businessName: true } } } },
-    },
-    orderBy: [{ refreshedAt: 'desc' }, { publishedAt: 'desc' }],
-    take: 5,
-  })
+  const listings = await findActiveListings(terms, 5)
   if (!listings.length) {
     await sendMessage(chatId, 'I could not find an active Mudaala listing matching “' + query + '”. Try fewer or different words. You can also browse at https://mudaala.store.')
     return
   }
-  const lines = listings.map((item, index) => {
-    const price = item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')
-    const location = [item.area, item.county].filter(Boolean).join(', ')
-    const shop = item.user.profile?.businessName
-    const reported = item.availabilityStatus === 'IN_STOCK' ? 'in stock' : item.availabilityStatus === 'AVAILABLE_ON_ORDER' ? 'available on order' : item.availabilityStatus === 'OUT_OF_STOCK' ? 'out of stock' : null
-    const updated = item.availabilityUpdatedAt ? ' · seller update ' + item.availabilityUpdatedAt.toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
-    const availability = reported ? 'Seller reports ' + reported + updated : 'Availability not confirmed'
-    return (index + 1) + '. ' + item.title + '\n' + price + ' · ' + availability + (location ? ' · ' + location : '') + (shop ? '\nShop: ' + shop : '')
-  })
-  const inline_keyboard: Array<Array<Record<string, string>>> = listings.map((item) => [{
+  // Photo cards first (best effort); anything without a card stays in the text list.
+  const withPhotoCard = await sendListingPhotoCards(
+    chatId,
+    listings.map((item) => ({ id: item.id, photos: item.photos, caption: listingSummaryText(item) })),
+    MAX_SEARCH_PHOTO_CARDS,
+  )
+  const textListings = listings.filter((item) => !withPhotoCard.has(item.id))
+  const inline_keyboard: Array<Array<Record<string, string>>> = textListings.map((item) => [{
     text: 'View ' + item.title.slice(0, 32),
-    url: 'https://mudaala.store/l/' + encodeURIComponent(item.id),
+    url: listingUrl(item),
   }])
   inline_keyboard.push([{ text: 'Main menu', callback_data: 'menu:home' }])
-  await sendMessage(chatId, 'Active Mudaala listings for “' + query + '”:\n\n' + lines.join('\n\n') + '\n\nOpen a listing to see its details and contact the seller.', { inline_keyboard })
+  if (!textListings.length) {
+    await sendMessage(chatId, 'That is everything I found for “' + query + '”. Open a listing to see its details and contact the seller.', { inline_keyboard })
+    return
+  }
+  const lines = textListings.map((item, index) => (index + 1) + '. ' + listingSummaryText(item))
+  const heading = withPhotoCard.size ? 'More active Mudaala listings for “' : 'Active Mudaala listings for “'
+  await sendMessage(chatId, heading + query + '”:\n\n' + lines.join('\n\n') + '\n\nOpen a listing to see its details and contact the seller.', { inline_keyboard })
 }
 
 
@@ -357,7 +570,7 @@ async function startListingEnquiry(chatId: number, telegramUserId: number, rawTo
   const tokenHash = createHash('sha256').update(rawToken).digest('hex')
   const capability = await db.enquiryContactToken.findFirst({
     where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
-    include: { listing: { select: { id: true, userId: true, type: true, isSeed: true, title: true, price: true, currency: true, county: true, area: true, status: true, expiresAt: true } } },
+    include: { listing: { select: { id: true, userId: true, type: true, isSeed: true, title: true, photos: true, price: true, currency: true, county: true, area: true, status: true, expiresAt: true } } },
   })
   if (!capability || capability.listing.type !== 'OFFER' || capability.listing.isSeed || capability.listing.userId !== capability.merchantId || capability.listing.status !== 'ACTIVE' || capability.listing.expiresAt <= new Date()) {
     await sendMessage(chatId, 'That enquiry link has expired or the product is no longer active. Please return to Mudaala and try again.')
@@ -369,9 +582,39 @@ async function startListingEnquiry(chatId: number, telegramUserId: number, rawTo
   }
   const location = [capability.listing.area, capability.listing.county].filter(Boolean).join(', ')
   const price = capability.listing.price === null ? 'Ask seller' : capability.listing.currency + ' ' + capability.listing.price.toLocaleString('en-UG')
+  await sendListingPhotoCards(chatId, [{ id: capability.listing.id, photos: capability.listing.photos, caption: capability.listing.title + '\n' + price }], 1)
   await sendMessage(chatId,
     'You are enquiring about this Mudaala listing:\n\n' + capability.listing.title + '\n' + price + (location ? '\n' + location : '') + '\n\nSend an enquiry to this seller? The seller will be notified only after you confirm.',
     { inline_keyboard: [[{ text: 'Confirm enquiry', callback_data: 'enq:' + rawToken }], [{ text: 'Cancel', callback_data: 'enq-cancel' }]] })
+}
+
+async function handleTelegramIntakeCallback(query: TelegramCallbackQuery): Promise<void> {
+  const callbackId = query.id
+  const chatId = query.message?.chat?.id
+  const telegramUserId = query.from?.id
+  const data = query.data || ''
+  if (!callbackId) return
+  if (!chatId || !telegramUserId || query.message?.chat?.type !== 'private' || chatId !== telegramUserId) {
+    await answerCallbackQuery(callbackId, 'Open this intake from your own private chat with Mudaala.')
+    return
+  }
+  const ownerId = await linkedMudaalaUserId(telegramUserId)
+  if (!ownerId) { await answerCallbackQuery(callbackId, 'Connect your Mudaala account first.'); return }
+  if (data === 'intake:cancel') {
+    const cancelled = await cancelTelegramIntakeSession(telegramUserId)
+    await answerCallbackQuery(callbackId, cancelled ? 'Intake cancelled.' : 'No active intake.')
+    await sendMessage(chatId, cancelled ? 'Your temporary intake material has been discarded.' : 'There is no active information intake.')
+    return
+  }
+  if (data === 'intake:finish') {
+    const session = await submitTelegramIntakeSessionForReview(telegramUserId, ownerId)
+    if (!session) { await answerCallbackQuery(callbackId, 'No active intake.'); return }
+    const summary = telegramIntakeSummary(session)
+    await answerCallbackQuery(callbackId, 'Information collected.')
+    await sendMessage(chatId, 'Your information has been saved as a submitted intake draft. ' + summary.total + ' items received. Nothing has been published or changed in your shop; automated extraction is not enabled yet.')
+    return
+  }
+  await answerCallbackQuery(callbackId, 'This intake action is not available.')
 }
 
 async function confirmListingEnquiry(query: TelegramCallbackQuery): Promise<void> {
@@ -464,6 +707,7 @@ async function confirmListingEnquiry(query: TelegramCallbackQuery): Promise<void
       },
       include: { messages: true },
     })
+    await restoreEnquiryInboxForIncoming(tx, enquiry.id, capability.merchantId, enquiry.messages[0]!.createdAt)
     return { kind: 'created' as const, enquiry, merchantChatId, listingTitle: capability.listing.title }
   }, { isolationLevel: 'Serializable' })
 
@@ -519,6 +763,17 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
   const feedbackStateKey = 'telegram:feedback-state:' + identitySuffix
   const replyStateKey = 'telegram:reply-state:' + identitySuffix
   const searchStateKey = 'telegram:search-state:' + identitySuffix
+  if (action === 'intake') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account with /link CODE before starting an information intake.'); return }
+    const started = await startTelegramIntakeSession(telegramUserId, ownerId)
+    if (started.session.status === 'submitted') {
+      await sendMessage(chatId, 'Your previous information intake is saved as a submitted draft and retained temporarily. It has not been processed or published. To discard it and start a new intake, use /intake-cancel, then /intake.')
+      return
+    }
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. Text, file references and location pins are retained temporarily for up to 24 hours after your last item. Do not send passwords or sensitive identity documents. Use /intake-finish when done or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+    return
+  }
   if (action === 'home') {
     await db.appSetting.deleteMany({ where: { key: { in: [feedbackStateKey, replyStateKey, searchStateKey] } } })
     await sendMainMenu(chatId)
@@ -622,9 +877,14 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
         listing: { is: { userId: linkedUserId, status: 'ACTIVE', type: 'OFFER', isSeed: false, expiresAt: { gt: new Date() } } },
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      include: { listing: { select: { id: true, title: true, price: true, currency: true } } },
+      include: { listing: { select: { id: true, title: true, photos: true, price: true, currency: true } } },
       take: 20,
     })
+    await sendListingPhotoCards(chatId, items.map((item) => ({
+      id: item.listing.id,
+      photos: item.listing.photos,
+      caption: item.listing.title + '\n' + (item.listing.price === null ? 'Ask seller' : item.listing.currency + ' ' + item.listing.price.toLocaleString('en-UG')),
+    })), MAX_SEARCH_PHOTO_CARDS)
     const lines = items.map((item, index) => (index + 1) + '. ' + item.listing.title + ' · ' + (item.listing.price === null ? 'Ask seller' : item.listing.currency + ' ' + item.listing.price.toLocaleString('en-UG')))
     const productButtons = items.map((item) => [{ text: item.listing.title.slice(0, 32), url: 'https://mudaala.store/l/' + encodeURIComponent(item.listing.id) }])
     const keyboard = navigationKeyboard([[{ text: 'Back to collections', callback_data: 'menu:collections' }], ...productButtons])
@@ -635,10 +895,12 @@ async function handleMenuCallback(query: TelegramCallbackQuery): Promise<void> {
     await sendMessage(chatId,
       'Mudaala Merchant Assistant\n\n' +
       'Post a product: tap Post a product, send a clear product photo, then enter its name and price\n' +
+      'Prepare shop information: send shop details, photos, documents, voice notes and location pins in any order with /intake; finish with /intake-finish\n' +
       'My products: open your active listings\n' +
       'Customer enquiries: choose an enquiry, read the conversation and tap Reply to customer\n' +
       'Collections: open a collection and browse its active products\n' +
       'Find products: enter a few search words to browse active Mudaala listings\n' +
+      'Browse Mudaala: open the public marketplace. Anyone can browse without an account.\n' +
       'My shop link: open and share your public shop\n\n' +
       'You can return to the main menu from any screen. You only need to type information the bot asks you for, such as product details or a customer reply.',
       shopKeyboard)
@@ -680,7 +942,78 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   const chatId = message.chat?.id
   const telegramUserId = message.from?.id
   const text = (message.text || message.caption || '').trim()
-  if (!chatId || !telegramUserId || (!text && !message.photo?.length) || message.chat?.type !== 'private') return
+  if (!chatId || !telegramUserId || (!text && !message.photo?.length && !message.document && !message.voice && !message.location) || message.chat?.type !== 'private') return
+
+  const intakeCommand = text.split(/\s+/, 1)[0]?.split('@')[0]?.toLowerCase()
+  if (intakeCommand === '/intake' || intakeCommand === '/onboard') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) {
+      await sendMessage(chatId, 'Before I can attach business information to a Mudaala account, connect your account securely with /link CODE. You can create your account on https://mudaala.store. Never send passwords or one-time codes except the short-lived link code generated inside your Mudaala account.')
+      return
+    }
+    const started = await startTelegramIntakeSession(telegramUserId, ownerId)
+    if (started.session.status === 'submitted') {
+      await sendMessage(chatId, 'Your previous information intake has already been submitted and is retained temporarily for the next review step. It has not been processed or published. To discard it and start a new intake, use /intake-cancel, then /intake.')
+      return
+    }
+    await sendMessage(chatId, (started.resumed ? 'Your existing information intake is ready to continue.' : 'Your information intake has started.') + '\n\nSend shop details, product descriptions, photos, documents, voice notes or a location pin in any order. I will keep the material together for review. You can send several messages.\n\nThis stage only collects your material; it does not change your shop, publish products or create an account. Text, file references and location pins are retained temporarily for up to 24 hours after your last item. Do not send passwords or sensitive identity documents. Use /intake-status to check progress, /intake-finish when you are done, or /intake-cancel to discard it.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+    return
+  }
+  if (intakeCommand === '/intake-cancel') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account first with /link CODE.'); return }
+    const cancelled = await cancelTelegramIntakeSession(telegramUserId)
+    await sendMessage(chatId, cancelled ? 'Your information intake has been cancelled and its temporary Telegram references have been discarded.' : 'There is no active information intake to cancel.')
+    return
+  }
+  if (intakeCommand === '/intake-status') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account first with /link CODE.'); return }
+    const session = await getTelegramIntakeSession(telegramUserId, ownerId)
+    if (!session) { await sendMessage(chatId, 'You do not have an active information intake. Start one with /intake.'); return }
+    const summary = telegramIntakeSummary(session)
+    await sendMessage(chatId, 'Information intake status: ' + session.status + '\n\n' + summary.total + ' items collected: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.' + (session.status === 'collecting' ? '\n\nContinue sending material or use /intake-finish.' : '\n\nThis intake is saved as a submitted draft; it has not been processed yet.'))
+    return
+  }
+  if (intakeCommand === '/intake-finish') {
+    const ownerId = await linkedMudaalaUserId(telegramUserId)
+    if (!ownerId) { await sendMessage(chatId, 'Connect your Mudaala account first with /link CODE.'); return }
+    const session = await submitTelegramIntakeSessionForReview(telegramUserId, ownerId)
+    if (!session) { await sendMessage(chatId, 'There is no intake material to submit yet. Send shop details, a photo or another item first, or use /intake-cancel.'); return }
+    const summary = telegramIntakeSummary(session)
+    await sendMessage(chatId, 'Your information has been saved as a submitted intake draft.\n\n' + summary.total + ' items received: ' + summary.text + ' text messages, ' + summary.photos + ' photos, ' + summary.documents + ' documents, ' + summary.voiceNotes + ' voice notes and ' + summary.locations + ' location pins.\n\nNothing has been published or changed in your shop. Automated extraction and product matching are not enabled yet. Your materials are retained temporarily for up to 24 hours from the last update.')
+    return
+  }
+
+  const linkedIntakeOwner = await linkedMudaalaUserId(telegramUserId)
+  if (linkedIntakeOwner) {
+    const activeIntake = await getTelegramIntakeSession(telegramUserId, linkedIntakeOwner)
+    if (activeIntake?.status === 'collecting') {
+      if (intakeCommand === '/post' || text.toLowerCase() === 'post a product') {
+        await sendMessage(chatId, 'Your information intake is still active. Finish it with /intake-finish or cancel it with /intake-cancel before starting a separate product post.')
+        return
+      }
+      const evidence = text.startsWith('/') ? null : telegramIntakeEvidenceFromMessage(message)
+      if (evidence) {
+        let saved: Awaited<ReturnType<typeof appendTelegramIntakeSessionEvidence>>
+        try {
+          saved = await appendTelegramIntakeSessionEvidence({ telegramUserId, ownerId: linkedIntakeOwner, evidence })
+        } catch {
+          await sendMessage(chatId, 'This intake has reached its safe storage limit or could not save that item. Finish the current intake with /intake-finish, or cancel it with /intake-cancel before starting another.')
+          return
+        }
+        if (!saved) {
+          await sendMessage(chatId, 'Your intake is no longer accepting items. It may have expired or already been submitted. Check /intake-status, or use /intake-cancel before starting a new one.')
+          return
+        }
+        const summary = telegramIntakeSummary(saved.session)
+        await sendMessage(chatId, saved.added
+          ? 'Added to your information intake. ' + summary.total + ' items collected so far. Send more material in any order, or use /intake-finish when you are done.'
+          : 'I already received that Telegram message, so I did not add it twice. Use /intake-status to see your collected material.', { inline_keyboard: [[{ text: 'Finish intake', callback_data: 'intake:finish' }, { text: 'Cancel intake', callback_data: 'intake:cancel' }]] })
+        return
+      }
+    }
+  }
 
   const identitySuffix = createHash('sha256').update(String(telegramUserId)).digest('hex')
   const replyStateKey = 'telegram:reply-state:' + identitySuffix
@@ -715,7 +1048,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       }
       const enquiry = await db.enquiry.findFirst({
         where: { id: state.enquiryId, merchantId: linkedUserId, status: 'OPEN' },
-        select: { id: true, listing: { select: { title: true } } },
+        select: { id: true, shopperId: true, listing: { select: { title: true } } },
       })
       if (!enquiry) {
         await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
@@ -734,6 +1067,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
         },
       })
       await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
+      if (enquiry.shopperId) await restoreEnquiryInboxForIncoming(db, enquiry.id, enquiry.shopperId, created.createdAt)
       const delivery = await processEnquiryMessageDelivery(created.id)
       await db.appSetting.deleteMany({ where: { key: replyStateKey, value: replyState.value } })
       await sendMessage(chatId, delivery.delivered
@@ -868,6 +1202,13 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     })
     await sendMessage(chatId, 'We value your feedback. Type your suggestion, complaint or experience in one message. Please do not include passwords, OTPs or payment credentials.', {
       inline_keyboard: [[{ text: 'Cancel', callback_data: 'menu:feedback-cancel' }, { text: 'Main menu', callback_data: 'menu:home' }]],
+    })
+    return
+  }
+
+  if (command === '/browse') {
+    await sendMessage(chatId, 'Browse Mudaala products and local shops. You can explore as a guest; sign-in is only needed when you want to publish or manage a shop.', {
+      inline_keyboard: [[{ text: 'Browse Mudaala', url: 'https://mudaala.store/#/browse' }], [{ text: 'Search here in Telegram', callback_data: 'menu:search' }]],
     })
     return
   }
@@ -1125,7 +1466,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       if (reverse?.value === mappingKey) {
         await tx.appSetting.delete({ where: { key: reverseKey } })
       }
-      await tx.appSetting.deleteMany({ where: { key: { in: [mappingKey, telegramChatKey(telegramUserId), telegramBuyerChatKey(telegramUserId)] } } })
+      await tx.appSetting.deleteMany({ where: { key: { in: [mappingKey, telegramChatKey(telegramUserId), telegramBuyerChatKey(telegramUserId), telegramIntakeSessionKey(telegramUserId)] } } })
       const merchantKey = 'telegram:merchant:' + linkedUserId
       const merchantRecord = await tx.appSetting.findUnique({ where: { key: merchantKey } })
       if (merchantRecord) {
@@ -1214,6 +1555,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       },
     })
     await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
+    await restoreEnquiryInboxForIncoming(db, enquiry.id, enquiry.merchantId, created.createdAt)
     const delivery = await processEnquiryMessageDelivery(created.id)
     await sendMessage(chatId, delivery.delivered
       ? 'Your reply was sent.'
@@ -1450,7 +1792,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
         status: 'OPEN',
         ...(isMerchant ? { merchantId: user.id } : { buyerTelegramHash: buyerIdentityHash(telegramUserId) }),
       },
-      select: { id: true, merchantId: true, buyerTelegramHash: true, listing: { select: { title: true } } },
+      select: { id: true, merchantId: true, shopperId: true, buyerTelegramHash: true, listing: { select: { title: true } } },
     })
     if (!enquiry) {
       await sendMessage(chatId, 'That open enquiry was not found for your account. Check the enquiry reference and try again.')
@@ -1467,6 +1809,8 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       },
     })
     await db.enquiry.update({ where: { id: enquiry.id }, data: { lastMessageAt: created.createdAt } })
+    const recipientId = isMerchant ? enquiry.shopperId : enquiry.merchantId
+    if (recipientId) await restoreEnquiryInboxForIncoming(db, enquiry.id, recipientId, created.createdAt)
     const delivery = await processEnquiryMessageDelivery(created.id)
     await sendMessage(chatId, delivery.delivered
       ? 'Your reply was sent.'
@@ -1538,7 +1882,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   if (command === '/products') {
     const listings = await db.listing.findMany({
       where: { userId: user.id, status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
-      select: { id: true, title: true, price: true, currency: true, county: true },
+      select: { id: true, title: true, photos: true, price: true, currency: true, county: true },
       orderBy: { updatedAt: 'desc' },
       take: 10,
     })
@@ -1546,6 +1890,12 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       await sendMessage(chatId, 'You have no active products yet. Send a product photo here to start adding one.', navigationKeyboard([[{ text: 'Post a product', callback_data: 'menu:post' }]]))
       return
     }
+    // A few photo cards first so the shop appears the way shoppers see it.
+    await sendListingPhotoCards(chatId, listings.map((item) => ({
+      id: item.id,
+      photos: item.photos,
+      caption: item.title + '\n' + (item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')) + ' (' + item.county + ')',
+    })), MAX_SEARCH_PHOTO_CARDS)
     const lines = listings.map((item) => '- ' + item.title + ' - ' + (item.price === null ? 'Ask seller' : item.currency + ' ' + item.price.toLocaleString('en-UG')) + ' (' + item.county + ')')
     const productButtons = listings.map((item) => [{ text: item.title.slice(0, 32), url: 'https://mudaala.store/l/' + encodeURIComponent(item.id) }])
     await sendMessage(chatId, 'Your latest active products:\n\n' + lines.join('\n') + '\n\nTap a product to open its Mudaala page.', navigationKeyboard(productButtons))
@@ -1597,7 +1947,16 @@ export async function POST(request: Request) {
     let update: TelegramUpdate
     try { update = JSON.parse(raw) as TelegramUpdate } catch { throw new ApiError(400, 'Invalid update') }
     const updateId = update?.update_id
-    if (!update || typeof update !== 'object' || typeof updateId !== 'number' || !Number.isSafeInteger(updateId) || updateId < 0 || (!update.message && !update.callback_query)) return jsonOk({ ok: true })
+    if (!update || typeof update !== 'object' || typeof updateId !== 'number' || !Number.isSafeInteger(updateId) || updateId < 0 || (!update.message && !update.callback_query && !update.inline_query)) return jsonOk({ ok: true })
+    if (update.inline_query) {
+      // Inline queries are read-only and fire on every keystroke, so they skip
+      // the per-update dedupe row and the retry-on-error path: a retried query
+      // would only answer a request the user has already moved past.
+      await handleInlineQuery(update.inline_query).catch((error) => {
+        console.error('[telegram] inline query failed:', error instanceof Error ? error.name : 'unknown error')
+      })
+      return jsonOk({ ok: true })
+    }
     if (updateId % 100 === 0) {
       await cleanupTelegramRecords().catch((error) => {
         console.error('[telegram] housekeeping failed:', error instanceof Error ? error.name : 'unknown error')
@@ -1620,6 +1979,7 @@ export async function POST(request: Request) {
       }
       if (update.callback_query) {
         if ((update.callback_query.data || '').startsWith('menu:')) await handleMenuCallback(update.callback_query)
+        else if ((update.callback_query.data || '').startsWith('intake:')) await handleTelegramIntakeCallback(update.callback_query)
         else await confirmListingEnquiry(update.callback_query)
       } else if (update.message) await handleMessage(update.message)
       return jsonOk({ ok: true })
