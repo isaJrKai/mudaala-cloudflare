@@ -1516,6 +1516,7 @@ async function main() {
 
     // ---- Account restrictions: suspend, revoke every session, then reinstate ----
     const restrictedUserId = alice.user?.id ?? ''
+    const adminAuditActorRef = admin.user?.id ? await auditActorRef(db, admin.user.id) : null
     const suspendReason = 'CI test: account restriction lifecycle verification'
     const suspend = restrictedUserId
       ? await call('POST', `/api/admin/people/${restrictedUserId}/restriction`, { action: 'SUSPEND', reason: suspendReason }, admin)
@@ -1527,7 +1528,7 @@ async function main() {
     const remainingSessions = restrictedUserId ? await db.session.count({ where: { userId: restrictedUserId } }) : -1
     ok('suspension is persisted and all sessions are revoked', Boolean(suspendedUser?.suspendedAt && suspendedUser.suspensionReason === suspendReason && remainingSessions === 0))
     const suspensionAudit = restrictedUserId ? await db.auditLog.findFirst({ where: { targetType: 'USER', targetId: restrictedUserId, action: 'SUSPEND_ACCOUNT' }, orderBy: { createdAt: 'desc' } }) : null
-    ok('suspension audit record stores the reason and admin actor', Boolean(suspensionAudit?.reason === suspendReason && suspensionAudit.actorId === admin.user?.id))
+    ok('suspension audit record stores the reason and admin actor', Boolean(suspensionAudit?.reason === suspendReason && suspensionAudit.actorRef === adminAuditActorRef))
     const blockedExistingSession = await call('GET', '/api/notifications', undefined, alice)
     ok('suspended account cannot use an existing session', blockedExistingSession.status === 401)
     const blockedPasswordLogin = await call('POST', '/api/auth/login', { phone: alicePhone, password: 'password321' })
@@ -1539,7 +1540,7 @@ async function main() {
       : { status: 0, json: {} }
     ok('admin can reinstate a suspended account with a documented reason', reinstate.status === 200)
     const reinstatementAudit = restrictedUserId ? await db.auditLog.findFirst({ where: { targetType: 'USER', targetId: restrictedUserId, action: 'REINSTATE_ACCOUNT' }, orderBy: { createdAt: 'desc' } }) : null
-    ok('reinstatement audit record stores the reason and admin actor', Boolean(reinstatementAudit?.reason === reinstateReason && reinstatementAudit.actorId === admin.user?.id))
+    ok('reinstatement audit record stores the reason and admin actor', Boolean(reinstatementAudit?.reason === reinstateReason && reinstatementAudit.actorRef === adminAuditActorRef))
     const freshAliceLogin = await call('POST', '/api/auth/login', { phone: alicePhone, password: 'password321' }, alice)
     storeCookie(alice, freshAliceLogin)
     alice.token = freshAliceLogin.json?.sessionToken
@@ -2163,13 +2164,13 @@ async function main() {
     const restored = await call('GET', `/api/listings/${targetId}`)
     ok('admin RESTORE → the ad is ACTIVE again', restore.status === 200 && restored.status === 200 && restored.json?.listing?.status === 'ACTIVE')
     const restoreLog = await db.auditLog.findFirst({ where: { targetType: 'LISTING', targetId, action: 'RESTORE_LISTING' }, orderBy: { createdAt: 'desc' } })
-    ok('restore logged with the admin as actor', Boolean(restoreLog && restoreLog.actorId === admin.user?.id))
+    ok('restore logged with the admin as actor', Boolean(restoreLog && restoreLog.actorRef === adminAuditActorRef))
 
     const hide = queueRow ? await call('POST', `/api/admin/reports/${queueRow.id}/action`, { action: 'HIDE', reason: 'CI test: hide listing while reviewing report' }, admin) : { status: 0 }
     const reHidden = await call('GET', `/api/listings/${targetId}`)
     ok('admin HIDE → the ad is HIDDEN again', hide.status === 200 && reHidden.status === 404)
     const hideLog = await db.auditLog.findFirst({ where: { targetType: 'LISTING', targetId, action: 'HIDE_LISTING' }, orderBy: { createdAt: 'desc' } })
-    ok('admin hide logged with the admin as actor', Boolean(hideLog && hideLog.actorId === admin.user?.id))
+    ok('admin hide logged with the admin as actor', Boolean(hideLog && hideLog.actorRef === adminAuditActorRef))
 
     const ownerAccount = owner.user?.id ? await db.user.findUnique({ where: { id: owner.user.id }, select: { phone: true } }) : null
     const listingAppeal = await call('POST', '/api/appeals', {
