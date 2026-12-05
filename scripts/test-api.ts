@@ -378,7 +378,7 @@ async function main() {
     ok('valid create → 201 with persisted record', created.status === 201 && created.json?.listing?.id)
     createdListingId = created.json.listing.id
 
-    console.log('\\n== 2a. Showroom merchandising grammar + typed catalogue data ==')
+    console.log('\n== 2a. Showroom merchandising grammar + typed catalogue data ==')
     const anonymousGrammarBindings = await call('GET', '/api/my/showroom-grammars')
     ok('category grammar bindings require seller authentication', anonymousGrammarBindings.status === 401)
 
