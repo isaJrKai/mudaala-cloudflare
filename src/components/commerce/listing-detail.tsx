@@ -88,7 +88,6 @@ function PhotoGallery({ listing }: { listing: ListingDetailT }) {
         {listing.photos.map((photo, i) => (
           <div key={photo} className="flex h-full w-full shrink-0 snap-center items-center justify-center overflow-hidden border border-border/70 bg-background">
             <img
-              data-testid="listing-detail-photo"
               src={photo}
               alt={copy.listing.photoAlt(listing.title, i, listing.photos.length)}
               loading={i === 0 ? 'eager' : 'lazy'}
