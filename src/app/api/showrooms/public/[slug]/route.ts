@@ -53,8 +53,18 @@ export async function GET(request: Request, { params }: Params) {
         id: true, title: true, description: true, category: true, brand: true, model: true,
         price: true, compareAtPrice: true, currency: true, priceNegotiable: true,
         availabilityStatus: true, photos: true, publishedAt: true,
+        typedAttributes: {
+          orderBy: { displayOrder: 'asc' },
+          select: { key: true, label: true, valueType: true, textValue: true, numericValue: true, booleanValue: true, unit: true, displayOrder: true },
+        },
       },
     }) : []
+
+    const categoryGrammars = await db.showroomCategoryGrammar.findMany({
+      where: { userId: showroom.userId },
+      orderBy: { categoryKey: 'asc' },
+      select: { categoryKey: true, grammarId: true, source: true, confirmedAt: true },
+    })
 
     const byId = new Map(listings.map((listing) => [listing.id, listing]))
     const orderedListings = listingIds.flatMap((id) => {
@@ -63,6 +73,10 @@ export async function GET(request: Request, { params }: Params) {
       return [{
         ...listing,
         photos: readArray(listing.photos).slice(0, 4),
+        typedAttributes: listing.typedAttributes.map((attribute) => ({
+          ...attribute,
+          numericValue: attribute.numericValue === null ? null : Number(attribute.numericValue),
+        })),
         publishedAt: listing.publishedAt.toISOString(),
       }]
     })
@@ -98,6 +112,10 @@ export async function GET(request: Request, { params }: Params) {
         websiteUrl: profile.websiteUrl,
       },
       products: orderedListings,
+      categoryGrammars: categoryGrammars.map((binding) => ({
+        ...binding,
+        confirmedAt: binding.confirmedAt?.toISOString() ?? null,
+      })),
     })
     if (preview) response.headers.set('Cache-Control', 'private, no-store')
     return response
