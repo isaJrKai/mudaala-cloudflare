@@ -167,6 +167,12 @@ Showroom: ${showroomUrl}${extra ? '\n' + extra : ''}`
           </div>
         </div>
       </a>
+      {grammar.id === 'specification' && product.priceTiers.length > 0 && <div className="mt-3 border-t border-current/15 pt-3">
+        <p className="mb-1 text-[9px] font-semibold uppercase tracking-[.12em] opacity-65">Quantity price bands</p>
+        <div className="grid grid-cols-[1fr_auto] gap-x-3 text-[10px] tabular-nums">
+          {product.priceTiers.map((item, index) => <div key={item.minQuantity + '-' + index} className="contents"><span className="border-b border-current/10 py-1">{item.maxQuantity === null ? `${item.minQuantity.toLocaleString('en-UG')}+` : `${item.minQuantity.toLocaleString('en-UG')}-${item.maxQuantity.toLocaleString('en-UG')}`}</span><span className="border-b border-current/10 py-1 text-right font-semibold">{formatUgx(Math.round(item.unitPrice))} / unit</span></div>)}
+        </div>
+      </div>}
       {grammar.id === 'specification' && <div className="mt-3 space-y-2 border-t border-current/15 pt-3">
         <label className="flex items-center gap-2 text-xs">Order quantity
           <input type="number" min="1" max="1000000" step="1" value={bulkQuantity} onChange={(event) => setBulkQuantity(Math.max(1, Math.min(1000000, Number(event.target.value) || 1)))} className="h-10 w-24 rounded-md border border-current/25 bg-transparent px-2 tabular-nums" />
