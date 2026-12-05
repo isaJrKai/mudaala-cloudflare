@@ -176,7 +176,7 @@ async function main() {
   const manifest: Array<{ key: string; privateKey: string; status: string; ownerCount: number; thumbnailKeys: string[] }> = []
 
   console.log(`Mode: ${APPLY ? 'APPLY' : 'DRY RUN'}`)
-  console.log(`Unique referenced public images: ${references.size}`)
+  console.log(`Unique public photo objects inspected (references plus orphaned photos): ${references.size}`)
   console.log(`Private originals bucket: ${privateBucket}`)
 
   for (const [key, owner] of references) {
@@ -226,7 +226,7 @@ async function main() {
 
     const metadata = await sharp(original).metadata()
     if (!metadata.width || !metadata.height) throw new Error(`Cannot read image dimensions: ${key}`)
-    const overlay = watermarkSvg(metadata.width, owner.shopCode)
+    const overlay = watermarkSvg(metadata.width, owner.owners.size === 1 ? owner.shopCode : null)
     let derivative = sharp(original).composite([{ input: overlay, gravity: 'southeast' }])
     if (ext === 'png') derivative = derivative.png()
     else if (ext === 'webp') derivative = derivative.webp({ quality: 86 })
@@ -250,7 +250,7 @@ async function main() {
       if (!thumbnailMetadata.width || !thumbnailMetadata.height) {
         throw new Error(`Cannot generate thumbnail dimensions: ${thumbnailKey}`)
       }
-      const thumbnailOverlay = watermarkSvg(thumbnailMetadata.width, owner.shopCode)
+      const thumbnailOverlay = watermarkSvg(thumbnailMetadata.width, owner.owners.size === 1 ? owner.shopCode : null)
       const thumbnailBytes = await sharp(thumbnailBuffer)
         .composite([{ input: thumbnailOverlay, gravity: 'southeast' }])
         .webp({ quality: 80 })
