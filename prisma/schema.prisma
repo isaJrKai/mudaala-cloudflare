@@ -1385,7 +1385,7 @@ model ListingPriceTier {
   listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
   minQuantity Decimal @db.Decimal(14, 3)
   maxQuantity Decimal? @db.Decimal(14, 3)
-  unitPrice Decimal @db.Decimal(14, 2)
+  unitPrice Int
   currency String @default("UGX")
   sortOrder Int @default(0)
   createdAt DateTime @default(now())
