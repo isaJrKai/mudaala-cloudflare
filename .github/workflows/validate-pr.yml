@@ -1232,6 +1232,56 @@ jobs:
             exit 1
           fi
           echo "Runtime role proof passed: no elevated flags or object ownership, no schema CREATE or migration-table access, RLS/policy coverage on $table_count tables."
+      - name: Apply and verify immutable audit-history migration and runtime append-only permissions
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id", "phone", "name", "passwordHash", "createdAt", "updatedAt")
+          VALUES ('audit-immutability-fixture', '+256700000097', 'Audit fixture', 'not-a-real-password-hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          ON CONFLICT ("id") DO NOTHING;
+          INSERT INTO public."AuditLog" ("id", "actorId", "action", "targetType", "targetId")
+          VALUES ('audit-backfill-fixture', 'audit-immutability-fixture', 'CI_AUDIT_BACKFILL', 'SYSTEM', 'audit-fixture');
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205130000_immutable_audit_events/migration.sql
+          actor_ref="$(psql "$DATABASE_URL" -Atc "SELECT \"actorRef\" FROM public.\"AuditLog\" WHERE \"id\"='audit-backfill-fixture'")"
+          actor_user="$(psql "$DATABASE_URL" -Atc "SELECT \"userId\" FROM public.\"AuditActor\" WHERE \"id\"='$actor_ref'")"
+          stored_actor_id="$(psql "$DATABASE_URL" -Atc "SELECT coalesce(\"actorId\",'') FROM public.\"AuditLog\" WHERE \"id\"='audit-backfill-fixture'")"
+          update_privilege="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime','public.\"AuditLog\"','UPDATE')")"
+          delete_privilege="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime','public.\"AuditLog\"','DELETE')")"
+          if [ -z "$actor_ref" ] || [ "$actor_user" != "audit-immutability-fixture" ] || [ -n "$stored_actor_id" ] || [ "$update_privilege" != "f" ] || [ "$delete_privilege" != "f" ]; then
+            echo "Audit migration failed: actor_ref=$actor_ref actor_user=$actor_user actor_id=$stored_actor_id update=$update_privilege delete=$delete_privilege"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE mudaala_runtime;
+          INSERT INTO public."AuditLog" ("id", "actorId", "action", "targetType", "targetId")
+          VALUES ('audit-runtime-insert-fixture', 'audit-immutability-fixture', 'CI_RUNTIME_INSERT', 'SYSTEM', 'runtime-fixture');
+          DO $test$
+          BEGIN
+            UPDATE public."AuditLog" SET "action"='MUTATED' WHERE "id"='audit-runtime-insert-fixture';
+            RAISE EXCEPTION 'Runtime UPDATE unexpectedly succeeded';
+          EXCEPTION WHEN insufficient_privilege THEN NULL;
+          END
+          $test$;
+          DO $test$
+          BEGIN
+            DELETE FROM public."AuditLog" WHERE "id"='audit-runtime-insert-fixture';
+            RAISE EXCEPTION 'Runtime DELETE unexpectedly succeeded';
+          EXCEPTION WHEN insufficient_privilege THEN NULL;
+          END
+          $test$;
+          DELETE FROM public."User" WHERE "id"='audit-immutability-fixture';
+          RESET ROLE;
+          SQL
+          detached_actor="$(psql "$DATABASE_URL" -Atc "SELECT coalesce(\"userId\",'DETACHED') FROM public.\"AuditActor\" WHERE \"id\"='$actor_ref'")"
+          retained_event="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public.\"AuditLog\" WHERE \"id\"='audit-backfill-fixture' AND \"actorRef\"='$actor_ref'")"
+          if [ "$detached_actor" != "DETACHED" ] || [ "$retained_event" != "1" ]; then
+            echo "Audit account-deletion verification failed: detached=$detached_actor retained=$retained_event"
+            exit 1
+          fi
+          echo "Immutable audit migration passed: backfill, actor detachment, INSERT allowed, UPDATE/DELETE denied."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
