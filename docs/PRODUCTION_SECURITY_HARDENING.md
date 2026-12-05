@@ -2,15 +2,17 @@
 
 **Status:** Active implementation branch; release is gated on CI, complete route coverage review, production-safe database verification, and deployment checks.
 **Branch:** security/production-hardening-2026-12
-**Baseline:** 7f9b56d5025e9cb0b9c0de0beaaefbc65e236656 (main, 2026-12-03).
+**Baseline:** `034b5fa1f5f3e292a5f91c153706394fd48b4bf5` (main after image-ingestion metadata release, 2026-12-05).
 
 ## Workstreams and verified baseline
 
 ### 1. Session-token storage
 
-- [x] New sessions persist a SHA-256 digest in Session.id; raw 256-bit bearer tokens are returned only to the client transport.
-- [x] Add a rolling compatibility lookup: existing plaintext session IDs are upgraded to digests on successful use.
-- [x] Logout revokes both representations during the transition.
+- [x] Add a nullable unique Session.tokenHash digest column while retaining Session.id unchanged.
+- [x] New sessions dual-write the legacy raw primary key and the SHA-256 digest, allowing the previous Worker to continue authenticating during rollback.
+- [x] Existing raw-ID sessions receive tokenHash lazily on successful authentication; the primary key is never rotated in phase one.
+- [x] Logout revokes by digest and, for the original token format, by legacy primary key.
+- [ ] Hash-only cutover and rotation of raw primary keys are a separate later release after all production traffic uses the digest-aware Worker and the rollback target is also digest-aware.
 - [x] Add unit coverage for deterministic SHA-256 output and distinct inputs.
 - [ ] Run full auth regression tests: password login, Google login, cookie transport, explicitly enabled preview Bearer transport, expiry, suspension, logout, account deletion and concurrent legacy-session upgrade.
 - [ ] Confirm no logs, response payloads, analytics, or audit records capture raw session credentials.
@@ -50,11 +52,13 @@ Production already has a shared Durable Object rate-limit authority. The Redis a
 ### 4. Data types and product surface
 
 - [x] Profile every Float-backed monetary field, its writers/readers, JSON/API contract and production values. Current schema inventory: ShowroomItem.price; Listing.price and Listing.compareAtPrice; PriceSnapshot.medianPrice; ListingVariant.price. Float quantity, Listing.quantity, ListingVariant.stockQuantity and BusinessProfile.lat/lng are not monetary fields and are excluded.
-- [x] Convert the five money fields to whole-UGX Prisma Int values; retain JSON number contracts. Enforce whole-UGX validation at listing, showroom, variant and price-filter boundaries; round only the final derived median to the nearest shilling. Migration: `prisma/migrations/20261204140000_money_fields_whole_ugx/migration.sql` (preflight aborts if any existing value is fractional or outside the supported range).
+- [x] Profile the five Float-backed monetary fields and all populated values in production; every current amount is a whole UGX value.
+- [ ] Convert the five money fields to whole-UGX Prisma Int values in a separate release. The live production columns remain PostgreSQL double precision; do not ship a Prisma Int schema until the matching guarded database migration is reviewed, a production restore point is verified and the migration has a rollback/reconciliation plan.
+- [x] Whole-UGX input validation and final-median rounding are implemented without changing the production column types.
 
 #### Monetary field impact profile (read-only production profile, 2026-12-04)
 
-A read-only aggregate query against the active Supabase production database found 38 Listing rows (36 non-null prices, 10 non-null compare-at prices), 5 ShowroomItem rows (3 non-null prices), 0 ListingVariant rows, and 0 PriceSnapshot rows. Every existing non-null value across the five Float-backed money fields was a whole number. Observed ranges: Listing.price 300–1,600,000 UGX; Listing.compareAtPrice 500–300,000 UGX; ShowroomItem.price 42,000–1,900,000 UGX. All 38 Listing rows use UGX. The session table contains 43 legacy 64-hex plaintext-shaped IDs and zero `sha256:` IDs. No individual user or session values were selected. After an approved backup/restore point, the resumable backfill can be run with `DIRECT_URL` set using `npm run db:hash-sessions`; it logs counts only.
+A read-only aggregate query against the active Supabase production database found 38 Listing rows (36 non-null prices, 10 non-null compare-at prices), 5 ShowroomItem rows (3 non-null prices), 0 ListingVariant rows, and 0 PriceSnapshot rows. Every existing non-null value across the five Float-backed money fields was a whole number. Observed ranges: Listing.price 300–1,600,000 UGX; Listing.compareAtPrice 500–300,000 UGX; ShowroomItem.price 42,000–1,900,000 UGX. All 38 Listing rows use UGX. The session table contained 43 legacy 64-hex IDs and zero populated digests at the read-only profile time. Phase one retains raw `Session.id` values for rollback compatibility while adding `tokenHash`. No individual user or session values were selected. After the additive `tokenHash` migration has been applied, the resumable backfill can be run with `DIRECT_URL` set using `npm run db:hash-sessions`; it writes only the digest column and logs counts only. Never rotate primary keys in this compatibility phase.
 
 | Field | Writers / derivation | Readers / contract | Migration note |
 |---|---|---|---|
@@ -81,7 +85,7 @@ A read-only aggregate query against the active Supabase production database foun
 3. Rate limits: route matrix reconciled against the actual route tree; Durable Object unavailable tests fail closed.
 4. CSP/cookies: production and preview browser E2E passes, including sign-in, navigation, Telegram embed and all inline-dependent framework paths.
 5. Data retention: isolated restore drill and account-deletion test matrix pass; sales/stock/affiliate records reconcile before and after anonymization.
-6. Money migration: production aggregate profile and guarded integer migration are in the PR; pass representative fixture conversion, obtain an approved production backup/restore point, reconcile totals, then deploy the migration separately.
+6. Money migration: keep PostgreSQL and Prisma column types aligned until the separate whole-UGX DDL release has fixture-conversion coverage, an approved production backup/restore point, reconciliation and a rollback plan.
 7. Deployment: guarded production deploy, live health/auth/catalogue checks, Worker error/CPU telemetry review and post-deploy smoke tests.
 
-No production database migration, production configuration change, or deployment is authorized by this document alone. Do not use prisma db push, migrate reset, or destructive SQL against production.
+No production database migration, production configuration change, or deployment is authorized by this document alone. The session-token compatibility PR requires the additive nullable `tokenHash` column to be applied before deploying its Worker; this is an explicit operator release gate. Do not use `prisma db push`, `migrate reset`, or destructive SQL against production.
