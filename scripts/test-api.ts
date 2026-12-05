@@ -196,21 +196,20 @@ async function main() {
     if (createdSession && rawSessionToken) {
       const token = decodeURIComponent(rawSessionToken)
       ok(
-        'new session dual-writes raw primary key for rollback and SHA-256 tokenHash',
-        createdSession.id === token && createdSession.tokenHash === hashSessionToken(token),
+        'new session stores only the SHA-256 digest as its primary key',
+        createdSession.id === hashSessionToken(token) &&
+          !(await db.session.findUnique({ where: { id: token } })),
       )
 
-      // Simulate a legacy session created by the previous Worker: it has the
-      // raw primary key and no digest. Authentication must add the digest but
-      // retain the raw id so the previous Worker remains rollback-compatible.
-      await db.session.update({ where: { id: token }, data: { tokenHash: null } })
+      // Simulate a session created by the previous Worker. Authentication must
+      // atomically replace the legacy raw primary key with its versioned digest.
+      await db.session.update({ where: { id: hashSessionToken(token) }, data: { id: token } })
       const legacySessionMe = await call('GET', '/api/auth/me', undefined, alice)
-      const upgradedSession = await db.session.findUnique({ where: { id: token } })
+      const upgradedSession = await db.session.findUnique({ where: { id: hashSessionToken(token) } })
+      const rawSession = await db.session.findUnique({ where: { id: token } })
       ok(
-        'legacy session gets a digest without rotating its primary key',
-        legacySessionMe.status === 200 &&
-          upgradedSession?.id === token &&
-          upgradedSession.tokenHash === hashSessionToken(token),
+        'legacy session upgrades its primary key and removes the raw credential',
+        legacySessionMe.status === 200 && upgradedSession !== null && rawSession === null,
       )
     } else {
       ok('session compatibility fixture has a usable bearer token', false)
