@@ -56,6 +56,42 @@ const merchandisingDataSchema = z.object({
   }
 })
 
+
+/** Read the typed merchandising facts for one seller-owned offer listing. */
+export async function GET(_request: Request, { params }: Params) {
+  return route(async () => {
+    const { id } = await params
+    const user = await requireSeller('Sign in as the shop owner to manage product specifications.')
+    const listing = await db.listing.findFirst({
+      where: { id, userId: user.id, type: 'OFFER' },
+      select: {
+        id: true,
+        typedAttributes: {
+          orderBy: { displayOrder: 'asc' },
+          select: { key: true, label: true, valueType: true, textValue: true, numericValue: true, booleanValue: true, unit: true, displayOrder: true },
+        },
+        priceTiers: {
+          orderBy: { sortOrder: 'asc' },
+          select: { minQuantity: true, maxQuantity: true, unitPrice: true },
+        },
+      },
+    })
+    if (!listing) throw new ApiError(404, 'Product not found in your shop.')
+    return jsonOk({
+      listingId: listing.id,
+      attributes: listing.typedAttributes.map((attribute) => ({
+        ...attribute,
+        numericValue: attribute.numericValue === null ? null : Number(attribute.numericValue),
+      })),
+      priceTiers: listing.priceTiers.map((tier) => ({
+        minQuantity: Number(tier.minQuantity),
+        maxQuantity: tier.maxQuantity === null ? null : Number(tier.maxQuantity),
+        unitPrice: tier.unitPrice,
+      })),
+    })
+  })
+}
+
 /** Replace the typed merchandising facts for one seller-owned offer listing. */
 export async function PUT(request: Request, { params }: Params) {
   return route(async () => {
