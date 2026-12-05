@@ -8,7 +8,7 @@ import { addToBasket, basketSubtotal, setLineQty, useBasket } from '@/lib/basket
 
 type Product = {
   id: string; title: string; description: string; category: string; brand: string | null
-  model: string | null; price: number | null; compareAtPrice: number | null; currency: string
+  model: string | null; imageRoles: Record<string, string>; price: number | null; compareAtPrice: number | null; currency: string
   priceNegotiable: boolean; availabilityStatus: string; photos: string[]
   unit: string | null
   priceTiers: { minQuantity: number; maxQuantity: number | null; unitPrice: number; currency: string }[]
@@ -86,7 +86,8 @@ function ProductCard({ product, grammar, accent, templateId, shop, basketQty, sh
   product: Product; grammar: MerchandisingGrammar; accent: string; templateId: string
   shop: Payload['shop']; basketQty: number; showroomSlug: string
 }) {
-  const image = product.photos[0]
+  const preferredImageRole = grammar.id === 'editorial' ? 'MODEL' : grammar.id === 'aisle' ? 'PACKSHOT' : grammar.id === 'specification' ? 'TECHNICAL' : 'SCENE'
+  const image = product.photos.find((photo) => product.imageRoles?.[photo] === preferredImageRole) || product.photos.find((photo) => product.imageRoles?.[photo] === 'DETAIL') || product.photos[0]
   const wide = grammar.id === 'specification'
   const imageRatio = grammar.mediaRatio === '4:5' ? 'aspect-[4/5]' : grammar.mediaRatio === '3:2' ? 'aspect-[3/2]' : 'aspect-square'
   const titleStyle = templateId === 'tech-index' || grammar.id === 'specification' ? 'font-mono' : ['atelier-edit','the-collection','maison-noir','skin-notes','living-spaces','small-treasures','home-rituals','the-pantry','made-by-hand','the-footnote'].includes(templateId) ? 'font-serif' : 'font-medium'
