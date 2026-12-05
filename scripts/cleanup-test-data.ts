@@ -18,7 +18,9 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { PrismaClient } from '@prisma/client'
+import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
+assertDisposableDatabase()
 const db = new PrismaClient()
 const YES = process.argv.includes('--yes')
 
@@ -68,17 +70,8 @@ async function main() {
           ...(targetIds.length ? [{ targetId: { in: targetIds } }] : []),
         ],
       },
-    })
-    const delAudits = await db.auditLog.deleteMany({
-      where: {
-        OR: [
-          { actorId: { in: ids } },
-          ...(targetIds.length ? [{ targetId: { in: targetIds } }] : []),
-        ],
-      },
-    })
-    const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
-    console.log(`Removed ${delUsers.count} test users, ${delReports.count} report row(s), ${delAudits.count} audit row(s).`)
+    })    const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
+    console.log(`Removed ${delUsers.count} test users and ${delReports.count} report row(s). Audit history was retained.`)
   } else {
     console.log('No test users found.')
   }
