@@ -113,7 +113,8 @@ async function main() {
   // ---- Delete (cascade does the heavy lifting; pointed rows handled first) ----
   const reports = await db.report.deleteMany({
     where: { OR: [{ reporterId: { in: seedUserIds } }, { targetId: { in: seedTargetIds } }] },
-  })  const users = await db.user.deleteMany({ where: { id: { in: seedUserIds } } })
+  })
+  const users = await db.user.deleteMany({ where: { id: { in: seedUserIds } } })
   console.log(`deleted: ${users.count} seed user(s) (with their listings, shops, sessions, searches, notifications)`)
   console.log(`deleted: ${reports.count} report row(s) by or about seed data`)
   console.log('retained: audit history by or about seed data (append-only)')
