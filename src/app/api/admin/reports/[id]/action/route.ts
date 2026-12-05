@@ -7,6 +7,7 @@ import { reportActionSchema } from '@/lib/validation'
 import { db } from '@/lib/db'
 import { shouldSendFormalPolicyWarning } from '@/lib/policy-violations'
 import { applyShopModeration } from '@/lib/admin-shop-moderation'
+import { auditActorRef } from '@/lib/audit'
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return route(async () => {
@@ -42,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           // target as one case, not one strike per reporter.
           await tx.report.update({ where: { id: report.id }, data: { status: 'ACTIONED' } })
           await tx.auditLog.create({
-            data: { actorId: admin.id, action: 'CONFIRM_DUPLICATE_POLICY_REPORT', targetType: 'REPORT', targetId: report.id },
+            data: { actorRef: await auditActorRef(tx, admin.id), action: 'CONFIRM_DUPLICATE_POLICY_REPORT', targetType: 'REPORT', targetId: report.id },
           })
           confirmedViolationCount = await tx.policyViolation.count({ where: { userId: target.userId, reversedAt: null } })
           duplicateActiveCase = true
@@ -73,7 +74,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             },
           })
           await tx.auditLog.create({
-            data: { actorId: admin.id, action: 'HIDE_LISTING', targetType: 'LISTING', targetId: target.id, reason: `Confirmed policy violation: ${policyCategory ?? report.reason}` },
+            data: { actorRef: await auditActorRef(tx, admin.id), action: 'HIDE_LISTING', targetType: 'LISTING', targetId: target.id, reason: `Confirmed policy violation: ${policyCategory ?? report.reason}` },
           })
         } else if (report.targetType === 'SHOP') {
           const moderation = await applyShopModeration(tx, {
@@ -87,7 +88,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
         await tx.report.update({ where: { id: report.id }, data: { status: 'ACTIONED' } })
         await tx.auditLog.create({
-          data: { actorId: admin.id, action: 'CONFIRM_POLICY_VIOLATION', targetType: 'REPORT', targetId: report.id },
+          data: { actorRef: await auditActorRef(tx, admin.id), action: 'CONFIRM_POLICY_VIOLATION', targetType: 'REPORT', targetId: report.id },
         })
         confirmedViolationCount = await tx.policyViolation.count({ where: { userId: target.userId, reversedAt: null } })
 
@@ -133,7 +134,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           },
         })
         await tx.auditLog.create({
-          data: { actorId: admin.id, action: 'REVERSE_POLICY_VIOLATION', targetType: 'REPORT', targetId: report.id },
+          data: { actorRef: await auditActorRef(tx, admin.id), action: 'REVERSE_POLICY_VIOLATION', targetType: 'REPORT', targetId: report.id },
         })
       }, { isolationLevel: 'Serializable' })
       return jsonOk({ ok: true, action, confirmedViolationCount })
@@ -142,7 +143,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (action === 'DISMISS') {
       await db.$transaction(async (tx) => {
         await tx.report.update({ where: { id: report.id }, data: { status: 'DISMISSED' } })
-        await tx.auditLog.create({ data: { actorId: admin.id, action: 'DISMISS_REPORT', targetType: 'REPORT', targetId: report.id } })
+        await tx.auditLog.create({ data: { actorRef: await auditActorRef(tx, admin.id), action: 'DISMISS_REPORT', targetType: 'REPORT', targetId: report.id } })
       })
       return jsonOk({ ok: true, action })
     }
@@ -160,7 +161,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         await tx.report.update({ where: { id: report.id }, data: { status: 'ACTIONED' } })
         await tx.auditLog.create({
           data: {
-            actorId: admin.id,
+            actorRef: await auditActorRef(tx, admin.id),
             action: action === 'HIDE' ? 'HIDE_SHOP_FROM_REPORT' : 'RESTORE_SHOP_FROM_REPORT',
             targetType: 'REPORT',
             targetId: report.id,
@@ -183,7 +184,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           })
         }
         await tx.report.update({ where: { id: report.id }, data: { status: 'ACTIONED' } })
-        await tx.auditLog.create({ data: { actorId: admin.id, action: 'HIDE_LISTING', targetType: 'LISTING', targetId: listing.id, reason } })
+        await tx.auditLog.create({ data: { actorRef: await auditActorRef(tx, admin.id), action: 'HIDE_LISTING', targetType: 'LISTING', targetId: listing.id, reason } })
       })
     } else if (action === 'RESTORE') {
       const activeViolation = await db.policyViolation.findFirst({
@@ -194,7 +195,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await db.$transaction(async (tx) => {
         if (listing.status === 'HIDDEN') await tx.listing.update({ where: { id: listing.id }, data: { status: 'ACTIVE' } })
         await tx.report.update({ where: { id: report.id }, data: { status: 'ACTIONED' } })
-        await tx.auditLog.create({ data: { actorId: admin.id, action: 'RESTORE_LISTING', targetType: 'LISTING', targetId: listing.id, reason } })
+        await tx.auditLog.create({ data: { actorRef: await auditActorRef(tx, admin.id), action: 'RESTORE_LISTING', targetType: 'LISTING', targetId: listing.id, reason } })
       })
     }
     return jsonOk({ ok: true, action })
