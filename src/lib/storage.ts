@@ -19,6 +19,7 @@ import { HttpRequest } from '@smithy/protocol-http'
 import { SignatureV4 } from '@smithy/signature-v4'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { stripImageMetadata } from '@/lib/image-metadata'
 import { randomBytes } from 'node:crypto'
 
 export interface PhotoStorage {
@@ -253,6 +254,45 @@ export class S3Storage implements PhotoStorage {
     if (!headerResult.Body) throw new Error('Uploaded object has no readable content')
     const header = await headerResult.Body.transformToByteArray()
     return { size: result.ContentLength!, contentType: result.ContentType, header }
+  }
+
+  /** Strip embedded identifying metadata from a private quarantine object before moderation or publication. */
+  /**
+   * Create a server-only, sanitized snapshot of a pending upload.
+   * The browser's signed PUT URL can still be live, so never sanitize/publish
+   * the client-writable pending key in place. Only this processing key is
+   * used for moderation and publication.
+   */
+  async sanitizeQuarantineObject(
+    sourceKey: string,
+    destinationKey: string,
+    extension: 'jpg' | 'png' | 'webp',
+    maxBytes: number,
+  ): Promise<void> {
+    if (!sourceKey.startsWith('pending/') || sourceKey.startsWith('/') || sourceKey.includes('..') ||
+        !destinationKey.startsWith('processing/') || destinationKey.startsWith('/') || destinationKey.includes('..')) {
+      throw new Error('Invalid quarantine processing path')
+    }
+    const bucket = this.env.quarantineBucket ?? 'mudaala-photo-quarantine'
+    const expectedContentType = extension === 'jpg' ? 'image/jpeg' : extension === 'png' ? 'image/png' : 'image/webp'
+    const result = await this.client.send(new GetObjectCommand({ Bucket: bucket, Key: sourceKey }))
+    if (!result.Body || !Number.isFinite(result.ContentLength) || result.ContentLength! < 1 ||
+        result.ContentLength! > maxBytes || result.ContentType !== expectedContentType) {
+      throw new Error('Quarantine image does not meet sanitization limits')
+    }
+    const raw = await result.Body.transformToByteArray()
+    if (raw.length !== result.ContentLength) throw new Error('Quarantine image length changed during read')
+    const sanitized = stripImageMetadata(raw, extension)
+    await this.client.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: destinationKey,
+      Body: Buffer.from(sanitized),
+      ContentType: expectedContentType,
+      CacheControl: 'no-store',
+    }))
+    // The pending object may still be writable until its presigned URL expires.
+    // It is no longer trusted or used; keep processing only the private snapshot.
+    await this.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: sourceKey }))
   }
 
   async promoteQuarantineObject(objectKey: string, destinationKey: string, contentType: string): Promise<string> {

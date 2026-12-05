@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/api'
 import { moderateImageUrl } from '@/lib/image-moderation'
 import { chooseStorage, S3Storage } from '@/lib/storage'
 import { telegramApiUrl } from '@/lib/telegram-api'
+import { stripImageMetadata } from '@/lib/image-metadata'
 
 const MAX_BYTES = 8 * 1024 * 1024
 
@@ -12,36 +13,6 @@ type TelegramFileResponse = {
   result?: { file_path?: string; file_size?: number }
 }
 
-function stripJpegMetadata(input: Uint8Array): Uint8Array {
-  if (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8) {
-    throw new ApiError(400, 'Telegram did not provide a valid JPEG product photo. Please send it as a photo, not a document.')
-  }
-  const parts: Uint8Array[] = [input.slice(0, 2)]
-  let offset = 2
-  while (offset < input.length && input[offset] === 0xff) {
-    const start = offset
-    while (offset < input.length && input[offset] === 0xff) offset++
-    if (offset >= input.length) break
-    const marker = input[offset++]
-    if (marker === 0xda) { parts.push(input.slice(start)); break }
-    if (marker === 0xd9 || marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      parts.push(input.slice(start, offset))
-      continue
-    }
-    if (offset + 2 > input.length) throw new ApiError(400, 'The product photo is incomplete. Please send it again.')
-    const length = (input[offset] << 8) | input[offset + 1]
-    const end = offset + length
-    if (length < 2 || end > input.length) throw new ApiError(400, 'The product photo is incomplete. Please send it again.')
-    // Strip EXIF, XMP, IPTC and comment segments before the photo becomes public.
-    if (marker !== 0xe1 && marker !== 0xed && marker !== 0xfe) parts.push(input.slice(start, end))
-    offset = end
-  }
-  const size = parts.reduce((sum, part) => sum + part.length, 0)
-  const output = new Uint8Array(size)
-  let cursor = 0
-  for (const part of parts) { output.set(part, cursor); cursor += part.length }
-  return output
-}
 
 async function readLimited(response: Response, maxBytes: number): Promise<Buffer> {
   if (!response.body) throw new ApiError(502, 'Telegram could not provide that product photo. Please send it again.')
@@ -65,7 +36,7 @@ async function readLimited(response: Response, maxBytes: number): Promise<Buffer
   return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total)
 }
 
-/** Downloads a Telegram photo, strips JPEG metadata, moderates it privately, then promotes it. */
+/** Downloads a Telegram photo, strips JPEG metadata with the shared image sanitizer, moderates it privately, then promotes it. */
 export async function importTelegramProductPhoto(fileId: string, sellerId: string): Promise<string> {
   if (!/^[A-Za-z0-9_-]{10,256}$/.test(fileId)) throw new ApiError(400, 'That Telegram photo reference is invalid.')
   const token = process.env.TELEGRAM_BOT_TOKEN
@@ -93,7 +64,12 @@ export async function importTelegramProductPhoto(fileId: string, sellerId: strin
   if (!photoResponse.ok) throw new ApiError(502, 'Telegram could not download that photo. Please send it again.')
   const raw = await readLimited(photoResponse, MAX_BYTES)
   // Storage SDK inputs are Node Buffers; preserve the sanitized bytes in that type.
-  const clean = Buffer.from(stripJpegMetadata(raw))
+  let clean: Buffer
+  try {
+    clean = Buffer.from(stripImageMetadata(raw, 'jpg'))
+  } catch {
+    throw new ApiError(400, 'Telegram did not provide a valid JPEG product photo. Please send it as a photo, not a document.')
+  }
   if (clean.length < 4) throw new ApiError(400, 'That product photo is empty or invalid.')
 
   const storage = chooseStorage()

@@ -84,6 +84,9 @@ jobs:
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
+      - name: Test upload image metadata sanitization
+        run: npm run test:image-metadata
+
       - name: Test wholesale programme and retailer requirement rules
         run: bun test src/lib/wholesale-partnerships.test.mjs
 
