@@ -37,7 +37,7 @@
     "test:security-hardening": "tsx --test src/lib/session-token.test.ts src/lib/content-security-policy.test.ts",
     "test:money": "tsx --test src/lib/money.test.ts",
     "db:hash-sessions": "tsx scripts/migrate-session-token-hashes.ts",
-    "test:photo-original-owner": "bun test src/lib/private-photo-original-owner.test.ts"
+    "test:photo-original-owner": "bun test src/lib/private-photo-original-owner.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",
