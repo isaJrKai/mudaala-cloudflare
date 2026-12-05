@@ -409,7 +409,7 @@ async function main() {
     const merchandisingSave = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', merchandisingPayload, alice)
     const typedAttributes = await db.listingAttribute.findMany({ where: { listingId: createdListingId }, orderBy: { displayOrder: 'asc' } })
     const merchandisingRead = await call('GET', '/api/my/listings/' + createdListingId + '/merchandising-data', undefined, alice)
-    ok('owner can read typed merchandising data for listing editor', merchandisingRead.status === 200 && merchandisingRead.json?.attributes?.length === 2 && merchandisingRead.json?.priceTiers?.length === 2)
+    ok('owner can read typed merchandising data for listing editor', merchandisingRead.status === 200 && merchandisingRead.json?.attributes?.length === 2 && merchandisingRead.json?.priceTiers?.length === 2 && typeof merchandisingRead.json?.imageRoles === 'object')
     const anonymousMerchandisingRead = await call('GET', '/api/my/listings/' + createdListingId + '/merchandising-data')
     ok('typed merchandising reads require seller authentication', anonymousMerchandisingRead.status === 401)
     const wholesaleTiers = await db.listingPriceTier.findMany({ where: { listingId: createdListingId }, orderBy: { sortOrder: 'asc' } })
