@@ -187,7 +187,8 @@ async function main() {
       continue
     }
     const privateKey = `originals/legacy/${createHash('sha256').update(key).digest('hex').slice(0, 32)}.${ext}`
-    const status = { key, privateKey, status: 'planned', ownerCount: owner.owners.size, thumbnailKeys: [] as string[] }
+    const ownerId = owner.owners.size === 1 ? [...owner.owners][0] : null
+    const status = { key, privateKey, status: ownerId ? 'planned' : 'planned-no-unambiguous-owner', ownerCount: owner.owners.size, thumbnailKeys: [] as string[] }
     manifest.push(status)
     const baseKey = key.replace(/\.[^.]+$/, '')
     const thumbnailCandidates = [
@@ -214,8 +215,9 @@ async function main() {
         Body: original,
         ContentType: contentTypeFor(ext),
         CacheControl: 'private, no-store',
+        ...(ownerId ? { Metadata: { mudaalaownerid: ownerId } } : {}),
       }))
-      status.status = 'private-copy-created'
+      status.status = ownerId ? 'private-copy-created-owner-bound' : 'private-copy-created-owner-unattributed'
     }
 
     const metadata = await sharp(original).metadata()
