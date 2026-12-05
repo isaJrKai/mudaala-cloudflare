@@ -9,7 +9,7 @@ const attributeSchema = z.object({
   label: z.string().trim().min(1).max(80),
   valueType: z.enum(['TEXT', 'NUMBER', 'BOOLEAN', 'MEASUREMENT']),
   textValue: z.string().trim().min(1).max(240).nullable(),
-  numericValue: z.number().finite().refine((value) => Math.round(value * 1_000_000) === value * 1_000_000).nullable(),
+  numericValue: z.number().finite().min(-999_999_999_999).max(999_999_999_999).refine((value) => Math.round(value * 1_000_000) === value * 1_000_000).nullable(),
   booleanValue: z.boolean().nullable(),
   unit: z.string().trim().max(24).nullable(),
   displayOrder: z.number().int().min(0).max(40),
@@ -23,6 +23,7 @@ const attributeSchema = z.object({
           ? value.textValue === null && value.numericValue === null && value.booleanValue !== null && value.unit === null
           : value.textValue === null && value.numericValue !== null && value.booleanValue === null && Boolean(value.unit?.trim())
   if (!valid) context.addIssue({ code: 'custom', message: 'The attribute value must match its declared type.' })
+  if (value.valueType === 'MEASUREMENT' && value.numericValue !== null && value.numericValue <= 0) context.addIssue({ code: 'custom', message: 'Measurements must be greater than zero.' })
 })
 
 const tierSchema = z.object({
