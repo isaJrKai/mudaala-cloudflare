@@ -22,7 +22,7 @@
 
 ### Showroom composition and merchant controls
 - Public showroom payload exposes typed attributes, quantity tiers and category bindings.
-- Category-level compositions render portrait Editorial cards, compact Aisle cards with per-shop basket controls, Specification data rows with tier prices, and Room landscape scenes.
+- Category-level compositions render portrait Editorial cards with variant size availability, compact Aisle cards with per-shop basket controls, Specification data rows with tier prices, and Room landscape scenes with dimensions and delivery/instalment facts when merchants supply them.
 - Seller showroom editor supports category grammar confirmation and compact side-by-side previews using the merchant's actual products.
 - Existing private full-size showroom preview route remains the publication checkpoint; saving a draft opens that preview.
 
