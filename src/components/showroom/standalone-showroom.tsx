@@ -62,29 +62,6 @@ const templateHeroClasses: Record<string, string> = {
   'open-shelf': 'grid gap-6 border-y border-current/15 py-8 md:grid-cols-[1fr_1fr] md:items-end',
 }
 
-const templateGridClasses: Record<string, string> = {
-  'atelier-edit': 'grid grid-cols-2 gap-x-5 gap-y-12 sm:grid-cols-3 sm:gap-x-8 lg:grid-cols-4',
-  'the-collection': 'grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-10',
-  'object-study': 'grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-8',
-  'daily-goods': 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4',
-  'maison-noir': 'grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-8',
-  'new-wave': 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5',
-  'the-brand-story': 'grid grid-cols-1 gap-10 sm:grid-cols-2 sm:gap-12',
-  'market-day': 'columns-2 gap-3 space-y-4 sm:columns-3 sm:gap-5',
-  'skin-notes': 'grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-7',
-  'street-uniform': 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5',
-  'tech-index': 'grid grid-cols-1 gap-0 sm:grid-cols-2 sm:gap-x-8',
-  'living-spaces': 'grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-10',
-  'small-treasures': 'grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-8',
-  'form-and-function': 'grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-7',
-  'home-rituals': 'grid grid-cols-1 gap-7 sm:grid-cols-2 sm:gap-10',
-  'the-pantry': 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5',
-  'made-by-hand': 'grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-12',
-  'the-footnote': 'grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 sm:gap-8',
-  'the-studio-shop': 'grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6',
-  'open-shelf': 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4',
-}
-
 const templateHeaderClasses: Record<string, string> = {
   'atelier-edit': 'border-b border-current/15 py-7',
   'maison-noir': 'border-b border-current/20 py-8',
@@ -263,18 +240,6 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
     'the-studio-shop': 'aspect-[5/4]',
     'open-shelf': 'aspect-[5/4]',
   }
-  const gridClass = templateGridClasses[template.id] || (template.productLayout === 'spec-list' || template.productLayout === 'room-scenes' || template.productLayout === 'market-table'
-      ? 'grid grid-cols-1 gap-x-8 sm:grid-cols-2'
-      : template.productLayout === 'masonry'
-        ? 'columns-2 gap-4 space-y-5 sm:columns-3 lg:columns-4'
-        : template.productLayout === 'collection-rail'
-          ? 'flex snap-x gap-4 overflow-x-auto pb-5'
-          : template.productLayout === 'story-cards' || template.productLayout === 'lookbook'
-            ? 'grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2 sm:gap-x-10'
-            : template.productLayout === 'feature-and-grid'
-              ? 'grid grid-cols-2 gap-4 sm:gap-6'
-              : 'grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4')
-
   return (
     <main className={`min-h-screen ${surface}`} style={{ '--showroom-accent': accent } as CSSProperties}>
       <header className={`sticky top-0 z-40 border-b border-current/15 bg-inherit/95 backdrop-blur-md ${templateHeaderClasses[template.id] || ''}`}>
