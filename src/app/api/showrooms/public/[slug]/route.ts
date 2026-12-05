@@ -51,7 +51,7 @@ export async function GET(request: Request, { params }: Params) {
         expiresAt: { gt: now },
       },
       select: {
-        id: true, title: true, description: true, category: true, brand: true, model: true,
+        id: true, title: true, description: true, category: true, brand: true, model: true, imageRoles: true,
         price: true, compareAtPrice: true, currency: true, priceNegotiable: true,
         availabilityStatus: true, photos: true, publishedAt: true, unit: true,
         typedAttributes: {
@@ -78,6 +78,7 @@ export async function GET(request: Request, { params }: Params) {
       return [{
         ...listing,
         photos: readArray(listing.photos).slice(0, 4),
+        imageRoles: listing.imageRoles && typeof listing.imageRoles === 'object' && !Array.isArray(listing.imageRoles) ? listing.imageRoles : {},
         typedAttributes: listing.typedAttributes.map((attribute) => ({
           ...attribute,
           numericValue: attribute.numericValue === null ? null : Number(attribute.numericValue),
