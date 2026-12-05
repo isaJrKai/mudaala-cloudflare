@@ -77,8 +77,10 @@ BEGIN
     INSERT INTO public."AuditActor" ("id","userId","createdAt")
     SELECT 'actor_' || gen_random_uuid()::text,u."id",CURRENT_TIMESTAMP
     FROM public."User" AS u WHERE u."id"=NEW."actorId"
-    ON CONFLICT ("userId") DO UPDATE SET "userId"=EXCLUDED."userId"
-    RETURNING "id" INTO resolved_actor_ref;
+    ON CONFLICT ("userId") DO NOTHING;
+    SELECT actor."id" INTO resolved_actor_ref
+    FROM public."AuditActor" AS actor
+    WHERE actor."userId"=NEW."actorId";
     IF resolved_actor_ref IS NOT NULL THEN
       IF NEW."actorRef" IS NOT NULL AND NEW."actorRef"<>resolved_actor_ref THEN
         RAISE EXCEPTION 'Audit actor identity does not match actor reference';
