@@ -99,6 +99,9 @@ jobs:
       - name: Test upload image metadata sanitization
         run: npm run test:image-metadata
 
+      - name: Test seller ownership binding for private photo originals
+        run: npm run test:photo-original-owner
+
       - name: Test wholesale programme and retailer requirement rules
         run: bun test src/lib/wholesale-partnerships.test.mjs
 

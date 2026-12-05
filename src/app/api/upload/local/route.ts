@@ -90,6 +90,21 @@ export async function POST(request: Request) {
 
     const original = new Uint8Array(await file.arrayBuffer())
     const input = Buffer.from(stripImageMetadata(original, detectedType))
+    // The public rendition and the private source are distinct, independently
+    // validated uploads. This prevents an altered client from pairing a benign
+    // preview with an unchecked original.
+    const originalFile = form?.get('original')
+    let originalInput = input
+    let originalExt = detectedType
+    if (originalFile instanceof File && originalFile.size > 0) {
+      if (originalFile.size > MAX_BYTES) throw new ApiError(413, 'The original photo is too large - 8MB is the limit')
+      const originalHead = new Uint8Array(await originalFile.slice(0, 12).arrayBuffer())
+      const detectedOriginalType = sniffImage(originalHead)
+      if (!detectedOriginalType) throw new ApiError(400, 'The clean source must be a JPEG, PNG or WebP image')
+      const originalBytes = new Uint8Array(await originalFile.arrayBuffer())
+      originalExt = detectedOriginalType
+      originalInput = Buffer.from(stripImageMetadata(originalBytes, detectedOriginalType))
+    }
 
     const storage = chooseStorage()
     let url: string
@@ -101,15 +116,19 @@ export async function POST(request: Request) {
       // images into large in-memory strings.
       const id = randomBytes(8).toString('hex')
       const ext = detectedType
-      const originalKey = `pending/${user.id}/${id}.${ext}`
+      const publicPendingKey = `pending/${user.id}/${id}.${ext}`
+      const originalKey = `pending/${user.id}/${id}.source.${originalExt}`
+      const privateOriginalKey = `originals/${id}`
       const thumbnailKey = thumbnailInput ? `pending/${user.id}/${id}-t.thumb.webp` : null
       const discardQuarantine = async () => {
         await storage.discardQuarantineObject(originalKey).catch(() => undefined)
+        await storage.discardQuarantineObject(publicPendingKey).catch(() => undefined)
         if (thumbnailKey) await storage.discardQuarantineObject(thumbnailKey).catch(() => undefined)
       }
 
       try {
-        await storage.putQuarantine(originalKey, input, ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp')
+        await storage.putQuarantine(originalKey, originalInput, originalExt === 'jpg' ? 'image/jpeg' : originalExt === 'png' ? 'image/png' : 'image/webp')
+        await storage.putQuarantine(publicPendingKey, input, ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp')
         if (thumbnailInput && thumbnailKey) {
           await storage.putQuarantine(thumbnailKey, thumbnailInput, 'image/webp')
         }
@@ -128,20 +147,21 @@ export async function POST(request: Request) {
         return moderateImageUrl(proxyUrl.toString())
       }
 
-      const moderation = await moderateQuarantinedObject(originalKey)
-      if (moderation.status === 'blocked') {
+      const [sourceModeration, publicModeration] = await Promise.all([
+        moderateQuarantinedObject(originalKey),
+        moderateQuarantinedObject(publicPendingKey),
+      ])
+      if (sourceModeration.status === 'blocked' || publicModeration.status === 'blocked') {
         await discardQuarantine()
         throw new ApiError(400, 'This photo appears to contain explicit sexual content, which is not allowed on Mudaala. Please choose another photo.')
       }
-      if (moderation.status !== 'safe') {
+      if (sourceModeration.status !== 'safe' || publicModeration.status !== 'safe') {
         await discardQuarantine()
         console.error('[upload] image moderation unavailable', {
-          status: moderation.status,
-          providerStatus: moderation.status === 'unavailable' ? moderation.providerStatus : undefined,
-          providerErrorCode: moderation.status === 'unavailable' ? moderation.providerErrorCode : undefined,
-          providerErrorType: moderation.status === 'unavailable' ? moderation.providerErrorType : undefined,
-          providerErrorParam: moderation.status === 'unavailable' ? moderation.providerErrorParam : undefined,
-          providerRequestId: moderation.status === 'unavailable' ? moderation.providerRequestId : undefined,
+          sourceStatus: sourceModeration.status,
+          publicStatus: publicModeration.status,
+          sourceProviderStatus: sourceModeration.status === 'unavailable' ? sourceModeration.providerStatus : undefined,
+          publicProviderStatus: publicModeration.status === 'unavailable' ? publicModeration.providerStatus : undefined,
         })
         throw new ApiError(503, 'Photo safety checks are temporarily unavailable. Please try again later.')
       }
@@ -162,12 +182,24 @@ export async function POST(request: Request) {
       }
 
       try {
-        url = await storage.promoteQuarantineObject(
+        await storage.promoteQuarantineObjectToPrivate(
           originalKey,
-          `photos/${id}.${ext}`,
-          ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp',
+          privateOriginalKey,
+          originalExt === 'jpg' ? 'image/jpeg' : originalExt === 'png' ? 'image/png' : 'image/webp',
+          user.id,
         )
+        try {
+          url = await storage.promoteQuarantineObject(
+            publicPendingKey,
+            `photos/${id}.${ext}`,
+            ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp',
+          )
+        } catch (publicError) {
+          await storage.discardPrivateOriginal(privateOriginalKey).catch(() => undefined)
+          throw publicError
+        }
       } catch (err) {
+        await storage.discardPrivateOriginal(privateOriginalKey).catch(() => undefined)
         await discardQuarantine()
         console.error('[upload] approved photo could not be published:', err instanceof Error ? err.name : 'unknown')
         throw new ApiError(502, 'The photo could not be stored right now. Please try again')
