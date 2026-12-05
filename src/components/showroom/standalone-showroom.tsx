@@ -301,6 +301,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
           <span className="mx-3 h-3 w-px bg-current/25" />
           <a href={hasAboutSection ? '#about' : '#collection'} className="text-[10px] font-semibold underline underline-offset-4">{hasAboutSection ? 'Discover this shop' : 'View products'}</a>
         </div>
+        {hasSearchLedProducts && <div className="mx-auto max-w-[1440px] px-4 pb-3 sm:px-10"><label htmlFor="showroom-catalogue-search" className="sr-only">Search products and specifications</label><input id="showroom-catalogue-search" type="search" value={catalogueSearch} onChange={(event) => setCatalogueSearch(event.target.value)} placeholder="Search products, sizes and specifications" className="min-h-11 w-full border border-current/25 bg-inherit px-4 text-sm outline-none placeholder:opacity-60 focus:border-current" /></div>}
       </header>
 
       <section id="top" className="scroll-mt-24 mx-auto max-w-[1440px] px-5 pb-14 pt-5 sm:px-10 sm:pb-24 sm:pt-12">
@@ -349,7 +350,6 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
       {showroom.sections.map((section, index) => <section key={index} className="mx-auto grid max-w-[1440px] gap-5 border-t border-current/15 px-5 py-12 sm:grid-cols-[.7fr_1.3fr] sm:px-10 sm:py-16">{section.photoUrl && <div className="relative aspect-[5/4] overflow-hidden"><Image src={section.photoUrl} alt={section.heading || shop.name} fill unoptimized sizes="50vw" className="object-cover" /></div>}<div className="self-center"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">0{index + 1}</p>{section.heading && <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-4xl">{section.heading}</h2>}{section.body && <p className="mt-4 max-w-2xl whitespace-pre-line text-sm leading-7 opacity-85">{section.body}</p>}</div></section>)}
 
       <section id="collection" className="scroll-mt-24 mx-auto max-w-[1440px] px-5 py-14 sm:px-10 sm:py-20">
-        {hasSearchLedProducts && <div className="sticky top-[4.5rem] z-30 mb-7 bg-inherit py-2"><label htmlFor="showroom-catalogue-search" className="sr-only">Search products and specifications</label><input id="showroom-catalogue-search" type="search" value={catalogueSearch} onChange={(event) => setCatalogueSearch(event.target.value)} placeholder="Search products, sizes and specifications" className="min-h-12 w-full border border-current/25 bg-inherit px-4 text-sm outline-none placeholder:opacity-60 focus:border-current" /></div>}
         <div className="mb-8 flex items-end justify-between gap-4 border-b border-current/20 pb-5 sm:mb-12">
           <div><p className="text-[10px] uppercase tracking-[.2em] opacity-85">From this shop</p><h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{showroom.title}</h2></div>
           <p className="text-right text-[10px] uppercase tracking-[.14em] opacity-85">{visibleProductGroups.reduce((count, group) => count + group.products.length, 0)} items</p>
