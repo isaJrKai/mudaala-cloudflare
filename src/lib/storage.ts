@@ -21,6 +21,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { stripImageMetadata } from '@/lib/image-metadata'
 import { randomBytes } from 'node:crypto'
+import { isPrivatePhotoOriginalOwnedBy } from './private-photo-original-owner'
 
 export interface PhotoStorage {
   /** Human-readable provider name for logs and health reporting. */
@@ -244,7 +245,7 @@ export class S3Storage implements PhotoStorage {
   }
 
   /** Sign a seller-owned original. New uploads use an opaque key; legacy photos use a deterministic private copy key. */
-  async createSignedSellerOriginalUrl(photoId: string, publicExtension: string, expiresIn = 60): Promise<string> {
+  async createSignedSellerOriginalUrl(photoId: string, publicExtension: string, ownerId: string, expiresIn = 60): Promise<string> {
     if (!/^[a-f0-9-]{16,36}$/i.test(photoId) || !/^(jpg|jpeg|png|webp)$/i.test(publicExtension)) {
       throw new Error('Invalid seller original reference')
     }
@@ -255,8 +256,12 @@ export class S3Storage implements PhotoStorage {
     ]
     for (const key of candidates) {
       try {
-        await this.client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }))
-        return this.createSignedObjectUrl(bucket, key, 'GET', expiresIn)
+        const head = await this.client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }))
+        // A public URL can be copied into another seller's listing. Only the
+        // owner ID persisted on the private object authorizes its clean source.
+        if (isPrivatePhotoOriginalOwnedBy(head.Metadata, ownerId)) {
+          return this.createSignedObjectUrl(bucket, key, 'GET', expiresIn)
+        }
       } catch (error) {
         const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode
         const name = (error as { name?: string }).name
@@ -335,7 +340,7 @@ export class S3Storage implements PhotoStorage {
     return this.publicUrlFor(destinationKey)
   }
 
-  async promoteQuarantineObjectToPrivate(objectKey: string, destinationKey: string, contentType: string): Promise<void> {
+  async promoteQuarantineObjectToPrivate(objectKey: string, destinationKey: string, contentType: string, ownerId: string): Promise<void> {
     const sourceBucket = this.env.quarantineBucket ?? 'mudaala-photo-quarantine'
     const destinationBucket = this.env.originalsBucket ?? 'mudaala-photo-originals'
     const copySource = '/' + encodeURIComponent(sourceBucket) + '/' + objectKey.split('/').map(encodeURIComponent).join('/')
@@ -345,6 +350,7 @@ export class S3Storage implements PhotoStorage {
       CopySource: copySource,
       ContentType: contentType,
       CacheControl: 'private, no-store',
+      Metadata: { mudaalaownerid: ownerId },
       MetadataDirective: 'REPLACE',
     }))
     await this.client.send(new DeleteObjectCommand({ Bucket: sourceBucket, Key: objectKey }))
