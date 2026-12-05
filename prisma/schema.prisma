@@ -222,6 +222,7 @@ model Listing {
   contactPhone     String // normalized E.164
   contactWhatsapp  String?
   photos           String    @default("[]") // JSON array of image URLs (SQLite has no array type)
+  imageRoles       Json      @default("{}") // URL-to-role map: MODEL | PACKSHOT | SCENE | TECHNICAL | DETAIL
   // PLACEHOLDER RULE - seed listings (and their /uploads/seed/ photos) are
   // development fixtures; flagged so scripts/remove-seed-data.ts can wipe
   // them in one step, and so sitemaps/OG never ship them as real content.
