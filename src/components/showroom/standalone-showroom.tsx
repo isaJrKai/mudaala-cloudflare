@@ -4,11 +4,14 @@ import Image from 'next/image'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { getShowroomTemplate } from '@/lib/showroom/templates'
 import { calculateUnitPrice, formatUgx, resolveMerchandisingGrammar, type MerchandisingGrammar, type MerchandisingGrammarId } from '@/lib/showroom/merchandising-grammar'
+import { addToBasket, setLineQty, useBasket } from '@/lib/basket'
 
 type Product = {
   id: string; title: string; description: string; category: string; brand: string | null
   model: string | null; price: number | null; compareAtPrice: number | null; currency: string
   priceNegotiable: boolean; availabilityStatus: string; photos: string[]
+  unit: string | null
+  priceTiers: { minQuantity: number; maxQuantity: number | null; unitPrice: number; currency: string }[]
   typedAttributes: { key: string; label: string; valueType: string; textValue: string | null; numericValue: number | null; booleanValue: boolean | null; unit: string | null; displayOrder: number }[]
 }
 type Section = { heading?: string; body?: string; photoUrl?: string | null }
@@ -23,6 +26,7 @@ type Payload = {
     id: string; name: string; logoUrl: string | null; category: string | null
     description: string | null; area: string | null; county: string | null
     hours: string | null
+    phone: string; whatsapp: string | null
     shopCode: string | null; websiteUrl: string | null
   }
   products: Product[]
@@ -78,50 +82,65 @@ function money(value: number | null, currency: string, negotiable: boolean) {
   return new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 }).format(value) + (currency === 'UGX' ? ' UGX' : ` ${currency}`)
 }
 
-function ProductCard({ product, grammar, accent, templateId }: { product: Product; grammar: MerchandisingGrammar; accent: string; templateId: string }) {
+function ProductCard({ product, grammar, accent, templateId, shop, basketQty }: {
+  product: Product; grammar: MerchandisingGrammar; accent: string; templateId: string
+  shop: Payload['shop']; basketQty: number
+}) {
   const image = product.photos[0]
   const wide = grammar.id === 'specification'
   const imageRatio = grammar.mediaRatio === '4:5' ? 'aspect-[4/5]' : grammar.mediaRatio === '3:2' ? 'aspect-[3/2]' : 'aspect-square'
   const titleStyle = templateId === 'tech-index' || grammar.id === 'specification' ? 'font-mono' : ['atelier-edit','the-collection','maison-noir','skin-notes','living-spaces','small-treasures','home-rituals','the-pantry','made-by-hand','the-footnote'].includes(templateId) ? 'font-serif' : 'font-medium'
   const eyebrow = [product.brand, product.model].filter(Boolean).join(' · ')
   const normalized = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-  const attributes = grammar.attributeOrder
-    .map((key) => product.typedAttributes.find((attribute) => normalized(attribute.key) === normalized(key)))
+  const attributes = grammar.attributeOrder.map((key) => product.typedAttributes.find((attribute) => normalized(attribute.key) === normalized(key)))
     .filter((attribute): attribute is Product['typedAttributes'][number] => Boolean(attribute))
     .slice(0, grammar.id === 'specification' ? 5 : 3)
   const pack = product.typedAttributes.find((attribute) => ['pack-size','packsize','package-size'].includes(normalized(attribute.key)) && typeof attribute.numericValue === 'number' && attribute.numericValue > 0)
-  const unitPrice = grammar.id === 'aisle' && pack && product.price !== null
-    ? calculateUnitPrice(Math.round(product.price), pack.numericValue as number)
-    : null
+  const unitPrice = grammar.id === 'aisle' && pack && product.price !== null ? calculateUnitPrice(Math.round(product.price), pack.numericValue as number) : null
   const attributeText = (attribute: Product['typedAttributes'][number]) => {
     const value = attribute.textValue ?? (attribute.numericValue !== null ? String(attribute.numericValue) : attribute.booleanValue === null ? '' : attribute.booleanValue ? 'Yes' : 'No')
     return [value, attribute.unit].filter(Boolean).join(' ')
   }
+  const add = () => addToBasket({
+    id: product.id, title: product.title, price: product.price, currency: product.currency, unit: product.unit,
+    contactPhone: shop.phone, contactWhatsapp: shop.whatsapp, type: 'OFFER',
+    user: { id: shop.id, name: shop.name, profile: { businessName: shop.name, photoUrl: shop.logoUrl } },
+  })
   const actionLabel = grammar.id === 'editorial' ? 'Choose size and view' : grammar.id === 'aisle' ? 'View product' : grammar.id === 'specification' ? 'View specifications' : 'View in room'
   return (
-    <a href={`/l/${encodeURIComponent(product.id)}`} className={`group block min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:ring-current ${wide ? 'grid grid-cols-[minmax(88px,18%)_1fr] items-center gap-4 border-b border-current/15 py-4 sm:grid-cols-[minmax(112px,16%)_1fr]' : ''}`}>
-      <div className={`relative ${wide ? 'p-1' : ''} ${grammar.id === 'editorial' ? 'border-0' : 'border border-current/10'} bg-white/[0.14]`}>
-        <div className={`relative overflow-hidden bg-black/[0.035] ${wide ? 'aspect-square max-w-28' : imageRatio}`}>
-          {image ? <Image src={image} alt={product.title} fill unoptimized sizes={grammar.id === 'aisle' ? '(max-width: 640px) 30vw, 16vw' : '(max-width: 640px) 48vw, 25vw'} className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" /> : <div className="absolute inset-0 grid place-items-center px-3 text-center text-xs opacity-70">Product photo not supplied</div>}
-          {product.availabilityStatus === 'OUT_OF_STOCK' && <span className="absolute bottom-1 left-1 bg-black/70 px-1.5 py-1 text-[9px] font-semibold uppercase text-white">Unavailable</span>}
+    <article className={`min-w-0 ${wide ? 'grid grid-cols-[minmax(88px,18%)_1fr] items-center gap-4 border-b border-current/15 py-4 sm:grid-cols-[minmax(112px,16%)_1fr]' : ''}`}>
+      <a href={`/l/${encodeURIComponent(product.id)}`} className="group block min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:ring-current">
+        <div className={`relative ${wide ? 'p-1' : ''} ${grammar.id === 'editorial' ? 'border-0' : 'border border-current/10'} bg-white/[0.14]`}>
+          <div className={`relative overflow-hidden bg-black/[0.035] ${wide ? 'aspect-square max-w-28' : imageRatio}`}>
+            {image ? <Image src={image} alt={product.title} fill unoptimized sizes={grammar.id === 'aisle' ? '(max-width: 640px) 30vw, 16vw' : '(max-width: 640px) 48vw, 25vw'} className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" /> : <div className="absolute inset-0 grid place-items-center px-3 text-center text-xs opacity-70">Product photo not supplied</div>}
+            {product.availabilityStatus === 'OUT_OF_STOCK' && <span className="absolute bottom-1 left-1 bg-black/70 px-1.5 py-1 text-[9px] font-semibold uppercase text-white">Unavailable</span>}
+          </div>
         </div>
-      </div>
-      <div className={wide ? 'self-center py-2' : grammar.id === 'aisle' ? 'px-0.5 pt-2' : 'px-1 pt-3 sm:px-2 sm:pt-4'}>
-        {eyebrow && <p className="text-[9px] font-semibold uppercase tracking-[.14em] opacity-65">{eyebrow}</p>}
-        <h3 className={`mt-1.5 text-sm leading-snug sm:text-[15px] ${titleStyle}`}>{product.title}</h3>
-        {grammar.id !== 'aisle' && product.description && <p className="mt-2 line-clamp-2 text-xs leading-5 opacity-75">{product.description}</p>}
-        {attributes.length > 0 && <dl className={`mt-2 ${grammar.id === 'specification' ? 'grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3' : 'flex flex-wrap gap-x-2 gap-y-1'}`}>
-          {attributes.map((attribute) => <div key={attribute.key} className="text-[10px] leading-4 opacity-75"><dt className="inline">{attribute.label}: </dt><dd className="inline font-medium">{attributeText(attribute)}</dd></div>)}
-        </dl>}
-        <div className={`mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 ${grammar.id === 'editorial' ? 'pt-1' : 'border-t border-current/12 pt-2'}`}>
-          <p className={`tabular-nums ${grammar.id === 'editorial' ? 'text-[13px] font-normal opacity-80' : grammar.id === 'aisle' ? 'text-xs font-semibold' : 'text-sm font-semibold'}`} style={grammar.id === 'editorial' ? undefined : { color: accent }}>
-            {money(product.price, product.currency, product.priceNegotiable)}
-          </p>
-          {unitPrice !== null && pack?.unit && <p className="w-full text-[10px] opacity-70">≈ {formatUgx(unitPrice)}/{pack.unit}</p>}
-          <span className="text-[9px] font-semibold uppercase tracking-[.1em] opacity-65 transition-opacity group-hover:opacity-100">{actionLabel} ↗</span>
+        <div className={wide ? 'self-center py-2' : grammar.id === 'aisle' ? 'px-0.5 pt-2' : 'px-1 pt-3 sm:px-2 sm:pt-4'}>
+          {eyebrow && <p className="text-[9px] font-semibold uppercase tracking-[.14em] opacity-65">{eyebrow}</p>}
+          <h3 className={`mt-1.5 text-sm leading-snug sm:text-[15px] ${titleStyle}`}>{product.title}</h3>
+          {grammar.id !== 'aisle' && product.description && <p className="mt-2 line-clamp-2 text-xs leading-5 opacity-75">{product.description}</p>}
+          {attributes.length > 0 && <dl className={`mt-2 ${grammar.id === 'specification' ? 'grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3' : 'flex flex-wrap gap-x-2 gap-y-1'}`}>
+            {attributes.map((attribute) => <div key={attribute.key} className="text-[10px] leading-4 opacity-75"><dt className="inline">{attribute.label}: </dt><dd className="inline font-medium">{attributeText(attribute)}</dd></div>)}
+          </dl>}
+          {grammar.id === 'specification' && product.priceTiers.length > 0 && <dl className="mt-3 space-y-1 border-t border-current/15 pt-2 text-[10px] tabular-nums">
+            {product.priceTiers.slice(0, 3).map((tier) => <div key={tier.minQuantity} className="flex justify-between gap-3"><dt>{tier.minQuantity}–{tier.maxQuantity ?? 'above'} units</dt><dd className="font-semibold">{formatUgx(Math.round(tier.unitPrice))}/unit</dd></div>)}
+          </dl>}
+          <div className={`mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 ${grammar.id === 'editorial' ? 'pt-1' : 'border-t border-current/12 pt-2'}`}>
+            <p className={`tabular-nums ${grammar.id === 'editorial' ? 'text-[13px] font-normal opacity-80' : grammar.id === 'aisle' ? 'text-xs font-semibold' : 'text-sm font-semibold'}`} style={grammar.id === 'editorial' ? undefined : { color: accent }}>{money(product.price, product.currency, product.priceNegotiable)}</p>
+            {unitPrice !== null && pack?.unit && <p className="w-full text-[10px] opacity-70">≈ {formatUgx(unitPrice)}/{pack.unit}</p>}
+            {grammar.id !== 'aisle' && <span className="text-[9px] font-semibold uppercase tracking-[.1em] opacity-65 transition-opacity group-hover:opacity-100">{actionLabel} ↗</span>}
+          </div>
         </div>
-      </div>
-    </a>
+      </a>
+      {grammar.id === 'aisle' && <div className="mt-2 flex min-h-11 items-center justify-between gap-2" aria-label={`Quantity for ${product.title}`}>
+        {product.availabilityStatus === 'OUT_OF_STOCK' ? <span className="text-[10px] font-medium opacity-65">Out of stock</span> : basketQty > 0 ? <>
+          <button type="button" aria-label={`Remove one ${product.title}`} onClick={() => setLineQty(shop.id, product.id, basketQty - 1)} className="size-11 rounded-full border border-current/25 text-lg">−</button>
+          <span className="min-w-5 text-center text-xs font-semibold tabular-nums">{basketQty}</span>
+          <button type="button" aria-label={`Add one ${product.title}`} onClick={add} className="size-11 rounded-full border border-current/25 text-lg">+</button>
+        </> : <button type="button" onClick={add} className="min-h-11 w-full border border-current/30 px-3 text-[10px] font-semibold uppercase tracking-[.12em]">Add to basket +</button>}
+      </div>}
+    </article>
   )
 }
 
