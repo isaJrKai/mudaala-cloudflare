@@ -19,7 +19,7 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { bearerAuthEnabled } from '@/lib/env-flags'
-import { hashSessionToken } from '@/lib/session-token'
+import { hashSessionToken, isLegacySessionToken } from '@/lib/session-token'
 import type { User } from '@prisma/client'
 
 const SESSION_COOKIE = 'mudaala_session'
@@ -119,16 +119,21 @@ export async function getCurrentSessionToken(): Promise<string | null> {
     (bearerAuthEnabled() ? extractBearerToken(hdrs.get('authorization')) : null)
 }
 
-export async function getSessionUser(): Promise<User | null> {
+/**
+ * Resolve the current request's bearer token to its persisted session. All
+ * sensitive session consumers use this digest-aware lookup so they cannot
+ * accidentally compare a raw cookie against a digest-backed primary key.
+ */
+export async function getCurrentSessionRecord() {
   const token = await getCurrentSessionToken()
   if (!token) return null
+
   const tokenHash = hashSessionToken(token)
   let session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } })
 
-  // Rolling compatibility: sessions created before this release have the raw
-  // token in Session.id. Authenticate them once, then atomically migrate the
-  // primary key to its digest. Concurrent requests converge on the hashed row.
-  if (!session) {
+  // Compatibility is deliberately restricted to the original token format.
+  // A stored sha256:... digest must never be accepted as a bearer credential.
+  if (!session && isLegacySessionToken(token)) {
     const legacy = await db.session.findUnique({ where: { id: token }, include: { user: true } })
     if (legacy) {
       try {
@@ -138,10 +143,10 @@ export async function getSessionUser(): Promise<User | null> {
           include: { user: true },
         })
       } catch {
-        // A transient write failure must not sign out a still-valid legacy
-        // session. It remains usable and can be upgraded on the next request.
+        // A concurrent request may have upgraded the row, or logout may have
+        // deleted it. Re-read both keys; a deleted session stays deleted.
         session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } }) ??
-          await db.session.findUnique({ where: { id: token }, include: { user: true } } )
+          await db.session.findUnique({ where: { id: token }, include: { user: true } })
       }
     }
   }
@@ -151,7 +156,12 @@ export async function getSessionUser(): Promise<User | null> {
     await db.session.delete({ where: { id: session.id } }).catch(() => undefined)
     return null
   }
-  return session.user
+  return session
+}
+
+export async function getSessionUser(): Promise<User | null> {
+  const session = await getCurrentSessionRecord()
+  return session?.user ?? null
 }
 
 interface PublicUser {
