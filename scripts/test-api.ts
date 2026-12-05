@@ -2381,7 +2381,8 @@ async function main() {
       },
       select: { id: true },
     })
-    const sectionReportIds = sectionReports.map((r) => r.id)    await db.report.deleteMany({ where: { id: { in: sectionReportIds } } })
+    const sectionReportIds = sectionReports.map((r) => r.id)
+    await db.report.deleteMany({ where: { id: { in: sectionReportIds } } })
     await db.notification.deleteMany({ where: { listingId: { in: fixtureListings } } })
     await db.listing.deleteMany({ where: { id: { in: fixtureListings } } })
     console.log('  (section 13 fixtures cleaned up)')
@@ -4072,7 +4073,7 @@ async function main() {
         ],
       },
     })
-    const delAudits =    const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
+    const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
     // Notifications ABOUT deleted fixture listings (recipients may be real
     // users) and any other notification whose listing no longer exists.
     const live = await db.listing.findMany({ select: { id: true } })
@@ -4081,11 +4082,11 @@ async function main() {
       where: { listingId: { not: null }, ...(liveIds.length ? { NOT: { listingId: { in: liveIds } } } : {}) },
     })
     ok(
-      '22.1 every fixture still alive at sweep time was removed (users, reports, audits, alerts)',
+      '22.1 every fixture still alive at sweep time was removed (users, reports, alerts)',
       delUsers.count === aliveBefore,
     )
     console.log(
-      `swept: ${delUsers.count} user(s), ${delReports.count} report(s), ${delAudits.count} audit row(s), ${delDangling.count} dangling notification(s)`,
+      `swept: ${delUsers.count} user(s), ${delReports.count} report(s), audit history retained, ${delDangling.count} dangling notification(s)`,
     )
     const leftovers = ids.length ? await db.user.count({ where: { id: { in: ids } } }) : 0
     ok('22.2 zero users from this run remain', leftovers === 0)
