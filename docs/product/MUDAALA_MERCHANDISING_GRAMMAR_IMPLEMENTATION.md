@@ -1,31 +1,59 @@
 # Mudaala merchandising grammar implementation
 
-**Status:** Phase 1 foundation — additive implementation branch  
-**Reference:** Mudaala Showroom Design Standard and Merchandising Grammar Specification, 5 December 2026
+**Reference:** Mudaala Showroom Design Standard and Merchandising Grammar Specification, 5 December 2026  
+**Branch:** `feature/showroom-merchandising-grammars`  
+**Release status:** Implementation candidate; production deployment is gated on CI, migration review and live verification.
 
-## Implemented in this phase
+## Implemented
 
-- A versioned, declarative registry for Editorial, Aisle, Specification and Room.
-- A category resolver that respects merchant-confirmed bindings and never changes a live showroom by inference alone.
-- An advisory catalogue-signal proposal function, including the large technical-catalogue Editorial block.
-- Typed attribute validation, integer UGX formatting and approximate unit-price calculation.
-- A token composition boundary: merchant identity values are returned separately and cannot override grammar presentation values.
-- PostgreSQL models and additive migrations for typed listing attributes, category-level grammar bindings, append-only assignment history and quantity price tiers.
-- Seller-authenticated GET/POST API for reading and explicitly confirming category grammar assignments.
-- Owner-scoped listing merchandising API for replacing validated typed attributes and non-overlapping quantity price tiers.
-- Seller showroom editor category control for reviewing the category suggestion, comparing two compact layouts with real products from that category, and explicitly confirming a grammar.
-- Public showroom payloads now include typed attributes, wholesale price tiers and category grammar bindings.
-- Public showroom rendering groups products by category and applies the matching grammar: Editorial portrait cards, Aisle square compact cards with live per-shop basket steppers and search, Specification data rows with quantity-tier prices and search, and Room landscape scenes.
-- Automated tests for the grammar and data rules; CI migration checks are being added to prove the SQL/RLS contract.
+### Shared grammar engine
+- Versioned declarative Editorial, Aisle, Specification and Room grammars.
+- Category-level resolution with merchant-confirmed bindings taking precedence.
+- Advisory catalogue-signal proposals, explicit no-evidence/no-guess behaviour and a large technical-catalogue Editorial guard.
+- Identity tokens are kept separate from grammar composition tokens.
+- Existing 20 showroom template identities are retained.
 
-## Deliberately not claimed
+### Typed catalogue data
+- Additive Prisma models and PostgreSQL migrations for typed listing attributes, category grammar bindings, append-only grammar audit history and quantity price tiers.
+- Owner-scoped GET/PUT API for typed listing attributes and wholesale price tiers.
+- Validation for attribute value types, numeric precision, unique keys/order, UGX integer prices and non-overlapping quantity bands.
+- Seller listing editor now exposes structured attribute and quantity-tier controls.
+- Conservative legacy JSON backfill script: dry-run by default, explicit environment guard for writes, no unit inference, no overwriting existing typed values, no nested-object guessing and no deletion of legacy JSON.
 
-This phase does not yet migrate legacy catalogue JSON into typed rows, implement hardware quote submission or furniture viewing/fit workflows, deliver the merchant-side side-by-side grammar confirmation UI, or pass any of the user-study and performance acceptance gates. Those require further API/UI work and real merchant catalogues.
+### Showroom composition and merchant controls
+- Public showroom payload exposes typed attributes, quantity tiers and category bindings.
+- Category-level compositions render portrait Editorial cards, compact Aisle cards with per-shop basket controls, Specification data rows with tier prices, and Room landscape scenes.
+- Seller showroom editor supports category grammar confirmation and compact side-by-side previews using the merchant's actual products.
+- Existing private full-size showroom preview route remains the publication checkpoint; saving a draft opens that preview.
 
-## Next engineering slices
+### Buyer workflows
+- Specification product rows expose quantity selection, tier-aware estimated totals and structured WhatsApp bulk quote messages with product reference, quantity, price and showroom link.
+- Room product cards expose a width-fit helper when a typed width is available, plus preferred viewing date/time and a prefilled WhatsApp enquiry.
+- Aisle quick-add basket controls remain available in the listing grid.
 
-1. Persist typed catalogue attributes and category-level grammar bindings with audit history.
-2. Map legacy Listing attributes and ListingVariant options into typed import records without destructive conversion.
-3. Integrate the registry into public and seller-preview rendering while retaining the existing 20 template identities.
-4. Implement the grammar-specific buyer workflows against existing commerce APIs.
-5. Add catalogue import diagnostics and merchant-confirmed preview flow.
+### Validation
+- Unit tests cover grammar distinctions, category resolution, confirmation precedence, inference blocking, typed values, UGX unit price and identity-token isolation.
+- API integration tests cover seller grammar confirmation, audit events, typed attribute and tier writes, owner-scoped read/write access, invalid units and overlapping tiers.
+- CI runs isolated PostgreSQL migration/RLS checks, restricted-role API tests, Prisma validation, TypeScript, lint and Worker build.
+
+## Remaining acceptance evidence
+
+The following cannot be claimed from code or CI alone and must be executed against real merchant catalogues and devices:
+
+1. Import four real Kampala catalogues (at least 40 products each) and record missing typed fields and image roles.
+2. Verify the conservative backfill in dry-run against production-shaped data; approve and run it only after reviewing the report and backup/restore readiness.
+3. Execute the 10-participant blind greyscale study at 360px and 1280px; retain raw responses and meet the 90% overall / 80% per-showroom gates.
+4. Execute swap tests with three reviewers and task-completion tests against the generic control layout.
+5. Run throttled 3G performance and accessibility audits on all four live catalogues.
+6. Complete real end-to-end payment, delivery, WhatsApp enquiry-to-order, stock accuracy and merchant-recognition checks.
+7. Confirm actual merchant-owned products, photos, units, delivery data and showroom assignments before broad self-onboarding.
+
+These are empirical release gates. They must be reported as executed or not executed, never inferred from implementation.
+
+## Deployment safety
+
+- Migrations are additive and preserve existing listing JSON.
+- Do not auto-change a merchant-confirmed grammar on a live showroom.
+- Do not execute the legacy backfill without an approved dry-run report and a verified database backup.
+- Do not claim the blind study, merchant task tests, payment completion or 3G budgets have passed until evidence is attached.
+- Production release must use the repository's normal deployment pipeline and verify the live `mudaala.store` showroom routes after deployment.
