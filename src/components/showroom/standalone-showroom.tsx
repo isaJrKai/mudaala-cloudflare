@@ -3,11 +3,13 @@
 import Image from 'next/image'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { getShowroomTemplate } from '@/lib/showroom/templates'
+import { calculateUnitPrice, formatUgx, resolveMerchandisingGrammar, type MerchandisingGrammar, type MerchandisingGrammarId } from '@/lib/showroom/merchandising-grammar'
 
 type Product = {
   id: string; title: string; description: string; category: string; brand: string | null
   model: string | null; price: number | null; compareAtPrice: number | null; currency: string
   priceNegotiable: boolean; availabilityStatus: string; photos: string[]
+  typedAttributes: { key: string; label: string; valueType: string; textValue: string | null; numericValue: number | null; booleanValue: boolean | null; unit: string | null; displayOrder: number }[]
 }
 type Section = { heading?: string; body?: string; photoUrl?: string | null }
 type Payload = {
@@ -24,6 +26,7 @@ type Payload = {
     shopCode: string | null; websiteUrl: string | null
   }
   products: Product[]
+  categoryGrammars: { categoryKey: string; grammarId: string; source: string; confirmedAt: string | null }[]
 }
 
 const surfaces: Record<string, string> = {
@@ -98,50 +101,60 @@ function money(value: number | null, currency: string, negotiable: boolean) {
   return new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 }).format(value) + (currency === 'UGX' ? ' UGX' : ` ${currency}`)
 }
 
-function ProductCard({ product, layout, accent, templateId }: { product: Product; layout: string; accent: string; templateId: string }) {
+function ProductCard({ product, grammar, accent, templateId }: { product: Product; grammar: MerchandisingGrammar; accent: string; templateId: string }) {
   const image = product.photos[0]
-  const wide = layout === 'spec-list' || layout === 'room-scenes' || layout === 'market-table'
-  const imageRatios: Record<string, string> = {
-    'atelier-edit': 'aspect-[3/4]', 'the-collection': 'aspect-[4/5]', 'object-study': 'aspect-square',
-    'daily-goods': 'aspect-[4/5]', 'maison-noir': 'aspect-[5/6]', 'new-wave': 'aspect-[4/5]',
-    'the-brand-story': 'aspect-[5/4]', 'market-day': 'aspect-[4/5]', 'skin-notes': 'aspect-square',
-    'street-uniform': 'aspect-[3/4]', 'tech-index': 'aspect-square', 'living-spaces': 'aspect-[5/4]',
-    'small-treasures': 'aspect-square', 'form-and-function': 'aspect-[4/5]', 'home-rituals': 'aspect-[5/4]',
-    'the-pantry': 'aspect-[4/5]', 'made-by-hand': 'aspect-[5/4]', 'the-footnote': 'aspect-[3/4]',
-    'the-studio-shop': 'aspect-[4/5]', 'open-shelf': 'aspect-[4/5]',
+  const wide = grammar.id === 'specification'
+  const imageRatio = grammar.mediaRatio === '4:5' ? 'aspect-[4/5]' : grammar.mediaRatio === '3:2' ? 'aspect-[3/2]' : 'aspect-square'
+  const titleStyle = templateId === 'tech-index' || grammar.id === 'specification' ? 'font-mono' : ['atelier-edit','the-collection','maison-noir','skin-notes','living-spaces','small-treasures','home-rituals','the-pantry','made-by-hand','the-footnote'].includes(templateId) ? 'font-serif' : 'font-medium'
+  const eyebrow = [product.brand, product.model].filter(Boolean).join(' · ')
+  const normalized = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const attributes = grammar.attributeOrder
+    .map((key) => product.typedAttributes.find((attribute) => normalized(attribute.key) === normalized(key)))
+    .filter((attribute): attribute is Product['typedAttributes'][number] => Boolean(attribute))
+    .slice(0, grammar.id === 'specification' ? 5 : 3)
+  const pack = product.typedAttributes.find((attribute) => ['pack-size','packsize','package-size'].includes(normalized(attribute.key)) && typeof attribute.numericValue === 'number' && attribute.numericValue > 0)
+  const unitPrice = grammar.id === 'aisle' && pack && product.price !== null
+    ? calculateUnitPrice(Math.round(product.price), pack.numericValue as number)
+    : null
+  const attributeText = (attribute: Product['typedAttributes'][number]) => {
+    const value = attribute.textValue ?? (attribute.numericValue !== null ? String(attribute.numericValue) : attribute.booleanValue === null ? '' : attribute.booleanValue ? 'Yes' : 'No')
+    return [value, attribute.unit].filter(Boolean).join(' ')
   }
-  const imageRatio = imageRatios[templateId] || 'aspect-[4/5]'
-  const titleStyle = templateId === 'tech-index' ? 'font-mono' : ['atelier-edit','the-collection','maison-noir','skin-notes','living-spaces','small-treasures','home-rituals','the-pantry','made-by-hand','the-footnote'].includes(templateId) ? 'font-serif' : 'font-medium'
-  const eyebrow = [product.brand, product.category].filter(Boolean).join(' · ')
+  const actionLabel = grammar.id === 'editorial' ? 'Choose size and view' : grammar.id === 'aisle' ? 'View product' : grammar.id === 'specification' ? 'View specifications' : 'View in room'
   return (
-    <a
-      href={`/l/${encodeURIComponent(product.id)}`}
-      className={`group block min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:ring-current ${wide ? 'grid grid-cols-[minmax(104px,34%)_1fr] items-center gap-4 border-b border-current/15 py-5' : ''}`}
-    >
-      <div className={`relative ${wide ? 'p-2' : 'p-2 sm:p-3'} border border-current/15 bg-white/[0.18] transition-colors duration-300 group-hover:border-current/35 ${templateId === 'market-day' ? 'rounded-xl' : ''}`}>
-        <div className={`relative overflow-hidden border border-current/10 bg-black/[0.035] ${wide ? 'aspect-square' : imageRatio} ${templateId === 'small-treasures' ? 'rounded-full' : templateId === 'skin-notes' ? 'rounded-[42%_42%_8px_8px]' : templateId === 'daily-goods' || templateId === 'open-shelf' ? 'rounded-md' : ''}`}>
-          {image ? (
-            <Image src={image} alt={product.title} fill unoptimized sizes="(max-width: 640px) 48vw, 25vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
-          ) : (
-            <div className="absolute inset-0 grid place-items-center px-3 text-center text-xs opacity-70">Product photo not supplied</div>
-          )}
-          {product.availabilityStatus === 'OUT_OF_STOCK' && (
-            <span className="absolute bottom-2 left-2 border border-current/20 bg-black/65 px-2 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-white">Unavailable</span>
-          )}
+    <a href={`/l/${encodeURIComponent(product.id)}`} className={`group block min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:ring-current ${wide ? 'grid grid-cols-[minmax(88px,18%)_1fr] items-center gap-4 border-b border-current/15 py-4 sm:grid-cols-[minmax(112px,16%)_1fr]' : ''}`}>
+      <div className={`relative ${wide ? 'p-1' : ''} ${grammar.id === 'editorial' ? 'border-0' : 'border border-current/10'} bg-white/[0.14]`}>
+        <div className={`relative overflow-hidden bg-black/[0.035] ${wide ? 'aspect-square max-w-28' : imageRatio}`}>
+          {image ? <Image src={image} alt={product.title} fill unoptimized sizes={grammar.id === 'aisle' ? '(max-width: 640px) 30vw, 16vw' : '(max-width: 640px) 48vw, 25vw'} className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" /> : <div className="absolute inset-0 grid place-items-center px-3 text-center text-xs opacity-70">Product photo not supplied</div>}
+          {product.availabilityStatus === 'OUT_OF_STOCK' && <span className="absolute bottom-1 left-1 bg-black/70 px-1.5 py-1 text-[9px] font-semibold uppercase text-white">Unavailable</span>}
         </div>
       </div>
-      <div className={wide ? 'self-center py-2' : 'px-1 pt-3 sm:px-2 sm:pt-4'}>
-        {eyebrow && <p className="text-[9px] font-semibold uppercase tracking-[.18em] opacity-70">{eyebrow}</p>}
+      <div className={wide ? 'self-center py-2' : grammar.id === 'aisle' ? 'px-0.5 pt-2' : 'px-1 pt-3 sm:px-2 sm:pt-4'}>
+        {eyebrow && <p className="text-[9px] font-semibold uppercase tracking-[.14em] opacity-65">{eyebrow}</p>}
         <h3 className={`mt-1.5 text-sm leading-snug sm:text-[15px] ${titleStyle}`}>{product.title}</h3>
-        {product.model && <p className="mt-1 text-[11px] tracking-wide opacity-70">{product.model}</p>}
-        {product.description && <p className="mt-2 line-clamp-3 text-xs leading-5 opacity-75">{product.description}</p>}
-        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-current/15 pt-2.5">
-          <p className="text-sm font-semibold tabular-nums" style={{ color: accent }}>{money(product.price, product.currency, product.priceNegotiable)}</p>
-          <span className="text-[9px] font-semibold uppercase tracking-[.14em] opacity-65 transition-opacity group-hover:opacity-100">View details ↗</span>
+        {grammar.id !== 'aisle' && product.description && <p className="mt-2 line-clamp-2 text-xs leading-5 opacity-75">{product.description}</p>}
+        {attributes.length > 0 && <dl className={`mt-2 ${grammar.id === 'specification' ? 'grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3' : 'flex flex-wrap gap-x-2 gap-y-1'}`}>
+          {attributes.map((attribute) => <div key={attribute.key} className="text-[10px] leading-4 opacity-75"><dt className="inline">{attribute.label}: </dt><dd className="inline font-medium">{attributeText(attribute)}</dd></div>)}
+        </dl>}
+        <div className={`mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 ${grammar.id === 'editorial' ? 'pt-1' : 'border-t border-current/12 pt-2'}`}>
+          <p className={`tabular-nums ${grammar.id === 'editorial' ? 'text-[13px] font-normal opacity-80' : grammar.id === 'aisle' ? 'text-xs font-semibold' : 'text-sm font-semibold'}`} style={grammar.id === 'editorial' ? undefined : { color: accent }}>
+            {money(product.price, product.currency, product.priceNegotiable)}
+          </p>
+          {unitPrice !== null && pack?.unit && <p className="w-full text-[10px] opacity-70">≈ {formatUgx(unitPrice)}/{pack.unit}</p>}
+          <span className="text-[9px] font-semibold uppercase tracking-[.1em] opacity-65 transition-opacity group-hover:opacity-100">{actionLabel} ↗</span>
         </div>
       </div>
     </a>
   )
+}
+
+function grammarGridClass(grammar: MerchandisingGrammar): string {
+  switch (grammar.id) {
+    case 'editorial': return 'grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 sm:gap-x-8 lg:grid-cols-4'
+    case 'aisle': return 'grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 sm:gap-4 xl:grid-cols-6'
+    case 'specification': return 'grid grid-cols-1 gap-0 xl:grid-cols-2 xl:gap-x-8'
+    case 'room': return 'grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-10 xl:grid-cols-3'
+  }
 }
 
 export function StandaloneShowroom({ slug, preview = false }: { slug: string; preview?: boolean }) {
@@ -162,6 +175,27 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
   }, [slug])
 
   const template = useMemo(() => payload ? getShowroomTemplate(payload.showroom.templateId, payload.showroom.templateVersion) : undefined, [payload])
+  const productGroups = useMemo(() => {
+    if (!payload || !template) return []
+    const bindings = payload.categoryGrammars.map((binding) => ({
+      categoryKey: binding.categoryKey,
+      grammarId: binding.grammarId.toLowerCase() as MerchandisingGrammarId,
+      source: binding.source === 'MERCHANT_CONFIRMED' ? 'merchant-confirmed' as const : 'platform-default' as const,
+      updatedAt: binding.confirmedAt || undefined,
+    }))
+    const groups = new Map<string, { category: string; grammar: MerchandisingGrammar; products: Product[] }>()
+    for (const product of payload.products) {
+      const category = product.category?.trim() || 'Products'
+      const key = category.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+      let group = groups.get(key)
+      if (!group) {
+        group = { category, grammar: resolveMerchandisingGrammar({ category, templateVertical: template.vertical, categoryBindings: bindings }), products: [] }
+        groups.set(key, group)
+      }
+      group.products.push(product)
+    }
+    return [...groups.values()]
+  }, [payload, template])
   if (loading) return <main className="min-h-screen animate-pulse bg-[#f5f0e7] p-6"><div className="mx-auto max-w-6xl"><div className="h-5 w-32 bg-black/10" /><div className="mt-16 h-[42vh] bg-black/10" /><div className="mt-10 h-5 w-1/3 bg-black/10" /></div></main>
   if (error || !payload || !template) return <main className="grid min-h-screen place-items-center bg-[#f5f0e7] px-6 text-center text-[#292820]"><div><p className="text-xs uppercase tracking-[.2em] opacity-80">Mudaala showroom</p><h1 className="mt-4 text-3xl font-semibold">This showroom is unavailable</h1><p className="mt-3 text-sm opacity-85">The shop may have unpublished this page or changed its address.</p><a href="/" className="mt-7 inline-block border-b border-current pb-1 text-sm">Explore Mudaala</a></div></main>
 
@@ -319,7 +353,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
           <div><p className="text-[10px] uppercase tracking-[.2em] opacity-85">From this shop</p><h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{showroom.title}</h2></div>
           <p className="text-right text-[10px] uppercase tracking-[.14em] opacity-85">{products.length} items</p>
         </div>
-        {products.length ? <div className={gridClass}>{products.map((product, index) => <div key={product.id} className={template.productLayout === 'masonry' ? 'mb-5 break-inside-avoid' : template.productLayout === 'collection-rail' ? 'w-[72vw] shrink-0 snap-start sm:w-[32vw]' : template.productLayout === 'feature-and-grid' && index === 0 ? 'col-span-2' : ''}><ProductCard product={product} layout={template.productLayout} accent={accent} templateId={template.id} /></div>)}</div> : <p className="py-16 text-center text-sm opacity-80">The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.</p>}
+        {productGroups.length ? <div className="space-y-14 sm:space-y-20">{productGroups.map((group) => <section key={group.category} aria-label={`${group.category} products`}><div className="mb-5 flex items-end justify-between gap-4 border-b border-current/15 pb-3"><div><p className="text-[9px] uppercase tracking-[.18em] opacity-65">{group.grammar.vertical}</p><h3 className="text-xl font-semibold tracking-tight sm:text-2xl">{group.category}</h3></div><p className="text-[10px] tabular-nums opacity-65">{group.products.length} items</p></div><div className={grammarGridClass(group.grammar)}>{group.products.map((product) => <ProductCard key={product.id} product={product} grammar={group.grammar} accent={accent} templateId={template.id} />)}</div></section>)}</div> : <p className="py-16 text-center text-sm opacity-80">The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.</p>}
       </section>
 
       {hasAboutSection && <section id="about" className="scroll-mt-24 border-y border-current/15 px-5 py-16 sm:px-10 sm:py-24"><div className="mx-auto max-w-3xl"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">A little about us</p><h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{shop.name}</h2><p className="mt-6 whitespace-pre-line text-sm leading-8 opacity-85 sm:text-base">{showroom.story || shop.description}</p></div></section>}
