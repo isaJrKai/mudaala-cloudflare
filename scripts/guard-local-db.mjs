@@ -15,7 +15,7 @@ function readDotEnv() {
   }
 }
 
-export function configuredDatabaseUrls(env = process.env, dotEnvText = readDotEnv()) {
+function configuredDatabaseUrls(env = process.env, dotEnvText = readDotEnv()) {
   const configured = new Map()
 
   for (const key of KEYS) {
@@ -38,7 +38,7 @@ export function configuredDatabaseUrls(env = process.env, dotEnvText = readDotEn
   return configured
 }
 
-export function assertLocalDatabaseUrls(env = process.env, dotEnvText = readDotEnv()) {
+function assertLocalDatabaseUrls(env = process.env, dotEnvText = readDotEnv()) {
   const urls = configuredDatabaseUrls(env, dotEnvText)
   if (urls.size === 0) {
     throw new Error('DATABASE_URL or DIRECT_URL is required; refusing a destructive database command.')
