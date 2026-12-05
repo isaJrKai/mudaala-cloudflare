@@ -10,6 +10,7 @@ import { getSessionUser } from './auth'
 import { withRequestDb, db } from './db'
 import { bearerAuthEnabled } from './env-flags'
 import type { User } from '@prisma/client'
+import { safeErrorLogMetadata } from './safe-error-log'
 
 export class ApiError extends Error {
   status: number
@@ -56,11 +57,11 @@ export function route(handler: () => Promise<NextResponse>): Promise<NextRespons
       errorName === 'PrismaClientKnownRequestError' ||
       errorName === 'PrismaClientUnknownRequestError'
     ) {
-      console.error('[api] database error:', err)
+      console.error('[api] database error', safeErrorLogMetadata(err))
       return jsonError(503, 'The market database is temporarily unavailable. Please try again in a moment.')
     }
     // Unexpected: log context server-side, never expose internals to the client.
-    console.error('[api] unexpected error:', err)
+    console.error('[api] unexpected error', safeErrorLogMetadata(err))
     return jsonError(500, 'Something went wrong. Please try again in a moment.')
   }).then((response) => {
     // Tell the browser whether this deployment supports the legacy Bearer
