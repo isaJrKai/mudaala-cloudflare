@@ -102,7 +102,7 @@ function ProductCard({ product, grammar, accent, templateId, shop, basketQty, sh
   const normalized = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
   const attributes = grammar.attributeOrder.map((key) => product.typedAttributes.find((attribute) => normalized(attribute.key) === normalized(key)))
     .filter((attribute): attribute is Product['typedAttributes'][number] => Boolean(attribute))
-    .slice(0, grammar.id === 'specification' ? 5 : 3)
+    .slice(0, grammar.id === 'specification' ? 5 : grammar.id === 'room' ? 6 : 3)
   const pack = product.typedAttributes.find((attribute) => ['pack-size','packsize','package-size'].includes(normalized(attribute.key)) && typeof attribute.numericValue === 'number' && attribute.numericValue > 0)
   const unitPrice = grammar.id === 'aisle' && pack && product.price !== null ? calculateUnitPrice(Math.round(product.price), pack.numericValue as number) : null
   const attributeText = (attribute: Product['typedAttributes'][number]) => {
