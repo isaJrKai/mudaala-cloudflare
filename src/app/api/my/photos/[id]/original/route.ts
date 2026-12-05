@@ -2,8 +2,7 @@ import { ApiError, jsonOk, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { chooseStorage, S3Storage } from '@/lib/storage'
 
-// Seller-only, short-lived access to the clean original. Ownership is checked
-// against the seller's listing, shop profile/cover, or showroom references.
+/** Seller-only, short-lived access to a clean source stored in a private bucket. */
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
@@ -11,12 +10,15 @@ export async function GET(
   return route(async () => {
     const user = await requireSeller('Sign in to access your original photo')
     const { id } = await context.params
-    if (!/^[a-f0-9]{16}$/i.test(id)) throw new ApiError(404, 'Original photo not found')
+    const match = /^([a-f0-9-]{16,36})\.(jpg|jpeg|png|webp)$/i.exec(id)
+    if (!match) throw new ApiError(404, 'Original photo not found')
+    const photoId = match[1]!
+    const publicExtension = match[2]!.toLowerCase()
+    const marker = `/${photoId}.`
 
-    const marker = `/${id}.`
-    const [listing, profile, showroomItem] = await Promise.all([
+    const [listing, profile, showroomItem, variant, supplierItem, collection, showroom] = await Promise.all([
       db.listing.findFirst({
-        where: { userId: user.id, photos: { contains: id } },
+        where: { userId: user.id, photos: { contains: photoId } },
         select: { id: true },
       }),
       db.businessProfile.findFirst({
@@ -33,17 +35,46 @@ export async function GET(
         where: { userId: user.id, photoUrl: { contains: marker } },
         select: { id: true },
       }),
+      db.listingVariant.findFirst({
+        where: { listing: { userId: user.id }, photos: { contains: photoId } },
+        select: { id: true },
+      }),
+      db.supplierCatalogueItem.findFirst({
+        where: { supplierId: user.id, photos: { contains: photoId } },
+        select: { id: true },
+      }),
+      db.productCollection.findFirst({
+        where: { userId: user.id, coverPhotoUrl: { contains: marker } },
+        select: { id: true },
+      }),
+      db.shopShowroom.findFirst({
+        where: {
+          userId: user.id,
+          OR: [
+            { logoUrl: { contains: marker } },
+            { coverPhotoUrl: { contains: marker } },
+            { photos: { contains: photoId } },
+          ],
+        },
+        select: { id: true },
+      }),
     ])
-    if (!listing && !profile && !showroomItem) throw new ApiError(404, 'Original photo not found')
+
+    if (!listing && !profile && !showroomItem && !variant && !supplierItem && !collection && !showroom) {
+      throw new ApiError(404, 'Original photo not found')
+    }
 
     const storage = chooseStorage()
     if (!(storage instanceof S3Storage)) throw new ApiError(404, 'Original photo not found')
-    const signedUrl = await storage.createSignedObjectUrl(
-      process.env.STORAGE_ORIGINALS_BUCKET?.trim() || 'mudaala-photo-originals',
-      `originals/${id}.jpg`,
-      'GET',
-      60,
-    )
+    let signedUrl: string
+    try {
+      signedUrl = await storage.createSignedSellerOriginalUrl(photoId, publicExtension, user.id, 60)
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Private original not found') {
+        throw new ApiError(404, 'Original photo not found')
+      }
+      throw error
+    }
     return jsonOk({ url: signedUrl, expiresIn: 60 })
   })
 }

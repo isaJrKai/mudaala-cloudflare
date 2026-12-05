@@ -21,6 +21,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { stripImageMetadata } from '@/lib/image-metadata'
 import { randomBytes } from 'node:crypto'
+import { isPrivatePhotoOriginalOwnedBy } from './private-photo-original-owner'
 
 export interface PhotoStorage {
   /** Human-readable provider name for logs and health reporting. */
@@ -83,6 +84,7 @@ export interface S3Env {
   publicUrl?: string // where saved objects are publicly served, e.g. https://cdn.example
   region?: string // Must match the Supabase project's configured region
   quarantineBucket?: string // Private bucket used until image moderation approves an upload
+  originalsBucket?: string // Private bucket containing seller-owned, unwatermarked originals
 }
 
 function hmac(key: Buffer | string, data: string): Buffer {
@@ -242,6 +244,34 @@ export class S3Storage implements PhotoStorage {
     return url.toString()
   }
 
+  /** Sign a seller-owned original. New uploads use an opaque key; legacy photos use a deterministic private copy key. */
+  async createSignedSellerOriginalUrl(photoId: string, publicExtension: string, ownerId: string, expiresIn = 60): Promise<string> {
+    if (!/^[a-f0-9-]{16,36}$/i.test(photoId) || !/^(jpg|jpeg|png|webp)$/i.test(publicExtension)) {
+      throw new Error('Invalid seller original reference')
+    }
+    const bucket = this.env.originalsBucket ?? 'mudaala-photo-originals'
+    const candidates = [
+      `originals/${photoId}`,
+      `originals/legacy/${createHash('sha256').update(`photos/${photoId}.${publicExtension.toLowerCase()}`).digest('hex').slice(0, 32)}.${publicExtension.toLowerCase()}`,
+    ]
+    for (const key of candidates) {
+      try {
+        const head = await this.client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }))
+        // A public URL can be copied into another seller's listing. Only the
+        // owner ID persisted on the private object authorizes its clean source.
+        if (isPrivatePhotoOriginalOwnedBy(head.Metadata, ownerId)) {
+          return this.createSignedObjectUrl(bucket, key, 'GET', expiresIn)
+        }
+      } catch (error) {
+        const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode
+        const name = (error as { name?: string }).name
+        if (status === 404 || name === 'NotFound' || name === 'NoSuchKey' || name === 'NoSuchBucket') continue
+        throw error
+      }
+    }
+    throw new Error('Private original not found')
+  }
+
   async inspectQuarantineObject(objectKey: string): Promise<{ size: number; contentType: string; header: Uint8Array }> {
     const bucket = this.env.quarantineBucket ?? 'mudaala-photo-quarantine'
     const result = await this.client.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }))
@@ -308,6 +338,27 @@ export class S3Storage implements PhotoStorage {
     }))
     await this.client.send(new DeleteObjectCommand({ Bucket: sourceBucket, Key: objectKey }))
     return this.publicUrlFor(destinationKey)
+  }
+
+  async promoteQuarantineObjectToPrivate(objectKey: string, destinationKey: string, contentType: string, ownerId: string): Promise<void> {
+    const sourceBucket = this.env.quarantineBucket ?? 'mudaala-photo-quarantine'
+    const destinationBucket = this.env.originalsBucket ?? 'mudaala-photo-originals'
+    const copySource = '/' + encodeURIComponent(sourceBucket) + '/' + objectKey.split('/').map(encodeURIComponent).join('/')
+    await this.client.send(new CopyObjectCommand({
+      Bucket: destinationBucket,
+      Key: destinationKey,
+      CopySource: copySource,
+      ContentType: contentType,
+      CacheControl: 'private, no-store',
+      Metadata: { mudaalaownerid: ownerId },
+      MetadataDirective: 'REPLACE',
+    }))
+    await this.client.send(new DeleteObjectCommand({ Bucket: sourceBucket, Key: objectKey }))
+  }
+
+  async discardPrivateOriginal(objectKey: string): Promise<void> {
+    if (!objectKey.startsWith('originals/') || objectKey.includes('..')) throw new Error('Invalid private original path')
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.env.originalsBucket ?? 'mudaala-photo-originals', Key: objectKey }))
   }
 
   async discardQuarantineObject(objectKey: string): Promise<void> {
@@ -377,6 +428,30 @@ export class S3Storage implements PhotoStorage {
         Bucket: this.env.bucket,
         Key: key.replace(/\.[^.]+$/, '.thumb.webp'),
       }))
+      const filename = key.split('/').pop() ?? ''
+      const photo = /^([a-f0-9-]{16,36})\.(jpg|jpeg|png|webp)$/i.exec(filename)
+      if (photo) {
+        const photoId = photo[1]!
+        await this.client.send(new DeleteObjectCommand({
+          Bucket: this.env.originalsBucket ?? 'mudaala-photo-originals',
+          Key: `originals/${photoId}`,
+        })).catch(() => undefined)
+        for (const thumbnailKey of [
+          `photos/${photoId}.thumb.webp`,
+          `photos/${photoId}-t.thumb.webp`,
+          `photos/${photoId}-t.webp`,
+        ]) {
+          await this.client.send(new DeleteObjectCommand({
+            Bucket: this.env.bucket,
+            Key: thumbnailKey,
+          })).catch(() => undefined)
+        }
+        const legacyDigest = createHash('sha256').update(key).digest('hex').slice(0, 32)
+        await this.client.send(new DeleteObjectCommand({
+          Bucket: this.env.originalsBucket ?? 'mudaala-photo-originals',
+          Key: `originals/legacy/${legacyDigest}.${photo[2]!.toLowerCase()}`,
+        })).catch(() => undefined)
+      }
     } catch (error) {
       const detail = error instanceof Error ? error.message.replace(/[\r\n]+/g, ' ').slice(0, 500) : 'unknown S3 error'
       console.error(`[photo-storage] Supabase S3 DELETE rejected: ${detail}`)
@@ -446,6 +521,7 @@ export function readStorageEnv(env: Record<string, string | undefined> = process
     publicUrl: env.STORAGE_PUBLIC_URL?.trim() || undefined,
     region: env.STORAGE_REGION?.trim() || 'eu-west-2',
     quarantineBucket: env.STORAGE_QUARANTINE_BUCKET?.trim() || 'mudaala-photo-quarantine',
+    originalsBucket: env.STORAGE_ORIGINALS_BUCKET?.trim() || 'mudaala-photo-originals',
   }
 }
 
