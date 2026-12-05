@@ -25,8 +25,6 @@ CREATE INDEX IF NOT EXISTS "ShowroomCategoryGrammar_userId_grammarId_idx" ON pub
 CREATE TABLE IF NOT EXISTS public."ShowroomGrammarAudit" (
 "id" TEXT PRIMARY KEY,"ownerId" TEXT NOT NULL,"actorUserId" TEXT,"categoryKey" TEXT NOT NULL,
 "previousGrammarId" TEXT,"grammarId" TEXT NOT NULL,"action" TEXT NOT NULL,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-CONSTRAINT "ShowroomGrammarAudit_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES public."User"("id") ON DELETE CASCADE,
-CONSTRAINT "ShowroomGrammarAudit_actorUserId_fkey" FOREIGN KEY ("actorUserId") REFERENCES public."User"("id") ON DELETE SET NULL,
 CONSTRAINT "ShowroomGrammarAudit_grammarId_check" CHECK ("grammarId" IN ('EDITORIAL','AISLE','SPECIFICATION','ROOM')),
 CONSTRAINT "ShowroomGrammarAudit_previousGrammarId_check" CHECK ("previousGrammarId" IS NULL OR "previousGrammarId" IN ('EDITORIAL','AISLE','SPECIFICATION','ROOM')),
 CONSTRAINT "ShowroomGrammarAudit_action_check" CHECK ("action" IN ('CREATED','MERCHANT_CONFIRMED','CHANGED','RESET')));
