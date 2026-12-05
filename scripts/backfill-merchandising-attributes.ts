@@ -46,23 +46,30 @@ async function main() {
   let written = 0
   do {
     const listings = await db.listing.findMany({
-      where: { type: 'OFFER', attributes: { not: null } },
-      select: { id: true, attributes: true, typedAttributes: { select: { key: true } } },
+      where: { type: 'OFFER' },
+      select: { id: true, attributes: true },
       orderBy: { id: 'asc' },
       take: 200,
       ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
     })
     if (!listings.length) break
+    const existingRows = await db.listingAttribute.findMany({ where: { listingId: { in: listings.map((listing) => listing.id) } }, select: { listingId: true, key: true } })
+    const existingByListing = new Map<string, Set<string>>()
+    for (const row of existingRows) {
+      const keys = existingByListing.get(row.listingId) ?? new Set<string>()
+      keys.add(row.key)
+      existingByListing.set(row.listingId, keys)
+    }
     for (const listing of listings) {
       scanned += 1
       const raw = listing.attributes
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { skipped += 1; continue }
-      const existing = new Set(listing.typedAttributes.map((item) => item.key))
+      const existing = existingByListing.get(listing.id) ?? new Set<string>()
       const mapped = Object.entries(raw as Record<string, unknown>)
         .map(([key, value]) => mapScalar(key, value))
         .filter((item): item is NonNullable<typeof item> => Boolean(item))
         .filter((item) => !existing.has(item.key))
-        .slice(0, Math.max(0, 40 - listing.typedAttributes.length))
+        .slice(0, Math.max(0, 40 - existing.size))
       const invalidCount = Object.keys(raw as object).length - mapped.length
       skipped += Math.max(0, invalidCount)
       if (!mapped.length) continue
@@ -73,7 +80,7 @@ async function main() {
           data: mapped.map((attribute, index) => ({
             listingId: listing.id,
             ...attribute,
-            displayOrder: listing.typedAttributes.length + index,
+            displayOrder: existing.size + index,
             createdAt: now,
             updatedAt: now,
           })),
