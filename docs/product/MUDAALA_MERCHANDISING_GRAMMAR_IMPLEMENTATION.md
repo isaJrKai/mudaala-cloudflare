@@ -12,6 +12,8 @@
 - A token composition boundary: merchant identity values are returned separately and cannot override grammar presentation values.
 - PostgreSQL models and additive migrations for typed listing attributes, category-level grammar bindings, append-only assignment history and quantity price tiers.
 - Seller-authenticated GET/POST API for reading and explicitly confirming category grammar assignments.
+- Owner-scoped listing merchandising API for replacing validated typed attributes and non-overlapping quantity price tiers.
+- Seller showroom editor category control for reviewing the category suggestion and explicitly confirming a grammar.
 - Public showroom payloads now include typed attributes, wholesale price tiers and category grammar bindings.
 - Public showroom rendering groups products by category and applies the matching grammar: Editorial portrait cards, Aisle square compact cards with live per-shop basket steppers and search, Specification data rows with quantity-tier prices and search, and Room landscape scenes.
 - Automated tests for the grammar and data rules; CI migration checks are being added to prove the SQL/RLS contract.
