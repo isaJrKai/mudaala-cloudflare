@@ -115,8 +115,8 @@ function ProductCard({ product, grammar, accent, templateId, shop, basketQty, sh
   const whatsappNumber = (shop.whatsapp || shop.phone || '').replace(/[^0-9]/g, '')
   const showroomUrl = 'https://mudaala.store/showroom/' + showroomSlug
   const tier = product.priceTiers.find((item) => bulkQuantity >= item.minQuantity && (item.maxQuantity === null || bulkQuantity <= item.maxQuantity))
-  const unitPrice = tier?.unitPrice ?? product.price
-  const bulkTotal = unitPrice === null ? null : unitPrice * bulkQuantity
+  const bulkUnitPrice = tier?.unitPrice ?? product.price
+  const bulkTotal = bulkUnitPrice === null ? null : bulkUnitPrice * bulkQuantity
   const whatsappMessage = (quantity: number, price: number | null, extra = '') =>
     `Hello, I am enquiring about ${product.title}.
 SKU / reference: ${sku || product.id}
@@ -159,9 +159,9 @@ Showroom: ${showroomUrl}${extra ? '\n' + extra : ''}`
       {grammar.id === 'specification' && <div className="mt-3 space-y-2 border-t border-current/15 pt-3">
         <label className="flex items-center gap-2 text-xs">Order quantity
           <input type="number" min="1" max="1000000" step="1" value={bulkQuantity} onChange={(event) => setBulkQuantity(Math.max(1, Math.min(1000000, Number(event.target.value) || 1)))} className="h-10 w-24 rounded-md border border-current/25 bg-transparent px-2 tabular-nums" />
-          {unitPrice !== null && <span className="text-[11px] opacity-75">{formatUgx(Math.round(unitPrice))}/unit</span>}
+          {bulkUnitPrice !== null && <span className="text-[11px] opacity-75">{formatUgx(Math.round(bulkUnitPrice))}/unit</span>}
         </label>
-        <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold tabular-nums">Estimated total: {bulkTotal === null ? 'Request a quote' : formatUgx(Math.round(bulkTotal))}</span>{whatsappUrl(whatsappMessage(bulkQuantity, unitPrice)) ? <a href={whatsappUrl(whatsappMessage(bulkQuantity, unitPrice))!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center border border-current/35 px-3 text-[10px] font-semibold uppercase tracking-[.1em]">Request bulk quote ↗</a> : <span className="text-[10px] opacity-70">Seller contact unavailable</span>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold tabular-nums">Estimated total: {bulkTotal === null ? 'Request a quote' : formatUgx(Math.round(bulkTotal))}</span>{whatsappUrl(whatsappMessage(bulkQuantity, bulkUnitPrice)) ? <a href={whatsappUrl(whatsappMessage(bulkQuantity, bulkUnitPrice))!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center border border-current/35 px-3 text-[10px] font-semibold uppercase tracking-[.1em]">Request bulk quote ↗</a> : <span className="text-[10px] opacity-70">Seller contact unavailable</span>}</div>
       </div>}
       {grammar.id === 'room' && <div className="mt-3 space-y-3 border-t border-current/15 pt-3">
         {dimensionValue !== null && <div className="space-y-1"><label className="text-xs font-medium" htmlFor={`room-width-${product.id}`}>Check against your wall width (metres)</label><input id={`room-width-${product.id}`} type="number" min="0" step="any" value={roomWidth} onChange={(event) => setRoomWidth(event.target.value)} placeholder="e.g. 2.4 metres" className="h-10 w-full rounded-md border border-current/25 bg-transparent px-3 text-xs" />{roomWidth.trim() !== '' && Number.isFinite(roomWidthValue) && <p role="status" className="text-[11px] opacity-80">{fitsRoom ? `Width fits with ${(roomWidthInSameUnit - dimensionValue).toFixed(2)} ${dimensionUnit} remaining before side clearance.` : 'This piece is wider than the wall measurement entered.'} Allow extra clearance for access and surrounding furniture.</p>}</div>}
