@@ -91,6 +91,20 @@ export const copy = {
   },
 
   browse: {
+    // Landing hero shown to signed-out visitors before they search or filter.
+    hero: {
+      eyebrow: 'The local commerce platform',
+      heading: 'Buy and sell near you.',
+      sub: 'Find real products from shops in your neighbourhood. Send the seller an enquiry, or reach them on WhatsApp or by phone. You can browse without an account.',
+      browseCta: 'Start browsing',
+      sellCta: 'Open a shop',
+      stepsLabel: 'How Mudaala works',
+      steps: [
+        { title: 'Find', body: 'Search products and shops by area.' },
+        { title: 'Check', body: 'See real photos, clear prices and where the shop is.' },
+        { title: 'Connect', body: 'Send an enquiry in Mudaala, or use WhatsApp, call or visit.' },
+      ],
+    },
     heading: 'Buy and sell near you',
     sub: 'Shops post what they sell and what they need. You call or message them direct.',
     searchPlaceholder: 'Search products or shops: perfume, matooke, cement…',

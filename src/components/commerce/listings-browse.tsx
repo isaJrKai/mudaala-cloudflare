@@ -22,6 +22,7 @@ import { unlove, useLovedIds } from '@/lib/loved'
 import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
+import { HomeHero } from './home-hero'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
 import { PlaceholderTile } from './placeholder-tile'
@@ -76,6 +77,7 @@ const NEARME_IDLE: NearMeState = { status: 'idle', lat: null, lng: null }
 // Browse - the primary user task: find who buys/sells what, nearby.
 export function ListingsBrowse() {
   const { filters, setFilters, resetFilters, navigate } = useAppStore()
+  const { user: sessionUser, isLoading: sessionLoading } = useSession()
   const { orderedCategories } = useCategoryPreferences()
   const addToBasket = useAddToBasket()
   const lovedIds = useLovedIds()
@@ -273,6 +275,8 @@ export function ListingsBrowse() {
   // Discovery is inserted only into the unfiltered first-page feed. A search
   // or explicit filter stays focused on the results the buyer asked for.
   const showDiscoverySections = !filters.q.trim() && activeFilterCount === 0 && (data?.page ?? 1) === 1
+  // Marketing hero is for signed-out visitors on the untouched landing view only.
+  const showHero = !sessionLoading && !sessionUser && !searchInput.trim() && !filters.q.trim() && activeFilterCount === 0
   // Shop discovery is independent of the current product page: include
   // public shops with active listings OR real showroom items, grouped by
   // the merchant's declared business category.
@@ -389,10 +393,17 @@ export function ListingsBrowse() {
 
   return (
     <div className="space-y-5">
+      {showHero ? (
+        <HomeHero
+          onBrowse={() => document.getElementById('browse-search')?.focus()}
+          onSell={() => navigate({ name: 'publish' })}
+        />
+      ) : null}
       <div className="sticky top-16 z-30 -mx-4 flex gap-2 border-b border-border/70 bg-background/95 px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
+            id="browse-search"
             type="search"
             placeholder="Search products, shops or MU-CODE"
             className="h-11 min-w-0 pl-9 text-sm"
