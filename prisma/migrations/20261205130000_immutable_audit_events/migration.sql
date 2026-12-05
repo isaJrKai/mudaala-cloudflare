@@ -9,14 +9,34 @@ CREATE TABLE IF NOT EXISTS public."AuditActor" (
     FOREIGN KEY ("userId") REFERENCES public."User"("id") ON DELETE SET NULL
 );
 ALTER TABLE public."AuditLog" ADD COLUMN IF NOT EXISTS "actorRef" TEXT;
-DO $constraints$
+
+-- actorId is compatibility-only input, not a live identity relation. Remove
+-- any legacy FK so account deletion can never mutate immutable audit events.
+DO $legacy_actor_fk$
+DECLARE constraint_name TEXT;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='AuditLog_actorRef_fkey' AND conrelid='public."AuditLog"'::regclass) THEN
-    ALTER TABLE public."AuditLog" ADD CONSTRAINT "AuditLog_actorRef_fkey"
-      FOREIGN KEY ("actorRef") REFERENCES public."AuditActor"("id") ON DELETE SET NULL;
-  END IF;
+  FOR constraint_name IN
+    SELECT c.conname
+    FROM pg_constraint AS c
+    JOIN pg_attribute AS a
+      ON a.attrelid = c.conrelid
+     AND a.attname = 'actorId'
+     AND NOT a.attisdropped
+    WHERE c.conrelid = 'public."AuditLog"'::regclass
+      AND c.contype = 'f'
+      AND a.attnum = ANY(c.conkey)
+  LOOP
+    EXECUTE format('ALTER TABLE public."AuditLog" DROP CONSTRAINT %I', constraint_name);
+  END LOOP;
 END
-$constraints$;
+$legacy_actor_fk$;
+
+-- An event's opaque actor reference must never be rewritten by deleting a
+-- mapping row. Account deletion detaches AuditActor.userId; it does not delete
+-- the mapping row or mutate AuditLog.actorRef.
+ALTER TABLE public."AuditLog" DROP CONSTRAINT IF EXISTS "AuditLog_actorRef_fkey";
+ALTER TABLE public."AuditLog" ADD CONSTRAINT "AuditLog_actorRef_fkey"
+  FOREIGN KEY ("actorRef") REFERENCES public."AuditActor"("id") ON DELETE RESTRICT;
 CREATE INDEX IF NOT EXISTS "AuditActor_userId_key" ON public."AuditActor"("userId");
 CREATE INDEX IF NOT EXISTS "AuditLog_actorRef_createdAt_idx" ON public."AuditLog"("actorRef","createdAt");
 
@@ -49,7 +69,7 @@ REVOKE UPDATE, DELETE ON TABLE public."AuditActor" FROM mudaala_runtime;
 GRANT SELECT, INSERT ON TABLE public."AuditActor" TO mudaala_runtime;
 
 CREATE OR REPLACE FUNCTION public."mudaala_audit_normalize_actor"()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
 DECLARE resolved_actor_ref TEXT;
 BEGIN
@@ -70,13 +90,13 @@ BEGIN
   RETURN NEW;
 END
 $function$;
-REVOKE ALL ON FUNCTION public."mudaala_audit_normalize_actor"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public."mudaala_audit_normalize_actor"() FROM PUBLIC, anon, authenticated, mudaala_runtime;
 DROP TRIGGER IF EXISTS "AuditLog_normalize_actor" ON public."AuditLog";
 CREATE TRIGGER "AuditLog_normalize_actor" BEFORE INSERT ON public."AuditLog"
 FOR EACH ROW EXECUTE FUNCTION public."mudaala_audit_normalize_actor"();
 
 CREATE OR REPLACE FUNCTION public."mudaala_audit_reject_mutation"()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public
+RETURNS trigger LANGUAGE plpgsql SET search_path = ''
 AS $function$
 BEGIN
   RAISE EXCEPTION 'AuditLog is append-only; UPDATE and DELETE are prohibited' USING ERRCODE='55000';
