@@ -23,12 +23,27 @@ export type PushDeliveryResult = {
   status: 'DELIVERED' | 'PARTIAL' | 'FAILED' | 'NO_SUBSCRIPTIONS' | 'NOT_CLAIMED'
 }
 
-export async function deliverPushNotification(userId: string, notification: NotificationForPush): Promise<PushDeliveryResult> {
-  const now = new Date()
+type PushDeliveryDatabase = Pick<typeof db, 'notification' | 'pushSubscription'>
+
+type PushDeliveryDependencies = {
+  database: PushDeliveryDatabase
+  send: typeof sendWebPush
+  now?: () => Date
+}
+
+/** Dependency-injected delivery core for deterministic provider/database tests. */
+export async function deliverPushNotificationWithDependencies(
+  userId: string,
+  notification: NotificationForPush,
+  dependencies: PushDeliveryDependencies,
+): Promise<PushDeliveryResult> {
+  const database = dependencies.database
+  const send = dependencies.send
+  const now = (dependencies.now ?? (() => new Date()))()
   const leaseUntil = new Date(now.getTime() + 30_000)
   // Claim before contacting any provider. A competing cron invocation cannot
   // send the same notification while this lease is active.
-  const claim = await db.notification.updateMany({
+  const claim = await database.notification.updateMany({
     where: {
       id: notification.id,
       userId,
@@ -62,7 +77,7 @@ export async function deliverPushNotification(userId: string, notification: Noti
     return { subscriptions: 0, accepted: 0, rejected: 0, removed: 0, status: 'NOT_CLAIMED' }
   }
 
-  const subscriptions = await db.pushSubscription.findMany({
+  const subscriptions = await database.pushSubscription.findMany({
     where: { userId },
     select: { id: true, userId: true, endpoint: true, p256dh: true, auth: true },
   })
@@ -81,13 +96,13 @@ export async function deliverPushNotification(userId: string, notification: Noti
     }
     await Promise.all(subscriptions.map(async (subscription) => {
       try {
-        const result = await sendWebPush(subscription, payload)
+        const result = await send(subscription, payload)
         if ('skipped' in result) {
           rejected++
           return
         }
         if (result.status === 404 || result.status === 410) {
-          const deletion = await db.pushSubscription.deleteMany({ where: { id: subscription.id, userId } })
+          const deletion = await database.pushSubscription.deleteMany({ where: { id: subscription.id, userId } })
           removed += deletion.count
           return
         }
@@ -110,8 +125,8 @@ export async function deliverPushNotification(userId: string, notification: Noti
       : accepted > 0
         ? 'PARTIAL'
         : 'FAILED'
-  const completedAt = new Date()
-  await db.notification.updateMany({
+  const completedAt = (dependencies.now ?? (() => new Date()))()
+  await database.notification.updateMany({
     where: { id: notification.id, userId, pushDeliveryLeaseUntil: leaseUntil },
     data: {
       pushDeliveryStatus: status,
@@ -123,4 +138,12 @@ export async function deliverPushNotification(userId: string, notification: Noti
     },
   })
   return { subscriptions: subscriptions.length, accepted, rejected, removed, status }
+}
+
+/** Production entry point; the app always uses its real Prisma client and Web Push provider. */
+export async function deliverPushNotification(userId: string, notification: NotificationForPush): Promise<PushDeliveryResult> {
+  return deliverPushNotificationWithDependencies(userId, notification, {
+    database: db,
+    send: sendWebPush,
+  })
 }
