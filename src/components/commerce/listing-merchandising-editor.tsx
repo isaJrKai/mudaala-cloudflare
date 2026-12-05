@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import { useEffect, useState } from 'react'
 import { apiGet, apiPut } from '@/lib/client'
 import { grammarForCategory } from '@/lib/showroom/merchandising-grammar'
@@ -15,7 +16,8 @@ type Attribute = {
   displayOrder: number
 }
 type Tier = { minQuantity: number; maxQuantity: number | null; unitPrice: number }
-type Response = { attributes: Attribute[]; priceTiers: Tier[] }
+type ImageRole = 'MODEL' | 'PACKSHOT' | 'SCENE' | 'TECHNICAL' | 'DETAIL'
+type Response = { attributes: Attribute[]; priceTiers: Tier[]; imageRoles?: Record<string, ImageRole> }
 
 const emptyAttribute = (): Attribute => ({
   key: '', label: '', valueType: 'TEXT', textValue: '', numericValue: null,
@@ -37,13 +39,15 @@ function serializeAttribute(attribute: Attribute, index: number) {
   }
 }
 
-export function ListingMerchandisingEditor({ listingId, category, currency = 'UGX' }: {
+export function ListingMerchandisingEditor({ listingId, category, currency = 'UGX', photos = [] }: {
   listingId: string
   category: string
   currency?: string
+  photos?: string[]
 }) {
   const [attributes, setAttributes] = useState<Attribute[]>([])
   const [tiers, setTiers] = useState<Tier[]>([])
+  const [imageRoles, setImageRoles] = useState<Record<string, ImageRole>>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -57,6 +61,7 @@ export function ListingMerchandisingEditor({ listingId, category, currency = 'UG
         if (!active) return
         setAttributes(data.attributes)
         setTiers(data.priceTiers)
+        setImageRoles(data.imageRoles || {})
       })
       .catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Could not load product merchandising data.') })
       .finally(() => { if (active) setLoading(false) })
@@ -72,6 +77,7 @@ export function ListingMerchandisingEditor({ listingId, category, currency = 'UG
     setNotice('')
     const payload = {
       attributes: attributes.map(serializeAttribute),
+      imageRoles,
       priceTiers: tiers.map((tier) => ({
         minQuantity: Number(tier.minQuantity),
         maxQuantity: tier.maxQuantity === null || Number.isNaN(Number(tier.maxQuantity)) ? null : Number(tier.maxQuantity),
@@ -101,7 +107,22 @@ export function ListingMerchandisingEditor({ listingId, category, currency = 'UG
 
       {loading ? <p className="text-sm text-muted-foreground">Loading product data…</p> : (
         <>
-          <div className="space-y-3">
+          <div className="space-y-3 border-t pt-4">
+        <div><h3 className="text-sm font-semibold">Photo roles</h3><p className="text-xs text-muted-foreground">Tell each showroom layout what a photo shows. Unclassified photos are kept unchanged.</p></div>
+        {photos.length ? photos.map((url, index) => (
+          <div key={url} className="flex items-center gap-3 rounded-lg border border-border/70 p-2">
+            <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted"><Image src={url} alt={`Product photo ${index + 1}`} fill unoptimized sizes="56px" className="object-cover" /></div>
+            <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium">Photo {index + 1}</p><label className="mt-1 block"><span className="sr-only">Role for photo {index + 1}</span><select value={imageRoles[url] || ''} onChange={(event) => setImageRoles((current) => {
+              const next = { ...current }
+              if (event.target.value) next[url] = event.target.value as ImageRole
+              else delete next[url]
+              return next
+            })} className="h-9 w-full rounded-md border bg-background px-2 text-xs"><option value="">Unclassified</option><option value="MODEL">Model / person</option><option value="PACKSHOT">Packshot</option><option value="SCENE">Room / in-situ scene</option><option value="TECHNICAL">Technical / scale reference</option><option value="DETAIL">Close-up detail</option></select></label></div>
+          </div>
+        )) : <p className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">Add product photos above before assigning photo roles.</p>}
+      </div>
+
+      <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div><h3 className="text-sm font-semibold">Typed attributes</h3><p className="text-xs text-muted-foreground">Examples: fabric, pack size, material, gauge, width or seats</p></div>
               <button type="button" onClick={() => setAttributes((current) => [...current, { ...emptyAttribute(), displayOrder: current.length }])} className="min-h-10 rounded-full border px-3 text-xs font-semibold">Add attribute</button>
