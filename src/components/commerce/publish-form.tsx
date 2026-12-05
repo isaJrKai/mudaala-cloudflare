@@ -1147,7 +1147,7 @@ export function EditListingForm({ id }: { id: string }) {
 
       </section>
 
-      {loaded.type === 'OFFER' ? <ListingMerchandisingEditor listingId={id} category={form.category} currency={form.currency} /> : null}
+      {loaded.type === 'OFFER' ? <ListingMerchandisingEditor listingId={id} category={form.category} currency={form.currency} photos={form.photos} /> : null}
 
       {errors._ ? (
         <p role="alert" className="text-sm text-destructive">
