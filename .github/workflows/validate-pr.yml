@@ -1295,7 +1295,7 @@ jobs:
             EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
             END;
             BEGIN
-              DELETE FROM public."AuditActor" WHERE "id"='$actor_ref';
+              DELETE FROM public."AuditActor" WHERE "id"=(SELECT "actorRef" FROM public."AuditLog" WHERE "id"='audit-backfill-fixture');
               RAISE EXCEPTION 'Audit actor mapping was deleted while referenced';
             EXCEPTION WHEN foreign_key_violation THEN NULL;
             END;
