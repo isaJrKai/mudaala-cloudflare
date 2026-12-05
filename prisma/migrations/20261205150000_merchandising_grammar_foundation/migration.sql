@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS public."ListingAttribute" (
 CONSTRAINT "ListingAttribute_listingId_fkey" FOREIGN KEY ("listingId") REFERENCES public."Listing"("id") ON DELETE CASCADE,
 CONSTRAINT "ListingAttribute_valueType_check" CHECK ("valueType" IN ('TEXT','NUMBER','BOOLEAN','MEASUREMENT')),
 CONSTRAINT "ListingAttribute_value_shape_check" CHECK (
-("valueType"='TEXT' AND "textValue" IS NOT NULL AND "numericValue" IS NULL AND "booleanValue" IS NULL)
+("valueType"='TEXT' AND "textValue" IS NOT NULL AND "numericValue" IS NULL AND "booleanValue" IS NULL AND "unit" IS NULL)
 OR ("valueType"='NUMBER' AND "textValue" IS NULL AND "numericValue" IS NOT NULL AND "booleanValue" IS NULL AND "unit" IS NULL)
 OR ("valueType"='BOOLEAN' AND "textValue" IS NULL AND "numericValue" IS NULL AND "booleanValue" IS NOT NULL AND "unit" IS NULL)
 OR ("valueType"='MEASUREMENT' AND "textValue" IS NULL AND "numericValue" IS NOT NULL AND "booleanValue" IS NULL AND "unit" IS NOT NULL AND length(trim("unit")) > 0)
