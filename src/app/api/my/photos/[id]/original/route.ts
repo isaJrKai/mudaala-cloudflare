@@ -68,7 +68,7 @@ export async function GET(
     if (!(storage instanceof S3Storage)) throw new ApiError(404, 'Original photo not found')
     let signedUrl: string
     try {
-      signedUrl = await storage.createSignedSellerOriginalUrl(photoId, publicExtension, 60)
+      signedUrl = await storage.createSignedSellerOriginalUrl(photoId, publicExtension, user.id, 60)
     } catch (error) {
       if (error instanceof Error && error.message === 'Private original not found') {
         throw new ApiError(404, 'Original photo not found')
