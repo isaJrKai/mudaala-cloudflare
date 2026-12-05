@@ -58,7 +58,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           targetType: 'USER',
           targetId: id,
           reason,
-          metadata: { accountName: target.name },
         },
       })
     })
