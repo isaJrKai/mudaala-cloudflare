@@ -258,6 +258,50 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
           DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify rollback-compatible session token hash migration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          # db:push reflects the final Prisma schema. Remove only the additive
+          # column/index so this check proves the real migration from the prior
+          # Session table shape, including preservation of an existing raw ID.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DROP INDEX IF EXISTS public."Session_tokenHash_key";
+          ALTER TABLE public."Session" DROP COLUMN IF EXISTS "tokenHash";
+          INSERT INTO public."User" ("id", "phone", "name", "passwordHash", "updatedAt")
+          VALUES ('ci-session-hash-user', '+256700000098', 'Session Migration Fixture', 'not-a-real-password-hash', CURRENT_TIMESTAMP);
+          INSERT INTO public."Session" ("id", "userId", "expiresAt")
+          VALUES ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                  'ci-session-hash-user', CURRENT_TIMESTAMP + INTERVAL '1 day');
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205100000_session_token_hash/migration.sql
+          preserved_id="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public.\"Session\" WHERE \"id\"='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND \"tokenHash\" IS NULL")"
+          nullable_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Session' AND column_name='tokenHash' AND data_type='text' AND is_nullable='YES'")"
+          unique_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='Session' AND indexname='Session_tokenHash_key'")"
+          if [ "$preserved_id" != "1" ] || [ "$nullable_column" != "1" ] || [ "$unique_index" != "1" ]; then
+            echo "Session token migration failed: preserved_id=$preserved_id nullable_column=$nullable_column unique_index=$unique_index"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt")
+          VALUES ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                  'ci-session-hash-user', 'sha256:ci-session-digest', CURRENT_TIMESTAMP + INTERVAL '1 day');
+          DO $test$
+          BEGIN
+            INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt")
+            VALUES ('cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+                    'ci-session-hash-user', 'sha256:ci-session-digest', CURRENT_TIMESTAMP + INTERVAL '1 day');
+            RAISE EXCEPTION 'Session.tokenHash unique index did not reject a duplicate digest';
+          EXCEPTION WHEN unique_violation THEN
+            NULL;
+          END
+          $test$;
+          DELETE FROM public."Session" WHERE "userId"='ci-session-hash-user';
+          DELETE FROM public."User" WHERE "id"='ci-session-hash-user';
+          SQL
+          echo "Session migration passed: raw IDs remain unchanged, nullable digest column and unique index are installed."
+
       - name: Apply and verify shop tag runtime RLS migration in disposable PostgreSQL
         run: |
           set -euo pipefail
