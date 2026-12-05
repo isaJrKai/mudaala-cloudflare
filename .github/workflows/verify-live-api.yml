@@ -179,6 +179,11 @@ jobs:
             try {
               const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
               const failedImageRequests = [];
+              const browserErrors = [];
+              page.on('pageerror', error => browserErrors.push(error.message.slice(0, 240)));
+              page.on('console', message => {
+                if (message.type() === 'error') browserErrors.push(message.text().slice(0, 240));
+              });
               page.on('requestfailed', request => {
                 if (request.resourceType() === 'image') {
                   failedImageRequests.push({
@@ -212,7 +217,7 @@ jobs:
                 throw new Error('The selected listing detail does not contain public photos');
               }
 
-              await page.goto(base + '/#/listing/' + encodeURIComponent(listing.id), {
+              const navigation = await page.goto(base + '/#/listing/' + encodeURIComponent(listing.id), {
                 waitUntil: 'domcontentloaded',
                 timeout: 60000,
               });
@@ -223,7 +228,29 @@ jobs:
                 () => Boolean(document.querySelector('[data-mudaala-view="listing"]')),
                 null,
                 { timeout: 30000 },
-              );
+              ).catch(async () => {
+                const diagnostic = await page.evaluate(() => ({
+                  href: window.location.href,
+                  hash: window.location.hash,
+                  title: document.title,
+                  readyState: document.readyState,
+                  view: document.querySelector('[data-mudaala-view]')?.getAttribute('data-mudaala-view') ?? null,
+                  rootPresent: Boolean(document.querySelector('#__next')),
+                  bodyText: (document.body.innerText || '').slice(0, 700),
+                  images: [...document.images].slice(0, 12).map(image => ({
+                    host: (() => { try { return new URL(image.currentSrc || image.src).host } catch { return '' } })(),
+                    path: (() => { try { return new URL(image.currentSrc || image.src).pathname } catch { return '' } })(),
+                    complete: image.complete,
+                    width: image.naturalWidth,
+                    alt: image.alt,
+                  })),
+                }));
+                throw new Error('Listing route did not mount: ' + JSON.stringify({
+                  navigationStatus: navigation?.status() ?? null,
+                  diagnostic,
+                  browserErrors,
+                }));
+              });
 
               const expectedPhotoKeys = detail.photos.map(photo => {
                 const url = new URL(photo, base);
