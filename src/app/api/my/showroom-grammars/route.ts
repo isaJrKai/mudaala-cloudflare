@@ -66,7 +66,7 @@ export async function GET() {
         hasSizeVariant,
       })
       return {
-        categoryKey: category.trim().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        categoryKey: category.trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
         skuCount: products.length,
         grammarId: proposal.grammarId,
         confidence: proposal.confidence,
