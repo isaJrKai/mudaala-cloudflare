@@ -137,7 +137,6 @@ export async function DELETE(request: Request) {
       // These records outlive the account by design; detach identity before
       // the cascade. Both updates and the deletion are atomic.
       await tx.report.updateMany({ where: { reporterId: user.id }, data: { reporterId: null } })
-      await tx.auditLog.updateMany({ where: { actorId: user.id }, data: { actorId: null } })
       await tx.user.delete({ where: { id: user.id } })
       return [...ownedPhotoUrls]
     })
