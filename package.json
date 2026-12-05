@@ -35,7 +35,8 @@
     "test:image-metadata": "bun test src/lib/image-metadata.test.mjs src/lib/legacy-photo-migration.test.mjs",
     "test:security-hardening": "tsx --test src/lib/session-token.test.ts src/lib/content-security-policy.test.ts",
     "test:money": "tsx --test src/lib/money.test.ts",
-    "db:hash-sessions": "tsx scripts/migrate-session-token-hashes.ts"
+    "db:hash-sessions": "tsx scripts/migrate-session-token-hashes.ts",
+    "test:push-delivery": "bun test src/lib/push-delivery.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",
