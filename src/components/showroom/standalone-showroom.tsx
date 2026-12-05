@@ -323,7 +323,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
               ) : null}
               <div className="md:justify-self-end md:max-w-sm">
                 {!showroom.introduction && shop.description ? <p className="text-sm leading-7 opacity-85">{shop.description}</p> : null}
-                <p className="mt-4 text-xs font-medium opacity-85">{products.length} selected {products.length === 1 ? 'product' : 'products'}</p>
+                <p className="mt-4 text-xs font-medium opacity-85">{payload.products.length} selected {payload.products.length === 1 ? 'product' : 'products'}</p>
                 <a href="#collection" className="mt-5 inline-flex items-center gap-2 border-b pb-1.5 text-xs font-semibold" style={{ borderColor: accent }}>
                   Browse products <span aria-hidden="true">↗</span>
                 </a>
