@@ -50,6 +50,17 @@ describe('Mudaala merchandising grammars', () => {
     expect(proposal.requiresMerchantConfirmation).toBe(true)
   })
 
+  test('uses pack-size and Kampala price signals to propose an Aisle', () => {
+    const proposal = proposeMerchandisingGrammar({ skuCount: 80, medianUnitPrice: 8500, hasPackSize: true })
+    expect(proposal.grammarId).toBe('aisle')
+    expect(proposal.confidence).toBeGreaterThan(0)
+  })
+
+  test('uses high typical ticket value and dimensions to support Room', () => {
+    const proposal = proposeMerchandisingGrammar({ skuCount: 24, medianUnitPrice: 900000, hasDimensions: true })
+    expect(proposal.grammarId).toBe('room')
+  })
+
   test('blocks an invalid Editorial proposal for a large technical catalogue', () => {
     const proposal = proposeMerchandisingGrammar({ skuCount: 1500, numericAttributesPerProduct: 8, hasSizeVariant: true })
     expect(proposal.blocked).toBe(true)
