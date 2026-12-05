@@ -208,7 +208,6 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
     let retryFile = file
     try {
       const prepared = await preparePhoto(file)
-      retryFile = prepared.public
       const thumbnail = await prepareThumbnail(prepared.public)
       // Send the public attributed rendition and clean source to the Worker.
       // The Worker stores the source privately and only publishes the rendition.
