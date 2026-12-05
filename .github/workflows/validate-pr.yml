@@ -1280,6 +1280,27 @@ jobs:
           END
           $test$;
           RESET ROLE;
+          -- Prove the database trigger rejects direct mutation even when the
+          -- caller has table-owner privileges (independent of runtime grants).
+          DO $integrity$
+          BEGIN
+            BEGIN
+              UPDATE public."AuditLog" SET "action"='MUTATED_BY_OWNER' WHERE "id"='audit-runtime-insert-fixture';
+              RAISE EXCEPTION 'Append-only trigger did not reject privileged UPDATE';
+            EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+            END;
+            BEGIN
+              DELETE FROM public."AuditLog" WHERE "id"='audit-runtime-insert-fixture';
+              RAISE EXCEPTION 'Append-only trigger did not reject privileged DELETE';
+            EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+            END;
+            BEGIN
+              DELETE FROM public."AuditActor" WHERE "id"='$actor_ref';
+              RAISE EXCEPTION 'Audit actor mapping was deleted while referenced';
+            EXCEPTION WHEN foreign_key_violation THEN NULL;
+            END;
+          END
+          $integrity$;
           DELETE FROM public."User" WHERE "id"='audit-immutability-fixture';
           SQL
           detached_actor="$(psql "$DATABASE_URL" -Atc "SELECT coalesce(\"userId\",'DETACHED') FROM public.\"AuditActor\" WHERE \"id\"='$actor_ref'")"
@@ -1288,7 +1309,7 @@ jobs:
             echo "Audit account-deletion verification failed: detached=$detached_actor retained=$retained_event"
             exit 1
           fi
-          echo "Immutable audit migration passed: backfill, actor detachment, INSERT allowed, UPDATE/DELETE denied."
+          echo "Immutable audit migration passed: legacy backfill, account detachment, actor-map RESTRICT, runtime INSERT-only grants, and trigger-level UPDATE/DELETE rejection."
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
