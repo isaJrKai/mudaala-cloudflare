@@ -404,6 +404,7 @@ async function main() {
         { minQuantity: 10, maxQuantity: 49, unitPrice: 29500 },
         { minQuantity: 50, maxQuantity: null, unitPrice: 27000 },
       ],
+      imageRoles: {},
     }
     const merchandisingSave = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', merchandisingPayload, alice)
     const typedAttributes = await db.listingAttribute.findMany({ where: { listingId: createdListingId }, orderBy: { displayOrder: 'asc' } })
@@ -415,6 +416,18 @@ async function main() {
     ok('owner can save typed product attributes and quantity price tiers', merchandisingSave.status === 200 && merchandisingSave.json?.attributesSaved === 2 && merchandisingSave.json?.priceTiersSaved === 2)
     ok('typed dimensions and material persist as structured values', typedAttributes.length === 2 && Number(typedAttributes[0].numericValue) === 2.1 && typedAttributes[0].unit === 'm' && typedAttributes[1].textValue === 'Copper')
     ok('wholesale prices persist as integer UGX quantity bands', wholesaleTiers.length === 2 && wholesaleTiers[0].unitPrice === 29500 && wholesaleTiers[1].unitPrice === 27000)
+    const invalidImageRole = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', {
+      attributes: [],
+      priceTiers: [],
+      imageRoles: { 'https://example.com/not-attached.jpg': 'PACKSHOT' },
+    }, alice)
+    ok('photo roles cannot reference URLs not attached to the seller listing', invalidImageRole.status === 400)
+    const unknownImageRole = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', {
+      attributes: [],
+      priceTiers: [],
+      imageRoles: { 'https://example.com/not-attached.jpg': 'HERO' },
+    }, alice)
+    ok('photo roles reject unsupported role names', unknownImageRole.status === 400)
 
     const invalidMeasurement = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', {
       attributes: [{ key: 'height', label: 'Height', valueType: 'MEASUREMENT', textValue: null, numericValue: 1.8, booleanValue: null, unit: null, displayOrder: 0 }],
