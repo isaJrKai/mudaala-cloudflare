@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client'
+import { auditActorRef } from '@/lib/audit'
 
 type Transaction = Prisma.TransactionClient
 type Action = 'HIDE' | 'RESTORE'
@@ -37,7 +38,7 @@ export async function applyShopModeration(
     })
     await tx.auditLog.create({
       data: {
-        actorId: input.actorId,
+        actorRef: await auditActorRef(tx, input.actorId),
         action: 'RESTORE_SHOP',
         targetType: 'SHOP',
         targetId: profile.id,
@@ -67,7 +68,7 @@ export async function applyShopModeration(
   })
   await tx.auditLog.create({
     data: {
-      actorId: input.actorId,
+      actorRef: await auditActorRef(tx, input.actorId),
       action: 'HIDE_SHOP',
       targetType: 'SHOP',
       targetId: profile.id,
