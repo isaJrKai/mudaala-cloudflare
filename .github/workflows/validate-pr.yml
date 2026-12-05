@@ -183,6 +183,16 @@ jobs:
           INSERT INTO public."ListingPriceTier" ("id","listingId","minQuantity","maxQuantity","unitPrice","currency","updatedAt")
           VALUES ('grammar-tier-fixture','grammar-fixture-listing',10,49,29500,'UGX',CURRENT_TIMESTAMP);
           RESET ROLE;
+          DO $typed$
+          BEGIN
+            BEGIN
+              INSERT INTO public."ListingAttribute" ("id","listingId","key","label","valueType","numericValue","updatedAt")
+              VALUES ('invalid-measurement-fixture','grammar-fixture-listing','height','Height','MEASUREMENT',1.8,CURRENT_TIMESTAMP);
+              RAISE EXCEPTION 'Typed measurement constraint did not reject a missing unit';
+            EXCEPTION WHEN check_violation THEN NULL;
+            END;
+          END
+          $typed$;
           DO $immutability$
           BEGIN
             BEGIN
