@@ -53,7 +53,7 @@ export async function GET(request: Request, { params }: Params) {
       select: {
         id: true, title: true, description: true, category: true, brand: true, model: true,
         price: true, compareAtPrice: true, currency: true, priceNegotiable: true,
-        availabilityStatus: true, photos: true, publishedAt: true,
+        availabilityStatus: true, photos: true, publishedAt: true, unit: true,
         typedAttributes: {
           orderBy: { displayOrder: 'asc' },
           select: { key: true, label: true, valueType: true, textValue: true, numericValue: true, booleanValue: true, unit: true, displayOrder: true },
