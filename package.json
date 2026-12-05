@@ -11,7 +11,7 @@
     "test:showroom-templates": "bun test src/lib/showroom/*.test.mjs",
     "db:push": "node scripts/guard-local-db.mjs && prisma db push",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "node scripts/guard-local-db.mjs && prisma migrate dev",
     "db:reset": "node scripts/guard-local-db.mjs && prisma migrate reset",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node scripts/guard-local-db.mjs && bun scripts/seed.ts",
