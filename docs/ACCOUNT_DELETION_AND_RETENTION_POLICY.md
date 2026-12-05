@@ -73,3 +73,8 @@ The current DELETE /api/account route requires the password and anonymizes Repor
 - [ ] Publish the reviewed user-facing privacy/account-deletion wording before release.
 
 No production rows have been modified. A separate read-only aggregate profile of monetary values and session-ID formats is recorded in PRODUCTION_SECURITY_HARDENING.md; it contains no individual user or session values.
+
+
+## Provider-backed media retention gate
+
+Account deletion collects and removes listing, business-profile, collection-cover and showroom image URLs after the database transaction. Provider-backed `MerchantMedia` rows and active `MediaUploadIntent` rows currently block self-service deletion with HTTP 409. This prevents a user cascade from erasing the owner record while leaving Cloudflare Stream or private/public storage objects orphaned. Support must review object deletion, retention and any shared/public derivative before anonymization is approved.
