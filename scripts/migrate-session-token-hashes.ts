@@ -5,7 +5,7 @@
 
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
-import { hashSessionToken } from '../src/lib/session-token'
+import { hashSessionToken, isLegacySessionToken } from '../src/lib/session-token'
 
 const BATCH_SIZE = 500
 const connectionString = process.env.DIRECT_URL ?? process.env.DATABASE_URL
@@ -24,7 +24,7 @@ async function main() {
     if (rows.length === 0) break
 
     for (const row of rows) {
-      if (!/^[a-f0-9]{64}$/i.test(row.id)) {
+      if (!isLegacySessionToken(row.id)) {
         throw new Error('Unexpected legacy session identifier format; stopping without changing this batch')
       }
     }
