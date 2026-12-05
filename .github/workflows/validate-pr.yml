@@ -164,6 +164,7 @@ jobs:
           SQL
           psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205150000_merchandising_grammar_foundation/migration.sql
           psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205160000_listing_quantity_price_tiers/migration.sql
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261205170000_listing_image_roles/migration.sql
           rls_tables="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN ('ListingAttribute','ShowroomCategoryGrammar','ShowroomGrammarAudit','ListingPriceTier') AND relrowsecurity")"
           runtime_policies="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('ListingAttribute','ShowroomCategoryGrammar','ShowroomGrammarAudit','ListingPriceTier') AND policyname='mudaala_runtime_access'")"
           direct_grants="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('ListingAttribute','ShowroomCategoryGrammar','ShowroomGrammarAudit','ListingPriceTier') AND grantee IN ('anon','authenticated')")"
