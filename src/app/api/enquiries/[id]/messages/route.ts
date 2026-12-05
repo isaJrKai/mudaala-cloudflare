@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
 import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
+import { deliverPushNotification } from '@/lib/push-delivery'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -162,7 +163,7 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     if (recipientId) {
-      await db.notification.create({
+      const notification = await db.notification.create({
         data: {
           userId: recipientId,
           type: 'NEW_ENQUIRY_MESSAGE',
@@ -174,7 +175,16 @@ export async function POST(request: Request, { params }: Params) {
           actionLabel: 'Open messages',
           dedupeKey: 'enquiry-message:' + created.id,
         },
-      }).catch(() => undefined)
+        select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+      }).catch((error) => {
+        console.warn('[notifications] enquiry message notification creation failed', error instanceof Error ? error.message : 'unknown error')
+        return null
+      })
+      if (notification) {
+        await deliverPushNotification(recipientId, notification).catch((error) =>
+          console.warn('[notifications] enquiry message push delivery failed', error instanceof Error ? error.message : 'unknown error'),
+        )
+      }
     }
 
     if (inApp) return jsonOk({ message: created, replayed: false }, 201)

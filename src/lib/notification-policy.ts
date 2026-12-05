@@ -45,9 +45,11 @@ export function dueSnoozeWhere(now: Date) {
 }
 
 /**
- * Only retry notifications that actually entered the push-delivery path.
- * NOT_ATTEMPTED with zero attempts is the normal state for in-app-only alerts,
- * not an instruction to push every new notification to every device.
+ * Deliver recent Growth and Social notifications even when their producer
+ * did not call the push provider directly. This closes gaps between durable
+ * in-app notification creation and device delivery. The 24-hour horizon lets
+ * alerts wait through merchant-local quiet hours without replaying old history.
+ * Previously attempted deliveries use the bounded retry branch below.
  */
 export function pushRetryWhere(now: Date, maxAttempts: number, retryDelayMs: number) {
   return {
@@ -55,6 +57,13 @@ export function pushRetryWhere(now: Date, maxAttempts: number, retryDelayMs: num
     ...activeNotificationDeliveryWhere(),
     createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
     OR: [
+      {
+        // First attempt for a recent notification. The delivery lease makes
+        // this safe when an event producer and cron sweep race each other.
+        pushDeliveryStatus: 'NOT_ATTEMPTED',
+        pushDeliveryAttempts: 0,
+        createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) },
+      },
       {
         pushDeliveryStatus: { in: ['FAILED', 'PARTIAL'] },
         pushDeliveryAttempts: { gt: 0, lt: maxAttempts },
