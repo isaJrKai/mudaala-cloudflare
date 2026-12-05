@@ -62,6 +62,10 @@ export async function GET(request: Request, { params }: Params) {
           orderBy: { sortOrder: 'asc' },
           select: { minQuantity: true, maxQuantity: true, unitPrice: true, currency: true, sortOrder: true },
         },
+        variants: {
+          orderBy: { sortOrder: 'asc' },
+          select: { label: true, options: true, stockQuantity: true, trackInventory: true, availabilityStatus: true },
+        },
       },
     }) : []
 
