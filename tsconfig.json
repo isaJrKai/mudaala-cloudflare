@@ -46,6 +46,7 @@
     "src/lib/telegram-listing-photo.test.ts",
     "src/lib/telegram-photo-proxy.test.ts",
     "src/lib/tenant-query-cache.test.ts",
-    "src/lib/safe-error-log.test.ts"
+    "src/lib/safe-error-log.test.ts",
+    "src/lib/private-photo-original-owner.test.ts"
   ]
 }
