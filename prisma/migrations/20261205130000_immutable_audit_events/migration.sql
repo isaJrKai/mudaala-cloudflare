@@ -102,6 +102,7 @@ BEGIN
   RAISE EXCEPTION 'AuditLog is append-only; UPDATE and DELETE are prohibited' USING ERRCODE='55000';
 END
 $function$;
+REVOKE ALL ON FUNCTION public."mudaala_audit_reject_mutation"() FROM PUBLIC, anon, authenticated, mudaala_runtime;
 DROP TRIGGER IF EXISTS "AuditLog_reject_mutation" ON public."AuditLog";
 CREATE TRIGGER "AuditLog_reject_mutation" BEFORE UPDATE OR DELETE ON public."AuditLog"
 FOR EACH ROW EXECUTE FUNCTION public."mudaala_audit_reject_mutation"();
