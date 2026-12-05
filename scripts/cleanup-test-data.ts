@@ -70,7 +70,8 @@ async function main() {
           ...(targetIds.length ? [{ targetId: { in: targetIds } }] : []),
         ],
       },
-    })    const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
+    })
+    const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
     console.log(`Removed ${delUsers.count} test users and ${delReports.count} report row(s). Audit history was retained.`)
   } else {
     console.log('No test users found.')
