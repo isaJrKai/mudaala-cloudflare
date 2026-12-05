@@ -49,7 +49,6 @@ export function ListingMerchandisingEditor({ listingId, category, currency = 'UG
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const grammar = grammarForCategory(category)
-  const number = new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 })
 
   useEffect(() => {
     let active = true
