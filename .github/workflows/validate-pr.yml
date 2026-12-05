@@ -51,6 +51,9 @@ jobs:
       - name: Test session hashing and nonce CSP helpers
         run: npm run test:security-hardening
 
+      - name: Test destructive fixture database safety guard
+        run: npm run test:disposable-db-guard
+
       - name: Test whole-UGX money rounding
         run: npm run test:money
 
