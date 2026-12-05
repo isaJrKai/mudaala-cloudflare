@@ -1237,7 +1237,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO public."User" ("id", "phone", "name", "passwordHash", "createdAt", "updatedAt")
-          VALUES ('audit-immutability-fixture', '+256700000097', 'Audit fixture', 'not-a-real-password-hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          VALUES ('audit-immutability-fixture', '+256799999997', 'Audit fixture', 'not-a-real-password-hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
           ON CONFLICT ("id") DO NOTHING;
           INSERT INTO public."AuditLog" ("id", "actorId", "action", "targetType", "targetId")
           VALUES ('audit-backfill-fixture', 'audit-immutability-fixture', 'CI_AUDIT_BACKFILL', 'SYSTEM', 'audit-fixture');
@@ -1280,8 +1280,6 @@ jobs:
             exit 1
           fi
           echo "Immutable audit migration passed: backfill, actor detachment, INSERT allowed, UPDATE/DELETE denied."
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
