@@ -82,8 +82,6 @@ model User {
   showrooms        ShopShowroom[]
   showroomGrammarBindings ShowroomCategoryGrammar[]
   showroomGrammarBindingsCreated ShowroomCategoryGrammar[] @relation("ShowroomGrammarBindingCreator")
-  showroomGrammarAuditOwned ShowroomGrammarAudit[] @relation("ShowroomGrammarAuditOwner")
-  showroomGrammarAuditActions ShowroomGrammarAudit[] @relation("ShowroomGrammarAuditActor")
   shopTags         ShopTag[]
   sales           Sale[]
   stockMovements  StockMovement[]
@@ -1434,9 +1432,7 @@ model ShowroomCategoryGrammar {
 model ShowroomGrammarAudit {
   id String @id @default(cuid())
   ownerId String
-  owner User @relation("ShowroomGrammarAuditOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   actorUserId String?
-  actor User? @relation("ShowroomGrammarAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
   categoryKey String
   previousGrammarId String?
   grammarId String
