@@ -359,3 +359,10 @@ export const RESET_WINDOW_MS = 60 * 60 * 1000
 // wall long before a real buyer, who needs exactly one reveal, ever notices.
 export const CONTACT_WINDOW_MS = 60 * 60_000
 export const CONTACT_IP_MAX = Number(process.env.RATE_LIMIT_CONTACT_IP_MAX ?? 20)
+
+// Public catalogue reads: generous enough for ordinary discovery on shared mobile
+// networks, but bounded so one client cannot enumerate the whole market quickly.
+// These are per trusted edge IP and backed by the shared Durable Object limiter.
+export const PUBLIC_CATALOGUE_WINDOW_MS = 15 * 60_000
+export const PUBLIC_LISTING_SEARCH_MAX = Number(process.env.RATE_LIMIT_PUBLIC_SEARCH_MAX ?? 300)
+export const PUBLIC_LISTING_DETAIL_MAX = Number(process.env.RATE_LIMIT_PUBLIC_DETAIL_MAX ?? 600)

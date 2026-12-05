@@ -35,7 +35,7 @@ import { chooseStorage, readStorageEnv, S3Storage, signS3Put } from '../src/lib/
 import { getClientIp } from '../src/lib/client-ip'
 import { pickMovers, MOVER_MIN_SAMPLE, MOVER_MIN_PCT, MOVER_LIMIT } from '../src/lib/price-movers'
 import { addToBasket, setLineQty, restoreLine, markShopDone, isShopDone, readBasket, basketCount } from '../src/lib/basket'
-import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRateLimiter, RateLimitUnavailableError } from '../src/lib/rate-limit'
+import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRateLimiter, RateLimitUnavailableError, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_SEARCH_MAX, PUBLIC_LISTING_DETAIL_MAX } from '../src/lib/rate-limit'
 import { businessProfileSchema, MOMO_NETWORKS } from '../src/lib/validation'
 import { hashResetCode, resetCodeMatches, hashPhoneForVerification } from '../src/lib/sms'
 
@@ -193,7 +193,7 @@ async function main() {
       : null
     ok('new session bearer token is stored only as a versioned SHA-256 digest', Boolean(createdSession?.id.startsWith('sha256:')))
 
-    const rawSessionToken = alice.cookie.match(/(?:^|;\s*)mudaala_session=([^;]+)/)?.[1] ??
+    const rawSessionToken = alice.cookie.match(/(?:^|;\\s*)mudaala_session=([^;]+)/)?.[1] ??
       alice.token ?? null
     if (createdSession && rawSessionToken) {
       const token = decodeURIComponent(rawSessionToken)
@@ -2898,6 +2898,23 @@ async function main() {
 
     // ---- 15m. The rate limiter is one interface: memory default, redis when REDIS_URL, memory when redis dies ----
     {
+      // Public catalogue budgets are deliberately independent: buyers can
+      // search and open product pages without accounts, while each endpoint
+      // has a generous shared-IP ceiling to slow automated enumeration.
+      ok(
+        '15.50a public catalogue budgets are generous and use a 15-minute window',
+        PUBLIC_CATALOGUE_WINDOW_MS === 15 * 60_000 &&
+          PUBLIC_LISTING_SEARCH_MAX >= 100 &&
+          PUBLIC_LISTING_DETAIL_MAX >= PUBLIC_LISTING_SEARCH_MAX,
+      )
+      const catalogueBudget = createMemoryRateLimiter()
+      let catalogueAllowed = true
+      for (let i = 0; i < PUBLIC_LISTING_SEARCH_MAX; i++) {
+        if (!(await catalogueBudget.hit('suite:catalogue-search', PUBLIC_LISTING_SEARCH_MAX, PUBLIC_CATALOGUE_WINDOW_MS)).ok) catalogueAllowed = false
+      }
+      const catalogueBlocked = await catalogueBudget.hit('suite:catalogue-search', PUBLIC_LISTING_SEARCH_MAX, PUBLIC_CATALOGUE_WINDOW_MS)
+      ok('15.50b public catalogue search budget blocks the next request with a retry window', catalogueAllowed && !catalogueBlocked.ok && catalogueBlocked.retryAfterSeconds > 0)
+
       // Memory semantics on the interface (the default store).
       const mem = createMemoryRateLimiter()
       const memA = await mem.hit('suite:mem', 2, 60_000)
@@ -4186,8 +4203,7 @@ async function main() {
       wrongDelete.status === 403 && (await db.user.findUnique({ where: { phone: leaverPhone } })) !== null,
     )
 
-    // A retained sale must block account deletion before any anonymization,
-    // cascade, or media cleanup can occur.
+    // Retained transaction and stock records must block deletion atomically.
     const retainedSale = await db.sale.create({
       data: { userId: leaver.user?.id ?? '', currency: 'UGX' },
     })
@@ -4196,29 +4212,20 @@ async function main() {
       db.user.findUnique({ where: { id: leaver.user?.id ?? '' } }),
       db.sale.findUnique({ where: { id: retainedSale.id } }),
     ])
-    ok(
-      '23.6b retained sale blocks deletion atomically (409; user and sale survive)',
-      guardedDelete.status === 409 && guardedUser !== null && guardedSale !== null,
-    )
+    ok('23.6b retained sale blocks deletion atomically (409; user and sale survive)',
+      guardedDelete.status === 409 && guardedUser !== null && guardedSale !== null)
     await db.sale.delete({ where: { id: retainedSale.id } })
 
     const retainedStockProduct = await db.businessProduct.create({
-      data: {
-        userId: leaver.user?.id ?? '',
-        name: 'Retention stock fixture',
-        sellingPrice: 1000,
-        stockOnHand: 5,
-      },
+      data: { userId: leaver.user?.id ?? '', name: 'Retention stock fixture', sellingPrice: 1000, stockOnHand: 5 },
     })
     const stockGuardedDelete = await call('DELETE', '/api/account', { password: 'quiet-harbor-31' }, leaver)
     const [stockGuardedUser, stockGuardedProduct] = await Promise.all([
       db.user.findUnique({ where: { id: leaver.user?.id ?? '' } }),
       db.businessProduct.findUnique({ where: { id: retainedStockProduct.id } }),
     ])
-    ok(
-      '23.6c business stock blocks deletion atomically (409; user and stock survive)',
-      stockGuardedDelete.status === 409 && stockGuardedUser !== null && stockGuardedProduct !== null,
-    )
+    ok('23.6c business stock blocks deletion atomically (409; user and stock survive)',
+      stockGuardedDelete.status === 409 && stockGuardedUser !== null && stockGuardedProduct !== null)
     await db.businessProduct.delete({ where: { id: retainedStockProduct.id } })
     const storedPath = path.join(process.cwd(), 'public', leaverPhotoUrl)
     const storedCoverPath = path.join(process.cwd(), 'public', leaverCoverPhotoUrl)

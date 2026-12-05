@@ -54,6 +54,9 @@ jobs:
       - name: Test whole-UGX money rounding
         run: npm run test:money
 
+      - name: Test API error logging redaction
+        run: npm run test:api-error-logging
+
       - name: Test tenant query cache isolation
         run: npm run test:tenant-isolation
 
@@ -1079,6 +1082,32 @@ jobs:
           RESET ROLE;
           SQL
           echo "Enquiry inbox migration passed: participant state tables, idempotency index, RLS and restricted-role grants verified."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
+      - name: Apply and verify multi-product enquiry snapshot migration in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          # db:push has already created the current Prisma shape. Remove only
+          # this feature's column so CI proves the committed additive migration.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public."EnquiryMessage"
+            DROP CONSTRAINT IF EXISTS "EnquiryMessage_basketSnapshot_array_check";
+          ALTER TABLE public."EnquiryMessage"
+            DROP COLUMN IF EXISTS "basketSnapshot";
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261204230000_enquiry_basket_message_snapshots/migration.sql
+
+          column_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='basketSnapshot' AND data_type='jsonb'")"
+          constraint_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conrelid=(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace) AND conname='EnquiryMessage_basketSnapshot_array_check' AND contype='c'")"
+          rls_enabled="$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity FROM pg_class WHERE oid=(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace)")"
+          runtime_access="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime',(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace),'SELECT,INSERT,UPDATE,DELETE')")"
+          direct_api_access="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('anon',(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace),'SELECT') OR has_table_privilege('authenticated',(SELECT oid FROM pg_class WHERE relname='EnquiryMessage' AND relnamespace='public'::regnamespace),'SELECT')")"
+          if [ "$column_count" != "1" ] || [ "$constraint_count" != "1" ] || [ "$rls_enabled" != "t" ] || [ "$runtime_access" != "t" ] || [ "$direct_api_access" != "f" ]; then
+            echo "Basket snapshot migration failed: column=$column_count constraint=$constraint_count rls=$rls_enabled runtime_access=$runtime_access direct_api_access=$direct_api_access"
+            exit 1
+          fi
+          echo "Basket snapshot migration passed: JSONB snapshot, bounded-array constraint and existing participant-table security preserved."
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 

@@ -55,6 +55,7 @@ import {
   type StoredBasket,
 } from '@/lib/basket'
 import { useLineStatuses, useRemoveLine } from '@/components/commerce/basket-hooks'
+import { basketLineNeedsUpdate, isBasketLinePaymentReady } from '@/lib/basket-integrity'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
 
@@ -427,11 +428,31 @@ function RailShop({
   const ids = entries.map(([id]) => id)
   const statuses = useLineStatuses(shopId, ids)
 
-  const fresh = entries.filter(([id]) => !statuses.data || statuses.data[id] === 'ACTIVE')
-  const stale = entries.filter(([id]) => statuses.data && statuses.data[id] !== 'ACTIVE')
-  const sendable = statuses.isLoading ? entries : fresh
-  const sendableLines = sendable.map(([, line]) => line)
-  const subtotal = basketSubtotal(sendableLines)
+  const checksResolved = statuses.isSuccess
+    && !statuses.isFetching
+    && entries.every(([id]) => Boolean(statuses.data?.[id]))
+  const paymentReady = checksResolved
+    && entries.length > 0
+    && entries.every(([id, line]) => isBasketLinePaymentReady(line, statuses.data?.[id]))
+  const unavailable = entries.filter(([id]) => {
+    const check = statuses.data?.[id]
+    return check?.state === 'NOT_ACTIVE' || check?.state === 'NOT_FOUND'
+  })
+  const unverified = entries.some(([id]) => statuses.data?.[id]?.state === 'UNVERIFIED')
+  const needsReview = entries.some(([id, line]) => {
+    const check = statuses.data?.[id]
+    return check?.state === 'ACTIVE' && (
+      check.listing.availabilityStatus !== 'IN_STOCK'
+      || basketLineNeedsUpdate(line, check)
+      || check.listing.price === null
+    )
+  })
+  const subtotal = paymentReady
+    ? basketSubtotal(entries.map(([id, line]) => {
+        const check = statuses.data?.[id]
+        return check?.state === 'ACTIVE' ? { ...line, ...check.listing } : line
+      }))
+    : null
 
   return (
     <section
@@ -459,9 +480,19 @@ function RailShop({
       <ul className="divide-y">
         {entries.map(([listingId, line]) => {
           const status = statuses.data?.[listingId]
-          const gone = status !== undefined && status !== 'ACTIVE'
+          const gone = status?.state === 'NOT_ACTIVE' || status?.state === 'NOT_FOUND'
+          const current = status?.state === 'ACTIVE' ? status.listing : null
+          const changed = Boolean(current && basketLineNeedsUpdate(line, status))
+          const availabilityMessage = current?.availabilityStatus === 'OUT_OF_STOCK'
+            ? copy.basket.outOfStock
+            : current?.availabilityStatus === 'AVAILABLE_ON_ORDER'
+              ? copy.basket.availableOnOrder
+              : current?.availabilityStatus === 'UNKNOWN'
+                ? copy.basket.availabilityUnknown
+                : null
+          const needsAttention = gone || status?.state === 'UNVERIFIED' || Boolean(availabilityMessage) || changed || current?.price === null
           return (
-            <li key={listingId} className={cn('px-3 py-2', gone && 'bg-amber-50/60')}>
+            <li key={listingId} className={cn('px-3 py-2', needsAttention && 'bg-amber-50/60')}>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -519,8 +550,20 @@ function RailShop({
                 </p>
                 {gone ? (
                   <p className="shrink-0 text-[11px] font-medium text-amber-800">
-                    {status === 'GONE' ? copy.basket.goneRemoved : copy.basket.goneUnavailable}
+                    {status?.state === 'NOT_FOUND' ? copy.basket.goneRemoved : copy.basket.goneUnavailable}
                   </p>
+                ) : null}
+                {status?.state === 'UNVERIFIED' ? (
+                  <p className="shrink-0 text-[11px] font-medium text-amber-800">{copy.basket.checkUnverified}</p>
+                ) : null}
+                {availabilityMessage ? (
+                  <p className="shrink-0 text-[11px] font-medium text-amber-800">{availabilityMessage}</p>
+                ) : null}
+                {current?.price === null ? (
+                  <p className="shrink-0 text-[11px] font-medium text-amber-800">{copy.basket.priceOnAskingPayment}</p>
+                ) : null}
+                {changed ? (
+                  <p className="shrink-0 text-[11px] font-medium text-amber-800">{copy.basket.reviewUpdatedDetails}</p>
                 ) : null}
               </div>
             </li>
@@ -529,12 +572,21 @@ function RailShop({
       </ul>
 
       <div className="space-y-1.5 border-t bg-secondary/40 px-3 py-2">
-        {stale.length > 0 ? (
+        {!checksResolved ? (
+          <p className="text-[11px] text-muted-foreground">{copy.basket.checkingAvailability}</p>
+        ) : null}
+        {unavailable.length > 0 ? (
           <p className="text-[11px] text-amber-800">
-            {sendable.length === 0
+            {unavailable.length === entries.length
               ? copy.basket.staleNoneNote
-              : copy.basket.staleSomeNote(stale.length, entries.length)}
+              : copy.basket.staleSomeNote(unavailable.length, entries.length)}
           </p>
+        ) : null}
+        {unverified ? (
+          <p className="text-[11px] text-amber-800">{copy.basket.checkUnverified}</p>
+        ) : null}
+        {checksResolved && needsReview ? (
+          <p className="text-[11px] text-amber-800">{copy.basket.reviewBasket}</p>
         ) : null}
 
         {subtotal ? (
