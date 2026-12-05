@@ -144,7 +144,7 @@ async function main() {
     if (Array.isArray(photos)) for (const url of photos) if (typeof url === 'string') add(url, showroom.userId, shopCode)
   }
 
-  const manifest: Array<{ key: string; privateKey: string; status: string; ownerCount: number }> = []
+  const manifest: Array<{ key: string; privateKey: string; status: string; ownerCount: number; thumbnailKeys: string[] }> = []
 
   console.log(`Mode: ${APPLY ? 'APPLY' : 'DRY RUN'}`)
   console.log(`Unique referenced public images: ${references.size}`)
@@ -154,12 +154,21 @@ async function main() {
     const filename = key.split('/').pop() ?? ''
     const ext = filename.split('.').pop()?.toLowerCase() ?? 'jpg'
     if (!['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
-      manifest.push({ key, privateKey: '', status: 'skipped-unsupported-extension', ownerCount: owner.owners.size })
+      manifest.push({ key, privateKey: '', status: 'skipped-unsupported-extension', ownerCount: owner.owners.size, thumbnailKeys: [] })
       continue
     }
     const privateKey = `originals/legacy/${createHash('sha256').update(key).digest('hex').slice(0, 32)}.${ext}`
-    const status = { key, privateKey, status: 'planned', ownerCount: owner.owners.size }
+    const status = { key, privateKey, status: 'planned', ownerCount: owner.owners.size, thumbnailKeys: [] as string[] }
     manifest.push(status)
+    const baseKey = key.replace(/\.[^.]+$/, '')
+    const thumbnailCandidates = [
+      `${baseKey}.thumb.webp`,
+      `${baseKey}-t.thumb.webp`,
+      `${baseKey}-t.webp`,
+    ]
+    for (const thumbnailKey of thumbnailCandidates) {
+      if (await exists(client, env.bucket, thumbnailKey)) status.thumbnailKeys.push(thumbnailKey)
+    }
     if (!APPLY) continue
 
     // The private copy is the source of truth on reruns. Never watermark an
@@ -195,7 +204,31 @@ async function main() {
       ContentType: contentTypeFor(ext),
       CacheControl: 'public, max-age=300, s-maxage=300, must-revalidate',
     }))
-    status.status = 'private-original-backed-up-and-public-image-watermarked'
+
+    // Existing thumbnail siblings are public assets too. Regenerate them from
+    // the private source, rather than watermarking an already-watermarked copy.
+    for (const thumbnailKey of status.thumbnailKeys) {
+      const thumbnailBuffer = await sharp(original)
+        .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
+        .toBuffer()
+      const thumbnailMetadata = await sharp(thumbnailBuffer).metadata()
+      if (!thumbnailMetadata.width || !thumbnailMetadata.height) {
+        throw new Error(`Cannot generate thumbnail dimensions: ${thumbnailKey}`)
+      }
+      const thumbnailOverlay = watermarkSvg(thumbnailMetadata.width, owner.shopCode)
+      const thumbnailBytes = await sharp(thumbnailBuffer)
+        .composite([{ input: thumbnailOverlay, gravity: 'southeast' }])
+        .webp({ quality: 80 })
+        .toBuffer()
+      await client.send(new PutObjectCommand({
+        Bucket: env.bucket,
+        Key: thumbnailKey,
+        Body: thumbnailBytes,
+        ContentType: 'image/webp',
+        CacheControl: 'public, max-age=300, s-maxage=300, must-revalidate',
+      }))
+    }
+    status.status = `private-original-backed-up-and-public-image-watermarked; ${status.thumbnailKeys.length} thumbnail(s) regenerated`
     console.log(status.status, key)
   }
 
