@@ -204,9 +204,12 @@ async function main() {
     // The private copy is the source of truth on reruns. Never watermark an
     // already-watermarked public copy.
     let original: Buffer
+    let ownerBound = false
     if (await exists(client, privateBucket, privateKey)) {
+      const privateHead = await client.send(new HeadObjectCommand({ Bucket: privateBucket, Key: privateKey }))
+      ownerBound = Boolean(ownerId && privateHead.Metadata?.mudaalaownerid === ownerId)
       original = await readObject(client, privateBucket, privateKey)
-      status.status = 'private-copy-exists'
+      status.status = ownerBound ? 'private-copy-exists-owner-bound' : 'private-copy-exists-owner-unattributed'
     } else {
       original = await readObject(client, env.bucket, key)
       await client.send(new PutObjectCommand({
@@ -217,7 +220,8 @@ async function main() {
         CacheControl: 'private, no-store',
         ...(ownerId ? { Metadata: { mudaalaownerid: ownerId } } : {}),
       }))
-      status.status = ownerId ? 'private-copy-created-owner-bound' : 'private-copy-created-owner-unattributed'
+      ownerBound = Boolean(ownerId)
+      status.status = ownerBound ? 'private-copy-created-owner-bound' : 'private-copy-created-owner-unattributed'
     }
 
     const metadata = await sharp(original).metadata()
@@ -259,7 +263,7 @@ async function main() {
         CacheControl: 'public, max-age=300, s-maxage=300, must-revalidate',
       }))
     }
-    status.status = `private-original-backed-up-and-public-image-watermarked; ${status.thumbnailKeys.length} thumbnail(s) regenerated`
+    status.status = `private-original-backed-up-and-public-image-watermarked; private-original-owner=${ownerBound ? 'bound' : 'unattributed-denied'}; ${status.thumbnailKeys.length} thumbnail(s) regenerated`
     console.log(status.status, key)
   }
 
