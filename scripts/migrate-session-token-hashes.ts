@@ -33,7 +33,6 @@ async function main() {
     // concurrently after the batch was read. Already-upgraded rows count as 0.
     const results = await db.$transaction(
       rows.map((row) => db.session.updateMany({
-        where: { id: row.id },
         where: { id: row.id, tokenHash: null },
         data: { tokenHash: hashSessionToken(row.id) },
       })),
