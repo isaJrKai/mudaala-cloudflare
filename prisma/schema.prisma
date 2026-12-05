@@ -81,6 +81,7 @@ model User {
   showroomItems    ShowroomItem[]
   showrooms        ShopShowroom[]
   showroomGrammarBindings ShowroomCategoryGrammar[]
+  showroomGrammarBindingsCreated ShowroomCategoryGrammar[] @relation("ShowroomGrammarBindingCreator")
   showroomGrammarAuditOwned ShowroomGrammarAudit[] @relation("ShowroomGrammarAuditOwner")
   showroomGrammarAuditActions ShowroomGrammarAudit[] @relation("ShowroomGrammarAuditActor")
   shopTags         ShopTag[]
