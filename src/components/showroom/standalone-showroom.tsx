@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { getShowroomTemplate } from '@/lib/showroom/templates'
 import { calculateUnitPrice, formatUgx, resolveMerchandisingGrammar, type MerchandisingGrammar, type MerchandisingGrammarId } from '@/lib/showroom/merchandising-grammar'
-import { addToBasket, setLineQty, useBasket } from '@/lib/basket'
+import { addToBasket, basketSubtotal, setLineQty, useBasket } from '@/lib/basket'
 
 type Product = {
   id: string; title: string; description: string; category: string; brand: string | null
@@ -206,7 +206,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
   if (loading) return <main className="min-h-screen animate-pulse bg-[#f5f0e7] p-6"><div className="mx-auto max-w-6xl"><div className="h-5 w-32 bg-black/10" /><div className="mt-16 h-[42vh] bg-black/10" /><div className="mt-10 h-5 w-1/3 bg-black/10" /></div></main>
   if (error || !payload || !template) return <main className="grid min-h-screen place-items-center bg-[#f5f0e7] px-6 text-center text-[#292820]"><div><p className="text-xs uppercase tracking-[.2em] opacity-80">Mudaala showroom</p><h1 className="mt-4 text-3xl font-semibold">This showroom is unavailable</h1><p className="mt-3 text-sm opacity-85">The shop may have unpublished this page or changed its address.</p><a href="/" className="mt-7 inline-block border-b border-current pb-1 text-sm">Explore Mudaala</a></div></main>
 
-  const { showroom, shop, products } = payload
+  const { showroom, shop } = payload
   const shopBasketLines = basket.lines[shop.id] ?? {}
   const shopBasketItems = Object.values(shopBasketLines)
   const shopBasketUnits = shopBasketItems.reduce((sum, line) => sum + line.qty, 0)
@@ -354,7 +354,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
           <div><p className="text-[10px] uppercase tracking-[.2em] opacity-85">From this shop</p><h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{showroom.title}</h2></div>
           <p className="text-right text-[10px] uppercase tracking-[.14em] opacity-85">{visibleProductGroups.reduce((count, group) => count + group.products.length, 0)} items</p>
         </div>
-        {visibleProductGroups.length ? <div className="space-y-14 sm:space-y-20">{visibleProductGroups.map((group) => <section key={group.category} aria-label={`${group.category} products`}><div className="mb-5 flex items-end justify-between gap-4 border-b border-current/15 pb-3"><div><p className="text-[9px] uppercase tracking-[.18em] opacity-65">{group.grammar.vertical}</p><h3 className="text-xl font-semibold tracking-tight sm:text-2xl">{group.category}</h3></div><p className="text-[10px] tabular-nums opacity-65">{group.products.length} items</p></div><div className={grammarGridClass(group.grammar)}>{group.products.map((product) => <ProductCard key={product.id} product={product} grammar={group.grammar} accent={accent} templateId={template.id} shop={shop} basketQty={shopBasketLines[product.id]?.qty ?? 0} />)}</div></section>)}</div> : <p className="py-16 text-center text-sm opacity-80">The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.</p>}
+        {visibleProductGroups.length ? <div className="space-y-14 sm:space-y-20">{visibleProductGroups.map((group) => <section key={group.category} aria-label={`${group.category} products`}><div className="mb-5 flex items-end justify-between gap-4 border-b border-current/15 pb-3"><div><p className="text-[9px] uppercase tracking-[.18em] opacity-65">{group.grammar.vertical}</p><h3 className="text-xl font-semibold tracking-tight sm:text-2xl">{group.category}</h3></div><p className="text-[10px] tabular-nums opacity-65">{group.products.length} items</p></div><div className={grammarGridClass(group.grammar)}>{group.products.map((product) => <ProductCard key={product.id} product={product} grammar={group.grammar} accent={accent} templateId={template.id} shop={shop} basketQty={shopBasketLines[product.id]?.qty ?? 0} />)}</div></section>)}</div> : <p className="py-16 text-center text-sm opacity-80">{catalogueSearch.trim() ? 'No products match this search.' : 'The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.'}</p>}
       </section>
 
       {hasAboutSection && <section id="about" className="scroll-mt-24 border-y border-current/15 px-5 py-16 sm:px-10 sm:py-24"><div className="mx-auto max-w-3xl"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">A little about us</p><h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{shop.name}</h2><p className="mt-6 whitespace-pre-line text-sm leading-8 opacity-85 sm:text-base">{showroom.story || shop.description}</p></div></section>}
