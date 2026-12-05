@@ -84,7 +84,7 @@ function money(value: number | null, currency: string, negotiable: boolean) {
 
 function ProductCard({ product, grammar, accent, templateId, shop, basketQty }: {
   product: Product; grammar: MerchandisingGrammar; accent: string; templateId: string
-  shop: Payload['shop']; basketQty: number
+  shop: Payload['shop']; basketQty: number; showroomSlug: string
 }) {
   const image = product.photos[0]
   const wide = grammar.id === 'specification'
@@ -107,6 +107,29 @@ function ProductCard({ product, grammar, accent, templateId, shop, basketQty }: 
     user: { id: shop.id, name: shop.name, profile: { businessName: shop.name, photoUrl: shop.logoUrl } },
   })
   const actionLabel = grammar.id === 'editorial' ? 'Choose size and view' : grammar.id === 'aisle' ? 'View product' : grammar.id === 'specification' ? 'View specifications' : 'View in room'
+  const [bulkQuantity, setBulkQuantity] = useState(1)
+  const [roomWidth, setRoomWidth] = useState('')
+  const [viewingDate, setViewingDate] = useState('')
+  const [viewingTime, setViewingTime] = useState('')
+  const sku = product.typedAttributes.find((attribute) => ['sku', 'part-number', 'product-code'].includes(normalized(attribute.key)))?.textValue
+  const whatsappNumber = (shop.whatsapp || shop.phone || '').replace(/[^0-9]/g, '')
+  const showroomUrl = 'https://mudaala.store/showroom/' + showroomSlug
+  const tier = product.priceTiers.find((item) => bulkQuantity >= item.minQuantity && (item.maxQuantity === null || bulkQuantity <= item.maxQuantity))
+  const unitPrice = tier?.unitPrice ?? product.price
+  const bulkTotal = unitPrice === null ? null : unitPrice * bulkQuantity
+  const whatsappMessage = (quantity: number, price: number | null, extra = '') =>
+    `Hello, I am enquiring about ${product.title}.
+SKU / reference: ${sku || product.id}
+Quantity: ${quantity}
+Price shown: ${price === null ? 'Please quote' : money(price, product.currency, false)} per unit
+Showroom: ${showroomUrl}${extra ? '\n' + extra : ''}`
+  const whatsappUrl = (message: string) => whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}` : null
+  const dimension = product.typedAttributes.find((attribute) => ['width', 'width-overall', 'overall-width'].includes(normalized(attribute.key)) && attribute.numericValue !== null)
+  const dimensionValue = dimension?.numericValue ?? null
+  const dimensionUnit = dimension?.unit?.toLowerCase() ?? ''
+  const roomWidthValue = Number(roomWidth)
+  const roomWidthInSameUnit = dimensionUnit === 'cm' ? roomWidthValue * 100 : dimensionUnit === 'mm' ? roomWidthValue * 1000 : roomWidthValue
+  const fitsRoom = dimensionValue !== null && roomWidth.trim() !== '' && Number.isFinite(roomWidthValue) && roomWidthInSameUnit >= dimensionValue
   return (
     <article className={`min-w-0 ${wide ? 'grid grid-cols-[minmax(88px,18%)_1fr] items-center gap-4 border-b border-current/15 py-4 sm:grid-cols-[minmax(112px,16%)_1fr]' : ''}`}>
       <a href={`/l/${encodeURIComponent(product.id)}`} className="group block min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:ring-current">
@@ -133,6 +156,18 @@ function ProductCard({ product, grammar, accent, templateId, shop, basketQty }: 
           </div>
         </div>
       </a>
+      {grammar.id === 'specification' && <div className="mt-3 space-y-2 border-t border-current/15 pt-3">
+        <label className="flex items-center gap-2 text-xs">Order quantity
+          <input type="number" min="1" max="1000000" step="1" value={bulkQuantity} onChange={(event) => setBulkQuantity(Math.max(1, Math.min(1000000, Number(event.target.value) || 1)))} className="h-10 w-24 rounded-md border border-current/25 bg-transparent px-2 tabular-nums" />
+          {unitPrice !== null && <span className="text-[11px] opacity-75">{formatUgx(Math.round(unitPrice))}/unit</span>}
+        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold tabular-nums">Estimated total: {bulkTotal === null ? 'Request a quote' : formatUgx(Math.round(bulkTotal))}</span>{whatsappUrl(whatsappMessage(bulkQuantity, unitPrice)) ? <a href={whatsappUrl(whatsappMessage(bulkQuantity, unitPrice))!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center border border-current/35 px-3 text-[10px] font-semibold uppercase tracking-[.1em]">Request bulk quote ↗</a> : <span className="text-[10px] opacity-70">Seller contact unavailable</span>}</div>
+      </div>}
+      {grammar.id === 'room' && <div className="mt-3 space-y-3 border-t border-current/15 pt-3">
+        {dimensionValue !== null && <div className="space-y-1"><label className="text-xs font-medium" htmlFor={`room-width-${product.id}`}>Check against your wall width ({dimensionUnit || 'same unit as product'})</label><input id={`room-width-${product.id}`} type="number" min="0" step="any" value={roomWidth} onChange={(event) => setRoomWidth(event.target.value)} placeholder={dimensionUnit === 'm' ? 'e.g. 2.4 metres' : 'Enter wall width'} className="h-10 w-full rounded-md border border-current/25 bg-transparent px-3 text-xs" />{roomWidth.trim() !== '' && Number.isFinite(roomWidthValue) && <p role="status" className="text-[11px] opacity-80">{fitsRoom ? `Width fits with ${(roomWidthInSameUnit - dimensionValue).toFixed(2)} ${dimensionUnit} remaining before side clearance.` : 'This piece is wider than the wall measurement entered.'} Allow extra clearance for access and surrounding furniture.</p>}</div>}
+        <div className="grid grid-cols-2 gap-2"><label className="space-y-1 text-[11px]">Viewing date<input type="date" value={viewingDate} onChange={(event) => setViewingDate(event.target.value)} className="h-10 w-full rounded-md border border-current/25 bg-transparent px-2 text-xs" /></label><label className="space-y-1 text-[11px]">Preferred time<input type="time" value={viewingTime} onChange={(event) => setViewingTime(event.target.value)} className="h-10 w-full rounded-md border border-current/25 bg-transparent px-2 text-xs" /></label></div>
+        {whatsappUrl(whatsappMessage(1, product.price, `I would like to enquire or book a viewing.${viewingDate ? ' Preferred date: ' + viewingDate : ''}${viewingTime ? ' Preferred time: ' + viewingTime : ''}`)) ? <a href={whatsappUrl(whatsappMessage(1, product.price, `I would like to enquire or book a viewing.${viewingDate ? ' Preferred date: ' + viewingDate : ''}${viewingTime ? ' Preferred time: ' + viewingTime : ''}`))!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-full items-center justify-center border border-current/35 px-3 text-[10px] font-semibold uppercase tracking-[.1em]">Enquire / book viewing ↗</a> : <span className="text-[10px] opacity-70">Seller contact unavailable</span>}
+      </div>}
       {grammar.id === 'aisle' && <div className="mt-2 flex min-h-11 items-center justify-between gap-2" aria-label={`Quantity for ${product.title}`}>
         {product.availabilityStatus === 'OUT_OF_STOCK' ? <span className="text-[10px] font-medium opacity-65">Out of stock</span> : basketQty > 0 ? <>
           <button type="button" aria-label={`Remove one ${product.title}`} onClick={() => setLineQty(shop.id, product.id, basketQty - 1)} className="size-11 rounded-full border border-current/25 text-lg">−</button>
@@ -354,7 +389,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
           <div><p className="text-[10px] uppercase tracking-[.2em] opacity-85">From this shop</p><h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{showroom.title}</h2></div>
           <p className="text-right text-[10px] uppercase tracking-[.14em] opacity-85">{visibleProductGroups.reduce((count, group) => count + group.products.length, 0)} items</p>
         </div>
-        {visibleProductGroups.length ? <div className="space-y-14 sm:space-y-20">{visibleProductGroups.map((group) => <section key={group.category} aria-label={`${group.category} products`}><div className="mb-5 flex items-end justify-between gap-4 border-b border-current/15 pb-3"><div><p className="text-[9px] uppercase tracking-[.18em] opacity-65">{group.grammar.vertical}</p><h3 className="text-xl font-semibold tracking-tight sm:text-2xl">{group.category}</h3></div><p className="text-[10px] tabular-nums opacity-65">{group.products.length} items</p></div><div className={grammarGridClass(group.grammar)}>{group.products.map((product) => <ProductCard key={product.id} product={product} grammar={group.grammar} accent={accent} templateId={template.id} shop={shop} basketQty={shopBasketLines[product.id]?.qty ?? 0} />)}</div></section>)}</div> : <p className="py-16 text-center text-sm opacity-80">{catalogueSearch.trim() ? 'No products match this search.' : 'The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.'}</p>}
+        {visibleProductGroups.length ? <div className="space-y-14 sm:space-y-20">{visibleProductGroups.map((group) => <section key={group.category} aria-label={`${group.category} products`}><div className="mb-5 flex items-end justify-between gap-4 border-b border-current/15 pb-3"><div><p className="text-[9px] uppercase tracking-[.18em] opacity-65">{group.grammar.vertical}</p><h3 className="text-xl font-semibold tracking-tight sm:text-2xl">{group.category}</h3></div><p className="text-[10px] tabular-nums opacity-65">{group.products.length} items</p></div><div className={grammarGridClass(group.grammar)}>{group.products.map((product) => <ProductCard key={product.id} product={product} grammar={group.grammar} accent={accent} templateId={template.id} shop={shop} basketQty={shopBasketLines[product.id]?.qty ?? 0} showroomSlug={showroom.slug} />)}</div></section>)}</div> : <p className="py-16 text-center text-sm opacity-80">{catalogueSearch.trim() ? 'No products match this search.' : 'The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.'}</p>}
       </section>
 
       {hasAboutSection && <section id="about" className="scroll-mt-24 border-y border-current/15 px-5 py-16 sm:px-10 sm:py-24"><div className="mx-auto max-w-3xl"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">A little about us</p><h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{shop.name}</h2><p className="mt-6 whitespace-pre-line text-sm leading-8 opacity-85 sm:text-base">{showroom.story || shop.description}</p></div></section>}
