@@ -33,15 +33,10 @@ export async function GET(request: NextRequest) {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * 50,
         take: 50,
-        select: { id: true, actorId: true, action: true, targetType: true, targetId: true, reason: true, createdAt: true },
+        select: { id: true, actorRef: true, actor: { select: { user: { select: { name: true } } } }, action: true, targetType: true, targetId: true, reason: true, createdAt: true },
       }),
       db.auditLog.count({ where }),
     ])
-    const actorIds = [...new Set(events.map((event) => event.actorId).filter(Boolean))] as string[]
-    const actors = actorIds.length
-      ? await db.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })
-      : []
-    const actorNames = new Map(actors.map((actor) => [actor.id, actor.name]))
     return jsonOk({
       events: events.map((event) => ({
         id: event.id,
@@ -50,7 +45,7 @@ export async function GET(request: NextRequest) {
         targetId: event.targetId,
         reason: event.reason,
         createdAt: event.createdAt,
-        actor: event.actorId ? (actorNames.get(event.actorId) ?? 'Former admin account') : 'System',
+        actor: event.actorRef ? (event.actor?.user?.name ?? 'Former admin account') : 'System',
       })),
       page,
       pageSize: 50,
