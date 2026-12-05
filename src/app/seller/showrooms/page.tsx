@@ -78,6 +78,36 @@ function TemplateCard({ template, selected, onSelect, previewImages }: { templat
   )
 }
 
+function GrammarMiniPreview({ title, grammarId, products }: {
+  title: string
+  grammarId: MerchandisingGrammarId
+  products: Product[]
+}) {
+  const sample = products.slice(0, 3)
+  const imageRatio = grammarId === 'editorial' ? 'aspect-[4/5]' : grammarId === 'room' ? 'aspect-[3/2]' : 'aspect-square'
+  const layout = grammarId === 'editorial' ? 'grid grid-cols-2 gap-2' : grammarId === 'aisle' ? 'grid grid-cols-3 gap-1.5' : grammarId === 'room' ? 'grid grid-cols-1 gap-2' : 'space-y-2'
+  return (
+    <div className="min-w-0 rounded-xl border border-black/10 bg-[#faf9f6] p-3">
+      <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-500">{title}</p>
+      <div className={layout}>
+        {sample.map((product) => grammarId === 'specification' ? (
+          <div key={product.id} className="flex min-w-0 items-center gap-2 border-b border-black/10 pb-2 last:border-0">
+            <div className="relative size-10 shrink-0 overflow-hidden bg-black/5">{product.photos[0] ? <Image src={product.photos[0]} alt="" fill unoptimized sizes="40px" className="object-cover" /> : null}</div>
+            <div className="min-w-0"><p className="truncate text-[10px] font-medium">{product.title}</p><p className="mt-0.5 text-[9px] text-neutral-500">{product.category} · {product.price === null ? 'Ask seller' : new Intl.NumberFormat('en-UG').format(product.price) + ' ' + product.currency}</p></div>
+          </div>
+        ) : (
+          <div key={product.id} className="min-w-0">
+            <div className={'relative overflow-hidden bg-black/5 ' + imageRatio}>{product.photos[0] ? <Image src={product.photos[0]} alt="" fill unoptimized sizes={grammarId === 'aisle' ? '28vw' : '42vw'} className="object-cover" /> : null}</div>
+            <p className={'mt-1 truncate text-[9px] ' + (grammarId === 'editorial' ? 'font-medium' : 'font-normal')}>{product.title}</p>
+            {grammarId !== 'aisle' && <p className="text-[8px] text-neutral-500">{product.price === null ? 'Ask seller' : new Intl.NumberFormat('en-UG').format(product.price) + ' ' + product.currency}</p>}
+          </div>
+        ))}
+      </div>
+      {!sample.length && <p className="text-[10px] text-neutral-400">No linked products in this category yet.</p>}
+    </div>
+  )
+}
+
 export default function SellerShowroomsPage() {
   const router = useRouter()
   const [selected, setSelected] = useState(SHOWROOM_TEMPLATES[0].id)
@@ -300,10 +330,21 @@ export default function SellerShowroomsPage() {
               const suggested = grammarForCategory(category) || grammarForTemplateVertical(chosen.vertical) || 'editorial'
               const selectedGrammar = grammarSelections[key] || grammarBindings[key] || suggested
               const isConfirmed = Boolean(grammarBindings[key])
-              return <div key={key} className="grid gap-3 py-4 sm:grid-cols-[1fr_220px_auto] sm:items-center">
-                <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{category}</p><span className="rounded-full bg-[#f1f0eb] px-2 py-1 text-[9px] uppercase tracking-[.1em] text-neutral-500">{isConfirmed ? 'Merchant confirmed' : 'Suggested'}</span></div><p className="mt-1 text-[11px] leading-5 text-neutral-500">{GRAMMAR_OPTIONS.find((option) => option.id === selectedGrammar)?.description}</p></div>
-                <label className="block"><span className="sr-only">Merchandising layout for {category}</span><select value={selectedGrammar} onChange={(event) => setGrammarSelections((current) => ({ ...current, [key]: event.target.value as MerchandisingGrammarId }))} className="min-h-11 w-full rounded-xl border border-black/15 bg-[#faf9f6] px-3 text-xs outline-none focus:border-[#47734d]">{GRAMMAR_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
-                <button type="button" disabled={grammarSaving === key || (isConfirmed && grammarBindings[key] === selectedGrammar)} onClick={() => void confirmCategoryGrammar(category)} className="min-h-11 rounded-full border border-black/20 px-4 text-xs font-semibold disabled:opacity-40">{grammarSaving === key ? 'Saving…' : grammarSaved === key ? 'Saved' : isConfirmed && grammarBindings[key] === selectedGrammar ? 'Confirmed' : 'Confirm layout'}</button>
+              const categoryProducts = products.filter((product) => categoryGrammarKey(product.category) === key).slice(0, 3)
+              const alternative = selectedGrammar === suggested
+                ? GRAMMAR_OPTIONS.find((option) => option.id !== selectedGrammar)?.id || 'aisle'
+                : suggested
+              const alternativeLabel = selectedGrammar === suggested ? 'Alternative layout' : 'Category suggestion'
+              return <div key={key} className="py-4">
+                <div className="grid gap-3 sm:grid-cols-[1fr_220px_auto] sm:items-center">
+                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{category}</p><span className="rounded-full bg-[#f1f0eb] px-2 py-1 text-[9px] uppercase tracking-[.1em] text-neutral-500">{isConfirmed ? 'Merchant confirmed' : 'Suggested'}</span></div><p className="mt-1 text-[11px] leading-5 text-neutral-500">{GRAMMAR_OPTIONS.find((option) => option.id === selectedGrammar)?.description}</p></div>
+                  <label className="block"><span className="sr-only">Merchandising layout for {category}</span><select value={selectedGrammar} onChange={(event) => setGrammarSelections((current) => ({ ...current, [key]: event.target.value as MerchandisingGrammarId }))} className="min-h-11 w-full rounded-xl border border-black/15 bg-[#faf9f6] px-3 text-xs outline-none focus:border-[#47734d]">{GRAMMAR_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
+                  <button type="button" disabled={grammarSaving === key || (isConfirmed && grammarBindings[key] === selectedGrammar)} onClick={() => void confirmCategoryGrammar(category)} className="min-h-11 rounded-full border border-black/20 px-4 text-xs font-semibold disabled:opacity-40">{grammarSaving === key ? 'Saving…' : grammarSaved === key ? 'Saved' : isConfirmed && grammarBindings[key] === selectedGrammar ? 'Confirmed' : 'Confirm layout'}</button>
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <GrammarMiniPreview title={'Selected · ' + (GRAMMAR_OPTIONS.find((option) => option.id === selectedGrammar)?.name || selectedGrammar)} grammarId={selectedGrammar} products={categoryProducts} />
+                  <GrammarMiniPreview title={alternativeLabel + ' · ' + (GRAMMAR_OPTIONS.find((option) => option.id === alternative)?.name || alternative)} grammarId={alternative} products={categoryProducts} />
+                </div>
               </div>
             })}
           </div> : <p className="mt-5 rounded-xl bg-[#faf9f6] p-4 text-xs text-neutral-500">Link products with categories to receive merchandising recommendations.</p>}
