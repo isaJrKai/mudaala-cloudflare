@@ -1162,10 +1162,41 @@ async function verifyProductCollections(browser) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
+    // Wait for the actual dashboard, not only its data requests. React can
+    // resolve the profile/listing fetches before the post-navigation view and
+    // responsive navigation finish committing to the DOM.
+    await page.getByRole('heading', { name: 'My business', exact: true }).waitFor({ state: 'visible', timeout });
+
     // Merchant navigation stays direct: four frequent actions remain in
     // the bottom bar, while the header drawer exposes every other destination.
     const bottomNavigation = page.getByRole('navigation', { name: 'Business workspace navigation' });
-    await bottomNavigation.waitFor({ state: 'visible', timeout });
+    try {
+      await bottomNavigation.waitFor({ state: 'visible', timeout });
+    } catch (error) {
+      const navigationDiagnostic = await page.evaluate(() => ({
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        path: window.location.href,
+        headings: Array.from(document.querySelectorAll('h1,h2,h3')).map((element) => (element.textContent || '').trim()).filter(Boolean).slice(0, 20),
+        navigations: Array.from(document.querySelectorAll('nav')).map((element) => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            label: element.getAttribute('aria-label'),
+            hidden: element.getAttribute('aria-hidden'),
+            display: style.display,
+            visibility: style.visibility,
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            text: (element.innerText || '').trim().slice(0, 300),
+          };
+        }),
+        dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((element) => ({
+          hidden: element.getAttribute('aria-hidden'),
+          text: (element.textContent || '').trim().slice(0, 180),
+        })),
+      }));
+      throw new Error('Business workspace bottom navigation did not become visible: ' + JSON.stringify(navigationDiagnostic) + '; original: ' + String(error));
+    }
     const bottomActions = await bottomNavigation.getByRole('button').count();
     if (bottomActions !== 4) throw new Error('Merchant mobile bottom navigation should have exactly four actions; found ' + bottomActions);
     const alertsButton = page.getByRole('button', { name: /Alerts/ });
