@@ -38,6 +38,7 @@ const tierSchema = z.object({
 const merchandisingDataSchema = z.object({
   attributes: z.array(attributeSchema).max(40),
   priceTiers: z.array(tierSchema).max(10),
+  imageRoles: z.record(z.string().max(2048), z.enum(['MODEL', 'PACKSHOT', 'SCENE', 'TECHNICAL', 'DETAIL'])).default({}),
 }).strict().superRefine((value, context) => {
   const keys = value.attributes.map((attribute) => attribute.key)
   if (new Set(keys).size !== keys.length) {
@@ -67,6 +68,8 @@ export async function GET(_request: Request, { params }: Params) {
       where: { id, userId: user.id, type: 'OFFER' },
       select: {
         id: true,
+        photos: true,
+        imageRoles: true,
         typedAttributes: {
           orderBy: { displayOrder: 'asc' },
           select: { key: true, label: true, valueType: true, textValue: true, numericValue: true, booleanValue: true, unit: true, displayOrder: true },
@@ -89,6 +92,7 @@ export async function GET(_request: Request, { params }: Params) {
         maxQuantity: tier.maxQuantity === null ? null : Number(tier.maxQuantity),
         unitPrice: tier.unitPrice,
       })),
+      imageRoles: listing.imageRoles && typeof listing.imageRoles === 'object' && !Array.isArray(listing.imageRoles) ? listing.imageRoles : {},
     })
   })
 }
@@ -101,12 +105,21 @@ export async function PUT(request: Request, { params }: Params) {
     const data = await parseBody(request, merchandisingDataSchema)
     const listing = await db.listing.findFirst({
       where: { id, userId: user.id, type: 'OFFER' },
-      select: { id: true, currency: true },
+      select: { id: true, currency: true, photos: true },
     })
     if (!listing) throw new ApiError(404, 'Product not found in your shop.')
 
+    const listingPhotos = (() => {
+      try {
+        const parsed: unknown = JSON.parse(listing.photos || '[]')
+        return Array.isArray(parsed) ? parsed.filter((photo): photo is string => typeof photo === 'string') : []
+      } catch { return [] }
+    })()
+    const unexpectedImageRoles = Object.keys(data.imageRoles).filter((url) => !listingPhotos.includes(url))
+    if (unexpectedImageRoles.length) throw new ApiError(400, 'Image roles may only be assigned to photos already attached to this product.')
     const now = new Date()
     await db.$transaction(async (tx) => {
+      await tx.listing.update({ where: { id: listing.id }, data: { imageRoles: data.imageRoles } })
       await tx.listingAttribute.deleteMany({ where: { listingId: listing.id } })
       await tx.listingPriceTier.deleteMany({ where: { listingId: listing.id } })
       if (data.attributes.length) {
