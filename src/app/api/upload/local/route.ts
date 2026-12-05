@@ -186,6 +186,7 @@ export async function POST(request: Request) {
           originalKey,
           privateOriginalKey,
           originalExt === 'jpg' ? 'image/jpeg' : originalExt === 'png' ? 'image/png' : 'image/webp',
+          user.id,
         )
         try {
           url = await storage.promoteQuarantineObject(
