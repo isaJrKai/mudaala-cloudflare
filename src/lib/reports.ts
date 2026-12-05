@@ -116,7 +116,7 @@ async function autoHideListingIfFlagged(listingId: string): Promise<void> {
     })
     await tx.auditLog.create({
       data: {
-        actorId: null, // the system acted on the community's behalf
+        actorRef: null, // the system acted on the community's behalf
         action: 'AUTO_HIDE_LISTING',
         targetType: 'LISTING',
         targetId: listing.id,
