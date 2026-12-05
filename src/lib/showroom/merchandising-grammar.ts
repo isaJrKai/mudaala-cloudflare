@@ -71,7 +71,7 @@ export const MERCHANDISING_GRAMMARS: Readonly<Record<MerchandisingGrammarId, Mer
     id: 'room', version: 1, vertical: 'furniture', mediaRatio: '3:2',
     mediaTreatment: 'styled-room-scene', gridColumns: { mobile: 1, tablet: 2, desktop: 3 },
     cardDensity: 'spacious-scene', rhythm: { sectionMinPx: 80, sectionMaxPx: 140, cardGapPx: 40 },
-    attributeOrder: ['dimensions', 'material', 'delivery', 'assembly'], priceModel: 'total-instalments-delivery',
+    attributeOrder: ['dimensions', 'material', 'delivery-charge', 'lead-time', 'assembly', 'warranty', 'instalment'], priceModel: 'total-instalments-delivery',
     primaryAction: 'enquire-or-book-viewing', secondaryAction: 'save-or-compare-dimensions',
     navigationModel: 'shop-by-room-and-style', discoveryBias: 'browse-led',
     detailLayout: 'scene-first', trustSignals: ['delivery-charge', 'lead-time', 'assembly-terms', 'warranty'],
