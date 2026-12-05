@@ -124,7 +124,7 @@ function ProductCard({ product, grammar, accent, templateId, shop, basketQty }: 
             {attributes.map((attribute) => <div key={attribute.key} className="text-[10px] leading-4 opacity-75"><dt className="inline">{attribute.label}: </dt><dd className="inline font-medium">{attributeText(attribute)}</dd></div>)}
           </dl>}
           {grammar.id === 'specification' && product.priceTiers.length > 0 && <dl className="mt-3 space-y-1 border-t border-current/15 pt-2 text-[10px] tabular-nums">
-            {product.priceTiers.slice(0, 3).map((tier) => <div key={tier.minQuantity} className="flex justify-between gap-3"><dt>{tier.minQuantity}–{tier.maxQuantity ?? 'above'} units</dt><dd className="font-semibold">{formatUgx(Math.round(tier.unitPrice))}/unit</dd></div>)}
+            {product.priceTiers.slice(0, 3).map((tier) => <div key={tier.minQuantity} className="flex justify-between gap-3"><dt>{tier.minQuantity}-{tier.maxQuantity ?? 'above'} units</dt><dd className="font-semibold">{formatUgx(Math.round(tier.unitPrice))}/unit</dd></div>)}
           </dl>}
           <div className={`mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 ${grammar.id === 'editorial' ? 'pt-1' : 'border-t border-current/12 pt-2'}`}>
             <p className={`tabular-nums ${grammar.id === 'editorial' ? 'text-[13px] font-normal opacity-80' : grammar.id === 'aisle' ? 'text-xs font-semibold' : 'text-sm font-semibold'}`} style={grammar.id === 'editorial' ? undefined : { color: accent }}>{money(product.price, product.currency, product.priceNegotiable)}</p>
