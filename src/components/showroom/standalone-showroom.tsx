@@ -157,6 +157,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
   const [payload, setPayload] = useState<Payload | null>(null)
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
+  const basket = useBasket()
   useEffect(() => {
     let active = true
     fetch(`/api/showrooms/public/${encodeURIComponent(slug)}${preview ? '?preview=1' : ''}`, { cache: 'no-store' })
@@ -196,6 +197,11 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
   if (error || !payload || !template) return <main className="grid min-h-screen place-items-center bg-[#f5f0e7] px-6 text-center text-[#292820]"><div><p className="text-xs uppercase tracking-[.2em] opacity-80">Mudaala showroom</p><h1 className="mt-4 text-3xl font-semibold">This showroom is unavailable</h1><p className="mt-3 text-sm opacity-85">The shop may have unpublished this page or changed its address.</p><a href="/" className="mt-7 inline-block border-b border-current pb-1 text-sm">Explore Mudaala</a></div></main>
 
   const { showroom, shop, products } = payload
+  const shopBasketLines = basket.lines[shop.id] ?? {}
+  const shopBasketItems = Object.values(shopBasketLines)
+  const shopBasketUnits = shopBasketItems.reduce((sum, line) => sum + line.qty, 0)
+  const shopBasketSubtotal = basketSubtotal(shopBasketItems)
+  const hasAisleProducts = productGroups.some((group) => group.grammar.id === 'aisle')
   const hasAboutSection = Boolean(showroom.story?.trim() || shop.description?.trim())
   const primary = showroom.primaryColor || accents[template.accent] || '#47734d'
   const accent = showroom.accentColor || accents[template.accent] || primary
@@ -260,7 +266,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
     'open-shelf': 'aspect-[5/4]',
   }
   return (
-    <main className={`min-h-screen ${surface}`} style={{ '--showroom-accent': accent } as CSSProperties}>
+    <main className={`min-h-screen ${surface} ${hasAisleProducts && shopBasketUnits > 0 ? 'pb-24' : ''}`} style={{ '--showroom-accent': accent } as CSSProperties}>
       <header className={`sticky top-0 z-40 border-b border-current/15 bg-inherit/95 backdrop-blur-md ${templateHeaderClasses[template.id] || ''}`}>
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:px-10 sm:py-4">
           <div className="flex min-w-0 items-center gap-3 sm:gap-5">
@@ -337,10 +343,12 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
           <div><p className="text-[10px] uppercase tracking-[.2em] opacity-85">From this shop</p><h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{showroom.title}</h2></div>
           <p className="text-right text-[10px] uppercase tracking-[.14em] opacity-85">{products.length} items</p>
         </div>
-        {productGroups.length ? <div className="space-y-14 sm:space-y-20">{productGroups.map((group) => <section key={group.category} aria-label={`${group.category} products`}><div className="mb-5 flex items-end justify-between gap-4 border-b border-current/15 pb-3"><div><p className="text-[9px] uppercase tracking-[.18em] opacity-65">{group.grammar.vertical}</p><h3 className="text-xl font-semibold tracking-tight sm:text-2xl">{group.category}</h3></div><p className="text-[10px] tabular-nums opacity-65">{group.products.length} items</p></div><div className={grammarGridClass(group.grammar)}>{group.products.map((product) => <ProductCard key={product.id} product={product} grammar={group.grammar} accent={accent} templateId={template.id} />)}</div></section>)}</div> : <p className="py-16 text-center text-sm opacity-80">The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.</p>}
+        {productGroups.length ? <div className="space-y-14 sm:space-y-20">{productGroups.map((group) => <section key={group.category} aria-label={`${group.category} products`}><div className="mb-5 flex items-end justify-between gap-4 border-b border-current/15 pb-3"><div><p className="text-[9px] uppercase tracking-[.18em] opacity-65">{group.grammar.vertical}</p><h3 className="text-xl font-semibold tracking-tight sm:text-2xl">{group.category}</h3></div><p className="text-[10px] tabular-nums opacity-65">{group.products.length} items</p></div><div className={grammarGridClass(group.grammar)}>{group.products.map((product) => <ProductCard key={product.id} product={product} grammar={group.grammar} accent={accent} templateId={template.id} shop={shop} basketQty={shopBasketLines[product.id]?.qty ?? 0} />)}</div></section>)}</div> : <p className="py-16 text-center text-sm opacity-80">The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.</p>}
       </section>
 
       {hasAboutSection && <section id="about" className="scroll-mt-24 border-y border-current/15 px-5 py-16 sm:px-10 sm:py-24"><div className="mx-auto max-w-3xl"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">A little about us</p><h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{shop.name}</h2><p className="mt-6 whitespace-pre-line text-sm leading-8 opacity-85 sm:text-base">{showroom.story || shop.description}</p></div></section>}
+
+      {hasAisleProducts && shopBasketUnits > 0 && <div className="fixed inset-x-0 bottom-0 z-50 border-t border-current/20 bg-[#0B2E24] px-4 py-3 text-[#F6F1E4]"><a href="/#/basket" className="mx-auto flex max-w-6xl items-center justify-between gap-4"><span><span className="block text-xs font-semibold">Basket · {shopBasketUnits} {shopBasketUnits === 1 ? 'item' : 'items'}</span><span className="mt-0.5 block text-[10px] opacity-75">This shop · seller confirms availability and total</span></span><span className="text-right"><span className="block text-sm font-semibold tabular-nums">{shopBasketSubtotal ? formatUgx(Math.round(shopBasketSubtotal.amount)) : 'View basket'}</span><span className="text-[9px] uppercase tracking-[.12em]">Open basket →</span></span></a></div>}
 
       <footer id="contact" className="scroll-mt-24 mx-auto max-w-[1440px] px-5 py-12 sm:px-10 sm:py-16">
         <div className="grid gap-10 sm:grid-cols-2 sm:items-end">
