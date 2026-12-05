@@ -38,10 +38,13 @@ import { addToBasket, setLineQty, restoreLine, markShopDone, isShopDone, readBas
 import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRateLimiter, RateLimitUnavailableError, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_SEARCH_MAX, PUBLIC_LISTING_DETAIL_MAX } from '../src/lib/rate-limit'
 import { businessProfileSchema, MOMO_NETWORKS } from '../src/lib/validation'
 import { hashResetCode, resetCodeMatches, hashPhoneForVerification } from '../src/lib/sms'
+import { auditActorRef } from '../src/lib/audit'
+import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
 const BASE = 'http://localhost:3000'
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL is required for API tests')
+assertDisposableDatabase()
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, max: 5 }) })
 
 // The dev server loads .env; tsx does not. Parse it (without overriding
@@ -2378,11 +2381,7 @@ async function main() {
       },
       select: { id: true },
     })
-    const sectionReportIds = sectionReports.map((r) => r.id)
-    await db.auditLog.deleteMany({
-      where: { OR: [{ targetType: 'LISTING', targetId: { in: fixtureListings } }, { targetType: 'REPORT', targetId: { in: sectionReportIds } }] },
-    })
-    await db.report.deleteMany({ where: { id: { in: sectionReportIds } } })
+    const sectionReportIds = sectionReports.map((r) => r.id)    await db.report.deleteMany({ where: { id: { in: sectionReportIds } } })
     await db.notification.deleteMany({ where: { listingId: { in: fixtureListings } } })
     await db.listing.deleteMany({ where: { id: { in: fixtureListings } } })
     console.log('  (section 13 fixtures cleaned up)')
@@ -4073,15 +4072,7 @@ async function main() {
         ],
       },
     })
-    const delAudits = await db.auditLog.deleteMany({
-      where: {
-        OR: [
-          { actorId: { in: ids } },
-          ...(targetIds.length ? [{ targetId: { in: targetIds } }] : []),
-        ],
-      },
-    })
-    const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
+    const delAudits =    const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
     // Notifications ABOUT deleted fixture listings (recipients may be real
     // users) and any other notification whose listing no longer exists.
     const live = await db.listing.findMany({ select: { id: true } })
@@ -4173,7 +4164,7 @@ async function main() {
       leaverReportId = leaverReport.json?.report?.id ?? ''
     }
     const leaverAudit = await db.auditLog.create({
-      data: { actorId: leaver.user?.id ?? null, action: 'HIDE_LISTING', targetType: 'LISTING', targetId: leaverAdId || 'fixture' },
+      data: { actorRef: await auditActorRef(db, leaver.user?.id ?? null), action: 'HIDE_LISTING', targetType: 'LISTING', targetId: leaverAdId || 'fixture' },
     })
 
     // Export: everything, with no secrets in it.
@@ -4289,13 +4280,16 @@ async function main() {
       db.report.findMany({ where: { id: leaverReportId || 'none' } }),
       db.auditLog.findMany({ where: { id: leaverAudit.id } }),
     ])
+    const retainedAuditActor = keptAudits[0]?.actorRef
+      ? await db.auditActor.findUnique({ where: { id: keptAudits[0].actorRef }, select: { userId: true } })
+      : null
     ok(
       '23.9 nothing about the user remains in the database',
       goneUser === null && goneProfile === null && goneListings === 0 && goneCollections === 0 && goneSearches === 0 && goneNotifications === 0 && goneSessions === 0 && goneResets === 0,
     )
     ok(
-      '23.10 filed reports are anonymised (reporterId null), audit rows too',
-      keptReports.every((r) => r.reporterId === null) && keptAudits.length === 1 && keptAudits[0]!.actorId === null,
+      '23.10 report reporter and retained audit actor mapping are anonymised',
+      keptReports.every((r) => r.reporterId === null) && keptAudits.length === 1 && !!keptAudits[0]!.actorRef && retainedAuditActor?.userId === null,
     )
     ok('23.11 the avatar photo is gone from storage', leaverPhotoUrl !== '' && !fs.existsSync(storedPath))
     ok('23.12 the distinct cover photo is also gone from storage', leaverCoverPhotoUrl !== '' && !fs.existsSync(storedCoverPath))
@@ -4308,10 +4302,8 @@ async function main() {
       meAfter.status === 401 || (meAfter.status === 200 && meAfter.json?.user === null),
     )
 
-    // Hermetic tail: the anonymised rows outlived their owner on purpose, but
-    // this suite still leaves nothing behind.
+    // Audit history is intentionally retained after its actor mapping is detached.
     if (leaverReportId) await db.report.delete({ where: { id: leaverReportId } }).catch(() => undefined)
-    await db.auditLog.delete({ where: { id: leaverAudit.id } }).catch(() => undefined)
   }
 
   console.log(`\n========================================`)
