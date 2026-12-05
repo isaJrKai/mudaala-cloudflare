@@ -22,7 +22,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { PrismaClient } from '@prisma/client'
-import { readStorageEnv, S3Storage } from '../src/lib/storage'
+import { readStorageEnv, S3Storage } from '../src/lib/storage'\nimport { prepareLegacyPhoto, rewriteMigratedUploadUrl } from '../src/lib/legacy-photo-migration'
 
 const REWRITE = process.argv.includes('--rewrite')
 const UPLOAD_DIR = path.join(process.cwd(), 'public', 'uploads')
@@ -45,15 +45,30 @@ async function main() {
   console.log(`${files.length} local photo(s) found in public/uploads (seed photos excluded)`)
 
   let uploaded = 0
-  const contentType = (name: string) =>
-    name.endsWith('.png') ? 'image/png' : name.endsWith('.jpg') || name.endsWith('.jpeg') ? 'image/jpeg' : 'image/webp'
+  let skipped = 0
+  const migratedNames = new Set<string>()
   for (const name of files) {
     const data = await fs.readFile(path.join(UPLOAD_DIR, name)).catch(() => null)
     if (!data) continue
-    await storage.put(`photos/${name}`, data, contentType(name))
-    uploaded++
+
+    // Legacy migration must enforce the same supported image formats and
+    // metadata stripping as the authenticated upload pipeline. Never copy
+    // arbitrary files or malformed containers into the public photos bucket.
+    try {
+      const prepared = prepareLegacyPhoto(name, new Uint8Array(data))
+      if (!prepared) {
+        skipped++
+        continue
+      }
+      await storage.put(`photos/${name}`, Buffer.from(prepared.data), prepared.contentType)
+      migratedNames.add(name)
+      uploaded++
+    } catch {
+      // Fail closed for this object; do not rewrite its database URL.
+      skipped++
+    }
   }
-  console.log(`${uploaded} photo(s) uploaded to the bucket`)
+  console.log(`${uploaded} sanitized photo(s) uploaded to the bucket; ${skipped} unsupported or invalid file(s) left unchanged`)
 
   if (REWRITE) {
     const base = (env.publicUrl ?? `${env.endpoint}/${env.bucket}`).replace(/\/$/, '')
@@ -63,12 +78,7 @@ async function main() {
     // This second guard keeps any seed path untouched even if the row-level
     // skips below ever miss one.
     const SEED_PATH = '/uploads/seed/'
-    const mapUrl = (url: string) => {
-      const m = /^\/uploads\/(.+)$/.exec(url)
-      if (!m) return url
-      if (m[1].startsWith('seed/')) return url
-      return `${base}/photos/${m[1]}`
-    }
+    const mapUrl = (url: string) => rewriteMigratedUploadUrl(url, base, migratedNames)
     let touched = 0
     let skippedSeed = 0
     // Every row referencing a local upload - flagged seed rows are skipped
