@@ -133,8 +133,8 @@ Price shown: ${price === null ? 'Please quote' : money(price, product.currency, 
 Showroom: ${showroomUrl}${extra ? '\n' + extra : ''}`
   const whatsappUrl = (message: string) => whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}` : null
   const dimension = product.typedAttributes.find((attribute) => ['width', 'width-overall', 'overall-width'].includes(normalized(attribute.key)) && attribute.numericValue !== null)
-  const dimensionValue = dimension?.numericValue ?? null
   const dimensionUnit = dimension?.unit?.toLowerCase() ?? ''
+  const dimensionValue = ['m', 'cm', 'mm'].includes(dimensionUnit) ? dimension?.numericValue ?? null : null
   const roomWidthValue = Number(roomWidth)
   const roomWidthInSameUnit = dimensionUnit === 'cm' ? roomWidthValue * 100 : dimensionUnit === 'mm' ? roomWidthValue * 1000 : dimensionUnit === 'm' ? roomWidthValue : roomWidthValue
   const fitsRoom = dimensionValue !== null && roomWidth.trim() !== '' && Number.isFinite(roomWidthValue) && roomWidthInSameUnit >= dimensionValue
