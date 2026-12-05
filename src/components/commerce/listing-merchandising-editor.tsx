@@ -77,7 +77,7 @@ export function ListingMerchandisingEditor({ listingId, category, currency = 'UG
     setNotice('')
     const payload = {
       attributes: attributes.map(serializeAttribute),
-      imageRoles,
+      imageRoles: Object.fromEntries(Object.entries(imageRoles).filter(([url]) => photos.includes(url))),
       priceTiers: tiers.map((tier) => ({
         minQuantity: Number(tier.minQuantity),
         maxQuantity: tier.maxQuantity === null || Number.isNaN(Number(tier.maxQuantity)) ? null : Number(tier.maxQuantity),
