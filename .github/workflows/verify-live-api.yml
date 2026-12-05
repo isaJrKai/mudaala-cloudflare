@@ -216,14 +216,20 @@ jobs:
                 waitUntil: 'domcontentloaded',
                 timeout: 60000,
               });
-              const photoImages = page.getByTestId('listing-detail-photo');
+              // Use the current public storefront's semantic gallery markup.
+              // This probe runs against production before the PR is deployed, so
+              // it must not depend on a test id that exists only on the PR branch.
+              const photoGallery = page.locator('[role="region"][aria-roledescription="carousel"]');
+              await photoGallery.waitFor({ state: 'visible', timeout: 20000 });
+              const photoImages = photoGallery.locator('img');
               await photoImages.first().waitFor({ state: 'visible', timeout: 20000 });
               await photoImages.evaluateAll(images => {
                 for (const img of images) img.loading = 'eager';
               });
               await page.waitForFunction(
                 () => {
-                  const images = [...document.querySelectorAll('[data-testid="listing-detail-photo"]')];
+                  const galleries = [...document.querySelectorAll('[role="region"][aria-roledescription="carousel"]')];
+                  const images = galleries.flatMap(gallery => [...gallery.querySelectorAll('img')]);
                   return images.length > 0 && images.every(img => img.complete);
                 },
                 null,
