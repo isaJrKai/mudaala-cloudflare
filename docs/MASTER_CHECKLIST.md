@@ -1,4 +1,15 @@
 # Mudaala — Master Project Checklist
+
+## Wholesale supplier catalogue reconciliation — 2026-11-27
+
+- [x] **Current-main supplier model verified:** `SupplierCatalogueItem` is a private source separate from consumer listings. `WholesaleProgrammeProduct` accepts exactly one of a public `Listing` or a private supplier catalogue item; the migration enforces the one-source invariant.
+- [x] **Supplier-only operation verified in code:** the existing business identity can manage private supplier products while `retailStorefrontEnabled=false` keeps the ordinary public shop hidden. Public discovery is currently an active wholesale-programme feed with controlled product previews, not an independent directory of all supplier profiles.
+- [x] **Corrected implementation status recorded:** [`WHOLESALE_SUPPLIER_CATALOGUE_STATUS.md`](product/WHOLESALE_SUPPLIER_CATALOGUE_STATUS.md) documents the current API, RLS, visibility, private-terms and acceptance boundaries. Replacement PR [#459](https://github.com/isaJrKai/mudaala-cloudflare/pull/459) adds the status record without runtime changes.
+- [ ] **Supplier catalogue lifecycle remains incomplete:** current `/api/my/supplier-catalogue` exposes read/create only; seller update/deactivation and availability-management endpoints are not present. Do not silently assume this is a complete catalogue-management workflow.
+- [ ] **Real browser acceptance remains open:** verify supplier-only profile, private catalogue creation, programme publication, public preview on/off, outsider denial, conditional product access and explicit retailer acceptance with disposable accounts on desktop and mobile.
+- [ ] **No broader supplier directory approved:** decide whether suppliers without an active published programme need independent discovery only after observing real retailer demand. Do not build a second supplier account or catalogue system.
+- [ ] **Stale audit branch #371 is not merge-ready:** its wholesale finding that every product must reference a public retail listing has been superseded by the current implementation. Its remaining broader Shopify-audit content is still to be reconciled separately; do not replace this newer checklist with the branch copy.
+
 # Mudaala — Master Project Checklist
 
 ## Backlog and security documentation reconciliation — 2026-11-27 (Africa/Kampala)
