@@ -191,18 +191,29 @@ async function main() {
     const createdSession = registeredUserId
       ? await db.session.findFirst({ where: { userId: registeredUserId }, orderBy: { createdAt: 'desc' } })
       : null
-    ok('new session bearer token is stored only as a versioned SHA-256 digest', Boolean(createdSession?.id.startsWith('sha256:')))
-
     const rawSessionToken = alice.cookie.match(/(?:^|;\s*)mudaala_session=([^;]+)/)?.[1] ??
       alice.token ?? null
     if (createdSession && rawSessionToken) {
       const token = decodeURIComponent(rawSessionToken)
-      await db.session.update({ where: { id: createdSession.id }, data: { id: token } })
+      ok(
+        'new session dual-writes raw primary key for rollback and SHA-256 tokenHash',
+        createdSession.id === token && createdSession.tokenHash === hashSessionToken(token),
+      )
+
+      // Simulate a legacy session created by the previous Worker: it has the
+      // raw primary key and no digest. Authentication must add the digest but
+      // retain the raw id so the previous Worker remains rollback-compatible.
+      await db.session.update({ where: { id: token }, data: { tokenHash: null } })
       const legacySessionMe = await call('GET', '/api/auth/me', undefined, alice)
-      const upgradedSession = await db.session.findUnique({ where: { id: hashSessionToken(token) } })
-      ok('legacy plaintext session upgrades on authentication', legacySessionMe.status === 200 && upgradedSession !== null)
+      const upgradedSession = await db.session.findUnique({ where: { id: token } })
+      ok(
+        'legacy session gets a digest without rotating its primary key',
+        legacySessionMe.status === 200 &&
+          upgradedSession?.id === token &&
+          upgradedSession.tokenHash === hashSessionToken(token),
+      )
     } else {
-      ok('legacy plaintext session upgrade fixture has a usable token', false)
+      ok('session compatibility fixture has a usable bearer token', false)
     }
 
     const dup = await register({ cookie: '' }, alicePhone, 'Alice Again', 'password321')
