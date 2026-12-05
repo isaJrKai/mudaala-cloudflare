@@ -488,6 +488,7 @@ model AuditLog {
 
   @@index([action, createdAt])
   @@index([targetType, targetId])
+  @@index([actorRef, createdAt])
 }
 
 // Daily median asking price per category+unit, recorded by the cron sweep
