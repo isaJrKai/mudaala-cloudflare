@@ -478,7 +478,7 @@ model AuditLog {
   id         String      @id @default(cuid())
   actorId    String?     // deprecated compatibility input; cleared by INSERT trigger
   actorRef   String?
-  actor      AuditActor? @relation(fields: [actorRef], references: [id], onDelete: SetNull)
+  actor      AuditActor? @relation(fields: [actorRef], references: [id], onDelete: Restrict)
   action     String
   targetType String
   targetId   String
