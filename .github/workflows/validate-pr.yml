@@ -54,6 +54,9 @@ jobs:
       - name: Test destructive fixture database safety guard
         run: npm run test:disposable-db-guard
 
+      - name: Test local-only Prisma command guard
+        run: npm run test:local-db-guard
+
       - name: Test whole-UGX money rounding
         run: npm run test:money
 
