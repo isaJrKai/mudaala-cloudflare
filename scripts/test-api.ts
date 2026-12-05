@@ -2159,6 +2159,7 @@ async function main() {
     const actionDenied = queueRow ? await call('POST', `/api/admin/reports/${queueRow.id}/action`, { action: 'DISMISS' }, alice) : { status: 0 }
     ok('non-admin action → 403', actionDenied.status === 403)
 
+    const adminAuditActorRef = admin.user?.id ? await auditActorRef(db, admin.user.id) : null
     // ---- Admin actions: restore, hide, dismiss (each logged) ----
     const restore = queueRow ? await call('POST', `/api/admin/reports/${queueRow.id}/action`, { action: 'RESTORE', reason: 'CI test: restore listing after review' }, admin) : { status: 0 }
     const restored = await call('GET', `/api/listings/${targetId}`)
