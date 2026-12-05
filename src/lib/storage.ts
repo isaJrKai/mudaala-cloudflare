@@ -245,7 +245,7 @@ export class S3Storage implements PhotoStorage {
 
   /** Sign a seller-owned original. New uploads use an opaque key; legacy photos use a deterministic private copy key. */
   async createSignedSellerOriginalUrl(photoId: string, publicExtension: string, expiresIn = 60): Promise<string> {
-    if (!/^[a-f0-9]{16}$/i.test(photoId) || !/^(jpg|jpeg|png|webp)$/i.test(publicExtension)) {
+    if (!/^[a-f0-9-]{16,36}$/i.test(photoId) || !/^(jpg|jpeg|png|webp)$/i.test(publicExtension)) {
       throw new Error('Invalid seller original reference')
     }
     const bucket = this.env.originalsBucket ?? 'mudaala-photo-originals'
@@ -423,13 +423,23 @@ export class S3Storage implements PhotoStorage {
         Key: key.replace(/\.[^.]+$/, '.thumb.webp'),
       }))
       const filename = key.split('/').pop() ?? ''
-      const photo = /^([a-f0-9]{16})\.(jpg|jpeg|png|webp)$/i.exec(filename)
+      const photo = /^([a-f0-9-]{16,36})\.(jpg|jpeg|png|webp)$/i.exec(filename)
       if (photo) {
         const photoId = photo[1]!
         await this.client.send(new DeleteObjectCommand({
           Bucket: this.env.originalsBucket ?? 'mudaala-photo-originals',
           Key: `originals/${photoId}`,
         })).catch(() => undefined)
+        for (const thumbnailKey of [
+          `photos/${photoId}.thumb.webp`,
+          `photos/${photoId}-t.thumb.webp`,
+          `photos/${photoId}-t.webp`,
+        ]) {
+          await this.client.send(new DeleteObjectCommand({
+            Bucket: this.env.bucket,
+            Key: thumbnailKey,
+          })).catch(() => undefined)
+        }
         const legacyDigest = createHash('sha256').update(key).digest('hex').slice(0, 32)
         await this.client.send(new DeleteObjectCommand({
           Bucket: this.env.originalsBucket ?? 'mudaala-photo-originals',
