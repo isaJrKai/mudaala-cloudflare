@@ -84,6 +84,46 @@ jobs:
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
+      - name: Test session token digest storage
+        run: npm run test:session-token
+
+      - name: Verify session-token migration preserves active tokens
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          SESSION_MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/session_migration_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE session_migration_test"
+          psql "$SESSION_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public."Session" (
+            id text PRIMARY KEY,
+            "userId" text NOT NULL,
+            "authMethod" text NOT NULL DEFAULT 'PASSWORD',
+            "expiresAt" timestamptz NOT NULL,
+            "createdAt" timestamptz NOT NULL DEFAULT now()
+          );
+          INSERT INTO public."Session" (id, "userId", "expiresAt") VALUES
+            ('legacy-session-token-a', 'user-a', now() + interval '1 day'),
+            ('legacy-session-token-b', 'user-b', now() + interval '1 day');
+          SQL
+          psql "$SESSION_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261126223000_session_token_digest/migration.sql
+          psql "$SESSION_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $verify$
+          DECLARE
+            valid_rows integer;
+          BEGIN
+            SELECT count(*) INTO valid_rows
+              FROM public."Session"
+             WHERE (id = 'legacy-session-token-a' AND "tokenHash" = encode(extensions.digest(convert_to('legacy-session-token-a', 'UTF8'), 'sha256'), 'hex'))
+                OR (id = 'legacy-session-token-b' AND "tokenHash" = encode(extensions.digest(convert_to('legacy-session-token-b', 'UTF8'), 'sha256'), 'hex'));
+            IF valid_rows <> 2 THEN
+              RAISE EXCEPTION 'Session token migration failed: expected both legacy IDs and their digests, got %', valid_rows;
+            END IF;
+          END
+          $verify$;
+          SQL
+
       - name: Test wholesale programme and retailer requirement rules
         run: bun test src/lib/wholesale-partnerships.test.mjs
 

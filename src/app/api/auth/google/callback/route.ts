@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { ApiError, route, requireUser } from '@/lib/api'
-import { createSession, getCurrentSessionToken, getSessionUser, setSessionCookie } from '@/lib/auth'
+import { createSession, findSessionByToken, getCurrentSessionToken, getSessionUser, setSessionCookie } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { parseGoogleRedirectUri, sha256Hex, verifyGoogleIdToken } from '@/lib/google-oidc'
 
@@ -59,10 +59,7 @@ export async function GET(request: Request) {
         throw new ApiError(400, 'This Google linking attempt belongs to a different Mudaala account')
       }
       const sessionToken = await getCurrentSessionToken()
-      const currentSession = sessionToken ? await db.session.findUnique({
-        where: { id: sessionToken },
-        select: { userId: true, authMethod: true, createdAt: true, expiresAt: true },
-      }) : null
+      const currentSession = sessionToken ? await findSessionByToken(sessionToken) : null
       if (!currentSession || currentSession.userId !== user.id || currentSession.authMethod !== 'PASSWORD' ||
         currentSession.expiresAt <= now || now.getTime() - currentSession.createdAt.getTime() > 10 * 60 * 1000) {
         throw new ApiError(403, 'Sign in again with your Mudaala password before linking Google')

@@ -128,7 +128,8 @@ model ShowroomItem {
 }
 
 model Session {
-  id        String   @id // opaque random token
+  id        String   @id // legacy-compatible session identifier; raw token removed in phase 2
+  tokenHash String?  @unique // SHA-256 digest of the opaque browser session token
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   authMethod String  @default("PASSWORD") // PASSWORD | GOOGLE

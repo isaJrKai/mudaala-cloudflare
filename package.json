@@ -19,6 +19,7 @@
     "test:merchant-growth": "bun test src/lib/merchant-growth.test.mjs",
     "test:commerce-discovery": "bun test src/lib/commerce-discovery.test.ts src/lib/recent-listing-pagination.test.ts src/lib/telegram-product-details.test.mjs src/lib/telegram-listing-photo.test.ts src/lib/telegram-photo-proxy.test.ts",
     "test:web-push": "bun test src/lib/web-push.test.mjs",
+    "test:session-token": "bun test src/lib/session-token.test.mjs",
     "test:listing-visibility": "bun test scripts/test-listing-visibility.test.mjs",
     "test:shop-tags": "bun test src/lib/shop-tags.test.ts",
     "test:merchant-kb": "bun test src/lib/merchant-kb/merchant-kb.test.ts src/lib/telegram-merchant-kb.test.ts",

@@ -1,5 +1,5 @@
 import { ApiError, jsonOk, route, requireUser } from '@/lib/api'
-import { getCurrentSessionToken } from '@/lib/auth'
+import { findSessionByToken, getCurrentSessionToken } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
@@ -22,10 +22,7 @@ export async function POST(request: Request) {
     }
 
     const token = await getCurrentSessionToken()
-    const session = token ? await db.session.findUnique({
-      where: { id: token },
-      select: { userId: true, authMethod: true, createdAt: true, expiresAt: true },
-    }) : null
+    const session = token ? await findSessionByToken(token) : null
     const now = new Date()
     if (!session || session.userId !== user.id || session.authMethod !== 'PASSWORD' || session.expiresAt <= now ||
       now.getTime() - session.createdAt.getTime() > RECENT_AUTH_MS) {
