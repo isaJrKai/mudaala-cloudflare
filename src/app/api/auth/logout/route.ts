@@ -9,9 +9,9 @@ export async function POST() {
     // during the rolling migration. Only this browser/device session is removed.
     const token = await getCurrentSessionToken()
     if (token) {
-      const sessionIds = [hashSessionToken(token)]
-      if (isLegacySessionToken(token)) sessionIds.push(token)
-      await db.session.deleteMany({ where: { id: { in: sessionIds } } })
+      const alternatives: Array<{ tokenHash?: string; id?: string }> = [{ tokenHash: hashSessionToken(token) }]
+      if (isLegacySessionToken(token)) alternatives.push({ id: token })
+      await db.session.deleteMany({ where: { OR: alternatives } })
     }
     await clearSessionCookie()
     return jsonOk({ ok: true })
