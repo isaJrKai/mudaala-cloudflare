@@ -1,10 +1,9 @@
 // Mudaala - authentication & session management.
 // scrypt (node:crypto) for password hashing - no extra dependencies.
-// Session credentials are random bearer tokens. During the rollback-compatible
-// first phase, PostgreSQL stores a SHA-256 digest alongside the legacy raw ID.
-// A later hash-only cutover removes raw IDs after old-Worker rollback is retired.
-// The raw token is also returned only through the client cookie (or the explicitly
-// enabled preview Bearer compatibility channel).
+// Session credentials are random bearer tokens. PostgreSQL stores only a
+// versioned SHA-256 digest in Session.id; the raw token is returned only through
+// the HttpOnly cookie (or the explicitly enabled preview Bearer compatibility
+// channel). Legacy raw-ID rows are upgraded on successful authentication.
 //
 // DUAL TRANSPORT (why two ways to send the same token):
 // The preview/sandbox UI can run inside a cross-origin iframe. Browsers drop
@@ -56,7 +55,7 @@ export async function createSession(userId: string, authMethod: 'PASSWORD' | 'GO
   if (!account || account.suspendedAt) throw new Error('This Mudaala account is currently restricted')
   const token = randomBytes(32).toString('hex')
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
-  await db.session.create({ data: { id: token, tokenHash: hashSessionToken(token), userId, authMethod, expiresAt } })
+  await db.session.create({ data: { id: hashSessionToken(token), userId, authMethod, expiresAt } })
   await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })
   return { token, expiresAt }
 }
@@ -132,25 +131,21 @@ export async function getCurrentSessionRecord() {
   if (!token) return null
 
   const tokenHash = hashSessionToken(token)
-  let session = await db.session.findUnique({ where: { tokenHash }, include: { user: true } })
+  let session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } })
 
-  // Only the original random 32-byte lowercase token format can take the
-  // legacy path. A sha256: digest string is never accepted as a bearer token.
+  // Only the original random 32-byte lowercase token format can identify a
+  // legacy row. A digest-shaped string is never accepted as a bearer token.
   if (!session && isLegacySessionToken(token)) {
-    const legacy = await db.session.findFirst({
-      where: { id: token, tokenHash: null },
-      select: { id: true },
-    })
+    const legacy = await db.session.findUnique({ where: { id: token }, select: { id: true } })
     if (legacy) {
-      // updateMany is conditional so concurrent requests converge on one
-      // digest write. The primary key stays raw for old-Worker rollback.
-      await db.session.updateMany({
-        where: { id: token, tokenHash: null },
-        data: { tokenHash },
-      })
-      // Re-read only by digest. If logout won the race and deleted the row,
-      // this returns null rather than falling back to a revoked raw session.
-      session = await db.session.findUnique({ where: { tokenHash }, include: { user: true } })
+      // Atomically rotate the legacy primary key. Concurrent requests converge:
+      // one update succeeds, and all requests re-read the digest row.
+      try {
+        await db.session.updateMany({ where: { id: token }, data: { id: tokenHash } })
+      } catch {
+        // The row may already have been upgraded by a concurrent request.
+      }
+      session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } })
     }
   }
 
