@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 
 const SESSION_HASH_PREFIX = 'sha256:'
 
-/** Versioned digest stored in Session.tokenHash during the rollback-compatible migration; Session.id remains raw until hash-only cutover. */
+/** Versioned digest stored as the Session.id primary key; the raw bearer token is never persisted. */
 export function hashSessionToken(token: string): string {
   return SESSION_HASH_PREFIX + createHash('sha256').update(token, 'utf8').digest('hex')
 }
