@@ -216,37 +216,44 @@ jobs:
                 waitUntil: 'domcontentloaded',
                 timeout: 60000,
               });
-              // Use the current public storefront's semantic gallery markup.
-              // This probe runs against production before the PR is deployed, so
-              // it must not depend on a test id that exists only on the PR branch.
-              const photoGallery = page.locator('[role="region"][aria-roledescription="carousel"]');
-              await photoGallery.waitFor({ state: 'visible', timeout: 20000 });
-              const photoImages = photoGallery.locator('img');
-              await photoImages.first().waitFor({ state: 'visible', timeout: 20000 });
-              await photoImages.evaluateAll(images => {
-                for (const img of images) img.loading = 'eager';
-              });
+              // Match the public API's actual photo URLs instead of assuming
+              // a particular carousel role, source-only test id or storage host.
+              const expectedPhotoUrls = detail.photos.map(photo => new URL(photo, base).href);
               await page.waitForFunction(
-                () => {
-                  const galleries = [...document.querySelectorAll('[role="region"][aria-roledescription="carousel"]')];
-                  const images = galleries.flatMap(gallery => [...gallery.querySelectorAll('img')]);
-                  return images.length > 0 && images.every(img => img.complete);
+                urls => [...document.images].some(img => urls.includes(img.src)),
+                expectedPhotoUrls,
+                { timeout: 20000 },
+              );
+              await page.evaluate(urls => {
+                for (const img of document.images) {
+                  if (urls.includes(img.src)) img.loading = 'eager';
+                }
+              }, expectedPhotoUrls);
+              await page.waitForFunction(
+                urls => {
+                  const images = [...document.images].filter(img => urls.includes(img.src));
+                  return images.length === urls.length && images.every(img => img.complete);
                 },
-                null,
+                expectedPhotoUrls,
                 { timeout: 30000 },
               );
 
-              const images = await photoImages.evaluateAll(elements =>
-                elements.map(img => ({
-                  complete: img.complete,
-                  naturalWidth: img.naturalWidth,
-                  naturalHeight: img.naturalHeight,
-                  host: img.currentSrc ? new URL(img.currentSrc).host : '',
-                })),
+              const images = await page.evaluate(urls =>
+                [...document.images]
+                  .filter(img => urls.includes(img.src))
+                  .map(img => ({
+                    src: img.src,
+                    complete: img.complete,
+                    naturalWidth: img.naturalWidth,
+                    naturalHeight: img.naturalHeight,
+                    host: img.currentSrc ? new URL(img.currentSrc).host : '',
+                  })),
+                expectedPhotoUrls,
               );
+              const missing = expectedPhotoUrls.filter(url => !images.some(img => img.src === url));
               const broken = images.filter(img => !img.complete || img.naturalWidth === 0 || img.naturalHeight === 0);
-              if (failedImageRequests.length || broken.length) {
-                throw new Error('Browser photo rendering failed: ' + JSON.stringify({ images, failedImageRequests }));
+              if (failedImageRequests.length || missing.length || broken.length) {
+                throw new Error('Browser photo rendering failed: ' + JSON.stringify({ images, missing, failedImageRequests }));
               }
               console.log(JSON.stringify({
                 browser: 'pass',
