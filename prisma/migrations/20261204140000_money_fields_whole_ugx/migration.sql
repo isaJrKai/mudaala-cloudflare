@@ -1,5 +1,14 @@
 -- Monetary columns are whole UGX amounts. The preflight deliberately aborts
 -- rather than silently rounding any unexpected fractional or out-of-range data.
+-- Keep validation and conversion in one transaction with write-blocking locks:
+-- otherwise a concurrent writer could insert a fractional value after the
+-- preflight and before the FLOAT -> INTEGER cast.
+BEGIN;
+SET LOCAL lock_timeout = '10s';
+SET LOCAL statement_timeout = '2min';
+LOCK TABLE "Listing", "ListingVariant", "ShowroomItem", "PriceSnapshot"
+  IN ACCESS EXCLUSIVE MODE;
+
 DO $$
 BEGIN
   IF EXISTS (
@@ -45,3 +54,5 @@ ALTER TABLE "ShowroomItem"
 
 ALTER TABLE "PriceSnapshot"
   ALTER COLUMN "medianPrice" TYPE INTEGER USING "medianPrice"::INTEGER;
+
+COMMIT;
