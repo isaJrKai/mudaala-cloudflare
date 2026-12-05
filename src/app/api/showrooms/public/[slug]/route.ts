@@ -29,6 +29,7 @@ export async function GET(request: Request, { params }: Params) {
             profile: {
               select: {
                 businessName: true, moderationStatus: true, photoUrl: true, coverPhotoUrl: true, category: true,
+                phone: true, whatsapp: true,
                 description: true, county: true, area: true,
                 hours: true, shopCode: true, websiteUrl: true,
               },
@@ -57,6 +58,10 @@ export async function GET(request: Request, { params }: Params) {
           orderBy: { displayOrder: 'asc' },
           select: { key: true, label: true, valueType: true, textValue: true, numericValue: true, booleanValue: true, unit: true, displayOrder: true },
         },
+        priceTiers: {
+          orderBy: { sortOrder: 'asc' },
+          select: { minQuantity: true, maxQuantity: true, unitPrice: true, currency: true, sortOrder: true },
+        },
       },
     }) : []
 
@@ -76,6 +81,12 @@ export async function GET(request: Request, { params }: Params) {
         typedAttributes: listing.typedAttributes.map((attribute) => ({
           ...attribute,
           numericValue: attribute.numericValue === null ? null : Number(attribute.numericValue),
+        })),
+        priceTiers: listing.priceTiers.map((tier) => ({
+          minQuantity: Number(tier.minQuantity),
+          maxQuantity: tier.maxQuantity === null ? null : Number(tier.maxQuantity),
+          unitPrice: Number(tier.unitPrice),
+          currency: tier.currency,
         })),
         publishedAt: listing.publishedAt.toISOString(),
       }]
@@ -110,6 +121,8 @@ export async function GET(request: Request, { params }: Params) {
         hours: profile.hours,
         shopCode: profile.shopCode,
         websiteUrl: profile.websiteUrl,
+        phone: profile.phone,
+        whatsapp: profile.whatsapp,
       },
       products: orderedListings,
       categoryGrammars: categoryGrammars.map((binding) => ({
