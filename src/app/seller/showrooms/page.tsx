@@ -19,7 +19,7 @@ const GRAMMAR_OPTIONS: { id: MerchandisingGrammarId; name: string; description: 
   { id: 'specification', name: 'Specification', description: 'Technical product rows, structured attributes and quantity price tiers.' },
   { id: 'room', name: 'Room', description: 'Landscape room scenes, dimensions and considered product discovery.' },
 ]
-function categoryGrammarKey(value: string) { return value.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }
+function categoryGrammarKey(value: string) { return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }
 
 const surface: Record<string, string> = {
   paper: 'bg-[#f2ece1]', chalk: 'bg-[#f7f7f3]', sand: 'bg-[#e8dece]',
