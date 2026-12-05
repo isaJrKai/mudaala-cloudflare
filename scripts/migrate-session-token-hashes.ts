@@ -1,4 +1,4 @@
-// One-time, resumable backfill for legacy plaintext session IDs.
+// One-time, resumable backfill for missing session token digests.
 // Run only after a verified backup/restore point has been approved:
 //   npx tsx scripts/migrate-session-token-hashes.ts
 // This script logs counts only; it never prints session credentials.
@@ -16,7 +16,7 @@ async function main() {
   let migrated = 0
   for (;;) {
     const rows = await db.session.findMany({
-      where: { NOT: { id: { startsWith: 'sha256:' } } },
+      where: { tokenHash: null },
       select: { id: true },
       orderBy: { id: 'asc' },
       take: BATCH_SIZE,
@@ -34,16 +34,17 @@ async function main() {
     const results = await db.$transaction(
       rows.map((row) => db.session.updateMany({
         where: { id: row.id },
-        data: { id: hashSessionToken(row.id) },
+        where: { id: row.id, tokenHash: null },
+        data: { tokenHash: hashSessionToken(row.id) },
       })),
     )
     migrated += results.reduce((total, result) => total + result.count, 0)
     console.log(`Migrated ${migrated} legacy session rows so far`)
   }
 
-  const remaining = await db.session.count({ where: { NOT: { id: { startsWith: 'sha256:' } } } })
+  const remaining = await db.session.count({ where: { tokenHash: null } })
   if (remaining !== 0) throw new Error(`Session hash backfill incomplete: ${remaining} legacy rows remain`)
-  console.log(`Session hash backfill complete. Migrated ${migrated} rows; no legacy IDs remain.`)
+  console.log(`Session hash backfill complete. Migrated ${migrated} rows; no unhashed sessions remain.`)
 }
 
 main()
