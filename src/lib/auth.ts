@@ -54,7 +54,7 @@ export async function createSession(userId: string, authMethod: 'PASSWORD' | 'GO
   if (!account || account.suspendedAt) throw new Error('This Mudaala account is currently restricted')
   const token = randomBytes(32).toString('hex')
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
-  await db.session.create({ data: { id: hashSessionToken(token), userId, authMethod, expiresAt } })
+  await db.session.create({ data: { id: token, tokenHash: hashSessionToken(token), userId, authMethod, expiresAt } })
   await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })
   return { token, expiresAt }
 }
@@ -120,34 +120,35 @@ export async function getCurrentSessionToken(): Promise<string | null> {
 }
 
 /**
- * Resolve the current request's bearer token to its persisted session. All
- * sensitive session consumers use this digest-aware lookup so they cannot
- * accidentally compare a raw cookie against a digest-backed primary key.
+ * Resolve the current request's credential during the rollback-compatible
+ * first phase of session hashing. New sessions dual-write the raw id (so the
+ * previous Worker can still resolve it) and a unique token digest. Existing
+ * raw-id sessions gain tokenHash lazily without changing their primary key.
  */
 export async function getCurrentSessionRecord() {
   const token = await getCurrentSessionToken()
   if (!token) return null
 
   const tokenHash = hashSessionToken(token)
-  let session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } })
+  let session = await db.session.findUnique({ where: { tokenHash }, include: { user: true } })
 
-  // Compatibility is deliberately restricted to the original token format.
-  // A stored sha256:... digest must never be accepted as a bearer credential.
+  // Only the original random 32-byte lowercase token format can take the
+  // legacy path. A sha256: digest string is never accepted as a bearer token.
   if (!session && isLegacySessionToken(token)) {
-    const legacy = await db.session.findUnique({ where: { id: token }, include: { user: true } })
+    const legacy = await db.session.findFirst({
+      where: { id: token, tokenHash: null },
+      select: { id: true },
+    })
     if (legacy) {
-      try {
-        session = await db.session.update({
-          where: { id: token },
-          data: { id: tokenHash },
-          include: { user: true },
-        })
-      } catch {
-        // A concurrent request may have upgraded the row, or logout may have
-        // deleted it. Re-read both keys; a deleted session stays deleted.
-        session = await db.session.findUnique({ where: { id: tokenHash }, include: { user: true } }) ??
-          await db.session.findUnique({ where: { id: token }, include: { user: true } })
-      }
+      // updateMany is conditional so concurrent requests converge on one
+      // digest write. The primary key stays raw for old-Worker rollback.
+      await db.session.updateMany({
+        where: { id: token, tokenHash: null },
+        data: { tokenHash },
+      })
+      // Re-read only by digest. If logout won the race and deleted the row,
+      // this returns null rather than falling back to a revoked raw session.
+      session = await db.session.findUnique({ where: { tokenHash }, include: { user: true } })
     }
   }
 
