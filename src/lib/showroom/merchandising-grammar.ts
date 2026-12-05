@@ -148,7 +148,7 @@ export type CatalogueSignals = {
 }
 
 export type GrammarProposal = {
-  grammarId: MerchandisingGrammarId
+  grammarId: MerchandisingGrammarId | null
   confidence: number
   scores: Record<MerchandisingGrammarId, number>
   blocked: boolean
@@ -177,7 +177,14 @@ export function proposeMerchandisingGrammar(signals: CatalogueSignals): GrammarP
   const ordered = (Object.keys(scores) as MerchandisingGrammarId[]).sort((a, b) => scores[b] - scores[a])
   const grammarId = ordered[0]
   const total = Object.values(scores).reduce((sum, value) => sum + value, 0)
-  const confidence = total === 0 ? 0 : Math.round((scores[grammarId] / total) * 100)
+  if (total === 0) {
+    return {
+      grammarId: null, confidence: 0, scores, blocked: false,
+      reasons: ['Not enough catalogue evidence to propose a grammar.'],
+      requiresMerchantConfirmation: true,
+    }
+  }
+  const confidence = Math.round((scores[grammarId] / total) * 100)
   const blocked = signals.skuCount > 1000 && (signals.numericAttributesPerProduct ?? 0) > 6 && grammarId === 'editorial'
   if (blocked) reasons.push('Editorial is blocked for catalogues above 1,000 SKUs with more than six numeric attributes per product.')
   return { grammarId: blocked ? 'specification' : grammarId, confidence, scores, blocked, reasons, requiresMerchantConfirmation: true }
