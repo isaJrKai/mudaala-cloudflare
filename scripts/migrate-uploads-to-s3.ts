@@ -22,7 +22,8 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { PrismaClient } from '@prisma/client'
-import { readStorageEnv, S3Storage } from '../src/lib/storage'\nimport { prepareLegacyPhoto, rewriteMigratedUploadUrl } from '../src/lib/legacy-photo-migration'
+import { readStorageEnv, S3Storage } from '../src/lib/storage'
+import { prepareLegacyPhoto, rewriteMigratedUploadUrl } from '../src/lib/legacy-photo-migration'
 
 const REWRITE = process.argv.includes('--rewrite')
 const UPLOAD_DIR = path.join(process.cwd(), 'public', 'uploads')
