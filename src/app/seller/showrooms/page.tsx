@@ -12,7 +12,7 @@ type Existing = { id: string; slug: string; title: string; templateId: string; s
 type Upload = { url: string }
 type ApiResponse = { showrooms: Existing[] }
 type ProductResponse = { products: Product[] }
-type GrammarResponse = { bindings: { categoryKey: string; grammarId: string; source: string }[] }
+type GrammarResponse = { bindings: { categoryKey: string; grammarId: string; source: string }[]; proposals?: { categoryKey: string; grammarId: MerchandisingGrammarId | null; confidence: number; blocked: boolean; reasons: string[]; skuCount: number }[] }
 const GRAMMAR_OPTIONS: { id: MerchandisingGrammarId; name: string; description: string }[] = [
   { id: 'editorial', name: 'Editorial', description: 'Portrait looks, size availability and collection-led browsing.' },
   { id: 'aisle', name: 'Aisle', description: 'Compact product packs, unit prices, quick adds and a shop basket.' },
@@ -133,6 +133,7 @@ export default function SellerShowroomsPage() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [grammarBindings, setGrammarBindings] = useState<Record<string, MerchandisingGrammarId>>({})
+  const [grammarProposals, setGrammarProposals] = useState<NonNullable<GrammarResponse['proposals']>>([])
   const [grammarSelections, setGrammarSelections] = useState<Record<string, MerchandisingGrammarId>>({})
   const [grammarSaving, setGrammarSaving] = useState<string | null>(null)
   const [grammarError, setGrammarError] = useState('')
@@ -150,7 +151,7 @@ export default function SellerShowroomsPage() {
     Promise.all([
       apiFetch<ApiResponse>('/api/showrooms'),
       apiFetch<ProductResponse>('/api/showrooms/products'),
-      apiFetch<GrammarResponse>('/api/my/showroom-grammars').catch(() => ({ bindings: [] })),
+      apiFetch<GrammarResponse>('/api/my/showroom-grammars').catch(() => ({ bindings: [], proposals: [] })),
     ]).then(([showroomData, productData, grammarData]) => {
       if (!active) return
       setShowrooms(showroomData.showrooms)
@@ -158,6 +159,7 @@ export default function SellerShowroomsPage() {
       const savedBindings = Object.fromEntries(grammarData.bindings.map((binding) => [binding.categoryKey, binding.grammarId.toLowerCase() as MerchandisingGrammarId]))
       setGrammarBindings(savedBindings)
       setGrammarSelections(savedBindings)
+      setGrammarProposals(grammarData.proposals || [])
       const editId = new URLSearchParams(window.location.search).get('edit')
       const existing = showroomData.showrooms.find((item) => item.id === editId)
       if (existing) {
@@ -327,7 +329,9 @@ export default function SellerShowroomsPage() {
           {productCategories.length ? <div className="mt-5 divide-y divide-black/10">
             {productCategories.map((category) => {
               const key = categoryGrammarKey(category)
-              const suggested = grammarForCategory(category) || grammarForTemplateVertical(chosen.vertical) || 'editorial'
+              const proposal = grammarProposals.find((item) => item.categoryKey === key)
+              const suggested = proposal?.grammarId || grammarForCategory(category) || grammarForTemplateVertical(chosen.vertical) || 'editorial'
+              const hasCatalogueProposal = Boolean(proposal?.grammarId)
               const selectedGrammar = grammarSelections[key] || grammarBindings[key] || suggested
               const isConfirmed = Boolean(grammarBindings[key])
               const categoryProducts = products.filter((product) => categoryGrammarKey(product.category) === key).slice(0, 3)
@@ -337,7 +341,7 @@ export default function SellerShowroomsPage() {
               const alternativeLabel = selectedGrammar === suggested ? 'Alternative layout' : 'Category suggestion'
               return <div key={key} className="py-4">
                 <div className="grid gap-3 sm:grid-cols-[1fr_220px_auto] sm:items-center">
-                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{category}</p><span className="rounded-full bg-[#f1f0eb] px-2 py-1 text-[9px] uppercase tracking-[.1em] text-neutral-500">{isConfirmed ? 'Merchant confirmed' : 'Suggested'}</span></div><p className="mt-1 text-[11px] leading-5 text-neutral-500">{GRAMMAR_OPTIONS.find((option) => option.id === selectedGrammar)?.description}</p></div>
+                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{category}</p><span className="rounded-full bg-[#f1f0eb] px-2 py-1 text-[9px] uppercase tracking-[.1em] text-neutral-500">{isConfirmed ? 'Merchant confirmed' : hasCatalogueProposal ? `Catalogue proposal · ${proposal?.confidence}%` : 'Choose a layout'}</span></div><p className="mt-1 text-[11px] leading-5 text-neutral-500">{GRAMMAR_OPTIONS.find((option) => option.id === selectedGrammar)?.description}{proposal?.reasons?.length ? <span className="mt-1 block text-[10px] opacity-75">{proposal.reasons.join(' ')}</span> : !hasCatalogueProposal ? <span className="mt-1 block text-[10px] opacity-75">Not enough typed catalogue evidence for an automatic proposal. Select the layout that matches how buyers shop.</span> : null}</p></div>
                   <label className="block"><span className="sr-only">Merchandising layout for {category}</span><select value={selectedGrammar} onChange={(event) => setGrammarSelections((current) => ({ ...current, [key]: event.target.value as MerchandisingGrammarId }))} className="min-h-11 w-full rounded-xl border border-black/15 bg-[#faf9f6] px-3 text-xs outline-none focus:border-[#47734d]">{GRAMMAR_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
                   <button type="button" disabled={grammarSaving === key || (isConfirmed && grammarBindings[key] === selectedGrammar)} onClick={() => void confirmCategoryGrammar(category)} className="min-h-11 rounded-full border border-black/20 px-4 text-xs font-semibold disabled:opacity-40">{grammarSaving === key ? 'Saving…' : grammarSaved === key ? 'Saved' : isConfirmed && grammarBindings[key] === selectedGrammar ? 'Confirmed' : 'Confirm layout'}</button>
                 </div>
