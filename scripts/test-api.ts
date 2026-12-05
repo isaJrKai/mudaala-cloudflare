@@ -377,6 +377,53 @@ async function main() {
     const created = await call('POST', '/api/listings', validListing, alice)
     ok('valid create → 201 with persisted record', created.status === 201 && created.json?.listing?.id)
     createdListingId = created.json.listing.id
+
+    console.log('\\n== 2a. Showroom merchandising grammar + typed catalogue data ==')
+    const anonymousGrammarBindings = await call('GET', '/api/my/showroom-grammars')
+    ok('category grammar bindings require seller authentication', anonymousGrammarBindings.status === 401)
+
+    const confirmedGrammar = await call('POST', '/api/my/showroom-grammars', {
+      categoryKey: 'scrap-recyclables', grammarId: 'SPECIFICATION',
+    }, alice)
+    const savedGrammarBindings = await call('GET', '/api/my/showroom-grammars', undefined, alice)
+    const grammarAuditRows = await db.showroomGrammarAudit.findMany({
+      where: { ownerId: alice.user!.id, categoryKey: 'scrap-recyclables' },
+    })
+    ok('merchant can explicitly confirm a category merchandising grammar', confirmedGrammar.status === 200 && confirmedGrammar.json?.binding?.grammarId === 'SPECIFICATION')
+    ok('category grammar binding is owner-scoped and persisted', savedGrammarBindings.status === 200 && savedGrammarBindings.json.bindings.some((binding: { categoryKey: string; grammarId: string }) => binding.categoryKey === 'scrap-recyclables' && binding.grammarId === 'SPECIFICATION'))
+    ok('category grammar confirmation writes an audit event', grammarAuditRows.length === 1 && grammarAuditRows[0].action === 'CREATED')
+    const invalidGrammar = await call('POST', '/api/my/showroom-grammars', { categoryKey: 'scrap-recyclables', grammarId: 'NEON' }, alice)
+    ok('unknown merchandising grammar is rejected', invalidGrammar.status === 400)
+
+    const merchandisingPayload = {
+      attributes: [
+        { key: 'width', label: 'Width', valueType: 'MEASUREMENT', textValue: null, numericValue: 2.1, booleanValue: null, unit: 'm', displayOrder: 0 },
+        { key: 'material', label: 'Material', valueType: 'TEXT', textValue: 'Copper', numericValue: null, booleanValue: null, unit: null, displayOrder: 1 },
+      ],
+      priceTiers: [
+        { minQuantity: 10, maxQuantity: 49, unitPrice: 29500 },
+        { minQuantity: 50, maxQuantity: null, unitPrice: 27000 },
+      ],
+    }
+    const merchandisingSave = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', merchandisingPayload, alice)
+    const typedAttributes = await db.listingAttribute.findMany({ where: { listingId: createdListingId }, orderBy: { displayOrder: 'asc' } })
+    const wholesaleTiers = await db.listingPriceTier.findMany({ where: { listingId: createdListingId }, orderBy: { sortOrder: 'asc' } })
+    ok('owner can save typed product attributes and quantity price tiers', merchandisingSave.status === 200 && merchandisingSave.json?.attributesSaved === 2 && merchandisingSave.json?.priceTiersSaved === 2)
+    ok('typed dimensions and material persist as structured values', typedAttributes.length === 2 && Number(typedAttributes[0].numericValue) === 2.1 && typedAttributes[0].unit === 'm' && typedAttributes[1].textValue === 'Copper')
+    ok('wholesale prices persist as integer UGX quantity bands', wholesaleTiers.length === 2 && wholesaleTiers[0].unitPrice === 29500 && wholesaleTiers[1].unitPrice === 27000)
+
+    const invalidMeasurement = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', {
+      attributes: [{ key: 'height', label: 'Height', valueType: 'MEASUREMENT', textValue: null, numericValue: 1.8, booleanValue: null, unit: null, displayOrder: 0 }],
+      priceTiers: [],
+    }, alice)
+    ok('measurement attributes without a unit are rejected before persistence', invalidMeasurement.status === 400)
+    const overlappingTiers = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', {
+      attributes: [],
+      priceTiers: [{ minQuantity: 10, maxQuantity: 50, unitPrice: 29500 }, { minQuantity: 50, maxQuantity: null, unitPrice: 27000 }],
+    }, alice)
+    ok('overlapping wholesale quantity bands are rejected', overlappingTiers.status === 400)
+    const anonymousMerchandisingWrite = await call('PUT', '/api/my/listings/' + createdListingId + '/merchandising-data', merchandisingPayload)
+    ok('typed merchandising writes require seller authentication', anonymousMerchandisingWrite.status === 401)
     ok('server ignores client-supplied status/ownership', created.json.listing.status === 'ACTIVE' && created.json.listing.userId === alice.user!.id)
 
     const ugListing = await call('POST', '/api/listings', { ...validListing, price: 18000, currency: 'UGX', country: 'UG', county: 'Kampala', contactPhone: '0772123456' }, alice)
