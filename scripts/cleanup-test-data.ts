@@ -57,8 +57,8 @@ async function main() {
   }
 
   if (ids.length > 0) {
-    // Report/audit rows by or about test users and their listings/shops must
-    // go first (their FKs do not all cascade), then the users - cascades take
+    // Report rows by or about test users and their listings/shops must go
+    // first (their FKs do not all cascade), then the users - cascades take
     // listings, shops, sessions, saved searches, notifications, resets.
     const ownedListings = await db.listing.findMany({ where: { userId: { in: ids } }, select: { id: true } })
     const ownedShops = await db.businessProfile.findMany({ where: { userId: { in: ids } }, select: { id: true } })
