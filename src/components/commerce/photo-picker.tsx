@@ -252,6 +252,7 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
         type="file"
         accept="image/*"
         capture="environment"
+        disabled={busy || full}
         className="sr-only"
         onChange={(e) => {
           upload(e.target.files)
@@ -262,6 +263,7 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
         id={galleryId}
         type="file"
         accept="image/*"
+        disabled={busy || full}
         className="sr-only"
         onChange={(e) => {
           upload(e.target.files)
