@@ -257,6 +257,7 @@ model Listing {
   telegramContactTokens EnquiryContactToken[]
   variants ListingVariant[]
   typedAttributes ListingAttribute[]
+  priceTiers ListingPriceTier[]
   affiliateOffers AffiliateOffer[]
   affiliateConversions AffiliateConversion[]
   wholesaleProgrammeProducts WholesaleProgrammeProduct[]
@@ -1378,6 +1379,22 @@ model EnquiryContactToken {
 // A seller-authored, independently publishable shop website. Catalogue listings
 // are linked only when the seller explicitly selects them; supplied photos and
 // copy are stored separately and never auto-populated from listing photos.
+
+
+model ListingPriceTier {
+  id String @id @default(cuid())
+  listingId String
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  minQuantity Decimal @db.Decimal(14, 3)
+  maxQuantity Decimal? @db.Decimal(14, 3)
+  unitPrice Decimal @db.Decimal(14, 2)
+  currency String @default("UGX")
+  sortOrder Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([listingId, minQuantity])
+  @@index([listingId, sortOrder])
+}
 
 model ListingAttribute {
   id String @id @default(cuid())
