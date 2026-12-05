@@ -193,7 +193,7 @@ async function main() {
       : null
     ok('new session bearer token is stored only as a versioned SHA-256 digest', Boolean(createdSession?.id.startsWith('sha256:')))
 
-    const rawSessionToken = alice.cookie.match(/(?:^|;\\s*)mudaala_session=([^;]+)/)?.[1] ??
+    const rawSessionToken = alice.cookie.match(/(?:^|;\s*)mudaala_session=([^;]+)/)?.[1] ??
       alice.token ?? null
     if (createdSession && rawSessionToken) {
       const token = decodeURIComponent(rawSessionToken)
