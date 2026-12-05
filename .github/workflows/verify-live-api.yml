@@ -216,44 +216,90 @@ jobs:
                 waitUntil: 'domcontentloaded',
                 timeout: 60000,
               });
-              // Match the public API's actual photo URLs instead of assuming
-              // a particular carousel role, source-only test id or storage host.
-              const expectedPhotoUrls = detail.photos.map(photo => new URL(photo, base).href);
+
+              // Wait for the client-side hash router and lazy detail bundle to
+              // finish mounting before asserting the photo elements.
               await page.waitForFunction(
-                urls => [...document.images].some(img => urls.includes(img.src)),
-                expectedPhotoUrls,
-                { timeout: 20000 },
-              );
-              await page.evaluate(urls => {
-                for (const img of document.images) {
-                  if (urls.includes(img.src)) img.loading = 'eager';
-                }
-              }, expectedPhotoUrls);
-              await page.waitForFunction(
-                urls => {
-                  const images = [...document.images].filter(img => urls.includes(img.src));
-                  return images.length === urls.length && images.every(img => img.complete);
-                },
-                expectedPhotoUrls,
+                () => Boolean(document.querySelector('[data-mudaala-view="listing"]')),
+                null,
                 { timeout: 30000 },
               );
 
-              const images = await page.evaluate(urls =>
+              const expectedPhotoKeys = detail.photos.map(photo => {
+                const url = new URL(photo, base);
+                return { host: url.host, pathname: url.pathname };
+              });
+
+              const matchingPhotos = () => page.evaluate(keys =>
                 [...document.images]
-                  .filter(img => urls.includes(img.src))
-                  .map(img => ({
-                    src: img.src,
-                    complete: img.complete,
-                    naturalWidth: img.naturalWidth,
-                    naturalHeight: img.naturalHeight,
-                    host: img.currentSrc ? new URL(img.currentSrc).host : '',
+                  .filter(image => {
+                    if (!image.currentSrc && !image.src) return false;
+                    try {
+                      const url = new URL(image.currentSrc || image.src);
+                      return keys.some(key => key.host === url.host && key.pathname === url.pathname);
+                    } catch {
+                      return false;
+                    }
+                  })
+                  .map(image => ({
+                    host: new URL(image.currentSrc || image.src).host,
+                    pathname: new URL(image.currentSrc || image.src).pathname,
+                    complete: image.complete,
+                    naturalWidth: image.naturalWidth,
+                    naturalHeight: image.naturalHeight,
+                    alt: image.alt,
                   })),
-                expectedPhotoUrls,
+                expectedPhotoKeys,
               );
-              const missing = expectedPhotoUrls.filter(url => !images.some(img => img.src === url));
-              const broken = images.filter(img => !img.complete || img.naturalWidth === 0 || img.naturalHeight === 0);
-              if (failedImageRequests.length || missing.length || broken.length) {
-                throw new Error('Browser photo rendering failed: ' + JSON.stringify({ images, missing, failedImageRequests }));
+
+              await page.waitForFunction(
+                keys => [...document.images].some(image => {
+                  try {
+                    const url = new URL(image.currentSrc || image.src);
+                    return keys.some(key => key.host === url.host && key.pathname === url.pathname);
+                  } catch {
+                    return false;
+                  }
+                }),
+                expectedPhotoKeys,
+                { timeout: 20000 },
+              ).catch(async () => {
+                const diagnostic = await page.evaluate(() => ({
+                  hash: window.location.hash,
+                  view: document.querySelector('[data-mudaala-view]')?.getAttribute('data-mudaala-view') ?? null,
+                  title: document.title,
+                  bodyText: (document.body.innerText || '').slice(0, 500),
+                  images: [...document.images].slice(0, 20).map(image => ({
+                    host: (() => { try { return new URL(image.currentSrc || image.src).host } catch { return '' } })(),
+                    pathname: (() => { try { return new URL(image.currentSrc || image.src).pathname } catch { return '' } })(),
+                    complete: image.complete,
+                    naturalWidth: image.naturalWidth,
+                    alt: image.alt,
+                  })),
+                }));
+                throw new Error('Listing detail did not render one of its API-provided photo URLs: ' + JSON.stringify(diagnostic));
+              });
+
+              await page.evaluate(keys => {
+                for (const image of document.images) {
+                  try {
+                    const url = new URL(image.currentSrc || image.src);
+                    if (keys.some(key => key.host === url.host && key.pathname === url.pathname)) image.loading = 'eager';
+                  } catch {
+                    // An unrelated image does not participate in this assertion.
+                  }
+                }
+              }, expectedPhotoKeys);
+
+              const images = await matchingPhotos();
+              const broken = images.filter(image => !image.complete || image.naturalWidth === 0 || image.naturalHeight === 0);
+              if (images.length !== expectedPhotoKeys.length || failedImageRequests.length || broken.length) {
+                throw new Error('Browser photo rendering failed: ' + JSON.stringify({
+                  expectedPhotoCount: expectedPhotoKeys.length,
+                  renderedPhotoCount: images.length,
+                  images,
+                  failedImageRequests,
+                }));
               }
               console.log(JSON.stringify({
                 browser: 'pass',
