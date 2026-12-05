@@ -10,7 +10,7 @@ export async function GET(
   return route(async () => {
     const user = await requireSeller('Sign in to access your original photo')
     const { id } = await context.params
-    const match = /^([a-f0-9]{16})\.(jpg|jpeg|png|webp)$/i.exec(id)
+    const match = /^([a-f0-9-]{16,36})\.(jpg|jpeg|png|webp)$/i.exec(id)
     if (!match) throw new ApiError(404, 'Original photo not found')
     const photoId = match[1]!
     const publicExtension = match[2]!.toLowerCase()
