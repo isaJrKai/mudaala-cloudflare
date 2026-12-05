@@ -166,6 +166,8 @@ export function proposeMerchandisingGrammar(signals: CatalogueSignals): GrammarP
   if (signals.hasSizeVariant) { scores.editorial += 4; reasons.push('Size variants point toward fashion merchandising.') }
   if (signals.humanInPrimaryImages) { scores.editorial += 3; reasons.push('People-led primary photography supports Editorial.') }
   if (signals.hasPackSize) { scores.aisle += 5; reasons.push('Pack-size data supports unit-price shopping.') }
+  if ((signals.medianUnitPrice ?? Number.POSITIVE_INFINITY) <= 25_000) { scores.aisle += 2; reasons.push('Lower typical basket prices support fast restocking.') }
+  if ((signals.medianUnitPrice ?? 0) >= 500_000) { scores.room += 2; reasons.push('Higher typical ticket values support considered product evaluation.') }
   if ((signals.repeatPurchaseRate ?? 0) >= 0.25) { scores.aisle += 2; reasons.push('Repeat purchasing supports a restocking workflow.') }
   if ((signals.medianOrderQuantity ?? 0) >= 10) { scores.specification += 3; reasons.push('Higher median order quantity supports bulk buying.') }
   if ((signals.numericAttributesPerProduct ?? 0) >= 4) { scores.specification += 3; reasons.push('Dense numeric attributes support specification-led discovery.') }
