@@ -59,6 +59,8 @@ export async function DELETE(request: Request) {
         businessProductCount,
         supplierCatalogueItemCount,
         adCampaignCount,
+        merchantMediaCount,
+        mediaUploadIntentCount,
       ] = await Promise.all([
         tx.sale.count({ where: { userId: user.id } }),
         tx.stockMovement.count({ where: { userId: user.id } }),
@@ -76,6 +78,8 @@ export async function DELETE(request: Request) {
         tx.businessProduct.count({ where: { userId: user.id } }),
         tx.supplierCatalogueItem.count({ where: { supplierId: user.id } }),
         tx.adCampaign.count({ where: { advertiserId: user.id } }),
+        tx.merchantMedia.count({ where: { ownerId: user.id } }),
+        tx.mediaUploadIntent.count({ where: { ownerId: user.id } }),
       ])
 
       if (
@@ -84,7 +88,8 @@ export async function DELETE(request: Request) {
         wholesaleProgrammeCount > 0 || retailerApplicationCount > 0 ||
         wholesalePartnershipCount > 0 || merchantEnquiryCount > 0 ||
         appealCaseCount > 0 || policyViolationCount > 0 || businessProductCount > 0 ||
-        supplierCatalogueItemCount > 0 || adCampaignCount > 0
+        supplierCatalogueItemCount > 0 || adCampaignCount > 0 ||
+        merchantMediaCount > 0 || mediaUploadIntentCount > 0
       ) {
         throw new ApiError(
           409,
@@ -94,10 +99,14 @@ export async function DELETE(request: Request) {
 
       // Collect owned media while the account row is locked, before its
       // dependent catalogue rows are removed by the same transaction.
-      const [listings, profile, collections] = await Promise.all([
+      const [listings, profile, collections, showrooms] = await Promise.all([
         tx.listing.findMany({ where: { userId: user.id }, select: { photos: true } }),
         tx.businessProfile.findUnique({ where: { userId: user.id }, select: { photoUrl: true, coverPhotoUrl: true } }),
         tx.productCollection.findMany({ where: { userId: user.id }, select: { coverPhotoUrl: true } }),
+        tx.shopShowroom.findMany({
+          where: { userId: user.id },
+          select: { logoUrl: true, coverPhotoUrl: true, photos: true },
+        }),
       ])
       const ownedPhotoUrls = new Set<string>()
       for (const listing of listings) {
@@ -114,6 +123,14 @@ export async function DELETE(request: Request) {
       for (const collection of collections) {
         if (collection.coverPhotoUrl && !collection.coverPhotoUrl.includes('/uploads/seed/')) {
           ownedPhotoUrls.add(collection.coverPhotoUrl)
+        }
+      }
+      for (const showroom of showrooms) {
+        for (const url of photosOf(showroom.photos)) {
+          if (!url.includes('/uploads/seed/')) ownedPhotoUrls.add(url)
+        }
+        for (const url of [showroom.logoUrl, showroom.coverPhotoUrl]) {
+          if (url && !url.includes('/uploads/seed/')) ownedPhotoUrls.add(url)
         }
       }
 
