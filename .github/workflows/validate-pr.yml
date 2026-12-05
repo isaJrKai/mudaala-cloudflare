@@ -1232,6 +1232,9 @@ jobs:
             exit 1
           fi
           echo "Runtime role proof passed: no elevated flags or object ownership, no schema CREATE or migration-table access, RLS/policy coverage on $table_count tables."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Apply and verify immutable audit-history migration and runtime append-only permissions
         run: |
           set -euo pipefail
@@ -1270,8 +1273,8 @@ jobs:
           EXCEPTION WHEN insufficient_privilege THEN NULL;
           END
           $test$;
-          DELETE FROM public."User" WHERE "id"='audit-immutability-fixture';
           RESET ROLE;
+          DELETE FROM public."User" WHERE "id"='audit-immutability-fixture';
           SQL
           detached_actor="$(psql "$DATABASE_URL" -Atc "SELECT coalesce(\"userId\",'DETACHED') FROM public.\"AuditActor\" WHERE \"id\"='$actor_ref'")"
           retained_event="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public.\"AuditLog\" WHERE \"id\"='audit-backfill-fixture' AND \"actorRef\"='$actor_ref'")"
