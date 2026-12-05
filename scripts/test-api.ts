@@ -4238,6 +4238,36 @@ async function main() {
     ok('23.6c business stock blocks deletion atomically (409; user and stock survive)',
       stockGuardedDelete.status === 409 && stockGuardedUser !== null && stockGuardedProduct !== null)
     await db.businessProduct.delete({ where: { id: retainedStockProduct.id } })
+
+    const retainedMerchantMedia = await db.merchantMedia.create({
+      data: { ownerId: leaver.user?.id ?? '', kind: 'IMAGE', provider: 'SUPABASE_STORAGE' },
+    })
+    const retainedUploadIntent = await db.mediaUploadIntent.create({
+      data: {
+        ownerId: leaver.user?.id ?? '',
+        provider: 'SUPABASE_STORAGE',
+        providerUploadId: `ci-retention-${RUN_TAG}-${randomUUID()}`,
+        purpose: 'LISTING_MEDIA',
+        expectedKind: 'IMAGE',
+        maxBytes: BigInt(8 * 1024 * 1024),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    })
+    const mediaGuardedDelete = await call('DELETE', '/api/account', { password: 'quiet-harbor-31' }, leaver)
+    const [mediaGuardedUser, mediaGuardedRecord, uploadGuardedRecord] = await Promise.all([
+      db.user.findUnique({ where: { id: leaver.user?.id ?? '' } }),
+      db.merchantMedia.findUnique({ where: { id: retainedMerchantMedia.id } }),
+      db.mediaUploadIntent.findUnique({ where: { id: retainedUploadIntent.id } }),
+    ])
+    ok(
+      '23.6d provider-backed media and pending upload block deletion without orphaning storage',
+      mediaGuardedDelete.status === 409 &&
+        mediaGuardedUser !== null &&
+        mediaGuardedRecord !== null &&
+        uploadGuardedRecord !== null,
+    )
+    await db.mediaUploadIntent.delete({ where: { id: retainedUploadIntent.id } })
+    await db.merchantMedia.delete({ where: { id: retainedMerchantMedia.id } })
     const storedPath = path.join(process.cwd(), 'public', leaverPhotoUrl)
     const storedCoverPath = path.join(process.cwd(), 'public', leaverCoverPhotoUrl)
     const storedCollectionCoverPath = path.join(process.cwd(), 'public', leaverCollectionCoverUrl)
