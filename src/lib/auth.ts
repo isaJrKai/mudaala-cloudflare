@@ -1,8 +1,10 @@
 // Mudaala - authentication & session management.
 // scrypt (node:crypto) for password hashing - no extra dependencies.
-// Session credentials are random bearer tokens; only versioned SHA-256
-// digests are persisted in PostgreSQL. The raw token exists only in the client
-// cookie (or the explicitly enabled preview Bearer compatibility channel).
+// Session credentials are random bearer tokens. During the rollback-compatible
+// first phase, PostgreSQL stores a SHA-256 digest alongside the legacy raw ID.
+// A later hash-only cutover removes raw IDs after old-Worker rollback is retired.
+// The raw token is also returned only through the client cookie (or the explicitly
+// enabled preview Bearer compatibility channel).
 //
 // DUAL TRANSPORT (why two ways to send the same token):
 // The preview/sandbox UI can run inside a cross-origin iframe. Browsers drop
