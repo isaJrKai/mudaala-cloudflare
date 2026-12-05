@@ -436,13 +436,6 @@ export class S3Storage implements PhotoStorage {
           Key: `originals/legacy/${legacyDigest}.${photo[2]!.toLowerCase()}`,
         })).catch(() => undefined)
       }
-      const filename = key.split('/').pop() ?? ''
-      if (filename && !filename.includes('..')) {
-        await this.client.send(new DeleteObjectCommand({
-          Bucket: this.env.originalsBucket ?? 'mudaala-photo-originals',
-          Key: `originals/${filename.replace(/\.[^.]+$/, '')}`,
-        })).catch(() => undefined)
-      }
     } catch (error) {
       const detail = error instanceof Error ? error.message.replace(/[\r\n]+/g, ' ').slice(0, 500) : 'unknown S3 error'
       console.error(`[photo-storage] Supabase S3 DELETE rejected: ${detail}`)
