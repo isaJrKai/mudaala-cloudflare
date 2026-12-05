@@ -8,7 +8,7 @@ const attributeSchema = z.object({
   key: z.string().trim().min(1).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   label: z.string().trim().min(1).max(80),
   valueType: z.enum(['TEXT', 'NUMBER', 'BOOLEAN', 'MEASUREMENT']),
-  textValue: z.string().max(240).nullable(),
+  textValue: z.string().trim().min(1).max(240).nullable(),
   numericValue: z.number().finite().nullable(),
   booleanValue: z.boolean().nullable(),
   unit: z.string().trim().max(24).nullable(),
@@ -16,7 +16,7 @@ const attributeSchema = z.object({
 }).strict().superRefine((value, context) => {
   const valid =
     value.valueType === 'TEXT'
-      ? value.textValue !== null && value.numericValue === null && value.booleanValue === null
+      ? value.textValue !== null && value.numericValue === null && value.booleanValue === null && value.unit === null
       : value.valueType === 'NUMBER'
         ? value.textValue === null && value.numericValue !== null && value.booleanValue === null && value.unit === null
         : value.valueType === 'BOOLEAN'
@@ -84,7 +84,7 @@ export async function PUT(request: Request, { params }: Params) {
       }
       if (data.priceTiers.length) {
         await tx.listingPriceTier.createMany({
-          data: data.priceTiers.map((tier, index) => ({
+          data: [...data.priceTiers].sort((a, b) => a.minQuantity - b.minQuantity).map((tier, index) => ({
             listingId: listing.id,
             ...tier,
             currency: listing.currency,
