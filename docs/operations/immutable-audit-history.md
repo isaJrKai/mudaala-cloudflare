@@ -10,7 +10,7 @@ The legacy `actorId` field is an ingestion-only compatibility bridge for rolling
 
 ## Integrity and permissions
 
-- Audit events are append-only. A database trigger rejects UPDATE and DELETE, independently of application checks.
+- Audit events are append-only. A database trigger rejects UPDATE and DELETE, independently of application checks. The event-to-actor foreign key uses RESTRICT so deleting an actor mapping cannot mutate historical events.
 - The `mudaala_runtime` role receives SELECT and INSERT on `AuditLog`, not UPDATE or DELETE.
 - The runtime role receives SELECT and INSERT on the pseudonymous actor mapping; it cannot alter or remove attribution mappings directly.
 - Account deletion uses foreign-key `ON DELETE SET NULL` to detach the account while retaining the mapping and event.
