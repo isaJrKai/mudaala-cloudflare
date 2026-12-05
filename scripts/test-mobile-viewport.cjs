@@ -16,14 +16,59 @@ async function inspectRoute(browser, width, route) {
   try {
     await page.goto(base + '/#/' + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.locator('main').waitFor({ state: 'visible', timeout: 15000 });
+    let browseLayout = 'not-applicable';
     if (route === 'browse') {
-      const resultsGrid = page.getByTestId('listing-results-grid');
-      await resultsGrid.waitFor({ state: 'visible', timeout: 15000 });
-      const columns = await resultsGrid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
-      // Browse intentionally stays two columns until Tailwind's 2xl breakpoint.
-      const expectedColumns = width < 640 ? 2 : 3;
-      if (columns !== expectedColumns) {
-        throw new Error(JSON.stringify({ route, viewport: width, expectedColumns, actualColumns: columns }));
+      // Browse may use one primary results grid, several category-feed grids,
+      // or a deliberate empty state. Do not require one legacy test id.
+      // A rendered API error remains a hard failure rather than being counted
+      // as an empty catalogue.
+      await page.waitForFunction(() => {
+        const readySelectors = [
+          '[data-testid="listing-results-grid"]',
+          '[data-testid="listing-feed-grid"]',
+          '[data-testid="browse-empty-state"]',
+          '[data-testid="browse-error-state"]',
+        ];
+        return readySelectors.some((selector) =>
+          [...document.querySelectorAll(selector)].some((element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          }),
+        );
+      }, null, { timeout: 30000 });
+
+      browseLayout = await page.evaluate(() => {
+        const error = document.querySelector('[data-testid="browse-error-state"]');
+        if (error) return { kind: 'error', message: (error.innerText || '').trim().slice(0, 240) };
+        const grids = [...document.querySelectorAll(
+          '[data-testid="listing-results-grid"], [data-testid="listing-feed-grid"]',
+        )].filter((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        });
+        const empty = document.querySelector('[data-testid="browse-empty-state"]');
+        return {
+          kind: grids.length ? 'grids' : empty ? 'empty' : 'unresolved',
+          columns: grids.map((element) =>
+            getComputedStyle(element).gridTemplateColumns.split(' ').length,
+          ),
+        };
+      });
+
+      if (browseLayout.kind === 'error') {
+        throw new Error('Browse failed to load its results: ' + browseLayout.message);
+      }
+      if (browseLayout.kind === 'unresolved') {
+        throw new Error('Browse did not render a results grid or an explicit empty state');
+      }
+      if (browseLayout.kind === 'grids') {
+        const expectedColumns = width < 640 ? 2 : 3;
+        const incorrect = browseLayout.columns.filter((columns) => columns !== expectedColumns);
+        if (incorrect.length) {
+          throw new Error(JSON.stringify({
+            route, viewport: width, expectedColumns, actualColumns: browseLayout.columns,
+          }));
+        }
       }
     }
     await page.waitForTimeout(250);
@@ -136,6 +181,7 @@ async function inspectRoute(browser, width, route) {
       documentWidth: result.documentScrollWidth,
       mainWidth: result.mainScrollWidth,
       checkedElements: result.elements.length,
+      browseLayout,
       route: result.hash,
     }));
   } finally {

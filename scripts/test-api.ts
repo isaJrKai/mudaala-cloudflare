@@ -25,6 +25,7 @@ import * as fs from 'node:fs'
 import { execSync } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { SUPPORT_EMAIL, TERMS_VERSION } from '../src/lib/constants'
+import { hashSessionToken } from '../src/lib/session-token'
 import { route, jsonOk } from '../src/lib/api'
 // Pure-function units under test (no next/* imports - safe outside a request).
 import { bearerAuthEnabled, prismaQueryLoggingEnabled } from '../src/lib/env-flags'
@@ -185,6 +186,34 @@ async function main() {
     const res = await register(alice, alicePhone, 'Alice Tester', 'password321')
     ok('register creates account (201)', res.status === 201 && res.json?.user?.id)
     ok('register response never contains passwordHash', !JSON.stringify(res.json).includes('passwordHash'))
+
+    const registeredUserId = res.json?.user?.id as string | undefined
+    const createdSession = registeredUserId
+      ? await db.session.findFirst({ where: { userId: registeredUserId }, orderBy: { createdAt: 'desc' } })
+      : null
+    const rawSessionToken = alice.cookie.match(/(?:^|;\s*)mudaala_session=([^;]+)/)?.[1] ??
+      alice.token ?? null
+    if (createdSession && rawSessionToken) {
+      const token = decodeURIComponent(rawSessionToken)
+      ok(
+        'new session stores only the SHA-256 digest as its primary key',
+        createdSession.id === hashSessionToken(token) &&
+          !(await db.session.findUnique({ where: { id: token } })),
+      )
+
+      // Simulate a session created by the previous Worker. Authentication must
+      // atomically replace the legacy raw primary key with its versioned digest.
+      await db.session.update({ where: { id: hashSessionToken(token) }, data: { id: token } })
+      const legacySessionMe = await call('GET', '/api/auth/me', undefined, alice)
+      const upgradedSession = await db.session.findUnique({ where: { id: hashSessionToken(token) } })
+      const rawSession = await db.session.findUnique({ where: { id: token } })
+      ok(
+        'legacy session upgrades its primary key and removes the raw credential',
+        legacySessionMe.status === 200 && upgradedSession !== null && rawSession === null,
+      )
+    } else {
+      ok('session compatibility fixture has a usable bearer token', false)
+    }
 
     const dup = await register({ cookie: '' }, alicePhone, 'Alice Again', 'password321')
     ok('register rejects duplicate phone (409)', dup.status === 409)
@@ -4183,6 +4212,61 @@ async function main() {
       '23.6 wrong password - 403 and the account stays',
       wrongDelete.status === 403 && (await db.user.findUnique({ where: { phone: leaverPhone } })) !== null,
     )
+
+    // Retained transaction and stock records must block deletion atomically.
+    const retainedSale = await db.sale.create({
+      data: { userId: leaver.user?.id ?? '', currency: 'UGX' },
+    })
+    const guardedDelete = await call('DELETE', '/api/account', { password: 'quiet-harbor-31' }, leaver)
+    const [guardedUser, guardedSale] = await Promise.all([
+      db.user.findUnique({ where: { id: leaver.user?.id ?? '' } }),
+      db.sale.findUnique({ where: { id: retainedSale.id } }),
+    ])
+    ok('23.6b retained sale blocks deletion atomically (409; user and sale survive)',
+      guardedDelete.status === 409 && guardedUser !== null && guardedSale !== null)
+    await db.sale.delete({ where: { id: retainedSale.id } })
+
+    const retainedStockProduct = await db.businessProduct.create({
+      data: { userId: leaver.user?.id ?? '', name: 'Retention stock fixture', sellingPrice: 1000, stockOnHand: 5 },
+    })
+    const stockGuardedDelete = await call('DELETE', '/api/account', { password: 'quiet-harbor-31' }, leaver)
+    const [stockGuardedUser, stockGuardedProduct] = await Promise.all([
+      db.user.findUnique({ where: { id: leaver.user?.id ?? '' } }),
+      db.businessProduct.findUnique({ where: { id: retainedStockProduct.id } }),
+    ])
+    ok('23.6c business stock blocks deletion atomically (409; user and stock survive)',
+      stockGuardedDelete.status === 409 && stockGuardedUser !== null && stockGuardedProduct !== null)
+    await db.businessProduct.delete({ where: { id: retainedStockProduct.id } })
+
+    const retainedMerchantMedia = await db.merchantMedia.create({
+      data: { ownerId: leaver.user?.id ?? '', kind: 'IMAGE', provider: 'SUPABASE_STORAGE' },
+    })
+    const retainedUploadIntent = await db.mediaUploadIntent.create({
+      data: {
+        ownerId: leaver.user?.id ?? '',
+        provider: 'SUPABASE_STORAGE',
+        providerUploadId: `ci-retention-${RUN_TAG}-${randomUUID()}`,
+        purpose: 'LISTING_MEDIA',
+        expectedKind: 'IMAGE',
+        maxBytes: BigInt(8 * 1024 * 1024),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    })
+    const mediaGuardedDelete = await call('DELETE', '/api/account', { password: 'quiet-harbor-31' }, leaver)
+    const [mediaGuardedUser, mediaGuardedRecord, uploadGuardedRecord] = await Promise.all([
+      db.user.findUnique({ where: { id: leaver.user?.id ?? '' } }),
+      db.merchantMedia.findUnique({ where: { id: retainedMerchantMedia.id } }),
+      db.mediaUploadIntent.findUnique({ where: { id: retainedUploadIntent.id } }),
+    ])
+    ok(
+      '23.6d provider-backed media and pending upload block deletion without orphaning storage',
+      mediaGuardedDelete.status === 409 &&
+        mediaGuardedUser !== null &&
+        mediaGuardedRecord !== null &&
+        uploadGuardedRecord !== null,
+    )
+    await db.mediaUploadIntent.delete({ where: { id: retainedUploadIntent.id } })
+    await db.merchantMedia.delete({ where: { id: retainedMerchantMedia.id } })
     const storedPath = path.join(process.cwd(), 'public', leaverPhotoUrl)
     const storedCoverPath = path.join(process.cwd(), 'public', leaverCoverPhotoUrl)
     const storedCollectionCoverPath = path.join(process.cwd(), 'public', leaverCollectionCoverUrl)

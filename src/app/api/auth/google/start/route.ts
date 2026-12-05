@@ -1,5 +1,5 @@
 import { ApiError, jsonOk, route, requireUser } from '@/lib/api'
-import { getCurrentSessionToken } from '@/lib/auth'
+import { getCurrentSessionRecord } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
@@ -18,15 +18,10 @@ export async function POST(request: Request) {
     if (!userLimit.ok || !ipLimit.ok) {
       throw new ApiError(429, 'Too many Google linking attempts. Please try again later')
     }
-    const token = await getCurrentSessionToken()
-    if (!token) throw new ApiError(401, 'Sign in again before linking Google')
-
     // Linking an external identity changes account ownership/recovery options.
-    // Require a session created by a fresh password sign-in, not just an old tab.
-    const session = await db.session.findUnique({
-      where: { id: token },
-      select: { userId: true, authMethod: true, createdAt: true, expiresAt: true },
-    })
+    // Resolve the same digest-aware session record used by ordinary auth.
+    const session = await getCurrentSessionRecord()
+    if (!session) throw new ApiError(401, 'Sign in again before linking Google')
     const now = new Date()
     if (
       !session ||

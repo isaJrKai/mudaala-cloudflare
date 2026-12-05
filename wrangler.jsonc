@@ -17,6 +17,7 @@
     "MEDIA_PUBLISHING_ENABLED": "false",
     "MEDIA_TESTING_ENABLED": "false",
     "ADVERTISING_ENABLED": "false",
+    "FRAME_ANCESTORS": "'none'",
     "APP_ORIGIN": "https://mudaala.store",
     "GOOGLE_CLIENT_ID": "727596049652-gj8mj799v0n07rd49aej6t2ig0vpvbet.apps.googleusercontent.com",
     "GOOGLE_REDIRECT_URI": "https://mudaala.store/api/auth/google/callback",

@@ -178,56 +178,201 @@ jobs:
             const browser = await chromium.launch({ headless: true });
             try {
               const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
-              const failedRequests = [];
+              const failedImageRequests = [];
+              const browserErrors = [];
+              const imageResponses = [];
+              page.on('pageerror', error => browserErrors.push(error.message.slice(0, 240)));
+              page.on('console', message => {
+                if (message.type() === 'error') browserErrors.push(message.text().slice(0, 240));
+              });
+              page.on('response', response => {
+                if (response.request().resourceType() !== 'image') return;
+                try {
+                  const url = new URL(response.url());
+                  imageResponses.push({ status: response.status(), host: url.host, pathname: url.pathname });
+                } catch {
+                  imageResponses.push({ status: response.status(), host: '', pathname: '' });
+                }
+              });
               page.on('requestfailed', request => {
-                if (request.url().includes('/storage/v1/object/public/')) {
-                  failedRequests.push({ host: new URL(request.url()).host, failure: request.failure()?.errorText ?? 'request failed' });
+                if (request.resourceType() === 'image') {
+                  failedImageRequests.push({
+                    host: new URL(request.url()).host,
+                    failure: request.failure()?.errorText ?? 'request failed',
+                  });
                 }
               });
 
-              // The root view is a dashboard/browse shell and is not a stable
-              // assertion target for media. Select an actual public listing
-              // with photos through the same API contract tested above, then
-              // exercise the user-facing detail view that must render them.
-              const listingResponse = await fetch(base + '/api/listings?page=1&pageSize=10', {
+              // Select a real published listing using the public API, then
+              // verify the exact listing-photo elements the customer sees.
+              // Do not assume all legacy and newly-uploaded photos use one
+              // storage hostname or URL prefix.
+              const listingResponse = await fetch(base + '/api/listings?page=1&pageSize=20', {
                 headers: { accept: 'application/json' },
               });
               if (!listingResponse.ok) throw new Error('Could not load public listings for browser media verification: HTTP ' + listingResponse.status);
               const listingPayload = await listingResponse.json();
               const listing = Array.isArray(listingPayload.items)
-                ? listingPayload.items.find(item => Array.isArray(item.photos) && item.photos.length > 0)
+                ? listingPayload.items.find(item => Array.isArray(item.photos) && item.photos.some(photo => typeof photo === 'string' && photo.length > 0))
                 : null;
               if (!listing) throw new Error('No public listing with photos is available for browser media verification');
 
-              await page.goto(base + '/#/listing/' + encodeURIComponent(listing.id), {
+              const detailResponse = await fetch(base + '/api/listings/' + encodeURIComponent(listing.id), {
+                headers: { accept: 'application/json' },
+              });
+              if (!detailResponse.ok) throw new Error('Could not load the selected public listing detail: HTTP ' + detailResponse.status);
+              const detailPayload = await detailResponse.json();
+              const detail = detailPayload.listing;
+              if (!detail || !Array.isArray(detail.photos) || detail.photos.length === 0) {
+                throw new Error('The selected listing detail does not contain public photos');
+              }
+
+              const navigation = await page.goto(base + '/#/listing/' + encodeURIComponent(listing.id), {
                 waitUntil: 'domcontentloaded',
                 timeout: 60000,
               });
+
+              // Wait for the client-side hash router and lazy detail bundle to
+              // finish mounting before asserting the photo elements.
               await page.waitForFunction(
-                () => [...document.images].some(img => img.src.includes('/storage/v1/object/public/')),
-                null,
-                { timeout: 20000 },
-              );
-              await page.locator('img[src*="/storage/v1/object/public/"]').evaluateAll(images => {
-                for (const img of images) img.loading = 'eager';
-              });
-              await page.waitForFunction(
-                () => {
-                  const images = [...document.images].filter(img => img.src.includes('/storage/v1/object/public/'));
-                  return images.length > 0 && images.every(img => img.complete);
-                },
+                () => Boolean(document.querySelector('[data-mudaala-view="listing"]')),
                 null,
                 { timeout: 30000 },
+              ).catch(async () => {
+                const diagnostic = await page.evaluate(() => ({
+                  href: window.location.href,
+                  hash: window.location.hash,
+                  title: document.title,
+                  readyState: document.readyState,
+                  view: document.querySelector('[data-mudaala-view]')?.getAttribute('data-mudaala-view') ?? null,
+                  rootPresent: Boolean(document.querySelector('#__next')),
+                  bodyText: (document.body.innerText || '').slice(0, 700),
+                  images: [...document.images].slice(0, 12).map(image => ({
+                    host: (() => { try { return new URL(image.currentSrc || image.src).host } catch { return '' } })(),
+                    path: (() => { try { return new URL(image.currentSrc || image.src).pathname } catch { return '' } })(),
+                    complete: image.complete,
+                    width: image.naturalWidth,
+                    alt: image.alt,
+                  })),
+                }));
+                throw new Error('Listing route did not mount: ' + JSON.stringify({
+                  navigationStatus: navigation?.status() ?? null,
+                  diagnostic,
+                  browserErrors,
+                }));
+              });
+
+              const expectedPhotoKeys = detail.photos.map(photo => {
+                const url = new URL(photo, base);
+                return { host: url.host, pathname: url.pathname };
+              });
+
+              const matchingPhotos = () => page.evaluate(keys =>
+                [...document.images]
+                  .filter(image => {
+                    if (!image.currentSrc && !image.src) return false;
+                    try {
+                      const url = new URL(image.currentSrc || image.src);
+                      return keys.some(key => key.host === url.host && key.pathname === url.pathname);
+                    } catch {
+                      return false;
+                    }
+                  })
+                  .map(image => ({
+                    host: new URL(image.currentSrc || image.src).host,
+                    pathname: new URL(image.currentSrc || image.src).pathname,
+                    complete: image.complete,
+                    naturalWidth: image.naturalWidth,
+                    naturalHeight: image.naturalHeight,
+                    alt: image.alt,
+                  })),
+                expectedPhotoKeys,
               );
 
-              const images = await page.locator('img[src*="/storage/v1/object/public/"]').evaluateAll(elements =>
-                elements.map(img => ({ complete: img.complete, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight })),
-              );
-              const broken = images.filter(img => img.naturalWidth === 0 || img.naturalHeight === 0);
-              if (failedRequests.length || broken.length) {
-                throw new Error('Browser photo rendering failed: ' + JSON.stringify({ images, failedRequests }));
+              await page.waitForFunction(
+                keys => [...document.images].some(image => {
+                  try {
+                    const url = new URL(image.currentSrc || image.src);
+                    return keys.some(key => key.host === url.host && key.pathname === url.pathname);
+                  } catch {
+                    return false;
+                  }
+                }),
+                expectedPhotoKeys,
+                { timeout: 20000 },
+              ).catch(async () => {
+                const diagnostic = await page.evaluate(() => ({
+                  hash: window.location.hash,
+                  view: document.querySelector('[data-mudaala-view]')?.getAttribute('data-mudaala-view') ?? null,
+                  title: document.title,
+                  bodyText: (document.body.innerText || '').slice(0, 500),
+                  images: [...document.images].slice(0, 20).map(image => ({
+                    host: (() => { try { return new URL(image.currentSrc || image.src).host } catch { return '' } })(),
+                    pathname: (() => { try { return new URL(image.currentSrc || image.src).pathname } catch { return '' } })(),
+                    complete: image.complete,
+                    naturalWidth: image.naturalWidth,
+                    alt: image.alt,
+                  })),
+                }));
+                throw new Error('Listing detail did not render one of its API-provided photo URLs: ' + JSON.stringify(diagnostic));
+              });
+
+              await page.evaluate(keys => {
+                for (const image of document.images) {
+                  try {
+                    const url = new URL(image.currentSrc || image.src);
+                    if (keys.some(key => key.host === url.host && key.pathname === url.pathname)) {
+                      image.loading = 'eager';
+                      image.scrollIntoView({ block: 'center' });
+                    }
+                  } catch {
+                    // An unrelated image does not participate in this assertion.
+                  }
+                }
+              }, expectedPhotoKeys);
+
+              // Image elements are lazy-loaded by default. Wait for the
+              // matching image network/decode lifecycle, not merely for the
+              // React element to exist in the DOM.
+              await page.waitForFunction(
+                keys => {
+                  const images = [...document.images].filter(image => {
+                    try {
+                      const url = new URL(image.currentSrc || image.src);
+                      return keys.some(key => key.host === url.host && key.pathname === url.pathname);
+                    } catch {
+                      return false;
+                    }
+                  });
+                  return images.length === keys.length && images.every(image => image.complete);
+                },
+                expectedPhotoKeys,
+                { timeout: 30000 },
+              ).catch(async () => {
+                const diagnostic = await matchingPhotos();
+                throw new Error('Listing photo did not complete in the browser: ' + JSON.stringify({
+                  images: diagnostic,
+                  imageResponses,
+                  browserErrors,
+                }));
+              });
+
+              const images = await matchingPhotos();
+              const broken = images.filter(image => !image.complete || image.naturalWidth === 0 || image.naturalHeight === 0);
+              if (images.length !== expectedPhotoKeys.length || failedImageRequests.length || broken.length) {
+                throw new Error('Browser photo rendering failed: ' + JSON.stringify({
+                  expectedPhotoCount: expectedPhotoKeys.length,
+                  renderedPhotoCount: images.length,
+                  images,
+                  failedImageRequests,
+                }));
               }
-              console.log(JSON.stringify({ browser: 'pass', renderedStoragePhotos: images.length, images }, null, 2));
+              console.log(JSON.stringify({
+                browser: 'pass',
+                renderedListingPhotos: images.length,
+                apiPhotoCount: detail.photos.length,
+                images,
+              }, null, 2));
             } finally {
               await browser.close();
             }

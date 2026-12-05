@@ -563,28 +563,32 @@ export function ListingsBrowse() {
       ) : isLoading ? (
         <ListingGridSkeleton />
       ) : isError ? (
-        <ErrorState
-          message={error instanceof Error ? error.message : 'Could not load listings'}
-          onRetry={() => refetch()}
-        />
+        <div data-testid="browse-error-state">
+          <ErrorState
+            message={error instanceof Error ? error.message : 'Could not load listings'}
+            onRetry={() => refetch()}
+          />
+        </div>
       ) : data && data.items.length === 0 ? (
         <>
           {showDiscoverySections ? <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} /> : null}
-          <EmptyState
-          title={activeFilterCount > 0 || filters.q ? copy.browse.emptyFilteredTitle : copy.browse.emptyTitle}
-          description={
-            activeFilterCount > 0 || filters.q ? copy.browse.emptyFilteredSub : copy.browse.emptySub
-          }
-          action={
-            activeFilterCount > 0 || filters.q ? (
-              <Button variant="outline" onClick={resetFilters}>
-                {copy.browse.clearSearchFilters}
-              </Button>
-            ) : (
-              <Button onClick={() => navigate({ name: 'publish' })}>{copy.common.postAnAd}</Button>
-            )
-          }
-        />
+          <div data-testid="browse-empty-state">
+            <EmptyState
+              title={activeFilterCount > 0 || filters.q ? copy.browse.emptyFilteredTitle : copy.browse.emptyTitle}
+              description={
+                activeFilterCount > 0 || filters.q ? copy.browse.emptyFilteredSub : copy.browse.emptySub
+              }
+              action={
+                activeFilterCount > 0 || filters.q ? (
+                  <Button variant="outline" onClick={resetFilters}>
+                    {copy.browse.clearSearchFilters}
+                  </Button>
+                ) : (
+                  <Button onClick={() => navigate({ name: 'publish' })}>{copy.common.postAnAd}</Button>
+                )
+              }
+            />
+          </div>
         </>
       ) : data ? (
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start lg:gap-4">

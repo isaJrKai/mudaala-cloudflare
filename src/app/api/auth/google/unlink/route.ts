@@ -1,5 +1,5 @@
 import { ApiError, jsonOk, route, requireUser } from '@/lib/api'
-import { getCurrentSessionToken } from '@/lib/auth'
+import { getCurrentSessionRecord } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
@@ -19,11 +19,7 @@ export async function DELETE(request: Request) {
       throw new ApiError(429, 'Too many Google unlink attempts. Please try again later')
     }
 
-    const token = await getCurrentSessionToken()
-    const session = token ? await db.session.findUnique({
-      where: { id: token },
-      select: { userId: true, authMethod: true, createdAt: true, expiresAt: true },
-    }) : null
+    const session = await getCurrentSessionRecord()
     const now = new Date()
     if (!session || session.userId !== user.id || session.authMethod !== 'PASSWORD' ||
       session.expiresAt <= now || now.getTime() - session.createdAt.getTime() > RECENT_AUTH_MS) {

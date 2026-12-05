@@ -131,9 +131,9 @@ export const resetPasswordSchema = z.object({
 
 const priceSchema = z
   .number({ message: 'Price must be a number' })
+  .int('Enter a whole amount in Ugandan shillings')
   .min(0, 'Price cannot be negative')
   .max(100_000_000, 'Price is too large')
-  .refine((v) => Number.isFinite(v) && Math.round(v * 100) === v * 100, 'Price can have at most 2 decimal places')
 
 // Photo URLs - the upload API returns /uploads/<file>; external https URLs are
 // allowed so sellers can paste a link instead of uploading. The API route
