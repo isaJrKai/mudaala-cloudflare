@@ -5,12 +5,21 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { apiFetch } from '@/lib/client'
 import { SHOWROOM_TEMPLATES, type ShowroomTemplate } from '@/lib/showroom/templates'
+import { grammarForCategory, grammarForTemplateVertical, type MerchandisingGrammarId } from '@/lib/showroom/merchandising-grammar'
 
 type Product = { id: string; title: string; category: string; price: number | null; currency: string; photos: string[] }
 type Existing = { id: string; slug: string; title: string; templateId: string; status: string; updatedAt: string; headline?: string | null; introduction?: string | null; story?: string | null; logoUrl?: string | null; primaryColor?: string | null; accentColor?: string | null; coverPhotoUrl?: string | null; photos?: string[]; sections?: Array<{ heading?: string; body?: string }>; listingIds?: string[] }
 type Upload = { url: string }
 type ApiResponse = { showrooms: Existing[] }
 type ProductResponse = { products: Product[] }
+type GrammarResponse = { bindings: { categoryKey: string; grammarId: string; source: string }[] }
+const GRAMMAR_OPTIONS: { id: MerchandisingGrammarId; name: string; description: string }[] = [
+  { id: 'editorial', name: 'Editorial', description: 'Portrait looks, size availability and collection-led browsing.' },
+  { id: 'aisle', name: 'Aisle', description: 'Compact product packs, unit prices, quick adds and a shop basket.' },
+  { id: 'specification', name: 'Specification', description: 'Technical product rows, structured attributes and quantity price tiers.' },
+  { id: 'room', name: 'Room', description: 'Landscape room scenes, dimensions and considered product discovery.' },
+]
+function categoryGrammarKey(value: string) { return value.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }
 
 const surface: Record<string, string> = {
   paper: 'bg-[#f2ece1]', chalk: 'bg-[#f7f7f3]', sand: 'bg-[#e8dece]',
@@ -93,8 +102,14 @@ export default function SellerShowroomsPage() {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
+  const [grammarBindings, setGrammarBindings] = useState<Record<string, MerchandisingGrammarId>>({})
+  const [grammarSelections, setGrammarSelections] = useState<Record<string, MerchandisingGrammarId>>({})
+  const [grammarSaving, setGrammarSaving] = useState<string | null>(null)
+  const [grammarError, setGrammarError] = useState('')
+  const [grammarSaved, setGrammarSaved] = useState<string | null>(null)
   const chosen = useMemo(() => SHOWROOM_TEMPLATES.find((item) => item.id === selected) || SHOWROOM_TEMPLATES[0], [selected])
   const visibleTemplates = useMemo(() => SHOWROOM_TEMPLATES.filter((item) => `${item.name} ${item.bestFor} ${item.vertical}`.toLowerCase().includes(search.trim().toLowerCase())), [search])
+  const productCategories = useMemo(() => [...new Set(products.map((product) => product.category?.trim()).filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b)), [products])
   const templatePreviewImages = useMemo(
     () => [...new Set([coverPhotoUrl, ...photos, ...products.flatMap((product) => product.photos)].filter((url): url is string => Boolean(url)))].slice(0, 4),
     [coverPhotoUrl, photos, products],
@@ -105,10 +120,14 @@ export default function SellerShowroomsPage() {
     Promise.all([
       apiFetch<ApiResponse>('/api/showrooms'),
       apiFetch<ProductResponse>('/api/showrooms/products'),
-    ]).then(([showroomData, productData]) => {
+      apiFetch<GrammarResponse>('/api/my/showroom-grammars').catch(() => ({ bindings: [] })),
+    ]).then(([showroomData, productData, grammarData]) => {
       if (!active) return
       setShowrooms(showroomData.showrooms)
       setProducts(productData.products)
+      const savedBindings = Object.fromEntries(grammarData.bindings.map((binding) => [binding.categoryKey, binding.grammarId.toLowerCase() as MerchandisingGrammarId]))
+      setGrammarBindings(savedBindings)
+      setGrammarSelections(savedBindings)
       const editId = new URLSearchParams(window.location.search).get('edit')
       const existing = showroomData.showrooms.find((item) => item.id === editId)
       if (existing) {
@@ -221,6 +240,24 @@ export default function SellerShowroomsPage() {
     }
   }
 
+  async function confirmCategoryGrammar(category: string) {
+    const key = categoryGrammarKey(category)
+    const grammarId = grammarSelections[key] || grammarForCategory(category) || grammarForTemplateVertical(chosen.vertical) || 'editorial'
+    setGrammarSaving(key)
+    setGrammarError('')
+    setGrammarSaved(null)
+    try {
+      await apiFetch('/api/my/showroom-grammars', { method: 'POST', body: JSON.stringify({ categoryKey: key, grammarId: grammarId.toUpperCase() }) })
+      setGrammarBindings((current) => ({ ...current, [key]: grammarId }))
+      setGrammarSelections((current) => ({ ...current, [key]: grammarId }))
+      setGrammarSaved(key)
+    } catch (err) {
+      setGrammarError(err instanceof Error ? err.message : 'Could not save this category layout. Please try again.')
+    } finally {
+      setGrammarSaving(null)
+    }
+  }
+
   function toggleProduct(id: string) {
     setListingIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id])
   }
@@ -251,6 +288,26 @@ export default function SellerShowroomsPage() {
               </div>
             )}
           </div>
+        </section>
+
+        <section className="mt-8 rounded-2xl border border-black/10 bg-white p-5 sm:p-7">
+          <p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Merchandising</p>
+          <h2 className="mt-1 text-2xl font-semibold">How each category is arranged</h2>
+          <p className="mt-2 max-w-2xl text-xs leading-5 text-neutral-500">Mudaala suggests a shopping layout from the category. Choose and confirm it for each category. A saved choice is not silently replaced by future recommendations.</p>
+          {productCategories.length ? <div className="mt-5 divide-y divide-black/10">
+            {productCategories.map((category) => {
+              const key = categoryGrammarKey(category)
+              const suggested = grammarForCategory(category) || grammarForTemplateVertical(chosen.vertical) || 'editorial'
+              const selectedGrammar = grammarSelections[key] || grammarBindings[key] || suggested
+              const isConfirmed = Boolean(grammarBindings[key])
+              return <div key={key} className="grid gap-3 py-4 sm:grid-cols-[1fr_220px_auto] sm:items-center">
+                <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{category}</p><span className="rounded-full bg-[#f1f0eb] px-2 py-1 text-[9px] uppercase tracking-[.1em] text-neutral-500">{isConfirmed ? 'Merchant confirmed' : 'Suggested'}</span></div><p className="mt-1 text-[11px] leading-5 text-neutral-500">{GRAMMAR_OPTIONS.find((option) => option.id === selectedGrammar)?.description}</p></div>
+                <label className="block"><span className="sr-only">Merchandising layout for {category}</span><select value={selectedGrammar} onChange={(event) => setGrammarSelections((current) => ({ ...current, [key]: event.target.value as MerchandisingGrammarId }))} className="min-h-11 w-full rounded-xl border border-black/15 bg-[#faf9f6] px-3 text-xs outline-none focus:border-[#47734d]">{GRAMMAR_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
+                <button type="button" disabled={grammarSaving === key || (isConfirmed && grammarBindings[key] === selectedGrammar)} onClick={() => void confirmCategoryGrammar(category)} className="min-h-11 rounded-full border border-black/20 px-4 text-xs font-semibold disabled:opacity-40">{grammarSaving === key ? 'Saving…' : grammarSaved === key ? 'Saved' : isConfirmed && grammarBindings[key] === selectedGrammar ? 'Confirmed' : 'Confirm layout'}</button>
+              </div>
+            })}
+          </div> : <p className="mt-5 rounded-xl bg-[#faf9f6] p-4 text-xs text-neutral-500">Link products with categories to receive merchandising recommendations.</p>}
+          {grammarError && <p role="alert" className="mt-3 text-xs text-red-700">{grammarError}</p>}
         </section>
 
         <section className="mt-12 grid gap-8 lg:grid-cols-[.9fr_1.1fr]">
