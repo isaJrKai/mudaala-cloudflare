@@ -21,6 +21,8 @@ Each document is kept below 10,000 characters for tools with per-document limits
 10. [Eclectic commerce models](./10-eclectic-commerce-models.md) — discovery, managed marketplaces, merchant software, B2B distribution, food hubs, conversational commerce and cooperative models.
 11. [Uganda merchant reality](./11-uganda-merchant-reality.md) — MSME surveys, women's nano-businesses, phone/MoMo access, hybrid trade, offline operations, units and legal boundaries.
 12. [Evidence quality and open questions](./12-evidence-quality-and-open-questions.md) — evidence hierarchy, competing findings, Mudaala's production snapshot limits and field research still required.
+13. [Mudaala, as Mudaala — Deepening Map](./13-mudaala-deepening-map.md) — a broad map of people, businesses, offerings, intent, discovery, connection, outcomes, trust, channels, intelligence and economics without assigning Mudaala an external category.
+14. [Deepening Work Register](./14-deepening-work-register.md) — current foundations, incomplete connections, P0/P1/P2 dependencies, open PR reconciliation and evidence needed before choosing the next slice.
 
 ## Executive position
 
