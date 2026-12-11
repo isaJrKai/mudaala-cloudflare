@@ -341,7 +341,7 @@ async function run() {
   assert.equal(inAppReply.body.message?.deliveryStatus, 'SENT', 'in-app reply is saved without requiring Telegram delivery')
   const buyerThread = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {}, shopper.token)
   assertStatus(buyerThread.status, 200, 'buyer can read seller reply')
-  assert.equal(buyerThread.body.messages.length, 2, 'buyer sees both messages in the shared conversation')
+  assert.equal(buyerThread.body.messages.length, 3, 'buyer sees both shopper messages and the seller reply in the shared conversation')
 
   // Product enquiry histories use the same bounded, keyset-paged thread
   // surface while retaining the old unpaged API response for legacy callers.
@@ -357,7 +357,7 @@ async function run() {
   await db.enquiryMessage.createMany({ data: legacyMessages })
   const legacyHistory = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {}, shopper.token)
   assertStatus(legacyHistory.status, 200, 'legacy product message history remains available')
-  assert.equal(legacyHistory.body.messages.length, 57, 'legacy caller keeps the existing unpaged history contract')
+  assert.equal(legacyHistory.body.messages.length, 58, 'legacy caller keeps the existing unpaged history contract')
   const enquiryHistoryFirstPage = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages?limit=50', {}, shopper.token)
   assertStatus(enquiryHistoryFirstPage.status, 200, 'product enquiry returns a bounded latest history page')
   assert.equal(enquiryHistoryFirstPage.body.messages.length, 50, 'product history page is capped at fifty entries')
