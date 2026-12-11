@@ -351,7 +351,8 @@ export async function failCoordinationTask(input: {
   const ownerId = validateOwnerId(input.ownerId)
   const taskId = requireNonEmpty(input.taskId, 'taskId', 128)
   const tokenHash = leaseTokenHash(requireNonEmpty(input.leaseToken, 'leaseToken', 256))
-  const candidateFailureCode = requireNonEmpty(input.failureCode, 'failureCode', 80).toUpperCase()\n  const failureCode = /^[A-Z][A-Z0-9_.-]{0,79}$/.test(candidateFailureCode) ? candidateFailureCode : 'UNKNOWN_FAILURE'
+  const candidateFailureCode = requireNonEmpty(input.failureCode, 'failureCode', 80).toUpperCase()
+  const failureCode = /^[A-Z][A-Z0-9_.-]{0,79}$/.test(candidateFailureCode) ? candidateFailureCode : 'UNKNOWN_FAILURE'
   const now = input.now ?? new Date()
 
   return withOwnerTransaction(ownerId, async (tx) => {
