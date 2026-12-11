@@ -45,8 +45,8 @@ CREATE TABLE public."CoordinationTask" (
   CONSTRAINT "CoordinationTask_submittedByUserId_fkey"
     FOREIGN KEY ("submittedByUserId") REFERENCES public."User"("id") ON DELETE CASCADE,
   CONSTRAINT "CoordinationTask_submitter_owner_check" CHECK ("submittedByUserId" = "ownerId"),
-  CONSTRAINT "CoordinationTask_owner_idempotency_key" UNIQUE ("ownerId", "idempotencyKey"),
-  CONSTRAINT "CoordinationTask_id_owner_key" UNIQUE ("id", "ownerId"),
+  CONSTRAINT "CoordinationTask_ownerId_idempotencyKey_key" UNIQUE ("ownerId", "idempotencyKey"),
+  CONSTRAINT "CoordinationTask_id_ownerId_key" UNIQUE ("id", "ownerId"),
   CONSTRAINT "CoordinationTask_status_check"
     CHECK ("status" IN ('QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'SUCCEEDED', 'FAILED', 'CANCELLED')),
   CONSTRAINT "CoordinationTask_version_check" CHECK ("version" >= 0),
@@ -63,9 +63,9 @@ CREATE TABLE public."CoordinationTask" (
     CHECK ("failureCode" IS NULL OR "failureCode" ~ '^[A-Z][A-Z0-9_.-]{0,79}$')
 );
 
-CREATE INDEX "CoordinationTask_owner_status_created_idx"
+CREATE INDEX "CoordinationTask_ownerId_status_createdAt_idx"
   ON public."CoordinationTask" ("ownerId", "status", "createdAt");
-CREATE INDEX "CoordinationTask_status_lease_expiry_idx"
+CREATE INDEX "CoordinationTask_status_leaseExpiresAt_idx"
   ON public."CoordinationTask" ("status", "leaseExpiresAt");
 
 CREATE TABLE public."CoordinationTaskAttempt" (
@@ -79,11 +79,11 @@ CREATE TABLE public."CoordinationTaskAttempt" (
   "outcome" VARCHAR(32),
   "failureCode" VARCHAR(80),
   CONSTRAINT "CoordinationTaskAttempt_pkey" PRIMARY KEY ("id"),
-  CONSTRAINT "CoordinationTaskAttempt_task_owner_fkey"
+  CONSTRAINT "CoordinationTaskAttempt_taskId_ownerId_fkey"
     FOREIGN KEY ("taskId", "ownerId")
     REFERENCES public."CoordinationTask"("id", "ownerId") ON DELETE CASCADE,
-  CONSTRAINT "CoordinationTaskAttempt_task_attempt_key" UNIQUE ("taskId", "attemptNumber"),
-  CONSTRAINT "CoordinationTaskAttempt_lease_hash_key" UNIQUE ("leaseTokenHash"),
+  CONSTRAINT "CoordinationTaskAttempt_taskId_attemptNumber_key" UNIQUE ("taskId", "attemptNumber"),
+  CONSTRAINT "CoordinationTaskAttempt_leaseTokenHash_key" UNIQUE ("leaseTokenHash"),
   CONSTRAINT "CoordinationTaskAttempt_outcome_check"
     CHECK (
       ("finishedAt" IS NULL AND "outcome" IS NULL)
@@ -96,7 +96,7 @@ CREATE TABLE public."CoordinationTaskAttempt" (
     CHECK ("failureCode" IS NULL OR "failureCode" ~ '^[A-Z][A-Z0-9_.-]{0,79}$')
 );
 
-CREATE INDEX "CoordinationTaskAttempt_owner_task_started_idx"
+CREATE INDEX "CoordinationTaskAttempt_ownerId_taskId_startedAt_idx"
   ON public."CoordinationTaskAttempt" ("ownerId", "taskId", "startedAt");
 
 CREATE TABLE public."CoordinationTaskEvent" (
@@ -104,24 +104,24 @@ CREATE TABLE public."CoordinationTaskEvent" (
   "taskId" TEXT NOT NULL,
   "ownerId" TEXT NOT NULL,
   "eventType" VARCHAR(40) NOT NULL,
-  "actorType" VARCHAR(16) NOT NULL,
+  "actorType" VARCHAR(16) NOT NULL DEFAULT 'SYSTEM',
   "fromStatus" VARCHAR(24),
   "toStatus" VARCHAR(24) NOT NULL,
   "version" INTEGER NOT NULL,
   "details" JSONB,
   "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "CoordinationTaskEvent_pkey" PRIMARY KEY ("id"),
-  CONSTRAINT "CoordinationTaskEvent_task_owner_fkey"
+  CONSTRAINT "CoordinationTaskEvent_taskId_ownerId_fkey"
     FOREIGN KEY ("taskId", "ownerId")
     REFERENCES public."CoordinationTask"("id", "ownerId") ON DELETE CASCADE,
   CONSTRAINT "CoordinationTaskEvent_actor_type_check"
     CHECK ("actorType" IN ('OWNER', 'WORKER', 'SYSTEM')),
-  CONSTRAINT "CoordinationTaskEvent_task_version_key" UNIQUE ("taskId", "version")
+  CONSTRAINT "CoordinationTaskEvent_taskId_version_key" UNIQUE ("taskId", "version")
 );
 
-CREATE INDEX "CoordinationTaskEvent_owner_created_idx"
+CREATE INDEX "CoordinationTaskEvent_ownerId_createdAt_idx"
   ON public."CoordinationTaskEvent" ("ownerId", "createdAt");
-CREATE INDEX "CoordinationTaskEvent_task_created_idx"
+CREATE INDEX "CoordinationTaskEvent_taskId_createdAt_idx"
   ON public."CoordinationTaskEvent" ("taskId", "createdAt");
 
 CREATE OR REPLACE FUNCTION public."mudaala_coordination_task_guard"()
