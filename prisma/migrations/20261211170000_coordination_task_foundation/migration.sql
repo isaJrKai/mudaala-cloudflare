@@ -107,6 +107,7 @@ CREATE TABLE public."CoordinationTaskEvent" (
   "taskId" TEXT NOT NULL,
   "ownerId" TEXT NOT NULL,
   "eventType" VARCHAR(40) NOT NULL,
+  "actorType" VARCHAR(16) NOT NULL DEFAULT 'SYSTEM',
   "fromStatus" VARCHAR(24),
   "toStatus" VARCHAR(24) NOT NULL,
   "version" INTEGER NOT NULL,
@@ -116,6 +117,7 @@ CREATE TABLE public."CoordinationTaskEvent" (
   CONSTRAINT "CoordinationTaskEvent_task_owner_fkey"
     FOREIGN KEY ("taskId", "ownerId")
     REFERENCES public."CoordinationTask"("id", "ownerId") ON DELETE CASCADE,
+  CONSTRAINT "CoordinationTaskEvent_actorType_check" CHECK ("actorType" IN ('OWNER', 'WORKER', 'SYSTEM')),
   CONSTRAINT "CoordinationTaskEvent_taskId_version_key" UNIQUE ("taskId", "version")
 );
 
