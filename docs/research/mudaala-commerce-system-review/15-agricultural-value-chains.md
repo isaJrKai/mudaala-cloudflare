@@ -10,9 +10,7 @@ Mudaala must understand the commercial life of goods and relationships around th
 
 ## Actors and roles
 
-A value chain may involve input providers; farmers, estates, livestock keepers and fishers; producer groups/cooperatives; collectors and aggregators; bulking centres; handlers/carriers; processors; wholesalers/distributors; retailers, restaurants and institutions; exporters and public buyers; and enabling institutions such as extension services, laboratories, certifiers, lenders, insurers and regulators.
-
-These are roles, not fixed entity types. One business may perform several roles. Model capabilities, membership, authority and relationships without forcing an actor into one permanent category.
+A value chain links input providers, producers, groups/cooperatives, collectors, bulking centres, handlers, processors, wholesalers, retailers, institutional buyers and enabling institutions (extension, laboratories, certifiers, lenders, insurers, regulators). These are roles, not fixed entity types; one actor may perform several. Model capabilities, membership, authority and relationships.
 
 ## The operating disciplines
 
@@ -27,10 +25,10 @@ Aggregation combines contributions into useful volume and consistency. It is an 
 Group governance must answer who can commit stock, approve prices, accept buyers, deduct costs, distribute proceeds and resolve disputes. Group participation must not imply opaque control of members' goods or money.
 
 ### Quality and post-harvest handling
-Quality depends on commodity, buyer, intended use, processing and market. Record named grade/specification, sampling method, measures (e.g. moisture or ripeness), inspector, date, accepted/conditional/rejected outcome, packaging and evidence. A grade is an assessment against a named standard or buyer requirement, not an unsupported badge. Preserve assessor, criteria and buyer acceptance separately.
+Quality depends on commodity, buyer, use and market. Record named specification, sampling method, measures, inspector, date, acceptance outcome, packaging and evidence. A grade is an assessment against a named standard, not a badge; preserve assessor, criteria and buyer acceptance.
 
 ### Storage, ownership and inventory
-Stock may be at a farm store, bulking centre, warehouse, silo, cold room, shop or vehicle. Ownership may change without location changing; location may change without ownership changing. Distinguish location/custodian, owner or entitled party, on-hand/reserved/available/damaged/quarantined/in-transit quantity, unit/conversion, lot/batch, storage conditions, receipt, transfer, issue, adjustment, loss and reconciliation.
+Stock can be at a farm store, bulking centre, warehouse, silo, cold room, shop or vehicle. Ownership and location change independently. Distinguish custodian, owner, stock state/quantity, unit, lot, conditions, receipt, transfer, issue, loss and reconciliation.
 
 A movement is not automatically a sale. A warehouse receipt is not automatically proof of title. A store transfer is not an ownership transfer.
 
@@ -42,7 +40,7 @@ Keep distinct: demand requirement; supplier offer; negotiation/revision; accepte
 A request is not an order; an offer is not acceptance; a commitment is not delivery; delivery is not acceptance; an invoice is not payment.
 
 ### Transport and fulfilment
-Transport may be arranged by buyer, seller, aggregator, broker or carrier. Record carrier, vehicle, route, dispatch, loading, quantity/condition handed over, custody, arrival, unloading, proof of delivery, shortages, damage, delay and costs. Custody, ownership and payment are separate.
+Record carrier, vehicle, route, dispatch, load/condition, custody handovers, arrival, proof of delivery, shortage, damage, delay and costs. Custody, ownership and payment remain separate.
 
 ### Finance and risk
 The cash cycle may span production, aggregation, storage, transport, sale and collection. Practices include cash, mobile money, bank transfers, advances, delayed settlement, seasonal finance, informal credit, group contributions and obligations.
@@ -67,7 +65,7 @@ Production planning; supply/demand planning; producer/group operations; aggregat
 
 ## Connected example: weekly restaurant procurement
 
-A Kampala restaurant needs 200 kg of tomatoes weekly. It records quantity, grade, location and delivery window. Mudaala finds producers, groups, aggregators and wholesalers, distinguishing estimated harvest from confirmed stock. Suppliers offer quantity, grade, date, price and conditions. The restaurant negotiates and accepts a versioned commitment. An aggregator receives and weighs contributions, grades them, and records lot membership and contributor allocation. Goods are dispatched with carrier, custody, condition and handover evidence. The restaurant records accepted and rejected quantities separately. Finance records invoice, advance, payment evidence, deductions and balance. Management sees actual purchase, transport, handling, wastage and sales outcomes. A later order reuses the relationship without treating claims as verified performance.
+A restaurant needs 200 kg of tomatoes weekly. It records grade, place and delivery window. Mudaala finds possible suppliers and distinguishes estimated harvest from confirmed stock. Suppliers offer quantities, dates, prices and terms; the parties accept a versioned commitment. An aggregator weighs and grades contributions, records lot membership and allocations, then dispatches with custody evidence. The restaurant records accepted/rejected quantities. Finance records invoice, advance, payment evidence and balance; management sees actual costs and outcome. Reorders reuse the relationship without treating claims as verified performance.
 
 This joins demand, discovery, sales, procurement, supply, aggregation, quality, inventory, logistics, finance and management.
 
@@ -87,9 +85,7 @@ AI must distinguish observed fact, user assertion, estimate, external source, ca
 
 ## Risks and field questions
 
-Risks: estimated harvest shown as stock; unit errors; double-counted lots; ownership confused with custody; opaque group deductions; seller grade presented as certification; invoice confused with payment; digital exclusion; privacy leakage; intermediary erasure; AI forecasts treated as truth.
-
-Fieldwork must establish how contributions, weights, deductions and units are recorded; who grades produce and what evidence buyers accept; when ownership transfers; how advances and partial payments work; who pays transport and rejection costs; which channels actors use; what makes groups trustworthy; and which records small operators will maintain. Validate by commodity, region, actor size, gender, formality and channel.
+Risks include false availability, unit errors, duplicate lots, ownership/custody confusion, opaque deductions, unsupported quality claims, payment ambiguity, exclusion, privacy leakage and overconfident AI. Fieldwork must validate local units, contribution records, grading, ownership transfer, advances, transport costs, channels, group governance and recordkeeping by commodity, region and actor type.
 
 ## Next research
 
