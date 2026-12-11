@@ -323,6 +323,12 @@ GRANT SELECT, INSERT, UPDATE ON TABLE public."CoordinationTask" TO mudaala_runti
 GRANT SELECT, INSERT, UPDATE ON TABLE public."CoordinationTaskAttempt" TO mudaala_runtime;
 GRANT SELECT, INSERT ON TABLE public."CoordinationTaskEvent" TO mudaala_runtime;
 
+-- Existing default privileges grant CRUD on future tables; remove mutation
+-- rights that are not needed by the lifecycle service.
+REVOKE DELETE ON TABLE public."CoordinationTask" FROM mudaala_runtime;
+REVOKE DELETE ON TABLE public."CoordinationTaskAttempt" FROM mudaala_runtime;
+REVOKE UPDATE, DELETE ON TABLE public."CoordinationTaskEvent" FROM mudaala_runtime;
+
 REVOKE ALL ON FUNCTION public."mudaala_coordination_task_guard"() FROM PUBLIC, anon, authenticated, mudaala_runtime;
 REVOKE ALL ON FUNCTION public."mudaala_coordination_attempt_guard"() FROM PUBLIC, anon, authenticated, mudaala_runtime;
 REVOKE ALL ON FUNCTION public."mudaala_coordination_event_guard"() FROM PUBLIC, anon, authenticated, mudaala_runtime;
