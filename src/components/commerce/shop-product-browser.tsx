@@ -93,7 +93,7 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
       lastTrackedSearch.current = ''
       return
     }
-    const signature = \`\${shopCode}:\${query.toLocaleLowerCase()}\`
+    const signature = `${shopCode}:${query.toLocaleLowerCase()}`
     const timeout = window.setTimeout(() => {
       if (lastTrackedSearch.current === signature) return
       lastTrackedSearch.current = signature
