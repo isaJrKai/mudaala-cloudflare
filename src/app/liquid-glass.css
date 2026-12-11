@@ -1,20 +1,19 @@
 /*
- * Mudaala Liquid Glass
- * A restrained translucent layer for navigation and floating controls.
- * The marketplace itself stays warm paper with clear, high-contrast content;
- * glass is reserved for persistent chrome so product photography and text
- * remain the focus.
+ * Mudaala Liquid Glass - colour-first material system.
+ * Glass adds depth and surface reflection; the brand palette stays fully alive.
+ * Keep large surfaces warm and nearly opaque, and reserve the clearest glass for
+ * floating controls. No filters or opacity are applied to content or children.
  */
 :root {
-  --mudaala-glass-edge: color-mix(in srgb, white 48%, var(--border));
-  --mudaala-glass-highlight: rgb(255 255 255 / 0.68);
-  --mudaala-glass-shadow: 0 10px 28px rgb(15 61 46 / 0.055);
+  --mudaala-glass-edge: color-mix(in srgb, var(--primary) 24%, var(--border));
+  --mudaala-glass-highlight: rgb(255 255 255 / 0.48);
+  --mudaala-glass-shadow: 0 14px 34px rgb(11 46 36 / 0.10);
 }
 
 .dark {
-  --mudaala-glass-edge: color-mix(in srgb, white 20%, var(--border));
-  --mudaala-glass-highlight: rgb(255 255 255 / 0.12);
-  --mudaala-glass-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+  --mudaala-glass-edge: rgb(166 216 184 / 28%);
+  --mudaala-glass-highlight: rgb(255 255 255 / 0.14);
+  --mudaala-glass-shadow: 0 14px 34px rgb(0 0 0 / 0.30);
 }
 
 .mudaala-glass-header,
@@ -24,72 +23,89 @@
 #cart-mobile-sheet,
 button[aria-controls="basket-rail-panel"],
 button[aria-controls="cart-mobile-sheet"] {
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
   border-color: var(--mudaala-glass-edge);
-  box-shadow: inset 0 1px 0 var(--mudaala-glass-highlight), var(--mudaala-glass-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--mudaala-glass-highlight),
+    var(--mudaala-glass-shadow);
 }
 
+/* Warm paper remains the dominant desktop canvas; glass must not bleach it. */
 .mudaala-glass-header {
-  background-color: color-mix(in srgb, var(--background) 88%, transparent);
+  background-color: color-mix(in srgb, var(--background) 95%, transparent);
 }
 
-.mudaala-glass-header nav button[aria-current="page"] {
-  background-color: color-mix(in srgb, var(--primary) 8%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 13%, transparent);
-}
-
+/* The merchant rail has its own warm-paper tone, not a translucent white wash. */
 .mudaala-glass-sidebar {
-  background-color: color-mix(in srgb, var(--card) 88%, transparent);
+  background-color: color-mix(in srgb, var(--sidebar) 96%, transparent);
 }
 
+/* A selected desktop destination becomes unmistakably Mudaala green. */
+.mudaala-glass-header nav button[aria-current="page"] {
+  color: var(--primary-foreground);
+  background-color: var(--primary);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--primary) 82%, white),
+    0 2px 8px rgb(11 46 36 / 0.16);
+}
+
+/* The desktop workspace selection uses the same solid, high-contrast signal. */
 .mudaala-glass-sidebar [aria-current="page"] {
   border-radius: 0.75rem;
-  background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary-foreground);
+  background-color: var(--primary);
 }
 
+/* Mobile keeps a little more translucency without losing active-state contrast. */
 .mudaala-glass-bottom-nav {
-  background-color: color-mix(in srgb, var(--card) 91%, transparent);
+  background-color: color-mix(in srgb, var(--card) 96%, transparent);
 }
 
 .mudaala-glass-bottom-nav button[aria-current="page"] {
   border-radius: 0.9rem;
-  background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 13%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 #basket-rail-panel,
 #cart-mobile-sheet {
-  background-color: color-mix(in srgb, var(--card) 91%, transparent);
+  background-color: color-mix(in srgb, var(--card) 95%, transparent);
 }
 
 button[aria-controls="basket-rail-panel"],
 button[aria-controls="cart-mobile-sheet"] {
-  background-color: color-mix(in srgb, var(--card) 90%, transparent);
+  background-color: color-mix(in srgb, var(--card) 94%, transparent);
 }
 
-/* Keep the mango action solid: the primary commercial action must stay clear. */
+/* Mango actions stay solid, saturated and readable on every glass surface. */
 .mudaala-glass-header .mudaala-money-cta,
+.mudaala-glass-sidebar .mudaala-money-cta,
 .mudaala-glass-bottom-nav .mudaala-money-cta {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: none;
+  background-color: #E9B824 !important;
+  border-color: #E9B824 !important;
+  color: #0B2E24 !important;
+  box-shadow: 0 2px 8px rgb(11 46 36 / 0.12);
 }
 
-/* A slightly quieter blur on phones protects contrast and battery life. */
+/* Smaller, slightly quieter blur on phones; colours and active states stay strong. */
 @media (max-width: 640px) {
   .mudaala-glass-header,
   .mudaala-glass-bottom-nav,
   #cart-mobile-sheet {
-    -webkit-backdrop-filter: blur(14px) saturate(135%);
-    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(13px) saturate(160%);
+    backdrop-filter: blur(13px) saturate(160%);
   }
 
   .mudaala-glass-header {
-    background-color: color-mix(in srgb, var(--background) 94%, transparent);
+    background-color: color-mix(in srgb, var(--background) 97%, transparent);
   }
 
   .mudaala-glass-bottom-nav {
-    background-color: color-mix(in srgb, var(--card) 95%, transparent);
+    background-color: color-mix(in srgb, var(--card) 97%, transparent);
   }
 }
 
@@ -103,13 +119,23 @@ button[aria-controls="cart-mobile-sheet"] {
   button[aria-controls="cart-mobile-sheet"] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .mudaala-glass-header { background-color: var(--background); }
+  .mudaala-glass-sidebar { background-color: var(--sidebar); }
+  .mudaala-glass-bottom-nav,
+  #basket-rail-panel,
+  #cart-mobile-sheet,
+  button[aria-controls="basket-rail-panel"],
+  button[aria-controls="cart-mobile-sheet"] {
     background-color: var(--card);
   }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .mudaala-glass-header,
-  .mudaala-glass-sidebar,
+  .mudaala-glass-header { background-color: var(--background); }
+  .mudaala-glass-sidebar { background-color: var(--sidebar); }
   .mudaala-glass-bottom-nav,
   #basket-rail-panel,
   #cart-mobile-sheet,

@@ -56,76 +56,75 @@
  */
 :root {
   --radius: 0.5rem;
-  --mango: #F3B51B;                        /* marigold-leaning mango identity */
-  --background: oklch(0.977 0.004 85);        /* warm off-white */
-  --foreground: oklch(0.235 0.012 95);        /* warm near-black */
-  --card: oklch(0.995 0.002 90);
-  --card-foreground: oklch(0.235 0.012 95);
-  --popover: oklch(0.995 0.002 90);
-  --popover-foreground: oklch(0.235 0.012 95);
-  --primary: #0F3D2E;                         /* Mudaala forest green */
+  /* The real Mudaala palette: forest green, mango and warm paper. */
+  --mango: #E9B824;
+  --background: #F6F1E4;
+  --foreground: #1A1A1A;
+  --card: #FFFCF5;
+  --card-foreground: #1A1A1A;
+  --popover: #FFFCF5;
+  --popover-foreground: #1A1A1A;
+  --primary: #0B2E24;
   --primary-foreground: #FFFFFF;
-  --secondary: oklch(0.952 0.006 85);         /* warm stone */
-  --secondary-foreground: oklch(0.32 0.012 95);
-  --muted: oklch(0.952 0.006 85);
-  --muted-foreground: oklch(0.51 0.014 90);
-  --accent: #FFE7A0;                           /* visible mango-yellow accent */
-  --accent-foreground: #0F3D2E;
-  /* Warm brick red - earthy, not alarm-neon. Darker than the shadcn stock
-     value, so white badge text on it clears WCAG AA properly. */
+  --secondary: #EEE7D9;
+  --secondary-foreground: #292B27;
+  --muted: #EEE7D9;
+  --muted-foreground: #55574F;
+  --accent: #F4D36D;
+  --accent-foreground: #0B2E24;
+  /* Keep destructive states earthy but unmistakable. */
   --destructive: oklch(0.55 0.17 26);
-  --border: oklch(0.906 0.008 85);
-  --input: oklch(0.885 0.008 85);
+  --border: #D8D0C1;
+  --input: #CEC5B5;
   --ring: #39765D;
-  --chart-1: #0F3D2E;
-  --chart-2: #F3B51B;
-  --chart-3: oklch(0.55 0.10 140);
-  --chart-4: oklch(0.75 0.08 95);
-  --chart-5: oklch(0.50 0.10 25);
-  --sidebar: oklch(0.985 0.003 90);
-  --sidebar-foreground: oklch(0.235 0.012 95);
-  --sidebar-primary: #0F3D2E;
+  --chart-1: #0B2E24;
+  --chart-2: #E9B824;
+  --chart-3: #2F8A5F;
+  --chart-4: #D97724;
+  --chart-5: #B94B3E;
+  --sidebar: #F1EADB;
+  --sidebar-foreground: #1A1A1A;
+  --sidebar-primary: #0B2E24;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #FFF0B8;
-  --sidebar-accent-foreground: #0F3D2E;
-  --sidebar-border: oklch(0.906 0.008 85);
-  --sidebar-ring: oklch(0.48 0.075 155);
+  --sidebar-accent: #F4D36D;
+  --sidebar-accent-foreground: #0B2E24;
+  --sidebar-border: #D8D0C1;
+  --sidebar-ring: #39765D;
 }
 
 .dark {
-  --background: oklch(0.185 0.01 100);
-  --foreground: oklch(0.96 0.004 90);
-  --card: oklch(0.225 0.01 100);
-  --card-foreground: oklch(0.96 0.004 90);
-  --popover: oklch(0.225 0.01 100);
-  --popover-foreground: oklch(0.96 0.004 90);
-  --primary: #86B99C;                         /* accessible green on dark surfaces */
+  --background: #111C18;
+  --foreground: #F7F3E9;
+  --card: #1A2822;
+  --card-foreground: #F7F3E9;
+  --popover: #1A2822;
+  --popover-foreground: #F7F3E9;
+  --primary: #A6D8B8;
   --primary-foreground: #102D22;
-  --secondary: oklch(0.27 0.01 100);
-  --secondary-foreground: oklch(0.96 0.004 90);
-  --muted: oklch(0.27 0.01 100);
-  --muted-foreground: oklch(0.68 0.01 90);
-  --accent: #5B4A1B;                          /* dark golden accent surface */
-  --accent-foreground: #FFF2C7;
-  /* Darkened just enough that white badge text on it clears WCAG AA
-     (4.63:1) - the stock-shadcn-style value sat at 3.62 and failed. */
+  --secondary: #25352D;
+  --secondary-foreground: #F7F3E9;
+  --muted: #25352D;
+  --muted-foreground: #C0C9C0;
+  --accent: #6B5318;
+  --accent-foreground: #FFF4CC;
   --destructive: oklch(0.58 0.16 26);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: #86B99C;
-  --chart-1: #86B99C;
+  --border: rgb(255 255 255 / 14%);
+  --input: rgb(255 255 255 / 18%);
+  --ring: #A6D8B8;
+  --mango: #F6C94C;
+  --chart-1: #A6D8B8;
   --chart-2: #F6C94C;
-  --chart-3: oklch(0.60 0.10 140);
-  --chart-4: oklch(0.78 0.08 95);
-  --chart-5: oklch(0.62 0.12 25);
-  --sidebar: oklch(0.225 0.01 100);
-  --sidebar-foreground: oklch(0.96 0.004 90);
-  --sidebar-primary: #86B99C;
+  --chart-3: #54B882;
+  --chart-4: #F19A45;
+  --chart-5: #E27464;
+  --sidebar: #1A2822;
+  --sidebar-foreground: #F7F3E9;
+  --sidebar-primary: #A6D8B8;
   --sidebar-primary-foreground: #102D22;
-  --sidebar-accent: oklch(0.27 0.01 100);
-  --sidebar-accent-foreground: oklch(0.96 0.004 90);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: oklch(0.60 0.09 155);
+  --sidebar-accent: #6B5318;
+  --sidebar-accent-foreground: #FFF4CC;
+  --sidebar-border: rgb(255 255 255 / 14%);
+  --sidebar-ring: #A6D8B8;
 }
 
 @layer base {
@@ -392,10 +391,10 @@ button[aria-disabled="true"] {
  * responsive; the official Mudaala market-stall mark remains consistent across surfaces.
  */
 :root {
-  --mango-strong: #E9BD55;
-  --mango-soft: #F8EBC6;
-  --mango-pale: #FBF6E8;
-  --mango-ink: #664B00;
+  --mango-strong: #E9B824;
+  --mango-soft: #F8E7A6;
+  --mango-pale: #FCF3D7;
+  --mango-ink: #4F3A00;
 }
 .mudaala-page {
   --orbit-size: clamp(15rem, 29vw, 27rem);
@@ -529,30 +528,30 @@ svg.mango-stroke { stroke: currentColor; }
 
 /* Economic-action color: reserve marigold for actions that create a listing or move a seller toward value. */
 .mudaala-money-cta {
-  background-color: #F3B51B !important;
-  border-color: #F3B51B !important;
-  color: #0F3D2E !important;
+  background-color: #E9B824 !important;
+  border-color: #E9B824 !important;
+  color: #0B2E24 !important;
   font-weight: 700;
 }
 .mudaala-money-cta:hover:not(:disabled) {
-  background-color: #E6A90B !important;
-  border-color: #E6A90B !important;
+  background-color: #D8A713 !important;
+  border-color: #D8A713 !important;
 }
 .mudaala-money-cta:focus-visible {
-  outline: 2px solid #0F3D2E;
+  outline: 2px solid #0B2E24;
   outline-offset: 3px;
 }
 .mudaala-money-cta:disabled { opacity: .58; }
 
 /* Keep WhatsApp recognizable by its icon and label, while the button belongs to Mudaala. */
 .whatsapp-brand {
-  background-color: #0F3D2E !important;
-  border-color: #0F3D2E !important;
+  background-color: #0B2E24 !important;
+  border-color: #0B2E24 !important;
   color: #FFFFFF !important;
 }
 .whatsapp-brand:hover:not(:disabled) {
-  background-color: #18543F !important;
-  border-color: #18543F !important;
+  background-color: #174A39 !important;
+  border-color: #174A39 !important;
 }
 .whatsapp-brand svg { color: currentColor; }
 
