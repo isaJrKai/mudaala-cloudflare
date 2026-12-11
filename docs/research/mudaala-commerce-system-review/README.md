@@ -2,34 +2,35 @@
 
 **Review date:** 11 December 2026  
 **Repository:** [isaJrKai/mudaala-cloudflare](https://github.com/isaJrKai/mudaala-cloudflare)  
-**Reviewed main commit:** `5e16b9636cc1164196b548a1ec57c91a2da62831`  
-**Purpose:** Give Shopify AI and other reviewers a concise, source-linked view of Mudaala as a commerce system, not a screen-by-screen app review.
+**Reviewed application-code commit:** \`7821c0fbfcd62703e0150b5f7787ae947796972f\`  
+**Purpose:** A source-linked view of Mudaala as a commerce system, not a screen-by-screen app review.
 
 ## How to read this pack
 
-Each document is deliberately kept below 10,000 characters so it can be read independently by tools with per-document limits.
+Each document is kept below 10,000 characters for tools with per-document limits.
 
-1. [System inventory](./01-system-inventory.md) — the subsystems, their responsibilities and current implementation boundaries.
-2. [End-to-end workflows](./02-end-to-end-workflows.md) — how catalogue, discovery, buyer relationships, sales, inventory and wholesale connect.
-3. [Depth findings](./03-depth-findings.md) — the most important structural gaps and why they matter.
-4. [Recommended depth agenda](./04-depth-agenda.md) — a restrained order of operations, not a request to build every capability.
-5. [Shopify research brief](./05-shopify-research-brief.md) — questions for comparing underlying commerce systems rather than copying features.
+1. [System inventory](./01-system-inventory.md) — subsystems, responsibilities and implementation boundaries.
+2. [End-to-end workflows](./02-end-to-end-workflows.md) — catalogue, discovery, buyer relationships, sales, inventory and wholesale.
+3. [Depth findings](./03-depth-findings.md) — structural gaps and why they matter.
+4. [Recommended depth agenda](./04-depth-agenda.md) — restrained order of operations.
+5. [Shopify research brief](./05-shopify-research-brief.md) — compare system principles, not features.
+6. [Production depth findings](./06-production-depth-findings.md) — read-only production data snapshot and current system-state evidence.
+7. [Connected workflow depth](./07-connected-workflow-depth.md) — ranked workflow gaps, decisions and acceptance evidence.
+8. [Open-source patterns and roadmap](./08-open-source-patterns-and-roadmap.md) — Medusa, Saleor, ERPNext, Open Food Network and Global South research.
 
 ## Executive position
 
-Mudaala already has meaningful commerce infrastructure: merchant identity, catalogue, discovery and search, saved buyer relationships, enquiries and conversations, seller-recorded sales, stock movements, buyer confirmation, supplier programmes, affiliate attribution, notifications, analytics, trust controls and external-channel integrations.
+Mudaala already has meaningful commerce infrastructure: merchant identity, catalogue, discovery/search, saved buyer relationships, enquiries/conversations, seller-recorded sales, stock movements, buyer confirmation, supplier programmes, affiliate attribution, notifications, analytics, trust controls and external-channel integrations.
 
-The main opportunity is **continuity between these systems**. Product facts can exist in multiple records; buyer signals are not yet fully connected to individual discovery; wholesale relationships do not yet form a complete trade lifecycle; and some intelligence, media and operational foundations remain proposed, dormant or gated.
+The opportunity is **continuity between these systems**. Product facts can exist in multiple records; buyer signals are not fully connected to individual discovery; wholesale relationships do not yet demonstrate a complete trade lifecycle; and notifications can accumulate without being useful.
 
-The recommended direction is to deepen the shared business and product foundations before expanding the number of features.
+The recommended direction is to deepen shared business/product foundations and prove real workflows before expanding the number of features.
 
 ## Evidence and limitations
 
-This is a read-only repository and architecture review. It inspected the current `main` tree, Prisma schema, selected API routes and domain services, migrations, tests, deployment workflow and architecture documents.
+The initial review was repository-only. The later production-depth investigation also inspected the Mudaala Supabase catalog and aggregate counts, verified the deployed Cloudflare Hyperdrive target matched that project, and reviewed selected current-main code paths. It did not read individual customer records, run real merchant/buyer browser journeys, test push display/open on a physical device, perform penetration testing or complete a backup/restore drill.
 
-It did **not** inspect production database rows or the live PostgreSQL catalogue, run real merchant browser journeys, verify every Worker secret/provider, perform a penetration test, or complete a production backup/restore drill. Statements about implementation are code-level findings, not blanket production acceptance.
-
-Treat documentation marked proposed, dormant, planned or gated as such. A schema model or API route alone does not prove a customer-facing workflow is operational.
+A schema model or API route alone does not prove that a customer-facing workflow is operational. Treat documented proposals, dormant capabilities and gated features as such.
 
 ## System rule
 
