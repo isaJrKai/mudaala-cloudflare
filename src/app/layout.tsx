@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces } from "next/font/google";
 import "./globals.css";
+import "./liquid-glass.css";
 import { Toaster } from "@/components/ui/toaster";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { siteUrl } from "@/lib/site";
