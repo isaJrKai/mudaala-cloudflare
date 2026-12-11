@@ -77,11 +77,11 @@ This is relevant to farm produce, food suppliers, group collection and market-da
 
 ### F. Conversational commerce sits beside discovery, not in place of all commerce
 
-A 2025 study of 309 WhatsApp users in Sub-Saharan Africa reported associations between promotional exposure, perceived credibility and purchase intention. It measured survey responses and intention, not verified Uganda sales. A 2026 exploratory study interviewed 40 Kampala microentrepreneurs and found WhatsApp, Facebook and TikTok used for customer communication, marketing, referrals, information and opportunity discovery.
+A 2026 exploratory study interviewed 40 Kampala microentrepreneurs and found WhatsApp, Facebook and TikTok used for customer communication, marketing, referrals, information and opportunity discovery. The qualitative sample is not a prevalence estimate and does not prove that social-media activity becomes completed sales.
 
-Sources: [SSA WhatsApp social-commerce study](https://doi.org/10.XXXX/placeholder) **[bibliographic details require verification before citation]**; [Ugandan microentrepreneur bricolage study](https://doi.org/10.1080/23311975.2026.2735129).
+Source: [Ugandan microentrepreneur bricolage study](https://doi.org/10.1080/23311975.2026.2735129).
 
-This supports treating chat/social channels as existing customer relationships and acquisition routes. It does not establish that moving all conversations into a platform improves sales or that an AI chatbot is a necessary layer.
+This supports treating chat/social channels as existing customer relationships and acquisition routes. It does not establish that moving all conversations into a platform improves sales or that an AI chatbot is necessary.
 
 ### G. Cooperative and federated models offer another governance option
 
