@@ -1644,6 +1644,7 @@ model CoordinationTaskEvent {
   ownerId    String
   task       CoordinationTask @relation(fields: [taskId, ownerId], references: [id, ownerId], onDelete: Cascade)
   eventType  String   @db.VarChar(40)
+  actorType  String   @default("SYSTEM") @db.VarChar(16)
   fromStatus String?  @db.VarChar(24)
   toStatus   String   @db.VarChar(24)
   version    Int
