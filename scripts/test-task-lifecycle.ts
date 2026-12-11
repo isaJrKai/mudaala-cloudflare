@@ -547,11 +547,18 @@ async function main(): Promise<void> {
       payload: { action: 'claim_after_expiry' },
       maxAttempts: 1,
     })
+    // Use the task's creation-time availability as a controlled clock, then
+    // let the lease approach expiry. The 3-second row-lock delay crosses the
+    // expiry inside the database trigger but stays under the transaction timeout.
+    await new Promise((resolve) => setTimeout(resolve, 7_500))
+    const claimClock = writeClockClaimTask.task.availableAt
+    assert.ok(claimClock.getTime() + 10_000 - Date.now() > 2_000, 'test starts the claim with a live lease window')
     await assert.rejects(withSlowTaskWrite(() => claimNextTask({
       workerRef: 'ci-write-clock-claim',
       taskTypes: ['test_write_clock_claim'],
       leaseMs: 10_000,
-    }), 11), /live lease/i)
+      now: claimClock,
+    }), 3), /live lease/i)
     const unclaimedAfterDelay = await getTask(ownerA, writeClockClaimTask.task.id)
     assert.equal(unclaimedAfterDelay?.status, 'queued')
     assert.equal(unclaimedAfterDelay?.attemptCount, 0)
