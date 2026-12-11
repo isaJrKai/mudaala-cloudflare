@@ -245,6 +245,7 @@ async function run() {
   assert.equal(ownerFirstTag?.sales30d, 1, 'seller sees one completed recorded sale, excluding voided sales')
   assert.equal('shopperId' in (ownerFirstTag ?? {}), false, 'tag analytics never exposes buyer account identity')
   assert.equal('buyerKey' in (ownerFirstTag ?? {}), false, 'tag analytics never exposes buyer identity hashes')
+  assert.equal(ownerTags.body.tags.some((tag: { id: string }) => tag.id === wrongOwnerTag.id), false, 'seller cannot see another shop physical tag')
 
   const sellerAlert = await db.notification.findFirst({
     where: { userId: merchant.id, type: 'NEW_ENQUIRY', listingId: inAppListing.id },
