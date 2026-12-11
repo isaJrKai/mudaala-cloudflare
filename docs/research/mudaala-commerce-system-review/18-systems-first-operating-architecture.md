@@ -67,8 +67,8 @@ Use current authenticated owner/User scope; do not invent tenant authority befor
 | State | Allowed next state | Guard |
 |---|---|---|
 | queued | running, cancelled | Atomic worker claim; pre-start cancellation |
-| running | succeeded, queued, failed, cancel_requested | Current lease holder only |
-| cancel_requested | cancelled, succeeded, failed | Transactional race resolution |
+| running | succeeded, queued, failed, cancel_requested | Worker outcomes require the current live lease token; the owner may request cancellation with an owner-scoped state/version compare-and-set; a recovery actor may requeue or fail only after atomically verifying lease expiry and fencing the old token. |
+| cancel_requested | cancelled | The owner request wins the state transition; the current worker may acknowledge cancellation with its live token, or recovery marks it cancelled after lease expiry. |
 | succeeded / failed / cancelled | — | Terminal; no stale worker can revive |
 
 A retryable failure returns to queued only through a recorded transition and while attempts remain. Exhaustion becomes failed/dead-letter work, never silent disappearance.
@@ -79,7 +79,7 @@ A retryable failure returns to queued only through a recorded transition and whi
 - **Immutable submitter:** set at creation; lifecycle saves cannot replace it.
 - **Compare-and-set:** updates predicate on task ID, owner, expected state/version and current lease token for worker outcomes. Stale writes affect zero rows.
 - **Idempotency:** unique owner-scoped key plus payload hash. Identical replay returns the same task; key reuse with different input conflicts.
-- **Lease fencing:** claim/renew/ack requires current unguessable token and valid expiry. Expired workers cannot finish or save results.
+- **Lease fencing:** a successful claim from `queued` atomically creates the first unguessable token and expiry. Renewals and worker acknowledgements require the current token and a live expiry. After expiry, a recovery actor uses a state/version/expired-lease compare-and-set, clears or rotates the token, and requeues or fails the task; this fences the old worker.
 - **Fresh authority:** before domain writes, re-check actor, permission, relationship, target, state and approved fields.
 - **Append-only evidence:** record actor/source, prior/new state, time, reason/classification and correlation ID. Runtime roles cannot rewrite/delete audit history.
 - **Domain ownership:** commercial writes pass through owning Mudaala services; no parallel sales, stock, supplier, customer or finance ledger.
@@ -88,7 +88,7 @@ A retryable failure returns to queued only through a recorded transition and whi
 
 Classify errors as transient, permanent, denied, conflict, cancelled or unknown. Retry only transient errors, with bounded attempts/backoff and jitter. Never blindly retry non-idempotent writes; unknown failures fail closed.
 
-Commit state transition and audit/outbox event atomically. Delivery is at-least-once; consumers deduplicate by stable event ID. Claims are leased/recoverable after expiry. Cancellation/completion use one transactional compare-and-set/locking boundary; one commit determines outcome. Results are immutable or versioned; stale-lease results are rejected. No notifications or supplier messages in the first foundation.
+Commit state transition and audit/outbox event atomically. Delivery is at-least-once; consumers deduplicate by stable event ID. Claims atomically create a lease. An owner may request cancellation while a worker holds a live lease; the request uses an owner-scoped state/version compare-and-set and does not authorise the worker to write a result. Cancellation/completion use one transactional compare-and-set boundary: whichever valid transition commits first determines the outcome. A task in `cancel_requested` can only become `cancelled`. Expired leases are recovered by an actor that verifies expiry and fences the previous token before retry or terminal failure. Results are immutable or versioned; stale-lease results are rejected. No notifications or supplier messages in the first foundation.
 
 ## 7. Acceptance evidence before runtime connection
 
