@@ -18,6 +18,12 @@ type ConversationSalesAggregate = {
   converted_conversations: number
 }
 
+type RepeatBuyerAggregate = {
+  identified_contacts: number
+  repeat_contacts: number
+  repeat_sales: number
+}
+
 export async function GET(request: Request) {
   return route(async () => {
     const user = await requireSeller()
@@ -59,7 +65,7 @@ export async function GET(request: Request) {
       _sum: { viewCount: true },
       _count: { id: true },
     })
-    const [productCount, trackedProducts, engagement, topListingRows, shopEngagement, shopSearchTermRows, conversationSalesRows] = await Promise.all([
+    const [productCount, trackedProducts, engagement, topListingRows, shopEngagement, shopSearchTermRows, conversationSalesRows, repeatBuyerRows] = await Promise.all([
       db.businessProduct.count({ where: { userId: user.id, archived: false } }),
       db.businessProduct.count({ where: { userId: user.id, archived: false, trackInventory: true } }),
       db.listingDailyAnalytics.aggregate({
@@ -101,6 +107,25 @@ export async function GET(request: Request) {
         WHERE e."merchantId" = ${user.id}
           AND e."createdAt" >= ${since}
       `,
+      // The key is an HMAC of a verified shopper account or Telegram identity.
+      // Aggregate it only; never return or log the pseudonymous key itself.
+      db.$queryRaw<RepeatBuyerAggregate[]>`
+        WITH buyer_sales AS (
+          SELECT "buyerKey", COUNT(*)::int AS sale_count
+          FROM "Sale"
+          WHERE "userId" = ${user.id}
+            AND "status" = 'COMPLETED'
+            AND "soldAt" >= ${since}
+            AND "buyerConfirmedAt" IS NOT NULL
+            AND "buyerKey" IS NOT NULL
+          GROUP BY "buyerKey"
+        )
+        SELECT
+          COUNT(*)::int AS identified_contacts,
+          COUNT(*) FILTER (WHERE sale_count >= 2)::int AS repeat_contacts,
+          COALESCE(SUM(sale_count) FILTER (WHERE sale_count >= 2), 0)::int AS repeat_sales
+        FROM buyer_sales
+      `,
     ])
     const topListingIds = topListingRows.map((row) => row.listingId).filter((id): id is string => Boolean(id))
     const topListingNames = topListingIds.length
@@ -119,6 +144,14 @@ export async function GET(request: Request) {
     }
     const productConversations = conversationSalesAggregate.product_conversations
     const convertedConversations = conversationSalesAggregate.converted_conversations
+    const repeatBuyerAggregate = repeatBuyerRows[0] ?? {
+      identified_contacts: 0,
+      repeat_contacts: 0,
+      repeat_sales: 0,
+    }
+    const identifiedBuyerContacts = repeatBuyerAggregate.identified_contacts
+    const repeatBuyerContacts = repeatBuyerAggregate.repeat_contacts
+    const repeatBuyerSales = repeatBuyerAggregate.repeat_sales
     const topListings = topListingRows.flatMap((row) => {
       if (!row.listingId) return []
       const title = titleById.get(row.listingId)
@@ -174,6 +207,14 @@ export async function GET(request: Request) {
         conversionRate: productConversations === 0
           ? null
           : Math.round((convertedConversations / productConversations) * 100),
+      },
+      repeatBuyers: {
+        identifiedContacts: identifiedBuyerContacts,
+        repeatContacts: repeatBuyerContacts,
+        repeatSales: repeatBuyerSales,
+        repeatContactRate: identifiedBuyerContacts === 0
+          ? null
+          : Math.round((repeatBuyerContacts / identifiedBuyerContacts) * 100),
       },
       shopSearch: {
         // Suppress one-off words; sellers see repeated demand, not a buyer's isolated intent.
