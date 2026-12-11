@@ -189,7 +189,7 @@ export async function createCoordinationTask(input: CreateCoordinationTaskInput)
 
   const payload = canonicalJsonObject(input.payload ?? {})
   const payloadString = serializedJson(payload)
-  const payloadHash = sha256(taskType + '\n' + contractVersion + '\n' + payloadString)
+  const payloadHash = sha256(taskType + '\n' + contractVersion + '\n' + maxAttempts + '\n' + payloadString)
   const existing = await findTaskByIdempotencyKey(ownerId, idempotencyKey)
   if (existing) return assertSameIdempotentRequest(existing, taskType, contractVersion, payloadHash)
 
