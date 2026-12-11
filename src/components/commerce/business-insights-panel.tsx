@@ -152,7 +152,7 @@ export function BusinessInsightsPanel() {
               ) : (
                 <p className="mt-4 rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">As buyers search this shop, repeated words will appear here. Search words seen only once are hidden.</p>
               )}
-              <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Mudaala stores word-level totals only, not full search phrases, buyer identities or contact details. A no-match count means the shop's current product filter returned zero products for that search.</p>
+              <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Mudaala stores word-level totals only, not full search phrases, buyer identities or contact details. A no-match count means no currently published product in this shop matched the entered search text.</p>
             </section>
 
             <section className="grid gap-4 lg:grid-cols-2">
