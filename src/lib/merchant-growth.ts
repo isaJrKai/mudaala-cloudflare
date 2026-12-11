@@ -27,11 +27,12 @@ export type MerchantGrowthSnapshot = {
   latestPhotoListingId: string | null
   latestPhotoListingTitle: string | null
   productPhotosShareInitiatedAt: Date | null
+  unmetSearchTerms?: Array<{ term: string; searches: number; zeroResultSearches: number }>
 }
 
 export type GrowthRecommendation = {
   key: string
-  type: 'GROWTH_ADD_FIRST_PRODUCT' | 'GROWTH_ADD_PRODUCT_PHOTOS' | 'GROWTH_COMPLETE_PROFILE' | 'GROWTH_CREATE_POSTER' | 'GROWTH_SHARE_POSTER' | 'GROWTH_ADD_PRODUCT' | 'GROWTH_SHARE_PRODUCT_PHOTOS' | 'GROWTH_ADD_SUPPLIER_PRODUCT' | 'GROWTH_SETUP_SUPPLIER_PROGRAMME'
+  type: 'GROWTH_ADD_FIRST_PRODUCT' | 'GROWTH_ADD_PRODUCT_PHOTOS' | 'GROWTH_COMPLETE_PROFILE' | 'GROWTH_CREATE_POSTER' | 'GROWTH_SHARE_POSTER' | 'GROWTH_ADD_PRODUCT' | 'GROWTH_SHARE_PRODUCT_PHOTOS' | 'GROWTH_ADD_SUPPLIER_PRODUCT' | 'GROWTH_SETUP_SUPPLIER_PROGRAMME' | 'GROWTH_MEET_SEARCH_DEMAND'
   title: string
   body: string
   actionLabel: string
@@ -98,6 +99,28 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
         actionUrl: `/#/edit/${encodeURIComponent(withoutPhotos.id)}`,
         priority: 'HIGH',
         reason: 'ACTIVE_PRODUCT_WITHOUT_PHOTO',
+      })
+    }
+  }
+
+  // Turn repeated zero-result shop searches into a concrete, evidence-backed action.
+  // Empty catalogues and products without photos still take precedence above.
+  if (snapshot.retailStorefrontEnabled !== false) {
+    const unmetDemand = (snapshot.unmetSearchTerms ?? []).find((item) => {
+      const term = item.term.trim().toLocaleLowerCase()
+      if (!term || item.searches < 2 || item.zeroResultSearches < 2) return false
+      return !snapshot.activeProducts.some((product) => product.title.toLocaleLowerCase().includes(term))
+    })
+    if (unmetDemand) {
+      recommendations.push({
+        key: `meet-search-demand:${unmetDemand.term}`,
+        type: 'GROWTH_MEET_SEARCH_DEMAND',
+        title: `Buyers are looking for ${unmetDemand.term}`,
+        body: `${unmetDemand.searches} shop searches included "${unmetDemand.term}", and ${unmetDemand.zeroResultSearches} returned no matching products. Add it if you stock it.`,
+        actionLabel: 'Add matching product',
+        actionUrl: '/#/publish',
+        priority: 'HIGH',
+        reason: 'REPEATED_ZERO_RESULT_SHOP_SEARCH',
       })
     }
   }

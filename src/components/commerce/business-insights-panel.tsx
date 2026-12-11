@@ -44,6 +44,9 @@ type BusinessAnalytics = {
     shareClicks: number
     contactClicks: number
   }
+  shopSearch: {
+    terms: Array<{ term: string; searches: number; zeroResultSearches: number }>
+  }
   activeBusinessProducts: number
   inventoryTrackedProducts: number
 }
@@ -124,6 +127,32 @@ export function BusinessInsightsPanel() {
               <InsightMetric label="Contact taps" value={data.engagement.contactClicks} note="Call and WhatsApp taps" icon={<MessageCircle className="size-4" aria-hidden />} />
               <InsightMetric label="Shop views" value={data.shopEngagement.views} note="Recorded public shop-page views" icon={<TrendingUp className="size-4" aria-hidden />} />
               <InsightMetric label="Shares" value={data.engagement.shareClicks} note="Share or copy-link taps" icon={<Share2 className="size-4" aria-hidden />} />
+            </section>
+
+            <section className="rounded-lg border p-4" aria-label="What buyers search for in this shop">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold">What buyers search for</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Repeated words entered in this shop's product search over the selected period.</p>
+                </div>
+                <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium">Shop demand</span>
+              </div>
+              {data.shopSearch.terms.length ? (
+                <ul className="mt-4 divide-y">
+                  {data.shopSearch.terms.slice(0, 12).map((item) => (
+                    <li key={item.term} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                      <span className="font-medium capitalize">{item.term}</span>
+                      <span className="flex items-center gap-3 text-xs text-muted-foreground">
+                        <span>{number(item.searches)} searches</span>
+                        {item.zeroResultSearches > 0 ? <span className="font-semibold text-amber-700 dark:text-amber-300">{number(item.zeroResultSearches)} no matches</span> : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-4 rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">As buyers search this shop, repeated words will appear here. Search words seen only once are hidden.</p>
+              )}
+              <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Mudaala stores word-level totals only, not full search phrases, buyer identities or contact details. A no-match count means the shop's current product filter returned zero products for that search.</p>
             </section>
 
             <section className="grid gap-4 lg:grid-cols-2">

@@ -2,6 +2,7 @@ import { jsonOk, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { recommendNextMerchantAction } from '@/lib/merchant-growth'
 import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
+import { ugandaCalendarDayOffset } from '@/lib/listing-analytics'
 
 function photoCount(raw: string): number {
   try {
@@ -20,7 +21,7 @@ export async function GET() {
   return route(async () => {
     const user = await requireSeller('Sign in to see your shop recommendations')
     const now = new Date()
-    const [profile, listings, supplierCatalogueCount, programme, posterGenerated, posterShared, posterShareInitiated, latestPhotoAdded] = await Promise.all([
+    const [profile, listings, supplierCatalogueCount, programme, posterGenerated, posterShared, posterShareInitiated, latestPhotoAdded, searchDemandRows] = await Promise.all([
       db.businessProfile.findUnique({
         where: { userId: user.id },
         select: {
@@ -40,6 +41,13 @@ export async function GET() {
       db.merchantGrowthEvent.findFirst({ where: { userId: user.id, eventType: 'POSTER_SHARED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true } }),
       db.merchantGrowthEvent.findFirst({ where: { userId: user.id, eventType: 'POSTER_SHARE_INITIATED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true } }),
       db.merchantGrowthEvent.findFirst({ where: { userId: user.id, eventType: 'PRODUCT_PHOTO_ADDED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { entityId: true, createdAt: true } }),
+      db.shopSearchTermDaily.groupBy({
+        by: ['term'],
+        where: { ownerId: user.id, day: { gte: ugandaCalendarDayOffset(29) } },
+        _sum: { searches: true, zeroResultSearches: true },
+        orderBy: [{ _sum: { zeroResultSearches: 'desc' } }, { _sum: { searches: 'desc' } }, { term: 'asc' }],
+        take: 40,
+      }),
     ])
     const photoShareEvent = latestPhotoAdded?.entityId
       ? await db.merchantGrowthEvent.findFirst({
@@ -64,6 +72,13 @@ export async function GET() {
       latestPhotoListingId: latestPhotoAdded?.entityId ?? null,
       latestPhotoListingTitle: (() => { const item = listings.find((listing) => listing.id === latestPhotoAdded?.entityId); return item && photoCount(item.photos) > 0 ? item.title : null })(),
       productPhotosShareInitiatedAt: photoShareEvent?.createdAt ?? null,
+      unmetSearchTerms: searchDemandRows
+        .filter((row) => (row._sum.searches ?? 0) >= 2 && (row._sum.zeroResultSearches ?? 0) >= 2)
+        .map((row) => ({
+          term: row.term,
+          searches: row._sum.searches ?? 0,
+          zeroResultSearches: row._sum.zeroResultSearches ?? 0,
+        })),
     })
 
     return jsonOk({ shopExists: Boolean(profile), recommendation })

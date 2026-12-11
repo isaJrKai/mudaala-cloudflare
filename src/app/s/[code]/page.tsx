@@ -267,7 +267,7 @@ export default async function ShopPage({ params, searchParams }: PageProps) {
             <h2 className="text-sm font-semibold">Products ({listings.length})</h2>
             <span className="text-xs text-muted-foreground">{groupedListings.length} product types</span>
           </div>
-          <ShopProductBrowser products={listings.map((ad): ShopBrowserProduct => {
+          <ShopProductBrowser shopCode={shop.shopCode} products={listings.map((ad): ShopBrowserProduct => {
             const node = ad.taxonomyId ? findTaxonomyNode(ad.taxonomyId) : undefined
             const photo = photosOf(ad.photos).find((p) => !p.includes('/uploads/seed/'))
             return {

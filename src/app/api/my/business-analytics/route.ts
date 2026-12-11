@@ -54,7 +54,7 @@ export async function GET(request: Request) {
       _sum: { viewCount: true },
       _count: { id: true },
     })
-    const [productCount, trackedProducts, engagement, topListingRows, shopEngagement] = await Promise.all([
+    const [productCount, trackedProducts, engagement, topListingRows, shopEngagement, shopSearchTermRows] = await Promise.all([
       db.businessProduct.count({ where: { userId: user.id, archived: false } }),
       db.businessProduct.count({ where: { userId: user.id, archived: false, trackInventory: true } }),
       db.listingDailyAnalytics.aggregate({
@@ -71,6 +71,13 @@ export async function GET(request: Request) {
       db.shopDailyAnalytics.aggregate({
         where: { ownerId: user.id, day: { gte: sinceDay } },
         _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
+      }),
+      db.shopSearchTermDaily.groupBy({
+        by: ['term'],
+        where: { ownerId: user.id, day: { gte: sinceDay } },
+        _sum: { searches: true, zeroResultSearches: true },
+        orderBy: [{ _sum: { searches: 'desc' } }, { term: 'asc' }],
+        take: 40,
       }),
     ])
     const topListingIds = topListingRows.map((row) => row.listingId).filter((id): id is string => Boolean(id))
@@ -132,6 +139,17 @@ export async function GET(request: Request) {
         whatsappClicks: shopEngagement._sum.whatsappClicks ?? 0,
         shareClicks: shopEngagement._sum.shareClicks ?? 0,
         contactClicks: (shopEngagement._sum.callClicks ?? 0) + (shopEngagement._sum.whatsappClicks ?? 0),
+      },
+      shopSearch: {
+        // Suppress one-off words; sellers see repeated demand, not a buyer's isolated intent.
+        terms: shopSearchTermRows
+          .filter((row) => (row._sum.searches ?? 0) >= 2)
+          .slice(0, 20)
+          .map((row) => ({
+            term: row.term,
+            searches: row._sum.searches ?? 0,
+            zeroResultSearches: row._sum.zeroResultSearches ?? 0,
+          })),
       },
       activeBusinessProducts: productCount,
       inventoryTrackedProducts: trackedProducts,

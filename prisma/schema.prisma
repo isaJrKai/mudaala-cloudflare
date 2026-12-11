@@ -85,6 +85,7 @@ model User {
   stockMovements  StockMovement[]
   listingDailyAnalytics ListingDailyAnalytics[]
   shopDailyAnalytics ShopDailyAnalytics[]
+  shopSearchTermAnalytics ShopSearchTermDaily[]
   googleIdentities GoogleIdentity[]
   googleOAuthStates GoogleOAuthState[]
   phoneVerificationChallenges PhoneVerificationChallenge[]
@@ -313,6 +314,22 @@ model ListingDailyAnalytics {
   @@unique([listingId, day])
   @@index([ownerId, day])
   @@index([ownerId, listingId, day])
+}
+
+model ShopSearchTermDaily {
+  id                 String   @id @default(cuid())
+  ownerId            String
+  owner              User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  day                String   // local Uganda calendar date: YYYY-MM-DD
+  term               String   @db.VarChar(32)
+  searches           Int      @default(0)
+  zeroResultSearches Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([ownerId, day, term])
+  @@index([ownerId, day])
+  @@index([ownerId, term, day])
 }
 
 model ShopDailyAnalytics {
