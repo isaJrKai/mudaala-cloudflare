@@ -48,6 +48,8 @@ CREATE TABLE public."CoordinationTask" (
     FOREIGN KEY ("ownerId") REFERENCES public."User"("id") ON DELETE CASCADE,
   CONSTRAINT "CoordinationTask_submittedByUserId_fkey"
     FOREIGN KEY ("submittedByUserId") REFERENCES public."User"("id") ON DELETE CASCADE,
+  CONSTRAINT "CoordinationTask_submitter_owner_check"
+    CHECK ("submittedByUserId" = "ownerId"),
   CONSTRAINT "CoordinationTask_ownerId_idempotencyKey_key" UNIQUE ("ownerId", "idempotencyKey"),
   CONSTRAINT "CoordinationTask_id_ownerId_key" UNIQUE ("id", "ownerId"),
   CONSTRAINT "CoordinationTask_status_check"
@@ -128,44 +130,116 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $function$
 BEGIN
-  IF NEW."ownerId" IS DISTINCT FROM OLD."ownerId"
+  IF NEW."id" IS DISTINCT FROM OLD."id"
+     OR NEW."ownerId" IS DISTINCT FROM OLD."ownerId"
      OR NEW."submittedByUserId" IS DISTINCT FROM OLD."submittedByUserId"
      OR NEW."taskType" IS DISTINCT FROM OLD."taskType"
      OR NEW."contractVersion" IS DISTINCT FROM OLD."contractVersion"
      OR NEW."payload" IS DISTINCT FROM OLD."payload"
      OR NEW."payloadHash" IS DISTINCT FROM OLD."payloadHash"
      OR NEW."idempotencyKey" IS DISTINCT FROM OLD."idempotencyKey"
+     OR NEW."maxAttempts" IS DISTINCT FROM OLD."maxAttempts"
      OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
     RAISE EXCEPTION 'Coordination task ownership and request identity are immutable'
       USING ERRCODE = '55000';
   END IF;
 
-  IF NEW."status" IS DISTINCT FROM OLD."status" THEN
-    IF NEW."version" <> OLD."version" + 1 THEN
-      RAISE EXCEPTION 'Coordination task version must advance exactly once per transition'
+  IF NEW."status" = OLD."status" THEN
+    IF NEW."version" IS DISTINCT FROM OLD."version"
+       OR NEW."attemptCount" IS DISTINCT FROM OLD."attemptCount"
+       OR NEW."leaseTokenHash" IS DISTINCT FROM OLD."leaseTokenHash"
+       OR NEW."leaseExpiresAt" IS DISTINCT FROM OLD."leaseExpiresAt"
+       OR NEW."cancelRequestedAt" IS DISTINCT FROM OLD."cancelRequestedAt"
+       OR NEW."result" IS DISTINCT FROM OLD."result"
+       OR NEW."resultHash" IS DISTINCT FROM OLD."resultHash"
+       OR NEW."failureCode" IS DISTINCT FROM OLD."failureCode"
+       OR NEW."failureMessage" IS DISTINCT FROM OLD."failureMessage"
+       OR NEW."completedAt" IS DISTINCT FROM OLD."completedAt" THEN
+      RAISE EXCEPTION 'Coordination task fields may change only through a state transition'
         USING ERRCODE = '55000';
     END IF;
+    RETURN NEW;
+  END IF;
 
-    IF NOT (
-      (OLD."status" = 'QUEUED' AND NEW."status" IN ('RUNNING', 'CANCELLED'))
-      OR (OLD."status" = 'RUNNING' AND NEW."status" IN ('SUCCEEDED', 'QUEUED', 'FAILED', 'CANCEL_REQUESTED'))
-      OR (OLD."status" = 'CANCEL_REQUESTED' AND NEW."status" = 'CANCELLED')
-    ) THEN
-      RAISE EXCEPTION 'Invalid coordination task state transition: % -> %', OLD."status", NEW."status"
-        USING ERRCODE = '55000';
-    END IF;
-  ELSIF NEW."version" IS DISTINCT FROM OLD."version" THEN
-    RAISE EXCEPTION 'Coordination task version can change only with its state'
+  IF NEW."version" <> OLD."version" + 1 THEN
+    RAISE EXCEPTION 'Coordination task version must advance exactly once per transition'
       USING ERRCODE = '55000';
   END IF;
 
   IF OLD."status" = 'QUEUED' AND NEW."status" = 'RUNNING' THEN
-    IF NEW."attemptCount" <> OLD."attemptCount" + 1 THEN
-      RAISE EXCEPTION 'A task claim must increment the attempt count exactly once'
+    IF NEW."attemptCount" <> OLD."attemptCount" + 1
+       OR NEW."leaseTokenHash" IS NULL OR NEW."leaseExpiresAt" IS NULL
+       OR NEW."completedAt" IS NOT NULL
+       OR NEW."result" IS DISTINCT FROM OLD."result"
+       OR NEW."resultHash" IS DISTINCT FROM OLD."resultHash"
+       OR NEW."cancelRequestedAt" IS DISTINCT FROM OLD."cancelRequestedAt" THEN
+      RAISE EXCEPTION 'Invalid QUEUED to RUNNING claim'
         USING ERRCODE = '55000';
     END IF;
-  ELSIF NEW."attemptCount" <> OLD."attemptCount" THEN
-    RAISE EXCEPTION 'Coordination task attempt count is immutable outside a claim'
+  ELSIF OLD."status" = 'QUEUED' AND NEW."status" = 'CANCELLED' THEN
+    IF NEW."attemptCount" <> OLD."attemptCount"
+       OR NEW."leaseTokenHash" IS NOT NULL OR NEW."leaseExpiresAt" IS NOT NULL
+       OR NEW."completedAt" IS NULL OR NEW."cancelRequestedAt" IS NULL
+       OR NEW."result" IS DISTINCT FROM OLD."result"
+       OR NEW."resultHash" IS DISTINCT FROM OLD."resultHash" THEN
+      RAISE EXCEPTION 'Invalid QUEUED to CANCELLED transition'
+        USING ERRCODE = '55000';
+    END IF;
+  ELSIF OLD."status" = 'RUNNING' AND NEW."status" = 'SUCCEEDED' THEN
+    IF NEW."attemptCount" <> OLD."attemptCount"
+       OR NEW."leaseTokenHash" IS NOT NULL OR NEW."leaseExpiresAt" IS NOT NULL
+       OR NEW."completedAt" IS NULL OR NEW."resultHash" IS NULL
+       OR NEW."failureCode" IS NOT NULL OR NEW."failureMessage" IS NOT NULL
+       OR NEW."cancelRequestedAt" IS DISTINCT FROM OLD."cancelRequestedAt" THEN
+      RAISE EXCEPTION 'Invalid RUNNING to SUCCEEDED transition'
+        USING ERRCODE = '55000';
+    END IF;
+  ELSIF OLD."status" = 'RUNNING' AND NEW."status" = 'QUEUED' THEN
+    IF NEW."attemptCount" <> OLD."attemptCount"
+       OR NEW."leaseTokenHash" IS NOT NULL OR NEW."leaseExpiresAt" IS NOT NULL
+       OR NEW."completedAt" IS NOT NULL OR NEW."failureCode" IS NULL
+       OR NEW."result" IS DISTINCT FROM OLD."result"
+       OR NEW."resultHash" IS DISTINCT FROM OLD."resultHash"
+       OR NEW."cancelRequestedAt" IS DISTINCT FROM OLD."cancelRequestedAt" THEN
+      RAISE EXCEPTION 'Invalid RUNNING to QUEUED retry transition'
+        USING ERRCODE = '55000';
+    END IF;
+  ELSIF OLD."status" = 'RUNNING' AND NEW."status" = 'FAILED' THEN
+    IF NEW."attemptCount" <> OLD."attemptCount"
+       OR NEW."leaseTokenHash" IS NOT NULL OR NEW."leaseExpiresAt" IS NOT NULL
+       OR NEW."completedAt" IS NULL OR NEW."failureCode" IS NULL
+       OR NEW."result" IS DISTINCT FROM OLD."result"
+       OR NEW."resultHash" IS DISTINCT FROM OLD."resultHash"
+       OR NEW."cancelRequestedAt" IS DISTINCT FROM OLD."cancelRequestedAt" THEN
+      RAISE EXCEPTION 'Invalid RUNNING to FAILED transition'
+        USING ERRCODE = '55000';
+    END IF;
+  ELSIF OLD."status" = 'RUNNING' AND NEW."status" = 'CANCEL_REQUESTED' THEN
+    IF NEW."attemptCount" <> OLD."attemptCount"
+       OR NEW."leaseTokenHash" IS DISTINCT FROM OLD."leaseTokenHash"
+       OR NEW."leaseExpiresAt" IS DISTINCT FROM OLD."leaseExpiresAt"
+       OR NEW."completedAt" IS NOT NULL OR NEW."cancelRequestedAt" IS NULL
+       OR NEW."result" IS DISTINCT FROM OLD."result"
+       OR NEW."resultHash" IS DISTINCT FROM OLD."resultHash"
+       OR NEW."failureCode" IS DISTINCT FROM OLD."failureCode"
+       OR NEW."failureMessage" IS DISTINCT FROM OLD."failureMessage" THEN
+      RAISE EXCEPTION 'Invalid RUNNING to CANCEL_REQUESTED transition'
+        USING ERRCODE = '55000';
+    END IF;
+  ELSIF OLD."status" = 'CANCEL_REQUESTED' AND NEW."status" = 'CANCELLED' THEN
+    IF NEW."attemptCount" <> OLD."attemptCount"
+       OR NEW."leaseTokenHash" IS NOT NULL OR NEW."leaseExpiresAt" IS NOT NULL
+       OR NEW."completedAt" IS NULL
+       OR NEW."cancelRequestedAt" IS DISTINCT FROM OLD."cancelRequestedAt"
+       OR NEW."result" IS DISTINCT FROM OLD."result"
+       OR NEW."resultHash" IS DISTINCT FROM OLD."resultHash"
+       OR NEW."failureCode" IS DISTINCT FROM OLD."failureCode"
+       OR NEW."failureMessage" IS DISTINCT FROM OLD."failureMessage" THEN
+      RAISE EXCEPTION 'Invalid CANCEL_REQUESTED to CANCELLED transition'
+        USING ERRCODE = '55000';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Invalid coordination task state transition: % -> %', OLD."status", NEW."status"
       USING ERRCODE = '55000';
   END IF;
 
