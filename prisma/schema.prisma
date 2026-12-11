@@ -1607,7 +1607,6 @@ model CoordinationTask {
   result             Json?
   resultHash         String?  @db.VarChar(64)
   failureCode        String?  @db.VarChar(80)
-  failureMessage     String?  @db.VarChar(500)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   completedAt        DateTime?
