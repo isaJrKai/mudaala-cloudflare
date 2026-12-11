@@ -18,9 +18,9 @@ import { useToast } from '@/hooks/use-toast'
 import { formatPrice } from '@/lib/format'
 import { normalizeTagCode } from '@/lib/shop-tags'
 
-function readSourceTagCode(listingId: string): string | null {
+function readSourceTagCode(): string | null {
   try {
-    const key = `mudaala:tag-source:${listingId}`
+    const key = 'mudaala:tag-source'
     const raw = window.sessionStorage.getItem(key)
     if (!raw) return null
     const stored = JSON.parse(raw) as { tagCode?: unknown; expiresAt?: unknown }
@@ -34,9 +34,9 @@ function readSourceTagCode(listingId: string): string | null {
   }
 }
 
-function clearSourceTagCode(listingId: string) {
+function clearSourceTagCode() {
   try {
-    window.sessionStorage.removeItem(`mudaala:tag-source:${listingId}`)
+    window.sessionStorage.removeItem('mudaala:tag-source')
   } catch {
     // A completed enquiry remains successful even if browser storage is blocked.
   }
@@ -97,7 +97,7 @@ export function InAppEnquiryButton({
     setSending(true)
     setError('')
     try {
-      const sourceTagCode = readSourceTagCode(listingId)
+      const sourceTagCode = readSourceTagCode()
       await apiFetch('/api/enquiries', {
         method: 'POST',
         body: JSON.stringify({
@@ -108,7 +108,7 @@ export function InAppEnquiryButton({
           message,
         }),
       })
-      clearSourceTagCode(listingId)
+      clearSourceTagCode()
       setOpen(false)
       toast({
         title: 'Enquiry sent',
