@@ -44,6 +44,17 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
       createCoordinationTask({
         ownerId: ownerA,
         taskType: 'RESTOCK_ANALYSIS',
+        idempotencyKey: 'restock-' + suffix,
+        payload: { retailerId: ownerA, filters: { category: 'FOOD', region: 'KAMPALA' } },
+        maxAttempts: 3,
+      }),
+      (error: unknown) => error instanceof CoordinationTaskError && error.code === 'IDEMPOTENCY_CONFLICT',
+    )
+
+    await assert.rejects(
+      createCoordinationTask({
+        ownerId: ownerA,
+        taskType: 'RESTOCK_ANALYSIS',
         idempotencyKey: 'credential-' + suffix,
         payload: { accessToken: 'must-not-be-stored' },
       }),
