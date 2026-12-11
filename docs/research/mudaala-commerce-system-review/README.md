@@ -17,6 +17,7 @@ Each document is kept below 10,000 characters for tools with per-document limits
 6. [Production depth findings](./06-production-depth-findings.md) — read-only production data snapshot and current system-state evidence.
 7. [Connected workflow depth](./07-connected-workflow-depth.md) — ranked workflow gaps, decisions and acceptance evidence.
 8. [Open-source patterns and roadmap](./08-open-source-patterns-and-roadmap.md) — Medusa, Saleor, ERPNext, Open Food Network and Global South research.
+9. [Merchant operations contract audit](./09-merchant-operations-contract-audit.md) — stock-unit integrity, inventory tracking transitions, listing-to-stock mapping, sale entry, stock corrections, low-stock alerts and a physical-phone acceptance plan.
 
 ## Executive position
 
