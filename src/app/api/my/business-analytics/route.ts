@@ -59,7 +59,7 @@ export async function GET(request: Request) {
       _sum: { viewCount: true },
       _count: { id: true },
     })
-    const [productCount, trackedProducts, engagement, topListingRows, shopEngagement, shopSearchTermRows] = await Promise.all([
+    const [productCount, trackedProducts, engagement, topListingRows, shopEngagement, shopSearchTermRows, conversationSalesRows] = await Promise.all([
       db.businessProduct.count({ where: { userId: user.id, archived: false } }),
       db.businessProduct.count({ where: { userId: user.id, archived: false, trackInventory: true } }),
       db.listingDailyAnalytics.aggregate({
