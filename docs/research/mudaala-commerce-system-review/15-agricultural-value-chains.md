@@ -67,7 +67,7 @@ Capabilities revealed: production and supply planning; group operations; aggrega
 
 A restaurant needs 200 kg of tomatoes weekly. It records grade, place and delivery window. Mudaala finds possible suppliers and distinguishes estimated harvest from confirmed stock. Suppliers offer quantities, dates, prices and terms; the parties accept a versioned commitment. An aggregator weighs and grades contributions, records lot membership and allocations, then dispatches with custody evidence. The restaurant records accepted/rejected quantities. Finance records invoice, advance, payment evidence and balance; management sees actual costs and outcome. Reorders reuse the relationship without treating claims as verified performance.
 
-This joins demand, discovery, sales, procurement, supply, aggregation, quality, inventory, logistics, finance and management.
+This joins demand, sales, procurement, supply, quality, logistics, finance and management.
 
 ## Shared foundations and domain-specific meaning
 
@@ -75,7 +75,7 @@ This joins demand, discovery, sales, procurement, supply, aggregation, quality, 
 
 **Agriculture-specific:** crop, variety, season, planting, harvest, livestock, breed, herd, veterinary care, catch, aquaculture, perishability, moisture, ripeness, farm plot and post-harvest handling.
 
-A shared label does not prove shared semantics. Use common foundations with typed domain extensions.
+Shared labels do not prove shared semantics; use typed domain extensions.
 
 ## Knowledge and AI implications
 
@@ -89,7 +89,7 @@ Risks include false availability, unit errors, duplicate lots, ownership/custody
 
 ## Next research
 
-Construction and project businesses are the next useful test: quotations, bills of quantities, materials, labour, equipment, contracts, milestones, variations and progress payments. Then examine manufacturing, hospitality and logistics. Reconcile concepts across domains before proposing canonical schemas.
+Next: construction and project businesses—quotations, bills of quantities, materials, labour, equipment, contracts, milestones, variations and progress payments. Then manufacturing, hospitality and logistics.
 
 **Architecture principle:** model each real commercial event accurately once, then let multiple Mudaala systems use that shared fact. Preserve intention, commitment, action and evidenced outcome as distinct facts.
 
