@@ -1390,6 +1390,7 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
         run: |
           set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."CoordinationTaskEvent", public."CoordinationTaskAttempt", public."CoordinationTask" CASCADE;'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211170000_coordination_task_foundation/migration.sql
           table_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('CoordinationTask','CoordinationTaskAttempt','CoordinationTaskEvent') AND c.relrowsecurity AND c.relforcerowsecurity")"
           owner_policies="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('CoordinationTask','CoordinationTaskAttempt','CoordinationTaskEvent') AND policyname='mudaala_runtime_owner_scope'")"
