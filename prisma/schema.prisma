@@ -1632,7 +1632,6 @@ model CoordinationTaskAttempt {
   finishedAt     DateTime?
   outcome        String?  @db.VarChar(32)
   failureCode    String?  @db.VarChar(80)
-  failureMessage String?  @db.VarChar(500)
 
   @@unique([taskId, attemptNumber])
   @@index([ownerId, taskId, startedAt])
