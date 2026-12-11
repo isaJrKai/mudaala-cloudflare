@@ -19,12 +19,12 @@ const MIGRATION_PAGE = `<!doctype html>
     <style>
       :root {
         color-scheme: light;
-        --paper: #F7F5EE;
-        --ink: #262A25;
-        --green: #0F3D2E;
-        --green-hover: #174D3B;
+        --paper: #F6F1E4;
+        --ink: #1A1A1A;
+        --green: #0B2E24;
+        --green-hover: #174A39;
         --muted: #626A62;
-        --line: #E2DED4;
+        --line: #D8D0C1;
         --mango: #E9B824;
       }
 
