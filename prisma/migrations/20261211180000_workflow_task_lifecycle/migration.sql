@@ -227,7 +227,8 @@ BEGIN
   IF OLD."status" = 'queued' AND NEW."status" = 'running' THEN
     IF NOT task_worker OR NEW."attemptCount" <> OLD."attemptCount" + 1
        OR NEW."leaseTokenHash" IS NULL OR NEW."leaseExpiresAt" IS NULL
-       OR NEW."leaseExpiresAt" <= transition_now OR NEW."cancelRequestedAt" IS NOT NULL
+       OR NEW."leaseExpiresAt" <= timezone('UTC', clock_timestamp())
+       OR NEW."cancelRequestedAt" IS NOT NULL
        OR OLD."availableAt" > transition_now
         OR NEW."availableAt" IS DISTINCT FROM OLD."availableAt"
        OR NEW."result" IS DISTINCT FROM OLD."result" OR NEW."failureCode" IS NOT NULL THEN
