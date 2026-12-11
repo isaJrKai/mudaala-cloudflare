@@ -3660,6 +3660,8 @@ async function main() {
     const otherConversationBaseline = await call('GET', '/api/my/business-analytics?period=30d', undefined, otherSeller)
     const sellerBaseline = sellerConversationBaseline.json?.conversationSales
     const otherBaseline = otherConversationBaseline.json?.conversationSales
+    const sellerRepeatBaseline = sellerConversationBaseline.json?.repeatBuyers
+    const otherRepeatBaseline = otherConversationBaseline.json?.repeatBuyers
 
     const ownedEnquiry = await db.enquiry.create({
       data: { listingId: attributionListing.id, merchantId: seller.user!.id, buyerTelegramHash: createHash('sha256').update('provable-trade-fixture:' + RUN_TAG + ':owned').digest('hex'), contactChannel: 'WEB' },
@@ -3775,6 +3777,48 @@ async function main() {
     const buyerConfirmed = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
     const confirmedSaleDb = await db.sale.findUnique({ where: { id: attributedSaleId }, select: { buyerConfirmedAt: true, buyerConfirmationChannel: true, buyerKey: true } })
     ok('21a.27 buyer response records confirmation channel and private identity digest', buyerConfirmed.status === 200 && buyerConfirmed.json?.status === 'CONFIRMED' && confirmedSaleDb?.buyerConfirmedAt instanceof Date && confirmedSaleDb?.buyerConfirmationChannel === 'TELEGRAM' && Boolean(confirmedSaleDb?.buyerKey))
+
+    const repeatProduct = await db.businessProduct.create({
+      data: {
+        userId: seller.user!.id,
+        name: 'Repeat fixture product ' + RUN_TAG,
+        unit: 'piece',
+        currency: 'UGX',
+        sellingPrice: '15000',
+        costPrice: '9000',
+        trackInventory: false,
+        listingId: attributionListing.id,
+      },
+      select: { id: true },
+    })
+    const repeatSaleResponse = await call('POST', '/api/my/sales', {
+      idempotencyKey: randomUUID(),
+      enquiryId: ownedEnquiry.id,
+      channel: 'IN_PERSON',
+      items: [{ productId: repeatProduct.id, quantity: 1 }],
+    }, seller)
+    const repeatSaleId = repeatSaleResponse.json?.sale?.id ?? ''
+    const repeatBuyerToken = randomBytes(32).toString('base64url')
+    await db.saleConfirmation.create({
+      data: {
+        saleId: repeatSaleId,
+        tokenHash: createHash('sha256').update(repeatBuyerToken).digest('hex'),
+        channel: 'WEB',
+        deliveryStatus: 'SENT',
+        deliveredAt: new Date(),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+    const repeatBuyerConfirmed = await call('POST', '/api/sale-confirmations/' + repeatBuyerToken, { action: 'CONFIRM' })
+    const repeatSaleDb = await db.sale.findUnique({ where: { id: repeatSaleId }, select: { buyerKey: true } })
+    const repeatAnalytics = await call('GET', '/api/my/business-analytics?period=30d', undefined, seller)
+    const repeatStats = repeatAnalytics.json?.repeatBuyers
+    const otherRepeatAnalytics = await call('GET', '/api/my/business-analytics?period=30d', undefined, otherSeller)
+    const otherRepeatStats = otherRepeatAnalytics.json?.repeatBuyers
+    ok('21a.27a same confirmed buyer across two completed sales is counted as one repeat contact', repeatSaleResponse.status === 201 && repeatBuyerConfirmed.status === 200 && Boolean(repeatSaleDb?.buyerKey) && repeatSaleDb?.buyerKey === confirmedSaleDb?.buyerKey && repeatStats?.identifiedContacts === (sellerRepeatBaseline?.identifiedContacts ?? 0) + 1 && repeatStats?.repeatContacts === (sellerRepeatBaseline?.repeatContacts ?? 0) + 1 && repeatStats?.repeatSales === (sellerRepeatBaseline?.repeatSales ?? 0) + 2)
+    ok('21a.27b another seller cannot see repeat contact aggregates', otherRepeatAnalytics.status === 200 && otherRepeatStats?.identifiedContacts === (otherRepeatBaseline?.identifiedContacts ?? 0) && otherRepeatStats?.repeatContacts === (otherRepeatBaseline?.repeatContacts ?? 0) && otherRepeatStats?.repeatSales === (otherRepeatBaseline?.repeatSales ?? 0))
+    ok('21a.27c analytics exposes counts but never buyer identity keys', !JSON.stringify(repeatAnalytics.json?.repeatBuyers ?? {}).includes(confirmedSaleDb?.buyerKey ?? 'private-key-not-returned'))
+
     const buyerReplay = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
     ok('21a.28 confirmation link is single-use and replay-safe', buyerReplay.status === 200 && buyerReplay.json?.replayed === true && buyerReplay.json?.status === 'CONFIRMED')
     const sellerSalesAfterProof = await call('GET', '/api/my/sales?limit=100', undefined, seller)
