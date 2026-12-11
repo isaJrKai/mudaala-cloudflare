@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 export type ShopBrowserProduct = {
   id: string
@@ -18,7 +18,7 @@ export type ShopBrowserProduct = {
   attributes: Record<string, string | number | boolean>
 }
 
-type Props = { products: ShopBrowserProduct[] }
+type Props = { products: ShopBrowserProduct[]; shopCode?: string | null }
 
 const ATTRIBUTE_LABELS: Record<string, string> = {
   condition: 'Condition',
@@ -46,7 +46,7 @@ function money(value: number, currency: string): string {
   }
 }
 
-export function ShopProductBrowser({ products }: Props) {
+export function ShopProductBrowser({ products, shopCode }: Props) {
   const priced = products.map((product) => product.price).filter((price): price is number => typeof price === 'number' && Number.isFinite(price))
   const floor = priced.length ? Math.min(...priced) : 0
   const ceiling = priced.length ? Math.max(...priced) : 0
@@ -84,6 +84,29 @@ export function ShopProductBrowser({ products }: Props) {
     if (priceActive && (product.price === null || product.price < minPrice || product.price > maxPrice)) return false
     return Object.entries(attributes).every(([key, value]) => !value || String(product.attributes?.[key] ?? '') === value)
   })
+  // Record one debounced aggregate for each distinct buyer-entered shop query.
+  // The telemetry never blocks local filtering or stores the original phrase.
+  const lastTrackedSearch = useRef('')
+  useEffect(() => {
+    const query = searchTerm.trim()
+    if (!shopCode || query.length < 2) {
+      lastTrackedSearch.current = ''
+      return
+    }
+    const signature = \`\${shopCode}:\${query.toLocaleLowerCase()}\`
+    const timeout = window.setTimeout(() => {
+      if (lastTrackedSearch.current === signature) return
+      lastTrackedSearch.current = signature
+      void fetch('/api/shop-search-analytics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({ shopCode, query, resultCount: filtered.length }),
+      }).catch(() => undefined)
+    }, 900)
+    return () => window.clearTimeout(timeout)
+  }, [searchTerm, shopCode, filtered.length])
+
   const grouped = new Map<string, Map<string, ShopBrowserProduct[]>>()
   for (const product of filtered) {
     const groupMap = grouped.get(product.group) ?? new Map<string, ShopBrowserProduct[]>()
