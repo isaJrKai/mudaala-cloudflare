@@ -64,7 +64,7 @@ function canonicalJson(value: unknown, depth = 0): unknown {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
         throw new CoordinationTaskError('Task JSON contains a reserved key', 'INVALID_INPUT')
       }
-      if (/(password|secret|token|credential|authorization|cookie|api.?key|private.?key)/i.test(key)) {
+      if (/(password|secret|token|credential|authorization|cookie|session|bearer|api.?key|private.?key)/i.test(key)) {
         throw new CoordinationTaskError('Task JSON must not contain credentials or bearer material', 'INVALID_INPUT')
       }
       output[key] = canonicalJson((value as Record<string, unknown>)[key], depth + 1)
@@ -352,7 +352,7 @@ export async function failCoordinationTask(input: {
   const ownerId = validateOwnerId(input.ownerId)
   const taskId = requireNonEmpty(input.taskId, 'taskId', 128)
   const tokenHash = leaseTokenHash(requireNonEmpty(input.leaseToken, 'leaseToken', 256))
-  const failureCode = requireNonEmpty(input.failureCode, 'failureCode', 80).replace(/[^A-Za-z0-9_.-]/g, '_')
+  const candidateFailureCode = requireNonEmpty(input.failureCode, 'failureCode', 80).toUpperCase()\n  const failureCode = /^[A-Z][A-Z0-9_.-]{0,79}$/.test(candidateFailureCode) ? candidateFailureCode : 'UNKNOWN_FAILURE'
   const now = input.now ?? new Date()
 
   return withOwnerTransaction(ownerId, async (tx) => {
