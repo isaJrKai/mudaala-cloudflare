@@ -142,7 +142,7 @@ export function BusinessInsightsPanel() {
                 </div>
                 <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium">Conversation outcomes</span>
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-3">
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">Product conversations</p>
                   <p className="mt-1 text-2xl font-semibold tabular-nums">{number(data.conversationSales.productConversations)}</p>
