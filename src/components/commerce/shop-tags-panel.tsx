@@ -120,7 +120,7 @@ export function ShopTagsPanel({ shopName }: { shopName: string }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{tag.label}</p>
                 <p className="text-xs text-muted-foreground">
-                  {tag.taps30d} taps · {tag.qrScans30d} scans in 30 days · {tag.status === 'ACTIVE' ? 'Active' : 'Off'} · {tag.lockedAt ? 'Locked' : 'Not locked yet'}
+                  {tag.taps30d} taps · {tag.qrScans30d} scans · {tag.enquiries30d} enquiries · {tag.sales30d} recorded sales in 30 days · {tag.status === 'ACTIVE' ? 'Active' : 'Off'} · {tag.lockedAt ? 'Locked' : 'Not locked yet'}
                 </p>
               </div>
             </div>
