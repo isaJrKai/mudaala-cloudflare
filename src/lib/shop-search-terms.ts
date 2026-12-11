@@ -9,6 +9,44 @@ const STOP_WORDS = new Set([
   'products', 'looking',
 ])
 
+export type ShopSearchableAttributes = Record<string, string | number | boolean>
+
+export type ShopSearchableProduct = {
+  title: string
+  place: string
+  group: string
+  brand?: string | null
+  model?: string | null
+  attributes?: ShopSearchableAttributes
+}
+
+/** Keep matching semantics identical between public shop search and server analytics. */
+export function shopProductSearchableText(product: ShopSearchableProduct): string {
+  return [
+    product.title,
+    product.place,
+    product.group,
+    product.brand ?? '',
+    product.model ?? '',
+    ...Object.entries(product.attributes ?? {}).map(([key, value]) => `${key} ${String(value)}`),
+  ].join(' ').toLocaleLowerCase()
+}
+
+export function shopProductMatchesQuery(product: ShopSearchableProduct, query: string): boolean {
+  const normalized = query.trim().toLocaleLowerCase()
+  return !normalized || shopProductSearchableText(product).includes(normalized)
+}
+
+/** Convert Prisma JSON attributes to the scalar values used by shop search. */
+export function shopSearchAttributes(value: unknown): ShopSearchableAttributes {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string | number | boolean] =>
+      ['string', 'number', 'boolean'].includes(typeof entry[1]),
+    ),
+  )
+}
+
 const EMAIL_OR_URL = /(?:[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})|(?:https?:\/\/|www\.)/i
 const PHONE_LIKE = /(?:^|[^\p{L}])\+?\d[\d\s().-]{6,}\d(?:$|[^\p{L}])/u
 

@@ -90,6 +90,20 @@ describe('merchant Growth Coach recommendations', () => {
     expect(actions.map((item) => item.type)).not.toContain('GROWTH_MEET_SEARCH_DEMAND')
   })
 
+  it('does not recommend a product already discoverable by brand, model or attributes', () => {
+    const actions = recommendMerchantActions({
+      ...base,
+      activeProducts: [{
+        id: 'listing-1',
+        title: 'Smartphone',
+        photoCount: 2,
+        searchableText: 'smartphone kampala phones samsung galaxy s24 storage 256gb',
+      }],
+      unmetSearchTerms: [{ term: 'galaxy', searches: 8, zeroResultSearches: 5 }],
+    })
+    expect(actions.map((item) => item.type)).not.toContain('GROWTH_MEET_SEARCH_DEMAND')
+  })
+
   it('recommends profile completion when product photos are present', () => {
     const result = recommendNextMerchantAction({
       ...base,
