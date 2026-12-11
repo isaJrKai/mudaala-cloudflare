@@ -11,7 +11,7 @@ export type MerchantGrowthSnapshot = {
   retailStorefrontEnabled?: boolean
   supplierCatalogueCount?: number
   hasActiveWholesaleProgramme?: boolean
-  activeProducts: Array<{ id: string; title: string; photoCount: number }>
+  activeProducts: Array<{ id: string; title: string; photoCount: number; searchableText?: string }>
   profile: {
     photoUrl: string | null
     description: string | null
@@ -109,7 +109,7 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
     const unmetDemand = (snapshot.unmetSearchTerms ?? []).find((item) => {
       const term = item.term.trim().toLocaleLowerCase()
       if (!term || item.searches < 2 || item.zeroResultSearches < 2) return false
-      return !snapshot.activeProducts.some((product) => product.title.toLocaleLowerCase().includes(term))
+      return !snapshot.activeProducts.some((product) => (product.searchableText ?? product.title).toLocaleLowerCase().includes(term))
     })
     if (unmetDemand) {
       recommendations.push({
