@@ -79,14 +79,21 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
       payload: { retailerId: ownerB },
     })
     assert.notEqual(otherTenantTask.id, original.id, 'idempotency keys are scoped to the owner')
+    const otherTenantLease = await claimCoordinationTask({ ownerId: ownerB, taskId: otherTenantTask.id })
+    assert.ok(otherTenantLease)
 
     const hiddenFromOwnerA = await db.$transaction(async (tx) => {
       await tx.$queryRawUnsafe<Array<{ set_config: string }>>(
         "SELECT set_config('app.mudaala_owner_id', $1, true)", ownerA,
       )
-      return tx.coordinationTask.findFirst({ where: { id: otherTenantTask.id } })
+      const [task, attemptCount, eventCount] = await Promise.all([
+        tx.coordinationTask.findFirst({ where: { id: otherTenantTask.id } }),
+        tx.coordinationTaskAttempt.count({ where: { taskId: otherTenantTask.id } }),
+        tx.coordinationTaskEvent.count({ where: { taskId: otherTenantTask.id } }),
+      ])
+      return { task, attemptCount, eventCount }
     })
-    assert.equal(hiddenFromOwnerA, null, 'RLS hides another owner task even when its ID is known')
+    assert.deepEqual(hiddenFromOwnerA, { task: null, attemptCount: 0, eventCount: 0 }, 'RLS hides another owner task, attempts and events even when IDs are known')
 
     await assert.rejects(
       db.$transaction(async (tx) => {
@@ -96,6 +103,19 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
         await tx.coordinationTask.update({
           where: { id: original.id },
           data: { ownerId: ownerB },
+        })
+      }),
+      /ownership and request identity are immutable/,
+    )
+
+    await assert.rejects(
+      db.$transaction(async (tx) => {
+        await tx.$queryRawUnsafe<Array<{ set_config: string }>>(
+          "SELECT set_config('app.mudaala_owner_id', $1, true)", ownerA,
+        )
+        await tx.coordinationTask.update({
+          where: { id: original.id },
+          data: { submittedByUserId: ownerB },
         })
       }),
       /ownership and request identity are immutable/,
@@ -174,6 +194,23 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
     const cancelledBeforeStart = await cancelCoordinationTask({ ownerId: ownerA, taskId: queuedCancellation.id })
     assert.equal(cancelledBeforeStart.status, 'CANCELLED')
 
+    const successTask = await createCoordinationTask({
+      ownerId: ownerA,
+      taskType: 'SAFE_COMPLETION_TEST',
+      idempotencyKey: 'success-' + suffix,
+      payload: { reference: 'synthetic-only' },
+    })
+    const successLease = await claimCoordinationTask({ ownerId: ownerA, taskId: successTask.id })
+    assert.ok(successLease)
+    const succeeded = await completeCoordinationTask({
+      ownerId: ownerA,
+      taskId: successTask.id,
+      leaseToken: successLease.leaseToken,
+      result: { recommendationCount: 0 },
+    })
+    assert.equal(succeeded.status, 'SUCCEEDED')
+    assert.ok(succeeded.resultHash)
+
     const expiryTask = await createCoordinationTask({
       ownerId: ownerA,
       taskType: 'LEASE_RECOVERY_TEST',
@@ -227,12 +264,14 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
       /cannot be updated|permission denied/,
     )
 
-    const privileges = await db.$queryRawUnsafe<Array<{ task_delete: boolean; event_update: boolean }>>(
+    const privileges = await db.$queryRawUnsafe<Array<{ task_delete: boolean; event_update: boolean; event_delete: boolean }>>(
       "SELECT has_table_privilege(current_user, 'public.\"CoordinationTask\"', 'DELETE') AS task_delete, " +
-      "has_table_privilege(current_user, 'public.\"CoordinationTaskEvent\"', 'UPDATE') AS event_update",
+      "has_table_privilege(current_user, 'public.\"CoordinationTaskEvent\"', 'UPDATE') AS event_update, " +
+      "has_table_privilege(current_user, 'public.\"CoordinationTaskEvent\"', 'DELETE') AS event_delete",
     )
     assert.equal(privileges[0]?.task_delete, false, 'runtime role cannot delete task rows directly')
     assert.equal(privileges[0]?.event_update, false, 'runtime role cannot update lifecycle events')
+    assert.equal(privileges[0]?.event_delete, false, 'runtime role cannot delete lifecycle events directly')
 
     console.log('Coordination task lifecycle integration checks passed.')
   } finally {
