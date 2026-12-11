@@ -318,7 +318,6 @@ export async function completeCoordinationTask(input: {
         leaseExpiresAt: null,
         completedAt: now,
         failureCode: null,
-        failureMessage: null,
       },
     })
     if (changed.count !== 1) throw new CoordinationTaskError('Task changed before completion', 'TASK_CONFLICT')
@@ -378,7 +377,6 @@ export async function failCoordinationTask(input: {
         leaseExpiresAt: null,
         completedAt: retry ? null : now,
         failureCode,
-        failureMessage: null,
       },
     })
     if (changed.count !== 1) throw new CoordinationTaskError('Task changed before failure was recorded', 'TASK_CONFLICT')
@@ -526,7 +524,6 @@ export async function recoverExpiredCoordinationTask(input: {
         leaseExpiresAt: null,
         completedAt: status === 'FAILED' || status === 'CANCELLED' ? now : null,
         failureCode,
-        failureMessage: failureCode ? 'The worker lease expired before an outcome was recorded.' : null,
       },
     })
     if (changed.count !== 1) return null
