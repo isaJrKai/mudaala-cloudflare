@@ -256,6 +256,7 @@ export async function claimCoordinationTask(input: ClaimCoordinationTaskInput): 
         attemptCount: { increment: 1 },
         leaseTokenHash: tokenHash,
         leaseExpiresAt,
+        failureCode: null,
       },
     })
     if (claimed.count !== 1) return null
