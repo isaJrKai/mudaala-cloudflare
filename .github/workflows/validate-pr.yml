@@ -1363,6 +1363,28 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify physical tag enquiry attribution migration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          # db:push reflects the Prisma end-state; remove only the additive
+          # source column, FK and index to prove the reviewed SQL migration.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public."Enquiry" DROP CONSTRAINT IF EXISTS "Enquiry_sourceTagId_fkey";
+          DROP INDEX IF EXISTS public."Enquiry_sourceTagId_createdAt_idx";
+          ALTER TABLE public."Enquiry" DROP COLUMN IF EXISTS "sourceTagId";
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211091729_shop_tag_enquiry_attribution/migration.sql
+          migration_columns="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Enquiry' AND column_name='sourceTagId' AND is_nullable='YES'")"
+          migration_indexes="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='Enquiry' AND indexname='Enquiry_sourceTagId_createdAt_idx'")"
+          migration_fks="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='Enquiry_sourceTagId_fkey' AND conrelid='public.\"Enquiry\"'::regclass")"
+          if [ "$migration_columns" != "1" ] || [ "$migration_indexes" != "1" ] || [ "$migration_fks" != "1" ]; then
+            echo "Tag attribution migration failed: column=$migration_columns index=$migration_indexes fk=$migration_fks"
+            exit 1
+          fi
+          echo "Tag attribution migration passed: nullable source column, index and SET NULL foreign key are present."
+
       - name: Verify public listing pages in production-mode Next
         run: |
           set -euo pipefail
@@ -1437,28 +1459,6 @@ jobs:
           APP_ORIGIN: http://localhost:3000
           ALLOW_BEARER_AUTH: "1"
           CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
-
-      - name: Apply and verify physical tag enquiry attribution migration
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
-        run: |
-          set -euo pipefail
-          # db:push reflects the Prisma end-state; remove only the additive
-          # source column, FK and index to prove the reviewed SQL migration.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          ALTER TABLE public."Enquiry" DROP CONSTRAINT IF EXISTS "Enquiry_sourceTagId_fkey";
-          DROP INDEX IF EXISTS public."Enquiry_sourceTagId_createdAt_idx";
-          ALTER TABLE public."Enquiry" DROP COLUMN IF EXISTS "sourceTagId";
-          SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211091729_shop_tag_enquiry_attribution/migration.sql
-          migration_columns="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Enquiry' AND column_name='sourceTagId' AND is_nullable='YES'")"
-          migration_indexes="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='Enquiry' AND indexname='Enquiry_sourceTagId_createdAt_idx'")"
-          migration_fks="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='Enquiry_sourceTagId_fkey' AND conrelid='public.\"Enquiry\"'::regclass")"
-          if [ "$migration_columns" != "1" ] || [ "$migration_indexes" != "1" ] || [ "$migration_fks" != "1" ]; then
-            echo "Tag attribution migration failed: column=$migration_columns index=$migration_indexes fk=$migration_fks"
-            exit 1
-          fi
-          echo "Tag attribution migration passed: nullable source column, index and SET NULL foreign key are present."
 
       - name: Test Telegram commerce token and shortlist boundaries
         run: npx tsx scripts/test-telegram-commerce.ts
