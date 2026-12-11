@@ -18,6 +18,9 @@ Each document is kept below 10,000 characters for tools with per-document limits
 7. [Connected workflow depth](./07-connected-workflow-depth.md) — ranked workflow gaps, decisions and acceptance evidence.
 8. [Open-source patterns and roadmap](./08-open-source-patterns-and-roadmap.md) — Medusa, Saleor, ERPNext, Open Food Network and Global South research.
 9. [Merchant operations contract audit](./09-merchant-operations-contract-audit.md) — stock-unit integrity, inventory tracking transitions, listing-to-stock mapping, sale entry, stock corrections, low-stock alerts and a physical-phone acceptance plan.
+10. [Eclectic commerce models](./10-eclectic-commerce-models.md) — discovery, managed marketplaces, merchant software, B2B distribution, food hubs, conversational commerce and cooperative models.
+11. [Uganda merchant reality](./11-uganda-merchant-reality.md) — MSME surveys, women's nano-businesses, phone/MoMo access, hybrid trade, offline operations, units and legal boundaries.
+12. [Evidence quality and open questions](./12-evidence-quality-and-open-questions.md) — evidence hierarchy, competing findings, Mudaala's production snapshot limits and field research still required.
 
 ## Executive position
 
