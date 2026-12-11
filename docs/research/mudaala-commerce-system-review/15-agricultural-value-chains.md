@@ -37,13 +37,13 @@ A buyer can request goods before stock exists. A response may be estimated, cond
 
 Keep distinct: demand requirement; supplier offer; negotiation/revision; accepted commitment; purchase instruction; delivery schedule; goods receipt/inspection; supplier invoice/payable; payment/settlement evidence; dispute, rejection or short delivery.
 
-A request is not an order; an offer is not acceptance; a commitment is not delivery; delivery is not acceptance; an invoice is not payment.
+Request ≠ order; offer ≠ acceptance; commitment ≠ delivery; delivery ≠ acceptance; invoice ≠ payment.
 
 ### Transport and fulfilment
 Record carrier, vehicle, route, dispatch, load/condition, custody handovers, arrival, proof of delivery, shortage, damage, delay and costs. Custody, ownership and payment remain separate.
 
 ### Finance and risk
-The cash cycle may span production, aggregation, storage, transport, sale and collection. Practices include cash, mobile money, bank transfers, advances, delayed settlement, seasonal finance, informal credit, group contributions and obligations.
+The cash cycle spans production through collection. Practices include cash, mobile money, bank transfers, advances, delayed settlement, seasonal finance, informal credit and group obligations.
 
 Distinguish revenue/expense, receivables/payables, deposits/advances, credit terms, input finance, member distributions, handling/transport/storage costs, losses, claims, deductions and disputed balances. Agreement, invoice, payment instruction, money movement and settlement are different facts. User-entered confirmation is not independent payment verification.
 
@@ -61,7 +61,7 @@ These sources describe different populations and evidence types; they are not on
 
 ## Capabilities revealed
 
-Production planning; supply/demand planning; producer/group operations; aggregation; procurement; quality; lot traceability; warehousing/inventory; logistics; finance; market intelligence; and risk management. These are candidate capabilities, not separate-app commitments.
+Capabilities revealed: production and supply planning; group operations; aggregation; procurement; quality/traceability; warehousing; logistics; finance; market intelligence and risk. These are candidate capabilities, not separate apps.
 
 ## Connected example: weekly restaurant procurement
 
