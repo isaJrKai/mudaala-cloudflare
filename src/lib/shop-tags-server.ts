@@ -1,5 +1,6 @@
 // Mudaala - NFC / QR shop tags, database side. See shop-tags.ts for the model.
 
+import { Prisma } from '@prisma/client'
 import { ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { ugandaCalendarDay } from '@/lib/listing-analytics'
@@ -25,6 +26,24 @@ export async function listOwnerTags(userId: string): Promise<OwnerTagsResponse> 
       })
     : []
   const byTag = new Map(sums.map((s) => [s.tagId, s._sum]))
+  const since = new Date(Date.now() - 30 * DAY_MS)
+  const attributionRows = tags.length
+    ? await db.$queryRaw<Array<{ tagId: string; enquiries30d: number; sales30d: number }>>(Prisma.sql`
+        SELECT
+          e."sourceTagId" AS "tagId",
+          COUNT(DISTINCT e."id") FILTER (WHERE e."createdAt" >= ${since})::int AS "enquiries30d",
+          COUNT(DISTINCT s."id") FILTER (WHERE s."soldAt" >= ${since})::int AS "sales30d"
+        FROM "Enquiry" e
+        LEFT JOIN "Sale" s
+          ON s."enquiryId" = e."id"
+          AND s."userId" = e."merchantId"
+          AND s."status" = 'COMPLETED'
+        WHERE e."merchantId" = ${userId}
+          AND e."sourceTagId" IN (${Prisma.join(tags.map((tag) => tag.id))})
+        GROUP BY e."sourceTagId"
+      `)
+    : []
+  const attributionByTag = new Map(attributionRows.map((row) => [row.tagId, row]))
 
   const out: OwnerTag[] = tags.map((t) => ({
     id: t.id,
@@ -34,6 +53,8 @@ export async function listOwnerTags(userId: string): Promise<OwnerTagsResponse> 
     createdAt: t.createdAt.toISOString(),
     taps30d: byTag.get(t.id)?.taps ?? 0,
     qrScans30d: byTag.get(t.id)?.qrScans ?? 0,
+    enquiries30d: attributionByTag.get(t.id)?.enquiries30d ?? 0,
+    sales30d: attributionByTag.get(t.id)?.sales30d ?? 0,
     nfcUrl: buildTagUrl(siteUrl, shopCode, t.tagCode, 'nfc'),
     qrUrl: buildTagUrl(siteUrl, shopCode, t.tagCode, 'qr'),
   }))

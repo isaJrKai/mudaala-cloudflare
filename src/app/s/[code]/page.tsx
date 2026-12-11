@@ -273,7 +273,7 @@ export default async function ShopPage({ params, searchParams }: PageProps) {
             return {
               id: ad.id,
               title: ad.title,
-              href: '/l/' + ad.id,
+              href: tagCode ? '/l/' + ad.id + '?t=' + encodeURIComponent(tagCode) : '/l/' + ad.id,
               photo,
               place: placeOf(ad),
               priceLabel: priceLabelOf(ad) ?? 'Ask seller',

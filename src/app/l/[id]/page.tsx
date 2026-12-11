@@ -40,6 +40,8 @@ import {
 import { siteUrl } from '@/lib/site'
 import { copy } from '@/lib/copy'
 import { SiteFooter } from '@/components/commerce/site-footer'
+import { TagSourceAttribution } from '@/components/commerce/tag-source-attribution'
+import { normalizeTagCode } from '@/lib/shop-tags'
 import {
   formatPrice,
   formatQuantity,
@@ -53,6 +55,7 @@ import { categoryLabel, countryDef, unitLabel, type ListingStatus, type ListingT
 export const dynamic = 'force-dynamic'
 
 type Params = { params: Promise<{ id: string }> }
+type PageProps = Params & { searchParams: Promise<{ t?: string | string[] }> }
 
 // Request-scoped wrapper: turns the row loader into the page contract.
 // Missing or no-longer-active ads are a 404 (the segment not-found boundary
@@ -155,10 +158,12 @@ function Sparkline({ values, className }: { values: number[]; className?: string
   )
 }
 
-export default async function AdPage({ params }: Params) {
+export default async function AdPage({ params, searchParams }: PageProps) {
   const nonce = (await headers()).get('x-nonce') ?? undefined
   return withRequestDb(async () => {
   const { id } = await params
+  const query = await searchParams
+  const tagCode = normalizeTagCode(Array.isArray(query.t) ? query.t[0] : query.t)
   const listing = await loadAd(id)
   const cookieStore = await cookies()
   const referralCode = cookieStore.get('mudaala_mvp_referral')?.value
@@ -220,6 +225,7 @@ export default async function AdPage({ params }: Params) {
 
   return (
     <div className="mx-auto min-h-dvh max-w-2xl bg-background">
+      {tagCode ? <TagSourceAttribution tagCode={tagCode} /> : null}
       <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-3">
         <a href={`/#/shop/${owner.id}`} className="flex min-w-0 items-center gap-2.5" aria-label={`Visit ${shopDisplayName}`}>
           {shopPhoto ? (

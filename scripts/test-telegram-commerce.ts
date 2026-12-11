@@ -32,6 +32,11 @@ const TELEGRAM_WEBHOOK_SECRET = 'ci-telegram-webhook-secret'
 
 type TestUser = { id: string; token: string; phone: string }
 
+function testTagCode(): string {
+  const alphabet = '23456789abcdefghjkmnpqrstuvwxyz'
+  return Array.from(randomBytes(10), (byte) => alphabet[byte % alphabet.length]).join('')
+}
+
 async function createUser(label: string): Promise<TestUser> {
   const phone = '+2567' + String(Math.floor(10_000_000 + Math.random() * 89_999_999))
   const user = await db.user.create({
@@ -128,7 +133,12 @@ async function run() {
   const shopper = await createUser('shopper')
   const stranger = await createUser('stranger')
   await db.businessProfile.create({
-    data: { userId: merchant.id, businessName: 'Telegram boundary test shop ' + suffix, phone: merchant.phone },
+    data: {
+      userId: merchant.id,
+      businessName: 'Telegram boundary test shop ' + suffix,
+      phone: merchant.phone,
+      shopCode: 'MD-' + String(1000 + Number.parseInt(suffix.slice(0, 3), 16) % 8000).padStart(4, '0'),
+    },
   })
   const merchantListing = await createListing(merchant.id, merchant.phone, 0)
   const noPhotoListing = await createListing(merchant.id, merchant.phone, 101, [])
@@ -143,6 +153,20 @@ async function run() {
   const basketPrimaryListing = await createListing(merchant.id, merchant.phone, 97, [], 'basket-first')
   const basketSecondListing = await createListing(merchant.id, merchant.phone, 96, [], 'basket-second')
   const crossShopListing = await createListing(stranger.id, stranger.phone, 95, [], 'cross-shop')
+  const wrongOwnerTag = await db.shopTag.create({
+    data: { ownerId: stranger.id, tagCode: testTagCode(), label: 'Another seller tag' },
+  })
+  const firstSourceTag = await db.shopTag.create({
+    data: { ownerId: merchant.id, tagCode: testTagCode(), label: 'Market entrance' },
+  })
+  const laterSourceTag = await db.shopTag.create({
+    data: { ownerId: merchant.id, tagCode: testTagCode(), label: 'Counter' },
+  })
+  const disabledSourceTag = await db.shopTag.create({
+    data: { ownerId: merchant.id, tagCode: testTagCode(), label: 'Disabled tag', status: 'DISABLED' },
+  })
+  const wrongOwnerSourceListing = await createListing(merchant.id, merchant.phone, 94, [], 'wrong-owner-tag')
+  const disabledSourceListing = await createListing(merchant.id, merchant.phone, 93, [], 'disabled-tag')
 
   // Native Mudaala messaging must create a durable WEB enquiry without any
   // Telegram opt-in, notify the seller inbox, and keep both sides private.
@@ -150,6 +174,7 @@ async function run() {
     method: 'POST',
     body: JSON.stringify({
       listingId: inAppListing.id,
+      sourceTagCode: firstSourceTag.tagCode,
       message: 'Hello, is this product available? I would like to know more.',
     }),
   }, shopper.token)
@@ -159,6 +184,69 @@ async function run() {
   const inAppEnquiry = await db.enquiry.findUnique({ where: { id: inAppEnquiryId } })
   assert.equal(inAppEnquiry?.contactChannel, 'WEB', 'native Mudaala conversation uses the existing WEB channel')
   assert.equal(inAppEnquiry?.shopperId, shopper.id, 'native enquiry is linked to the buyer account')
+  assert.equal(inAppEnquiry?.sourceTagId, firstSourceTag.id, 'active tag owned by the listing seller is attached to the enquiry')
+
+  const laterTagMessage = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: inAppListing.id,
+      sourceTagCode: laterSourceTag.tagCode,
+      message: 'Following up from a second tag location.',
+    }),
+  }, shopper.token)
+  assertStatus(laterTagMessage.status, 201, 'follow-up enquiry from another tag')
+  const preservedSource = await db.enquiry.findUnique({ where: { id: inAppEnquiryId }, select: { sourceTagId: true } })
+  assert.equal(preservedSource?.sourceTagId, firstSourceTag.id, 'a later tag cannot overwrite first-touch attribution')
+
+  const foreignTagAttempt = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: wrongOwnerSourceListing.id,
+      sourceTagCode: wrongOwnerTag.tagCode,
+      message: 'The other seller tag must not claim this enquiry.',
+    }),
+  }, shopper.token)
+  assertStatus(foreignTagAttempt.status, 201, 'foreign tag does not block an enquiry')
+  const foreignTagEnquiry = await db.enquiry.findFirst({
+    where: { listingId: wrongOwnerSourceListing.id, shopperId: shopper.id, contactChannel: 'WEB' },
+    select: { sourceTagId: true },
+  })
+  assert.equal(foreignTagEnquiry?.sourceTagId, null, 'a tag owned by another seller receives no attribution')
+
+  const disabledTagAttempt = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: disabledSourceListing.id,
+      sourceTagCode: disabledSourceTag.tagCode,
+      message: 'A disabled tag must not receive attribution.',
+    }),
+  }, shopper.token)
+  assertStatus(disabledTagAttempt.status, 201, 'disabled tag does not block an enquiry')
+  const disabledTagEnquiry = await db.enquiry.findFirst({
+    where: { listingId: disabledSourceListing.id, shopperId: shopper.id, contactChannel: 'WEB' },
+    select: { sourceTagId: true },
+  })
+  assert.equal(disabledTagEnquiry?.sourceTagId, null, 'a disabled tag receives no attribution')
+
+  const completedTagSale = await db.sale.create({
+    data: { userId: merchant.id, enquiryId: inAppEnquiryId, status: 'COMPLETED', channel: 'MUDAALA', currency: 'UGX' },
+    select: { id: true },
+  })
+  const voidedTagSale = await db.sale.create({
+    data: { userId: merchant.id, enquiryId: inAppEnquiryId, status: 'VOIDED', channel: 'MUDAALA', currency: 'UGX' },
+    select: { id: true },
+  })
+  assert.ok(completedTagSale.id && voidedTagSale.id, 'tag-attributed sale fixtures created')
+
+  const ownerTags = await requestJson('/api/my/tags', {}, merchant.token)
+  assertStatus(ownerTags.status, 200, 'seller tag analytics')
+  const ownerFirstTag = ownerTags.body.tags.find((tag: { id: string }) => tag.id === firstSourceTag.id)
+  assert.equal(ownerFirstTag?.enquiries30d, 1, 'seller sees one enquiry linked to the first-touch tag')
+  assert.equal(ownerFirstTag?.sales30d, 1, 'seller sees one completed recorded sale, excluding voided sales')
+  assert.equal('shopperId' in (ownerFirstTag ?? {}), false, 'tag analytics never exposes buyer account identity')
+  assert.equal('buyerKey' in (ownerFirstTag ?? {}), false, 'tag analytics never exposes buyer identity hashes')
+  assert.equal(ownerTags.body.tags.some((tag: { id: string }) => tag.id === wrongOwnerTag.id), false, 'seller cannot see another shop physical tag')
+
   const sellerAlert = await db.notification.findFirst({
     where: { userId: merchant.id, type: 'NEW_ENQUIRY', listingId: inAppListing.id },
   })
@@ -253,7 +341,7 @@ async function run() {
   assert.equal(inAppReply.body.message?.deliveryStatus, 'SENT', 'in-app reply is saved without requiring Telegram delivery')
   const buyerThread = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {}, shopper.token)
   assertStatus(buyerThread.status, 200, 'buyer can read seller reply')
-  assert.equal(buyerThread.body.messages.length, 2, 'buyer sees both messages in the shared conversation')
+  assert.equal(buyerThread.body.messages.length, 3, 'buyer sees both shopper messages and the seller reply in the shared conversation')
 
   // Product enquiry histories use the same bounded, keyset-paged thread
   // surface while retaining the old unpaged API response for legacy callers.
@@ -269,7 +357,7 @@ async function run() {
   await db.enquiryMessage.createMany({ data: legacyMessages })
   const legacyHistory = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages', {}, shopper.token)
   assertStatus(legacyHistory.status, 200, 'legacy product message history remains available')
-  assert.equal(legacyHistory.body.messages.length, 57, 'legacy caller keeps the existing unpaged history contract')
+  assert.equal(legacyHistory.body.messages.length, 58, 'legacy caller keeps the existing unpaged history contract')
   const enquiryHistoryFirstPage = await requestJson('/api/enquiries/' + encodeURIComponent(inAppEnquiryId) + '/messages?limit=50', {}, shopper.token)
   assertStatus(enquiryHistoryFirstPage.status, 200, 'product enquiry returns a bounded latest history page')
   assert.equal(enquiryHistoryFirstPage.body.messages.length, 50, 'product history page is capped at fifty entries')

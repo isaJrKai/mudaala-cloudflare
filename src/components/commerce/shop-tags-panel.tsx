@@ -120,7 +120,13 @@ export function ShopTagsPanel({ shopName }: { shopName: string }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{tag.label}</p>
                 <p className="text-xs text-muted-foreground">
-                  {tag.taps30d} taps · {tag.qrScans30d} scans in 30 days · {tag.status === 'ACTIVE' ? 'Active' : 'Off'} · {tag.lockedAt ? 'Locked' : 'Not locked yet'}
+                  {tag.taps30d} taps · {tag.qrScans30d} scans in 30 days
+                </p>
+                <p
+                  className="text-xs text-muted-foreground"
+                  title="Enquiries are product conversation threads first linked to this tag. Recorded sales are seller-entered completed sales linked to those conversations, not payment verification."
+                >
+                  {tag.enquiries30d} enquiries · {tag.sales30d} recorded sales · {tag.status === 'ACTIVE' ? 'Active' : 'Off'} · {tag.lockedAt ? 'Locked' : 'Not locked yet'}
                 </p>
               </div>
             </div>

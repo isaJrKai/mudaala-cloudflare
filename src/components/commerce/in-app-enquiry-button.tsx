@@ -16,6 +16,31 @@ import { useSession } from '@/hooks/use-session'
 import { useAppStore } from '@/lib/store'
 import { useToast } from '@/hooks/use-toast'
 import { formatPrice } from '@/lib/format'
+import { normalizeTagCode } from '@/lib/shop-tags'
+
+function readSourceTagCode(): string | null {
+  try {
+    const key = 'mudaala:tag-source'
+    const raw = window.sessionStorage.getItem(key)
+    if (!raw) return null
+    const stored = JSON.parse(raw) as { tagCode?: unknown; expiresAt?: unknown }
+    if (typeof stored.expiresAt !== 'number' || stored.expiresAt <= Date.now()) {
+      window.sessionStorage.removeItem(key)
+      return null
+    }
+    return normalizeTagCode(stored.tagCode)
+  } catch {
+    return null
+  }
+}
+
+function clearSourceTagCode() {
+  try {
+    window.sessionStorage.removeItem('mudaala:tag-source')
+  } catch {
+    // A completed enquiry remains successful even if browser storage is blocked.
+  }
+}
 
 type BasketEnquiryItem = {
   listingId: string
@@ -72,15 +97,18 @@ export function InAppEnquiryButton({
     setSending(true)
     setError('')
     try {
+      const sourceTagCode = readSourceTagCode()
       await apiFetch('/api/enquiries', {
         method: 'POST',
         body: JSON.stringify({
           listingId,
+          ...(sourceTagCode ? { sourceTagCode } : {}),
           ...(variantId ? { variantId } : {}),
           ...(basketItems?.length ? { items: basketItems.map((item) => ({ listingId: item.listingId, qty: item.qty })) } : {}),
           message,
         }),
       })
+      clearSourceTagCode()
       setOpen(false)
       toast({
         title: 'Enquiry sent',
