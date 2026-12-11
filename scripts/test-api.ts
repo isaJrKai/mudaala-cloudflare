@@ -3787,7 +3787,6 @@ async function main() {
         sellingPrice: '15000',
         costPrice: '9000',
         trackInventory: false,
-        listingId: attributionListing.id,
       },
       select: { id: true },
     })
