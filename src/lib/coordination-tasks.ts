@@ -50,7 +50,7 @@ function requireNonEmpty(value: string, field: string, maxLength: number): strin
   return normalized
 }
 
-function canonicalJson(value: unknown, depth = 0): Prisma.InputJsonValue {
+function canonicalJson(value: unknown, depth = 0): unknown {
   if (depth > 16) throw new CoordinationTaskError('Task JSON is too deeply nested', 'INVALID_INPUT')
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
   if (typeof value === 'number') {
@@ -59,7 +59,7 @@ function canonicalJson(value: unknown, depth = 0): Prisma.InputJsonValue {
   }
   if (Array.isArray(value)) return value.map((item) => canonicalJson(item, depth + 1))
   if (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
-    const output: Record<string, Prisma.InputJsonValue> = {}
+    const output: Record<string, unknown> = {}
     for (const key of Object.keys(value as Record<string, unknown>).sort()) {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
         throw new CoordinationTaskError('Task JSON contains a reserved key', 'INVALID_INPUT')
@@ -71,7 +71,15 @@ function canonicalJson(value: unknown, depth = 0): Prisma.InputJsonValue {
   throw new CoordinationTaskError('Task payload must contain JSON values only', 'INVALID_INPUT')
 }
 
-function serializedJson(value: Prisma.InputJsonValue): string {
+function canonicalJsonObject(value: unknown): Prisma.InputJsonValue {
+  const normalized = canonicalJson(value)
+  if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+    throw new CoordinationTaskError('Task payload and result must be JSON objects', 'INVALID_INPUT')
+  }
+  return normalized as Prisma.InputJsonValue
+}
+
+function serializedJson(value: unknown): string {
   const serialized = JSON.stringify(value)
   if (Buffer.byteLength(serialized, 'utf8') > MAX_PAYLOAD_BYTES) {
     throw new CoordinationTaskError('Task payload exceeds 32 KB', 'INVALID_INPUT')
@@ -176,7 +184,7 @@ export async function createCoordinationTask(input: CreateCoordinationTaskInput)
     throw new CoordinationTaskError('maxAttempts must be between 1 and 10', 'INVALID_INPUT')
   }
 
-  const payload = canonicalJson(input.payload ?? {})
+  const payload = canonicalJsonObject(input.payload ?? {})
   const payloadString = serializedJson(payload)
   const payloadHash = sha256(taskType + '\n' + contractVersion + '\n' + payloadString)
   const existing = await findTaskByIdempotencyKey(ownerId, idempotencyKey)
@@ -281,7 +289,7 @@ export async function completeCoordinationTask(input: {
   const taskId = requireNonEmpty(input.taskId, 'taskId', 128)
   const tokenHash = leaseTokenHash(requireNonEmpty(input.leaseToken, 'leaseToken', 256))
   const now = input.now ?? new Date()
-  const result = canonicalJson(input.result ?? {})
+  const result = canonicalJsonObject(input.result ?? {})
   const resultHash = sha256(serializedJson(result))
 
   return withOwnerTransaction(ownerId, async (tx) => {
