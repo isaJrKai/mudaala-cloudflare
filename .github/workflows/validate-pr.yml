@@ -264,6 +264,204 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
           DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Verify tenant-safe workflow task lifecycle in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211180000_workflow_task_lifecycle/migration.sql
+          npm run test:task-lifecycle
+          # Exercise the migration-first path independently of Prisma db push.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE workflow_task_migration_test'
+          MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/workflow_task_migration_test
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public."User" ("id" TEXT PRIMARY KEY)'
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211180000_workflow_task_lifecycle/migration.sql
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id") VALUES ('workflow-task-migration-owner');
+          SET ROLE mudaala_runtime;
+          BEGIN;
+          SET LOCAL TIME ZONE 'Africa/Kampala';
+          SELECT set_config('mudaala.actor_user_id', 'workflow-task-migration-owner', true);
+          SELECT set_config('mudaala.task_worker', '', true);
+          INSERT INTO public."WorkflowTask" ("id","ownerUserId","submittedByUserId","taskType","payload","payloadHash","idempotencyKey","maxAttempts")
+          VALUES ('workflow-task-migration-row','workflow-task-migration-owner','workflow-task-migration-owner','migration_smoke','{}'::jsonb,repeat('a',64),'migration-smoke-key',1);
+          DO $utc_default$
+          DECLARE
+            stored_available_at TIMESTAMP;
+            stored_created_at TIMESTAMP;
+            stored_updated_at TIMESTAMP;
+            utc_now TIMESTAMP := timezone('UTC', CURRENT_TIMESTAMP);
+          BEGIN
+            SELECT "availableAt", "createdAt", "updatedAt"
+              INTO stored_available_at, stored_created_at, stored_updated_at
+            FROM public."WorkflowTask" WHERE "id"='workflow-task-migration-row';
+            IF ABS(EXTRACT(EPOCH FROM (stored_available_at - utc_now))) > 2
+              OR ABS(EXTRACT(EPOCH FROM (stored_created_at - utc_now))) > 2
+              OR ABS(EXTRACT(EPOCH FROM (stored_updated_at - utc_now))) > 2 THEN
+              RAISE EXCEPTION 'workflow task defaults are not UTC-normalized';
+            END IF;
+          END
+          $utc_default$;
+          INSERT INTO public."WorkflowTaskEvent" ("id","taskId","ownerUserId","version","eventType","toStatus","actorType","actorRef")
+          VALUES ('workflow-task-migration-event','workflow-task-migration-row','workflow-task-migration-owner',0,'task_created','queued','user','workflow-task-migration-owner');
+          DO $event_utc_default$
+          DECLARE stored_event_created_at TIMESTAMP;
+          BEGIN
+            SELECT "createdAt" INTO stored_event_created_at
+            FROM public."WorkflowTaskEvent" WHERE "id"='workflow-task-migration-event';
+            IF ABS(EXTRACT(EPOCH FROM (stored_event_created_at - timezone('UTC', CURRENT_TIMESTAMP)))) > 2 THEN
+              RAISE EXCEPTION 'workflow task event default is not UTC-normalized';
+            END IF;
+          END
+          $event_utc_default$;
+          INSERT INTO public."WorkflowTask" ("id","ownerUserId","submittedByUserId","taskType","payload","payloadHash","idempotencyKey","maxAttempts","availableAt")
+          VALUES ('workflow-task-not-due-row','workflow-task-migration-owner','workflow-task-migration-owner','migration_not_due','{}'::jsonb,repeat('c',64),'migration-not-due-key',1,timezone('UTC', CURRENT_TIMESTAMP) + INTERVAL '1 minute');
+          INSERT INTO public."WorkflowTaskEvent" ("id","taskId","ownerUserId","version","eventType","toStatus","actorType","actorRef")
+          VALUES ('workflow-task-not-due-event','workflow-task-not-due-row','workflow-task-migration-owner',0,'task_created','queued','user','workflow-task-migration-owner');
+          DO $owner_check$
+          DECLARE visible_events INTEGER;
+          BEGIN
+            SELECT count(*) INTO visible_events FROM public."WorkflowTaskEvent";
+            IF visible_events <> 2 THEN
+              RAISE EXCEPTION 'owner cannot read own workflow task evidence';
+            END IF;
+          END
+          $owner_check$;
+          COMMIT;
+          -- Verify UTC timestamp semantics and the lease guard under a non-UTC
+          -- PostgreSQL session, as used by the Uganda deployment environment.
+          BEGIN;
+          SET LOCAL TIME ZONE 'Africa/Kampala';
+          SELECT set_config('mudaala.actor_user_id', '', true);
+          SELECT set_config('mudaala.task_worker', 'true', true);
+          SELECT set_config('mudaala.task_now', CURRENT_TIMESTAMP::text, true);
+          UPDATE public."WorkflowTask"
+          SET "status"='running', "version"=1, "attemptCount"=1,
+              "leaseTokenHash"=repeat('b',64),
+              "leaseExpiresAt"=timezone('UTC', CURRENT_TIMESTAMP) + INTERVAL '1 minute'
+          WHERE "id"='workflow-task-migration-row';
+          -- Version 1 is still free here. This event shape is otherwise
+          -- allowed, so it must be rejected specifically because version 0
+          -- ended in queued, not running.
+          DO $sequence_guard$
+          BEGIN
+            BEGIN
+              INSERT INTO public."WorkflowTaskEvent" ("id","taskId","ownerUserId","version","eventType","fromStatus","toStatus","actorType","actorRef")
+              VALUES ('workflow-task-forged-sequence','workflow-task-migration-row','workflow-task-migration-owner',1,'lease_renewed','running','running','worker','migration-smoke-worker');
+              RAISE EXCEPTION 'database accepted an event with a false preceding status';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              NULL;
+            END;
+            BEGIN
+              PERFORM set_config('mudaala.task_recovery', 'true', true);
+              INSERT INTO public."WorkflowTaskEvent" ("id","taskId","ownerUserId","version","eventType","fromStatus","toStatus","actorType","actorRef")
+              VALUES ('workflow-task-forged-actor-event','workflow-task-migration-row','workflow-task-migration-owner',1,'task_claimed','queued','running','system','lease-recovery');
+              RAISE EXCEPTION 'database accepted a worker-only event from the recovery actor';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              PERFORM set_config('mudaala.task_recovery', '', true);
+            END;
+          END
+          $sequence_guard$;
+          INSERT INTO public."WorkflowTaskEvent" ("id","taskId","ownerUserId","version","eventType","fromStatus","toStatus","actorType","actorRef")
+          VALUES ('workflow-task-migration-claim-event','workflow-task-migration-row','workflow-task-migration-owner',1,'task_claimed','queued','running','worker','migration-smoke-worker');
+          DO $not_due_guard$
+          BEGIN
+            BEGIN
+              UPDATE public."WorkflowTask"
+              SET "status"='running', "version"=1, "attemptCount"=1,
+                  "leaseTokenHash"=repeat('d',64),
+                  "leaseExpiresAt"=timezone('UTC', CURRENT_TIMESTAMP) + INTERVAL '1 minute'
+              WHERE "id"='workflow-task-not-due-row';
+              RAISE EXCEPTION 'database accepted a claim before availableAt';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              NULL;
+            END;
+          END
+          $not_due_guard$;
+          COMMIT;
+          -- Direct storage writes must not bypass retry limits or forge evidence.
+          BEGIN;
+          SET LOCAL TIME ZONE 'Africa/Kampala';
+          SELECT set_config('mudaala.actor_user_id', '', true);
+          SELECT set_config('mudaala.task_worker', 'true', true);
+          SELECT set_config('mudaala.task_lease_token_hash', repeat('b',64), true);
+          SELECT set_config('mudaala.task_now', CURRENT_TIMESTAMP::text, true);
+          DO $negative_guards$
+          BEGIN
+            BEGIN
+              UPDATE public."WorkflowTask"
+              SET "status"='queued', "version"=2,
+                  "leaseTokenHash"=NULL, "leaseExpiresAt"=NULL,
+                  "availableAt"=timezone('UTC', CURRENT_TIMESTAMP) + INTERVAL '1 minute',
+                  "failureCode"='retry_after_limit'
+              WHERE "id"='workflow-task-migration-row';
+              RAISE EXCEPTION 'database accepted retry after maxAttempts was exhausted';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              NULL;
+            END;
+          END
+          $negative_guards$;
+          COMMIT;
+          -- A valid task transition cannot commit without its matching event.
+          BEGIN;
+          SET LOCAL TIME ZONE 'Africa/Kampala';
+          SELECT set_config('mudaala.actor_user_id', 'workflow-task-migration-owner', true);
+          SELECT set_config('mudaala.task_worker', '', true);
+          DO $missing_evidence$
+          BEGIN
+            BEGIN
+              UPDATE public."WorkflowTask"
+              SET "status"='cancel_requested', "version"=2,
+                  "cancelRequestedAt"=timezone('UTC', CURRENT_TIMESTAMP)
+              WHERE "id"='workflow-task-migration-row';
+              SET CONSTRAINTS ALL IMMEDIATE;
+              RAISE EXCEPTION 'database accepted a task transition without evidence';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              NULL;
+            END;
+          END
+          $missing_evidence$;
+          ROLLBACK;
+          BEGIN;
+          SELECT set_config('mudaala.actor_user_id', 'another-owner', true);
+          DO $test$
+          DECLARE visible_rows INTEGER;
+          BEGIN
+            SELECT count(*) INTO visible_rows FROM public."WorkflowTask";
+            IF visible_rows <> 0 THEN
+              RAISE EXCEPTION 'foreign owner can read workflow tasks under the restricted role';
+            END IF;
+            SELECT count(*) INTO visible_rows FROM public."WorkflowTaskEvent";
+            IF visible_rows <> 0 THEN
+              RAISE EXCEPTION 'foreign owner can read workflow task evidence under the restricted role';
+            END IF;
+          END
+          $test$;
+          ROLLBACK;
+          RESET ROLE;
+          -- Even a table owner cannot rewrite historical transition evidence.
+          DO $append_only$
+          BEGIN
+            BEGIN
+              UPDATE public."WorkflowTaskEvent"
+              SET "reasonCode"='tampered'
+              WHERE "id"='workflow-task-migration-event';
+              RAISE EXCEPTION 'database accepted mutation of append-only task evidence';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              NULL;
+            END;
+          END
+          $append_only$;
+          SQL
+          task_rls="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('WorkflowTask','WorkflowTaskEvent') AND c.relrowsecurity")"
+          task_events="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM public.\"WorkflowTaskEvent\" WHERE \"id\"='workflow-task-migration-event'")"
+          if [ "$task_rls" != "2" ] || [ "$task_events" != "1" ]; then
+            echo "Migration-first task schema check failed: rls=$task_rls events=$task_events"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP DATABASE workflow_task_migration_test'
+
       - name: Apply and verify rollback-compatible session token hash migration
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
@@ -1209,6 +1407,10 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261017193000_restricted_runtime_role/migration.sql
+          # The legacy role migration adds a generic allow policy to every table.
+          # Re-apply the task migration so these two tables retain stricter policies/grants.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211180000_workflow_task_lifecycle/migration.sql
+          npm run test:task-lifecycle
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE mudaala_runtime LOGIN PASSWORD 'runtime_test_only';"
           role_flags=$(psql "$DATABASE_URL" -Atc "SELECT rolsuper::int || ',' || rolcreatedb::int || ',' || rolcreaterole::int || ',' || rolreplication::int || ',' || rolbypassrls::int || ',' || rolcanlogin::int FROM pg_roles WHERE rolname='mudaala_runtime'")
           if [ "$role_flags" != "0,0,0,0,0,1" ]; then
@@ -1230,7 +1432,7 @@ jobs:
             echo "Runtime role unexpectedly has access to Prisma migration metadata"
             exit 1
           fi
-          runtime_policy_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND policyname='mudaala_runtime_access' AND 'mudaala_runtime'=ANY(roles)")
+          runtime_policy_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND 'mudaala_runtime'=ANY(roles) AND (policyname='mudaala_runtime_access' OR (tablename='WorkflowTask' AND policyname='workflow_task_owner_or_worker') OR (tablename='WorkflowTaskEvent' AND policyname='workflow_task_event_owner_or_worker'))")
           table_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename <> '_prisma_migrations'")
           rls_table_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_tables t JOIN pg_class c ON c.relname=t.tablename JOIN pg_namespace n ON n.oid=c.relnamespace AND n.nspname=t.schemaname WHERE t.schemaname='public' AND t.tablename <> '_prisma_migrations' AND c.relrowsecurity")
           if [ "$runtime_policy_count" != "$table_count" ] || [ "$rls_table_count" != "$table_count" ]; then

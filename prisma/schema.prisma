@@ -106,6 +106,8 @@ model User {
   adCampaigns AdCampaign[]
   mediaEntitlement MerchantMediaEntitlement?
   auditActor AuditActor?
+  workflowTasksOwned WorkflowTask[] @relation("WorkflowTaskOwner")
+  workflowTasksSubmitted WorkflowTask[] @relation("WorkflowTaskSubmitter")
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -506,6 +508,61 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([targetType, targetId])
   @@index([actorRef, createdAt])
+}
+
+ 
+// Durable coordination records. Domain facts remain in their owning systems;
+// this table stores only bounded work requests, execution state and evidence.
+model WorkflowTask {
+  id                String   @id @default(cuid())
+  ownerUserId       String
+  owner             User     @relation("WorkflowTaskOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  submittedByUserId String
+  submittedBy       User     @relation("WorkflowTaskSubmitter", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  taskType          String   @db.VarChar(100)
+  contractVersion   Int      @default(1)
+  payload           Json
+  payloadHash       String   @db.Char(64)
+  idempotencyKey    String   @db.VarChar(160)
+  status            String   @default("queued") @db.VarChar(24)
+  version           Int      @default(0)
+  attemptCount      Int      @default(0)
+  maxAttempts       Int      @default(3)
+  availableAt       DateTime @default(dbgenerated("timezone('UTC'::text, CURRENT_TIMESTAMP)"))
+  leaseTokenHash    String?  @db.Char(64)
+  leaseExpiresAt    DateTime?
+  cancelRequestedAt DateTime?
+  result            Json?
+  failureCode       String?  @db.VarChar(80)
+  createdAt         DateTime @default(dbgenerated("timezone('UTC'::text, CURRENT_TIMESTAMP)"))
+  updatedAt         DateTime @default(dbgenerated("timezone('UTC'::text, CURRENT_TIMESTAMP)")) @updatedAt
+  events            WorkflowTaskEvent[]
+
+  @@unique([id, ownerUserId], map: "WorkflowTask_id_owner_key")
+  @@unique([ownerUserId, taskType, idempotencyKey], map: "WorkflowTask_owner_type_idempotency_key")
+  @@index([status, availableAt, createdAt])
+  @@index([ownerUserId, status, createdAt])
+}
+
+// Event rows are inserted in the same transaction as each task transition.
+// The owner is duplicated deliberately and covered by a composite foreign key.
+model WorkflowTaskEvent {
+  id          String       @id @default(cuid())
+  taskId      String
+  ownerUserId String
+  task        WorkflowTask @relation(fields: [taskId, ownerUserId], references: [id, ownerUserId], onDelete: Cascade, map: "WorkflowTaskEvent_task_owner_fkey")
+  version     Int
+  eventType   String       @db.VarChar(64)
+  fromStatus  String?      @db.VarChar(24)
+  toStatus    String       @db.VarChar(24)
+  actorType   String       @db.VarChar(16)
+  actorRef    String?      @db.VarChar(160)
+  reasonCode  String?      @db.VarChar(80)
+  details     Json?
+  createdAt   DateTime     @default(dbgenerated("timezone('UTC'::text, CURRENT_TIMESTAMP)"))
+
+  @@unique([taskId, version], map: "WorkflowTaskEvent_task_version_key")
+  @@index([ownerUserId, taskId, createdAt])
 }
 
 // Daily median asking price per category+unit, recorded by the cron sweep
