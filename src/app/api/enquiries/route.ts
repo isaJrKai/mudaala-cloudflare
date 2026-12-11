@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
 import { deliverPushNotification } from '@/lib/push-delivery'
+import { normalizeTagCode } from '@/lib/shop-tags'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -100,6 +101,7 @@ export async function POST(request: Request) {
 
     const body = await parseBody(request, z.object({
       listingId: z.string().trim().min(1).max(128),
+      sourceTagCode: z.string().trim().max(40).optional(),
       variantId: z.string().trim().min(1).max(128).optional(),
       items: z.array(z.object({
         listingId: z.string().trim().min(1).max(128),
@@ -206,7 +208,17 @@ export async function POST(request: Request) {
       select: { id: true },
     }) : null
 
+    const normalizedSourceTagCode = normalizeTagCode(body.sourceTagCode)
     const created = await db.$transaction(async (tx) => {
+      // A client-supplied code is only a hint. Attribute it only when the
+      // active tag is owned by the exact merchant who owns this listing.
+      const sourceTag = normalizedSourceTagCode
+        ? await tx.shopTag.findFirst({
+            where: { tagCode: normalizedSourceTagCode, ownerId: listing.userId, status: 'ACTIVE' },
+            select: { id: true },
+          })
+        : null
+
       let enquiry = await tx.enquiry.findFirst({
         where: {
           listingId: listing.id,
@@ -215,7 +227,7 @@ export async function POST(request: Request) {
           status: 'OPEN',
           contactChannel: 'WEB',
         },
-        select: { id: true },
+        select: { id: true, sourceTagId: true },
       })
       if (!enquiry) {
         enquiry = await tx.enquiry.create({
@@ -224,10 +236,18 @@ export async function POST(request: Request) {
             merchantId: listing.userId,
             shopperId: shopper.id,
             contactChannel: 'WEB',
+            ...(sourceTag ? { sourceTagId: sourceTag.id } : {}),
             ...(affiliateReferral ? { affiliateReferralId: affiliateReferral.id } : {}),
             ...(selectedVariant ? { variantId: selectedVariant.id, variantSnapshot } : {}),
           },
-          select: { id: true },
+          select: { id: true, sourceTagId: true },
+        })
+      } else if (sourceTag && !enquiry.sourceTagId) {
+        // First valid physical touch wins. Later visits cannot overwrite it.
+        enquiry = await tx.enquiry.update({
+          where: { id: enquiry.id },
+          data: { sourceTagId: sourceTag.id },
+          select: { id: true, sourceTagId: true },
         })
       }
 
