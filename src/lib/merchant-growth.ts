@@ -113,10 +113,10 @@ export function recommendMerchantActions(snapshot: MerchantGrowthSnapshot): Grow
     })
     if (unmetDemand) {
       recommendations.push({
-        key: \`meet-search-demand:\${unmetDemand.term}\`,
+        key: `meet-search-demand:${unmetDemand.term}`,
         type: 'GROWTH_MEET_SEARCH_DEMAND',
-        title: \`Buyers are looking for \${unmetDemand.term}\`,
-        body: \`\${unmetDemand.searches} shop searches included "\${unmetDemand.term}", and \${unmetDemand.zeroResultSearches} returned no matching products. Add it if you stock it.\`,
+        title: `Buyers are looking for ${unmetDemand.term}`,
+        body: `${unmetDemand.searches} shop searches included "${unmetDemand.term}", and ${unmetDemand.zeroResultSearches} returned no matching products. Add it if you stock it.`,
         actionLabel: 'Add matching product',
         actionUrl: '/#/publish',
         priority: 'HIGH',
