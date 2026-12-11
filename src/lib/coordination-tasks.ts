@@ -64,6 +64,9 @@ function canonicalJson(value: unknown, depth = 0): unknown {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
         throw new CoordinationTaskError('Task JSON contains a reserved key', 'INVALID_INPUT')
       }
+      if (/(password|secret|token|credential|authorization|cookie|api.?key|private.?key)/i.test(key)) {
+        throw new CoordinationTaskError('Task JSON must not contain credentials or bearer material', 'INVALID_INPUT')
+      }
       output[key] = canonicalJson((value as Record<string, unknown>)[key], depth + 1)
     }
     return output
@@ -209,6 +212,7 @@ export async function createCoordinationTask(input: CreateCoordinationTaskInput)
           taskId: task.id,
           ownerId,
           eventType: 'CREATED',
+          actorType: 'OWNER',
           toStatus: 'QUEUED',
           version: 0,
           details: { taskType, contractVersion },
@@ -265,6 +269,7 @@ export async function claimCoordinationTask(input: ClaimCoordinationTaskInput): 
         taskId,
         ownerId,
         eventType: 'CLAIMED',
+        actorType: 'WORKER',
         fromStatus: 'QUEUED',
         toStatus: 'RUNNING',
         version: queued.version + 1,
@@ -326,7 +331,7 @@ export async function completeCoordinationTask(input: {
 
     await tx.coordinationTaskEvent.create({
       data: {
-        taskId, ownerId, eventType: 'SUCCEEDED', fromStatus: 'RUNNING',
+        taskId, ownerId, eventType: 'SUCCEEDED', actorType: 'WORKER', fromStatus: 'RUNNING',
         toStatus: 'SUCCEEDED', version: task.version + 1, createdAt: now,
       },
     })
@@ -342,14 +347,12 @@ export async function failCoordinationTask(input: {
   leaseToken: string
   kind: CoordinationFailureKind
   failureCode: string
-  message?: string
   now?: Date
 }): Promise<CoordinationTask> {
   const ownerId = validateOwnerId(input.ownerId)
   const taskId = requireNonEmpty(input.taskId, 'taskId', 128)
   const tokenHash = leaseTokenHash(requireNonEmpty(input.leaseToken, 'leaseToken', 256))
   const failureCode = requireNonEmpty(input.failureCode, 'failureCode', 80).replace(/[^A-Za-z0-9_.-]/g, '_')
-  const failureMessage = (input.message ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 500) || null
   const now = input.now ?? new Date()
 
   return withOwnerTransaction(ownerId, async (tx) => {
@@ -375,20 +378,20 @@ export async function failCoordinationTask(input: {
         leaseExpiresAt: null,
         completedAt: retry ? null : now,
         failureCode,
-        failureMessage,
+        failureMessage: null,
       },
     })
     if (changed.count !== 1) throw new CoordinationTaskError('Task changed before failure was recorded', 'TASK_CONFLICT')
 
     const attempt = await tx.coordinationTaskAttempt.updateMany({
       where: { taskId, ownerId, attemptNumber: task.attemptCount, leaseTokenHash: tokenHash, finishedAt: null },
-      data: { finishedAt: now, outcome, failureCode, failureMessage },
+      data: { finishedAt: now, outcome, failureCode },
     })
     if (attempt.count !== 1) throw new CoordinationTaskError('Task attempt could not be finalised', 'TASK_CONFLICT')
 
     await tx.coordinationTaskEvent.create({
       data: {
-        taskId, ownerId, eventType: retry ? 'RETRY_SCHEDULED' : 'FAILED',
+        taskId, ownerId, eventType: retry ? 'RETRY_SCHEDULED' : 'FAILED', actorType: 'WORKER',
         fromStatus: 'RUNNING', toStatus: status, version: task.version + 1,
         details: { failureCode, outcome }, createdAt: now,
       },
@@ -430,6 +433,7 @@ export async function cancelCoordinationTask(input: {
       data: {
         taskId, ownerId,
         eventType: status === 'CANCELLED' ? 'CANCELLED' : 'CANCEL_REQUESTED',
+        actorType: 'OWNER',
         fromStatus: task.status, toStatus: status, version: task.version + 1, createdAt: now,
       },
     })
@@ -477,7 +481,7 @@ export async function acknowledgeCoordinationTaskCancellation(input: {
 
     await tx.coordinationTaskEvent.create({
       data: {
-        taskId, ownerId, eventType: 'CANCELLED',
+        taskId, ownerId, eventType: 'CANCELLED', actorType: 'WORKER',
         fromStatus: 'CANCEL_REQUESTED', toStatus: 'CANCELLED',
         version: task.version + 1, createdAt: now,
       },
@@ -540,6 +544,7 @@ export async function recoverExpiredCoordinationTask(input: {
       data: {
         taskId, ownerId,
         eventType: cancelled ? 'CANCELLED_AFTER_LEASE_EXPIRY' : retry ? 'LEASE_EXPIRED_RETRY' : 'FAILED_AFTER_LEASE_EXPIRY',
+        actorType: 'SYSTEM',
         fromStatus: task.status,
         toStatus: status,
         version: task.version + 1,
