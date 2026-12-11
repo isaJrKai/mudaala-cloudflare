@@ -150,6 +150,7 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
 
     const secondLease = await claimCoordinationTask({ ownerId: ownerA, taskId: original.id })
     assert.ok(secondLease)
+    assert.equal(secondLease.task.failureCode, null, 'reclaim clears the prior attempt failure code')
     const failed = await failCoordinationTask({
       ownerId: ownerA,
       taskId: original.id,
