@@ -77,6 +77,8 @@ export interface OwnerTag {
   createdAt: string
   taps30d: number
   qrScans30d: number
+  enquiries30d: number
+  sales30d: number
   nfcUrl: string
   qrUrl: string
 }
