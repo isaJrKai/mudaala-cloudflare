@@ -3,6 +3,10 @@ import { db } from '@/lib/db'
 import { recommendNextMerchantAction } from '@/lib/merchant-growth'
 import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { ugandaCalendarDayOffset } from '@/lib/listing-analytics'
+import { categoryLabel } from '@/lib/constants'
+import { placeOf } from '@/lib/ad-page'
+import { findTaxonomyNode } from '@/lib/product-taxonomy'
+import { shopProductSearchableText, shopSearchAttributes } from '@/lib/shop-search-terms'
 
 function photoCount(raw: string): number {
   try {
@@ -31,7 +35,11 @@ export async function GET() {
       }),
       db.listing.findMany({
         where: { userId: user.id, type: 'OFFER', ...activeListingEligibilityWhere(now) },
-        select: { id: true, title: true, photos: true },
+        select: {
+          id: true, title: true, photos: true,
+          area: true, county: true, category: true, taxonomyId: true,
+          brand: true, model: true, attributes: true,
+        },
         orderBy: { publishedAt: 'desc' },
         take: 100,
       }),
@@ -64,7 +72,22 @@ export async function GET() {
       retailStorefrontEnabled: profile?.retailStorefrontEnabled ?? true,
       supplierCatalogueCount,
       hasActiveWholesaleProgramme: programme?.status === 'ACTIVE',
-      activeProducts: listings.map((listing) => ({ id: listing.id, title: listing.title, photoCount: photoCount(listing.photos) })),
+      activeProducts: listings.map((listing) => {
+        const node = listing.taxonomyId ? findTaxonomyNode(listing.taxonomyId) : undefined
+        return {
+          id: listing.id,
+          title: listing.title,
+          photoCount: photoCount(listing.photos),
+          searchableText: shopProductSearchableText({
+            title: listing.title,
+            place: placeOf(listing),
+            group: node?.label ?? categoryLabel(listing.category),
+            brand: listing.brand,
+            model: listing.model,
+            attributes: shopSearchAttributes(listing.attributes),
+          }),
+        }
+      }),
       posterGeneratedAt: posterGenerated?.createdAt ?? null,
       posterSharedAt: posterShared?.createdAt ?? null,
       posterShareInitiatedAt: posterShareInitiated?.createdAt ?? null,
