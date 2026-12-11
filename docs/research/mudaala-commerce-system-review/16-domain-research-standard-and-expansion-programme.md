@@ -1,161 +1,123 @@
 # Mudaala Domain Research Standard and Expansion Programme
 
-**Date:** 11 December 2026  
-**Status:** Canonical research method, not an implementation specification
+**Date:** 11 December 2026 | **Status:** Research method, not an implementation specification.
 
-## 1. Purpose
+## Purpose
 
-Mudaala is being developed as a connected set of systems that help people and organisations conduct, coordinate and understand commerce. Its depth must come from understanding real domains: actors, work, resources, obligations, decisions, economics, evidence and exceptions.
+Mudaala is a connected set of systems for people and organisations to conduct, coordinate and understand commerce. Its depth must come from understanding real domains—the actors, work, resources, obligations, decisions, economics, evidence and exceptions—not from accumulating features.
 
-The objective is not a longer feature list. It is to understand how businesses and commercial networks actually operate, then design shared foundations and domain-specific capabilities without losing meaning. This research should also prepare a governed knowledge foundation for future Mudaala intelligence and AI.
+Research also prepares a governed knowledge foundation for future Mudaala intelligence and AI. Research documents are the human-readable layer, not by themselves a structured knowledge base.
 
-## 2. What is a domain?
+## What is a domain?
 
-A domain is a coherent area of real-world work with its own:
-- Participants, organisations, roles and authority.
-- Purpose, outcomes and operating economics.
-- Resources, assets, goods, services and information.
-- Events, decisions, commitments and obligations.
-- Processes, states, handoffs and exceptions.
-- Risks, regulation, standards and evidence.
-- Language, measurements, units and specialist concepts.
+A domain is a coherent area of real-world work with its own participants and authority; purpose and economics; resources and specialist concepts; events, commitments and obligations; workflows and exceptions; standards, risks and evidence.
 
-A domain is not automatically a product module, navigation item, schema or separate application. One domain may use several Mudaala systems; one shared system may support many domains. Boundaries should follow responsibility and meaning, not the current UI.
+A domain is not automatically a module, navigation item, schema or application. One domain may use several Mudaala systems; one shared system may support many domains. Boundaries follow responsibility and meaning, not current UI.
 
-## 3. Required depth for every domain study
+## Required depth for every study
 
-Every study must investigate all dimensions below. Generic feature lists do not satisfy this standard.
+Every domain study must cover:
 
-1. **Purpose and outcomes:** work owned, outcomes for each participant, success/failure, waste, loss and harm.
-2. **Actors and authority:** individuals, businesses, groups, institutions, intermediaries, multiple roles, ownership, custody, representation, membership and delegated authority.
-3. **Operating model and economics:** value creation, exchange, revenue, cost, margin, working capital, cash cycle, incentives, fees, credit, bargaining power and who bears risk.
-4. **Resources and objects:** goods, services, labour, equipment, facilities, money, information and rights; identity, classification, location, condition, availability, capacity, units and conversions.
-5. **Events and lifecycle:** intent through outcome; state transitions, preconditions, responsible actors, revisions, cancellations, failures, returns, disputes and recovery.
-6. **Workflows and handoffs:** end-to-end journeys, internal and cross-business handoffs, paper, phone, SMS, WhatsApp, in-person, offline and assisted operation.
-7. **Information and records:** authoritative source, creation/update/use, provenance, versioning, corrections, audit, retention, privacy and visibility.
-8. **Quality and evidence:** standards, inspection, acceptance, assessor qualifications, evidence, disputed claims and distinction between assertion and independent certification.
-9. **Risk, law and governance:** operational, financial, safety, privacy, fraud, market and counterparty risks; jurisdiction, regulators, rights, liability and questions requiring professional review.
-10. **Technology and accessibility:** existing systems, standards, interoperability, feature phones, smartphones, connectivity, affordability, literacy, language and accessibility.
-11. **Intelligence and decisions:** decisions, information needed, forecasts, recommendations, uncertainty, explanations, human approval and feedback.
-12. **Exceptions and failure:** partial fulfilment, late work, shortages, damage, fraud, disputes, duplicate records, provider failure, recovery and remedies.
-13. **Evidence quality and field validation:** source, population, sample, date, geography, method, limitations, conflicting findings, unknowns and direct observation required.
+1. **Purpose/outcomes:** work owned, outcomes by participant, success, failure, waste and harm.
+2. **Actors/authority:** people, businesses, groups, institutions, intermediaries, multiple roles, ownership, custody, membership and delegated authority.
+3. **Operating model/economics:** value creation, revenue, cost, margin, working capital, cash cycle, incentives, fees, credit, bargaining power and risk allocation.
+4. **Resources/objects:** goods, services, labour, equipment, facilities, money, information and rights; identity, location, condition, capacity, units and conversions.
+5. **Events/lifecycle:** intent to outcome; states, preconditions, responsible actors, revisions, cancellation, failure, returns, disputes and recovery.
+6. **Workflows/handoffs:** end-to-end journeys across organisations and paper, phone, SMS, WhatsApp, in-person, offline and assisted channels.
+7. **Information/records:** authoritative source, creation/update/use, provenance, versions, corrections, audit, retention, privacy and visibility.
+8. **Quality/evidence:** standards, inspection, acceptance, assessor authority, evidence, disputed claims and certification boundaries.
+9. **Risk/law/governance:** operational, financial, safety, privacy, fraud and counterparty risks; jurisdiction, regulators, rights, liability and professional-review questions.
+10. **Technology/accessibility:** existing systems, interoperability, feature phones, smartphones, connectivity, affordability, literacy, language and accessibility.
+11. **Intelligence/decisions:** decisions, needed information, forecasts, recommendations, uncertainty, explanations, human approval and feedback.
+12. **Exceptions/failure:** partial fulfilment, delay, shortage, damage, fraud, duplicate records, provider failure, recovery and remedies.
+13. **Evidence/field validation:** sources, population, sample, date, geography, method, limitations, conflicting findings, unknowns and observation required.
 
-For each dimension, record what is known, inferred, hypothesised and still unknown.
+State what is known, inferred, hypothesised and unknown.
 
-## 4. Cross-domain comparison
+## Cross-domain comparison
 
-After each study, classify concepts into four groups:
+After each study, classify findings as:
 
-- **Shared commercial foundations:** concepts with stable meaning across domains, e.g. party, organisation, offer, request, agreement, commitment, quantity, location, invoice, payment, evidence and event.
-- **Reusable operating capabilities:** capabilities supporting multiple domains, e.g. procurement, inventory, scheduling, quality, fulfilment, finance, workforce and reporting.
-- **Domain-specific extensions:** concepts whose meaning depends on a discipline, e.g. crop harvest, construction bill of quantities, hotel room-night, manufacturing bill of materials or clinical batch handling.
-- **Unresolved boundaries:** concepts that look shared but have different semantics, legal implications or lifecycles.
+- **Shared foundations:** party, organisation, offer, request, agreement, commitment, quantity, location, invoice, payment, evidence, event.
+- **Reusable capabilities:** procurement, inventory, scheduling, quality, fulfilment, finance, workforce, reporting.
+- **Domain-specific extensions:** crop harvest, construction bill of quantities, hotel room-night, manufacturing bill of materials, clinical batch.
+- **Unresolved boundaries:** similar labels with different semantics, law or lifecycle.
 
-Do not force concepts into a universal model prematurely. Shared names do not prove shared meaning.
+Do not force a universal model prematurely. Shared names do not prove shared meaning.
 
-## 5. Knowledge foundation for future intelligence
+## Knowledge foundation for AI
 
-Research documents are the human-readable layer, not by themselves a structured knowledge base. Each canonical knowledge item should eventually support:
+Each canonical knowledge item should eventually support:
 
 | Element | Meaning |
 |---|---|
-| Stable identifier | Durable machine-readable identity |
-| Name and aliases | Preferred term and local/industry vocabulary |
-| Definition | Precise meaning in context |
-| Scope/exclusions | What it includes and does not mean |
+| Stable ID | Durable machine identity |
+| Name/aliases | Preferred and local vocabulary |
+| Definition/scope | Meaning, inclusions and exclusions |
 | Domain/jurisdiction | Where it applies |
-| Actor roles | Who may create, assert, inspect, approve or use it |
-| Typed relationships | Explicit links to other concepts and records |
-| Lifecycle | States, transitions, preconditions and roles |
-| Rules/constraints | Conditions, calculations and prohibited transitions |
+| Actor roles | Who creates, asserts, inspects, approves or uses it |
+| Typed relationships | Links to concepts and records |
+| Lifecycle/rules | States, transitions, preconditions and constraints |
 | Units/types | Correct quantities, currencies, dates and attributes |
-| Evidence | Source, method, confidence and verification status |
-| Provenance/version | Origin, author, date, change and supersession |
-| Permissions/purpose | Who may access or use it, and why |
+| Evidence | Source, method, confidence, verification status |
+| Provenance/version | Origin, author, date and change history |
+| Permissions/purpose | Who may access/use it and why |
 | Examples | Positive and counterexamples |
 | Outcomes | What followed a decision or action |
 
-This is a knowledge contract, not an instruction to create one giant table or graph. Relational records, typed JSON, documents, event histories and graph relationships may coexist; choose storage after modelling and security review.
+This is a knowledge contract, not a mandate for one giant table or graph. Relational data, typed attributes, documents, event histories and graph links may coexist after modelling and security review.
 
-## 6. Rules for AI readiness
+## AI readiness rules
 
-1. **Provenance:** material facts trace to source, author, timestamp and method.
-2. **Epistemic separation:** distinguish observed fact, user assertion, external source, estimate, calculation, inference and generated suggestion.
-3. **Time awareness:** prices, stock, availability, policy and standards expire; preserve effective and recorded time where useful.
-4. **Context:** rules may depend on commodity, business type, geography, jurisdiction, contract or date.
-5. **Access boundaries:** retrieval enforces tenant, personal-data and purpose restrictions.
-6. **Evidence-backed answers:** identify supporting records and disclose missing or conflicting evidence.
-7. **Uncertainty:** predictions carry assumptions and confidence/ranges where meaningful.
-8. **No fabricated completion:** a click, recommendation, message or generated document is not proof of real-world action.
-9. **Human authority:** consequential actions require explicit authority and durable approval.
-10. **No self-certification:** AI cannot turn its generated claim into independent verification.
-11. **Governed feedback:** outcomes improve knowledge only under lawful data-use and retention policies.
-12. **Evaluation:** maintain domain-specific tests, counterexamples, failure cases and quality measures before consequential use.
+- Separate observed facts, user assertions, external sources, estimates, calculations, inferences and generated suggestions.
+- Preserve time: prices, stock, availability, policies and standards expire.
+- Apply business, domain, geography, jurisdiction, contract and date context.
+- Enforce tenant, personal-data and purpose boundaries at retrieval.
+- Cite supporting evidence and disclose missing or conflicting facts.
+- Carry assumptions and uncertainty with predictions.
+- Never treat a click, message or generated document as proof of real-world completion.
+- Require authorised human approval for consequential actions.
+- AI cannot certify its own generated claims.
+- Govern feedback, retention and model use lawfully.
+- Evaluate with domain-specific tests, counterexamples and failure cases before consequential use.
 
-## 7. Domain expansion programme
+## Domain expansion landscape
 
-This is a working landscape, not an exhaustive taxonomy or a requirement to create a module for every item.
+This is a working landscape, not an exhaustive taxonomy or a requirement for one module per item.
 
-### Core business operations
-Sales; marketing and demand generation; customer service and retention; finance/accounting/treasury; management and governance; workforce and payroll; procurement and suppliers; inventory, warehousing and assets; fulfilment, delivery and returns; risk, compliance, audit, identity and trust.
+**Core operations:** sales; marketing; customer service; finance/accounting/treasury; management/governance; workforce/payroll; procurement/suppliers; inventory/warehousing/assets; fulfilment/delivery/returns; risk/compliance/audit/identity/trust.
 
-### Production and value creation
-Agriculture, livestock, fisheries and food; manufacturing and processing; construction and project businesses; repair and maintenance; professional services; creative work, media and events; energy and utilities.
+**Production/value creation:** agriculture/livestock/fisheries/food; manufacturing/processing; construction/projects; repair/maintenance; professional services; creative work/media/events; energy/utilities.
 
-### Place, capacity and experience
-Retail, wholesale and distribution; hospitality and food service; real estate and facilities; healthcare operations and medical supply (strict health-data governance); education and training; tourism and recreation; transport and mobility.
+**Place/capacity/experience:** retail/wholesale/distribution; hospitality/food service; real estate/facilities; healthcare operations and medical supply (strict health-data governance); education/training; tourism/recreation; transport/mobility.
 
-### Network and institutional commerce
-Cooperatives and associations; public/institutional procurement; import/export and cross-border trade; franchises and branches; marketplaces, agents and brokers; finance providers, insurance and credit relationships; circular economy, repair, reuse and recycling.
+**Network/institutional commerce:** cooperatives/associations; public procurement; import/export; franchises/branches; marketplaces/agents/brokers; finance providers/insurance/credit; circular economy/repair/reuse/recycling.
 
-### Cross-cutting infrastructure
-Payments; identity and delegated authority; digital communication; interoperability; evidence and traceability; local language and offline-first systems; AI, automation and orchestration.
+**Cross-cutting infrastructure:** payments; identity/delegated authority; communication; interoperability; evidence/traceability; local language/offline operation; AI/automation/orchestration.
 
-## 8. Proposed research sequence
+## Proposed research sequence
 
-1. Agriculture and food value chains — production, aggregation, quality, perishability and multi-party sourcing.
-2. Construction and project businesses — quotations, bills of quantities, materials, labour, equipment, contracts, milestones, variations and progress payments.
-3. Manufacturing and processing — inputs, bills of materials, work orders, yields, quality, waste and finished goods.
-4. Hospitality and accommodation — capacity, availability, reservations, deposits, service delivery and guest relationships.
-5. Transport and logistics — routing, dispatch, custody, carrier economics, proof of delivery and exceptions.
-6. Wholesale and distribution — price lists, credit, territories, sales representatives, replenishment and returns.
-7. Professional and field services — scope, estimates, scheduling, labour, deliverables, acceptance and recurring work.
-8. Healthcare supply and service operations — procurement, regulated goods, cold chain, traceability and personal-data boundaries.
-9. Education and training — cohorts, enrolment, fees, attendance, delivery and credentials.
-10. Real estate and facilities — property, tenancy, maintenance, occupancy, rent, contractors and assets.
+1. Agriculture and food — production, aggregation, quality, perishability, sourcing.
+2. Construction/projects — quotations, bills of quantities, materials, labour, equipment, contracts, milestones, variations, progress payments.
+3. Manufacturing — inputs, bills of materials, work orders, yields, quality, waste, finished goods.
+4. Hospitality — capacity, availability, reservations, deposits, service delivery, guest relationships.
+5. Transport/logistics — routing, dispatch, custody, carrier economics, proof of delivery, exceptions.
+6. Wholesale/distribution — price lists, credit, territories, sales representatives, replenishment, returns.
+7. Professional/field services — scope, estimates, scheduling, labour, deliverables, acceptance, recurring work.
+8. Healthcare supply/operations — procurement, regulated goods, cold chain, traceability, privacy.
+9. Education/training — cohorts, enrolment, fees, attendance, delivery, credentials.
+10. Real estate/facilities — property, tenancy, maintenance, occupancy, rent, contractors, assets.
 
-Change sequence when evidence reveals a more foundational dependency or a high-value local domain. Research priority is not implementation priority.
+Sequence can change with evidence. Research priority is not implementation priority.
 
-## 9. Required deliverables per domain
+## Required deliverables per domain
 
-A study is not complete until it contains:
-- Domain map and glossary.
-- Actor and authority map.
-- End-to-end workflows, including exceptions.
-- Operating model and economics.
-- Record and evidence inventory.
-- Lifecycle and state distinctions.
-- Standards, legal and risk issue map.
-- Technology and accessibility landscape.
-- Local and international evidence with limitations.
-- Reusable concepts versus domain-specific extensions.
-- AI/knowledge requirements and safety boundaries.
-- Field questions and validation plan.
-- Related domains and unresolved questions.
+A complete study contains a domain map/glossary; actor/authority map; end-to-end workflows and exceptions; operating model/economics; record/evidence inventory; lifecycle/state distinctions; standards/legal/risk map; technology/accessibility landscape; sourced local and international evidence with limitations; shared versus specific concepts; AI/knowledge requirements; field questions and validation plan; related domains and unresolved issues.
 
-It must state what is known, inferred, unknown and which decisions must wait for validation.
+## Governance
 
-## 10. Governance: research is not implementation permission
+Research does not authorise migrations, application changes, data collection or deployment. Compare proposals with current Mudaala records before implementation; do not duplicate authoritative records. The theoretical scope of a domain does not mean everything must be built. Implementation requires explicit scope, ownership, security/privacy review, acceptance evidence and release approval. Preserve the current release freeze until formally cleared.
 
-- Research does not authorise migrations, application changes, data collection or production deployment.
-- Compare proposed concepts with current Mudaala records and capabilities before implementation.
-- Do not duplicate authoritative records to satisfy a new domain.
-- A domain's theoretical scope does not mean Mudaala should build everything now.
-- Implementation needs explicit scope, ownership, security/privacy review, acceptance evidence and release approval.
-- Preserve the current release freeze and operational priorities until formally cleared.
-
-## 11. Guiding principle
-
-Mudaala should become deeply capable because it understands the real work taking place across commerce—not because it accumulates screens, labels or disconnected features.
+## Guiding principle
 
 **Understand the domain. Model its reality. Preserve evidence. Connect it to shared foundations. Keep domain-specific meaning intact. Let intelligence assist without replacing truth or authority.**
