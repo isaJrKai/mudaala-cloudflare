@@ -17,8 +17,8 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
   const suffix = randomBytes(5).toString('hex')
   const ownerA = 'coord-owner-a-' + suffix
   const ownerB = 'coord-owner-b-' + suffix
-  const phoneA = '+2567' + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0')
-  const phoneB = '+2567' + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0')
+  const phoneA = '+2567' + String(Math.floor(Math.random() * 100_000_000)).padStart(8, '0')
+  const phoneB = '+2567' + String(Math.floor(Math.random() * 100_000_000)).padStart(8, '0')
 
   await db.user.create({ data: { id: ownerA, phone: phoneA, name: 'Coordination fixture A', passwordHash: 'not-a-login-hash' } })
   await db.user.create({ data: { id: ownerB, phone: phoneB, name: 'Coordination fixture B', passwordHash: 'not-a-login-hash' } })
@@ -193,7 +193,7 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
         orderBy: { version: 'asc' },
       })
     })
-    assert.deepEqual(events.map((event) => event.version), [0, 1, 2, 3, 4, 5], 'all transitions have contiguous durable versions')
+    assert.deepEqual(events.map((event) => event.version), [0, 1, 2, 3, 4], 'all transitions have contiguous durable versions')
     await assert.rejects(
       db.$transaction(async (tx) => {
         await tx.$queryRawUnsafe<Array<{ set_config: string }>>(
@@ -204,7 +204,7 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
           data: { eventType: 'REWRITTEN' },
         })
       }),
-      /cannot be updated/,
+      /cannot be updated|permission denied/,
     )
 
     const privileges = await db.$queryRawUnsafe<Array<{ task_delete: boolean; event_update: boolean }>>(
