@@ -21,7 +21,7 @@ const inputSchema = z.object({
 export async function POST(request: Request) {
   return route(async () => {
     const verdict = await hit(
-      \`shop-search-analytics:ip:\${getClientIp(request)}\`,
+      `shop-search-analytics:ip:${getClientIp(request)}`,
       180,
       15 * 60_000,
     )
