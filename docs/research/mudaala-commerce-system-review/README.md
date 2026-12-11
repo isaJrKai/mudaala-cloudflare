@@ -23,6 +23,8 @@ Each document is kept below 10,000 characters for tools with per-document limits
 12. [Evidence quality and open questions](./12-evidence-quality-and-open-questions.md) — evidence hierarchy, competing findings, Mudaala's production snapshot limits and field research still required.
 13. [Mudaala, as Mudaala — Deepening Map](./13-mudaala-deepening-map.md) — a broad map of people, businesses, offerings, intent, discovery, connection, outcomes, trust, channels, intelligence and economics without assigning Mudaala an external category.
 14. [Deepening Work Register](./14-deepening-work-register.md) — current foundations, incomplete connections, P0/P1/P2 dependencies, open PR reconciliation and evidence needed before choosing the next slice.
+15. [Agricultural Value Chains](./15-agricultural-value-chains.md) — production, expected supply, aggregation, procurement, quality, traceability, warehousing, logistics, finance and Uganda evidence.
+16. [Domain Research Standard and Expansion Programme](./16-domain-research-standard-and-expansion-programme.md) — the required depth for every domain, a cross-domain comparison method, AI-ready knowledge principles and the wider research programme.
 
 ## Executive position
 
@@ -37,6 +39,12 @@ The recommended direction is to deepen shared business/product foundations and p
 The initial review was repository-only. The later production-depth investigation also inspected the Mudaala Supabase catalog and aggregate counts, verified the deployed Cloudflare Hyperdrive target matched that project, and reviewed selected current-main code paths. It did not read individual customer records, run real merchant/buyer browser journeys, test push display/open on a physical device, perform penetration testing or complete a backup/restore drill.
 
 A schema model or API route alone does not prove that a customer-facing workflow is operational. Treat documented proposals, dormant capabilities and gated features as such.
+
+## Expanded domain research direction
+
+Mudaala is being researched as a connected set of commercial and operating systems. Each industry/domain study must examine real actors, authority, economics, resources, records, workflows, lifecycles, evidence, risks, technology, accessibility and exceptions. It must separate reusable foundations from domain-specific meaning. The objective is to build a governed knowledge foundation that can support future intelligence and AI without confusing assertions, estimates, inferences and verified outcomes.
+
+Research breadth does not authorise implementation. Domain findings must be reconciled against existing Mudaala capabilities, security and privacy boundaries, the current release freeze and field evidence before any product or schema decision.
 
 ## System rule
 
