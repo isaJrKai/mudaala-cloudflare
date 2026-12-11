@@ -6,7 +6,7 @@
 
 Agriculture exposes the limits of commerce systems that begin at a listing or checkout. Goods may be sold before they exist as finished stock. They pass through producers, groups, aggregators, processors, carriers, wholesalers, retailers and institutional buyers. Quantity, quality, ownership, custody, location, timing and payment can change independently.
 
-Mudaala must understand the commercial life of goods and relationships around them. Agriculture tests capabilities that may also apply to manufacturing, construction, hospitality, distribution and services.
+Mudaala must understand the commercial life of goods and relationships around them. Agriculture tests capabilities reusable elsewhere.
 
 ## Actors and roles
 
@@ -57,7 +57,7 @@ Distinguish revenue/expense, receivables/payables, deposits/advances, credit ter
 
 **National strategy:** FAO reports Uganda's National Agricultural Marketing Strategy for 2025/26–2029/30 launched in December 2026. It covers market infrastructure, quality, value addition, trade facilitation, market information and coordination, across coffee, pork, fish, poultry, food crops, dairy and horticulture. [FAO account](https://www.fao.org/in-action/mafap/success-stories/from-parish-to-market--how-fao-supported-uganda-to-develop-an-agricultural-marketing-strategy-for-its-parish-development-model/en).
 
-These sources describe different populations and evidence types; they are not one representative estimate of Uganda's agricultural economy.
+These sources describe different populations, not one representative estimate.
 
 ## Capabilities revealed
 
