@@ -42,7 +42,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label={workspace ? 'Business workspace navigation' : 'Marketplace navigation'}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="mudaala-glass-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <div className={cn('mx-auto grid max-w-xl', workspace ? 'grid-cols-4' : 'grid-cols-5')}>
         {items.map((item) => {
