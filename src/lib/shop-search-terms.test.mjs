@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { extractShopSearchTerms } from './shop-search-terms'
+import { extractShopSearchTerms, shopProductMatchesQuery, shopProductSearchableText } from './shop-search-terms'
 
 describe('shop search demand terms', () => {
   it('normalises case, punctuation and duplicate words', () => {
@@ -27,5 +27,27 @@ describe('shop search demand terms', () => {
 
   it('handles unicode words', () => {
     expect(extractShopSearchTerms('matooké café')).toEqual(['matooké', 'café'])
+  })
+})
+
+describe('shop product search matching', () => {
+  const product = {
+    title: 'Galaxy Phone',
+    place: 'Kampala, Central',
+    group: 'Phones and tablets',
+    brand: 'Samsung',
+    model: 'Galaxy S24 Ultra',
+    attributes: { storage: '256GB', colour: 'Black' },
+  }
+
+  it('matches the same searchable fields used by the public shop browser', () => {
+    for (const query of ['galaxy', 'KAMPALA', 'phones and tablets', 'samsung', 's24 ultra', 'storage 256gb', 'colour black']) {
+      expect(shopProductMatchesQuery(product, query)).toBe(true)
+    }
+  })
+
+  it('does not match a word absent from the full searchable catalogue record', () => {
+    expect(shopProductMatchesQuery(product, 'mattress')).toBe(false)
+    expect(shopProductSearchableText(product)).toContain('samsung')
   })
 })
