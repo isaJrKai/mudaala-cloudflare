@@ -259,7 +259,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
             <a href="/" className="hidden rounded-sm border border-current/25 px-3 py-2 transition-colors hover:bg-current/5 sm:inline-flex">Back to Mudaala</a>
             <a href="#collection" className="rounded-sm py-2 underline-offset-4 hover:underline">Products</a>
             {hasAboutSection ? <a href="#about" className="hidden rounded-sm py-2 underline-offset-4 hover:underline sm:inline">About</a> : null}
-            <a href="#contact" className="rounded-sm bg-[#0F3D2E] px-3 py-2 text-white transition-colors hover:bg-[#18543F] sm:px-4">Contact</a>
+            <a href="#contact" className="rounded-sm bg-[#0B2E24] px-3 py-2 text-white transition-colors hover:bg-[#174A39] sm:px-4">Contact</a>
           </nav>
         </div>
         <div className="flex items-center justify-center border-t border-current/10 px-4 py-1.5 sm:hidden">
