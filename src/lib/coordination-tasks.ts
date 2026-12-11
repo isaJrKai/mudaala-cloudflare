@@ -178,7 +178,7 @@ export async function createCoordinationTask(input: CreateCoordinationTaskInput)
   const idempotencyKey = requireNonEmpty(input.idempotencyKey, 'idempotencyKey', 128)
 
   if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
-    throw new CoordinationTaskError('idempotencyKey must be 8–128 safe characters', 'INVALID_INPUT')
+    throw new CoordinationTaskError('idempotencyKey must be 8 to 128 safe characters', 'INVALID_INPUT')
   }
   if (!Number.isInteger(contractVersion) || contractVersion < 1 || contractVersion > 1000) {
     throw new CoordinationTaskError('contractVersion is invalid', 'INVALID_INPUT')
