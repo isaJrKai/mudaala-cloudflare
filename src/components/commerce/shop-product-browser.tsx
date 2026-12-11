@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { shopProductMatchesQuery } from '@/lib/shop-search-terms'
 
 export type ShopBrowserProduct = {
   id: string
@@ -72,13 +73,7 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
 
   const filtered = products.filter((product) => {
     const query = searchTerm.trim().toLocaleLowerCase()
-    if (query) {
-      const searchable = [
-        product.title, product.place, product.group, product.brand ?? '', product.model ?? '',
-        ...Object.entries(product.attributes ?? {}).map(([key, value]) => `${key} ${String(value)}`),
-      ].join(' ').toLocaleLowerCase()
-      if (!searchable.includes(query)) return false
-    }
+    if (query && !shopProductMatchesQuery(product, query)) return false
     if (group && product.group !== group) return false
     if (brand && product.brand !== brand) return false
     if (priceActive && (product.price === null || product.price < minPrice || product.price > maxPrice)) return false
@@ -101,7 +96,7 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         keepalive: true,
-        body: JSON.stringify({ shopCode, query, resultCount: filtered.length }),
+        body: JSON.stringify({ shopCode, query }),
       }).catch(() => undefined)
     }, 900)
     return () => window.clearTimeout(timeout)
