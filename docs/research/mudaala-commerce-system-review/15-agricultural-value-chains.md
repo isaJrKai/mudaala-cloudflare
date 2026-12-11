@@ -1,6 +1,6 @@
 # Mudaala and Agricultural Value Chains
 
-**Research date:** 11 December 2026 | **Geography:** Uganda, with international evidence labelled | **Status:** Desk research, not an implementation specification.
+**Date:** 11 December 2026 | **Uganda-focused desk research; not an implementation specification.**
 
 ## Why this domain matters
 
