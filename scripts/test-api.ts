@@ -3656,6 +3656,11 @@ async function main() {
       },
       select: { id: true },
     })
+    const sellerConversationBaseline = await call('GET', '/api/my/business-analytics?period=30d', undefined, seller)
+    const otherConversationBaseline = await call('GET', '/api/my/business-analytics?period=30d', undefined, otherSeller)
+    const sellerBaseline = sellerConversationBaseline.json?.conversationSales
+    const otherBaseline = otherConversationBaseline.json?.conversationSales
+
     const ownedEnquiry = await db.enquiry.create({
       data: { listingId: attributionListing.id, merchantId: seller.user!.id, buyerTelegramHash: createHash('sha256').update('provable-trade-fixture:' + RUN_TAG + ':owned').digest('hex'), contactChannel: 'WEB' },
       select: { id: true },
@@ -3740,6 +3745,15 @@ async function main() {
     const linkedSaleDb = await db.sale.findUnique({ where: { id: unatttributedId }, select: { enquiryId: true, attribution: true, status: true } })
     const attributionAudit = await db.auditLog.findFirst({ where: { action: 'SALE_ATTRIBUTION_LINKED', targetType: 'Sale', targetId: unatttributedId } })
     ok('21a.24 seller can link an unattributed sale once with an audit event and safe replay', linkedAfterward.status === 200 && linkedSaleDb?.enquiryId === ownedEnquiry.id && linkedSaleDb?.attribution === 'MUDAALA_ENQUIRY' && Boolean(attributionAudit) && linkReplay.status === 200 && linkReplay.json?.sale?.replayed === true)
+
+    const sellerConversationAnalytics = await call('GET', '/api/my/business-analytics?period=30d', undefined, seller)
+    const sellerConversationStats = sellerConversationAnalytics.json?.conversationSales
+    ok('21a.24a linked completed sales count a conversation once, not once per sale', sellerConversationAnalytics.status === 200 && sellerConversationStats?.productConversations === (sellerBaseline?.productConversations ?? 0) + 1 && sellerConversationStats?.convertedConversations === (sellerBaseline?.convertedConversations ?? 0) + 1 && sellerConversationStats?.conversionRate === Math.round((((sellerBaseline?.convertedConversations ?? 0) + 1) / ((sellerBaseline?.productConversations ?? 0) + 1)) * 100))
+
+    const otherConversationAnalytics = await call('GET', '/api/my/business-analytics?period=30d', undefined, otherSeller)
+    const otherConversationStats = otherConversationAnalytics.json?.conversationSales
+    ok('21a.24b another merchant sees only their own product conversations', otherConversationAnalytics.status === 200 && otherConversationStats?.productConversations === (otherBaseline?.productConversations ?? 0) + 1 && otherConversationStats?.convertedConversations === (otherBaseline?.convertedConversations ?? 0))
+
     const foreignPostLink = await call('POST', '/api/my/sales/' + unatttributedId + '/enquiry', { enquiryId: foreignEnquiry.id }, seller)
     ok('21a.25 seller cannot link a sale to another merchant enquiry', foreignPostLink.status === 403)
 

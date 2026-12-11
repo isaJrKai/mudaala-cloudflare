@@ -47,6 +47,11 @@ type BusinessAnalytics = {
   shopSearch: {
     terms: Array<{ term: string; searches: number; zeroResultSearches: number }>
   }
+  conversationSales: {
+    productConversations: number
+    convertedConversations: number
+    conversionRate: number | null
+  }
   activeBusinessProducts: number
   inventoryTrackedProducts: number
 }
@@ -127,6 +132,33 @@ export function BusinessInsightsPanel() {
               <InsightMetric label="Contact taps" value={data.engagement.contactClicks} note="Call and WhatsApp taps" icon={<MessageCircle className="size-4" aria-hidden />} />
               <InsightMetric label="Shop views" value={data.shopEngagement.views} note="Recorded public shop-page views" icon={<TrendingUp className="size-4" aria-hidden />} />
               <InsightMetric label="Shares" value={data.engagement.shareClicks} note="Share or copy-link taps" icon={<Share2 className="size-4" aria-hidden />} />
+            </section>
+
+            <section className="rounded-lg border p-4" aria-label="Product conversations linked to completed sales">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold">Conversations that became sales</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Product enquiry threads opened in the selected period.</p>
+                </div>
+                <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium">Conversation outcomes</span>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Product conversations</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{number(data.conversationSales.productConversations)}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Linked completed sales</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{number(data.conversationSales.convertedConversations)}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Thread conversion</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{data.conversationSales.conversionRate === null ? 'N/A' : String(data.conversationSales.conversionRate) + '%'}</p>
+                </div>
+              </div>
+              <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+                A conversation counts once when at least one completed sale is linked to it. Walk-in or unlinked sales and wholesale conversations are excluded. These are conversation threads, not unique buyers or payment-verified orders.
+              </p>
             </section>
 
             <section className="rounded-lg border p-4" aria-label="What buyers search for in this shop">

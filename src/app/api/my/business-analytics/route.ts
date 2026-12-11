@@ -13,6 +13,11 @@ type SalesAggregate = {
   buyer_confirmed_revenue: string
 }
 
+type ConversationSalesAggregate = {
+  product_conversations: number
+  converted_conversations: number
+}
+
 export async function GET(request: Request) {
   return route(async () => {
     const user = await requireSeller()
@@ -54,7 +59,7 @@ export async function GET(request: Request) {
       _sum: { viewCount: true },
       _count: { id: true },
     })
-    const [productCount, trackedProducts, engagement, topListingRows, shopEngagement, shopSearchTermRows] = await Promise.all([
+    const [productCount, trackedProducts, engagement, topListingRows, shopEngagement, shopSearchTermRows, conversationSalesRows] = await Promise.all([
       db.businessProduct.count({ where: { userId: user.id, archived: false } }),
       db.businessProduct.count({ where: { userId: user.id, archived: false, trackInventory: true } }),
       db.listingDailyAnalytics.aggregate({
@@ -79,6 +84,23 @@ export async function GET(request: Request) {
         orderBy: [{ _sum: { searches: 'desc' } }, { term: 'asc' }],
         take: 40,
       }),
+      // Count product enquiry threads, not buyers or messages. A thread converts
+      // once when at least one completed sale is explicitly linked to it.
+      db.$queryRaw<ConversationSalesAggregate[]>`
+        SELECT
+          COUNT(*)::int AS product_conversations,
+          COUNT(*) FILTER (
+            WHERE EXISTS (
+              SELECT 1 FROM "Sale" s
+              WHERE s."enquiryId" = e."id"
+                AND s."userId" = e."merchantId"
+                AND s."status" = 'COMPLETED'
+            )
+          )::int AS converted_conversations
+        FROM "Enquiry" e
+        WHERE e."merchantId" = ${user.id}
+          AND e."createdAt" >= ${since}
+      `,
     ])
     const topListingIds = topListingRows.map((row) => row.listingId).filter((id): id is string => Boolean(id))
     const topListingNames = topListingIds.length
@@ -91,6 +113,12 @@ export async function GET(request: Request) {
       whatsappClicks: engagement._sum.whatsappClicks ?? 0,
       shareClicks: engagement._sum.shareClicks ?? 0,
     }
+    const conversationSalesAggregate = conversationSalesRows[0] ?? {
+      product_conversations: 0,
+      converted_conversations: 0,
+    }
+    const productConversations = conversationSalesAggregate.product_conversations
+    const convertedConversations = conversationSalesAggregate.converted_conversations
     const topListings = topListingRows.flatMap((row) => {
       if (!row.listingId) return []
       const title = titleById.get(row.listingId)
@@ -139,6 +167,13 @@ export async function GET(request: Request) {
         whatsappClicks: shopEngagement._sum.whatsappClicks ?? 0,
         shareClicks: shopEngagement._sum.shareClicks ?? 0,
         contactClicks: (shopEngagement._sum.callClicks ?? 0) + (shopEngagement._sum.whatsappClicks ?? 0),
+      },
+      conversationSales: {
+        productConversations,
+        convertedConversations,
+        conversionRate: productConversations === 0
+          ? null
+          : Math.round((convertedConversations / productConversations) * 100),
       },
       shopSearch: {
         // Suppress one-off words; sellers see repeated demand, not a buyer's isolated intent.
