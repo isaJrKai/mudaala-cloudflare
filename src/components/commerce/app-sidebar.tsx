@@ -26,7 +26,7 @@ export function AppSidebar() {
   return (
     <aside
       aria-label="Merchant workspace"
-      className="fixed inset-y-16 left-0 z-30 hidden w-60 flex-col overflow-hidden border-r border-border/80 bg-card lg:flex"
+      className="mudaala-glass-sidebar fixed inset-y-16 left-0 z-30 hidden w-60 flex-col overflow-hidden border-r border-border/80 bg-card lg:flex"
     >
       <div className="shrink-0 border-b border-border/70 px-4 py-4">
         <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Your workspace</p>
