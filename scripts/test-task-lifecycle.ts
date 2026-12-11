@@ -83,7 +83,10 @@ async function claimWithShortLease(ownerUserId: string, taskId: string, workerRe
   return leaseToken
 }
 
-async function withSlowTaskWrite<T>(callback: () => Promise<T>): Promise<T> {
+async function withSlowTaskWrite<T>(callback: () => Promise<T>, sleepSeconds = 3): Promise<T> {
+  if (!Number.isSafeInteger(sleepSeconds) || sleepSeconds < 1 || sleepSeconds > 15) {
+    throw new RangeError('Slow-write test delay must be between 1 and 15 seconds')
+  }
   const suffix = runPrefix.slice('task_test_'.length, -1)
   const functionName = `task_test_${suffix}_delay_fn`
   const triggerName = `AAA_task_test_${suffix}_delay`
@@ -94,7 +97,7 @@ async function withSlowTaskWrite<T>(callback: () => Promise<T>): Promise<T> {
     AS $task_test$
     BEGIN
       IF left(OLD."ownerUserId", length('${runPrefix}')) = '${runPrefix}' THEN
-        PERFORM pg_sleep(3);
+        PERFORM pg_sleep(${sleepSeconds});
       END IF;
       RETURN NEW;
     END
@@ -535,6 +538,37 @@ async function main(): Promise<void> {
     const settleExpiryRecovery = await recoverExpiredTasks({ now: new Date(), taskTypes: [fixtureTaskType('test_write_clock_settle')] })
     assert.equal(settleExpiryRecovery.failed, 1)
     assert.equal((await getTask(ownerA, writeClockSettleTask.task.id))?.status, 'failed')
+
+    // Claims also check the lease against the database clock after any row-lock
+    // wait. A deliberately slow UPDATE must not return an already-expired lease.
+    const writeClockClaimTask = await createTask(ownerA, {
+      taskType: 'test_write_clock_claim',
+      idempotencyKey: fixtureId('write_clock_claim'),
+      payload: { action: 'claim_after_expiry' },
+      maxAttempts: 1,
+    })
+    await assert.rejects(withSlowTaskWrite(() => claimNextTask({
+      workerRef: 'ci-write-clock-claim',
+      taskTypes: ['test_write_clock_claim'],
+      leaseMs: 10_000,
+    }), 11), /live lease/i)
+    const unclaimedAfterDelay = await getTask(ownerA, writeClockClaimTask.task.id)
+    assert.equal(unclaimedAfterDelay?.status, 'queued')
+    assert.equal(unclaimedAfterDelay?.attemptCount, 0)
+    const recoveredClaim = await claimNextTask({
+      workerRef: 'ci-write-clock-claim',
+      taskTypes: ['test_write_clock_claim'],
+      leaseMs: 10_000,
+    })
+    assert.ok(recoveredClaim, 'a later worker can claim the unchanged queued task')
+    assert.equal(recoveredClaim.task.id, writeClockClaimTask.task.id)
+    assert.equal(await settleTask({
+      taskId: writeClockClaimTask.task.id,
+      leaseToken: recoveredClaim.leaseToken,
+      workerRef: 'ci-write-clock-claim',
+      outcome: 'failed',
+      failureCode: 'claim_delay_guard_test_complete',
+    }), true)
 
     // Account deletion removes private coordination rows and their event rows
     // via FK cascade; the immutable-event trigger does not block account purge.
