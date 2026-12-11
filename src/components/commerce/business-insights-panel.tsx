@@ -153,7 +153,7 @@ export function BusinessInsightsPanel() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">Thread conversion</p>
-                  <p className="mt-1 text-2xl font-semibold tabular-nums">{data.conversationSales.conversionRate === null ? '—' : String(data.conversationSales.conversionRate) + '%'}</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{data.conversationSales.conversionRate === null ? 'N/A' : String(data.conversationSales.conversionRate) + '%'}</p>
                 </div>
               </div>
               <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
