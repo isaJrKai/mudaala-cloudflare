@@ -2,8 +2,12 @@ import { z } from 'zod'
 import { ApiError, jsonOk, route } from '@/lib/api'
 import { getClientIp } from '@/lib/client-ip'
 import { db } from '@/lib/db'
-import { extractShopSearchTerms } from '@/lib/shop-search-terms'
+import { extractShopSearchTerms, shopProductMatchesQuery, shopSearchAttributes } from '@/lib/shop-search-terms'
 import { normalizeShopCode } from '@/lib/format'
+import { categoryLabel } from '@/lib/constants'
+import { placeOf } from '@/lib/ad-page'
+import { findTaxonomyNode } from '@/lib/product-taxonomy'
+import { activeListingExpiryFilter } from '@/lib/listing-visibility'
 import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 import { ugandaCalendarDay } from '@/lib/listing-analytics'
 import { hit } from '@/lib/rate-limit'
@@ -11,7 +15,6 @@ import { hit } from '@/lib/rate-limit'
 const inputSchema = z.object({
   shopCode: z.string().trim().min(1).max(24),
   query: z.string().trim().min(2).max(120),
-  resultCount: z.number().int().min(0).max(200),
 })
 
 /**
@@ -55,8 +58,35 @@ export async function POST(request: Request) {
     const terms = extractShopSearchTerms(parsed.data.query)
     if (terms.length === 0) return jsonOk({ recorded: false })
 
+    const now = new Date()
+    const listings = await db.listing.findMany({
+      where: { userId: shop.userId, status: 'ACTIVE', ...activeListingExpiryFilter(now) },
+      orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
+      take: 200,
+      select: {
+        title: true,
+        area: true,
+        county: true,
+        category: true,
+        taxonomyId: true,
+        brand: true,
+        model: true,
+        attributes: true,
+      },
+    })
+    const zeroResult = !listings.some((listing) => {
+      const node = listing.taxonomyId ? findTaxonomyNode(listing.taxonomyId) : undefined
+      return shopProductMatchesQuery({
+        title: listing.title,
+        place: placeOf(listing),
+        group: node?.label ?? categoryLabel(listing.category),
+        brand: listing.brand,
+        model: listing.model,
+        attributes: shopSearchAttributes(listing.attributes),
+      }, parsed.data.query)
+    })
+
     const day = ugandaCalendarDay()
-    const zeroResult = parsed.data.resultCount === 0
     await db.$transaction(
       terms.map((term) => db.shopSearchTermDaily.upsert({
         where: { ownerId_day_term: { ownerId: shop.userId, day, term } },
