@@ -11,6 +11,12 @@
   --mudaala-glass-shadow: 0 10px 28px rgb(15 61 46 / 0.055);
 }
 
+.dark {
+  --mudaala-glass-edge: color-mix(in srgb, white 20%, var(--border));
+  --mudaala-glass-highlight: rgb(255 255 255 / 0.12);
+  --mudaala-glass-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+}
+
 .mudaala-glass-header,
 .mudaala-glass-sidebar,
 .mudaala-glass-bottom-nav,
