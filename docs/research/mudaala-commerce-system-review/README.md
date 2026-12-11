@@ -26,7 +26,7 @@ Each document is kept below 10,000 characters for tools with per-document limits
 15. [Agricultural Value Chains](./15-agricultural-value-chains.md) — production, expected supply, aggregation, procurement, quality, traceability, warehousing, logistics, finance and Uganda evidence.
 16. [Domain Research Standard and Expansion Programme](./16-domain-research-standard-and-expansion-programme.md) — the required depth for every domain, a cross-domain comparison method and the wider research programme.
 17. [Agent and Systems PR Reconciliation](./17-agent-and-systems-consolidation.md) — current-main evidence, overlapping Hermes/intelligence branches, security gaps, CI history and the recommended reconstruction route.
-18. [Systems-First Operating Architecture](./18-systems-first-operating-architecture.md) — domain ownership, workflow coordination, agent authority, system boundaries and the safe implementation sequence.
+18. [Systems-First Operating Architecture](./18-systems-first-operating-architecture.md) — system ownership, authority boundaries, supplier-restock workflow, tenant-safe task lifecycle, idempotency, leases, cancellation and acceptance tests.
 
 ## Executive position
 
