@@ -65,6 +65,31 @@ describe('merchant Growth Coach recommendations', () => {
     expect(result?.actionUrl).toContain('/#/edit/listing-1')
   })
 
+  it('prioritizes repeated zero-result buyer searches as a concrete growth action', () => {
+    const action = recommendNextMerchantAction({
+      ...base,
+      activeProducts: [
+        { id: 'listing-1', title: 'Rice', photoCount: 1 },
+        { id: 'listing-2', title: 'Beans', photoCount: 2 },
+        { id: 'listing-3', title: 'Sugar', photoCount: 1 },
+      ],
+      unmetSearchTerms: [{ term: 'mattress', searches: 6, zeroResultSearches: 4 }],
+    })
+    expect(action?.type).toBe('GROWTH_MEET_SEARCH_DEMAND')
+    expect(action?.title).toContain('mattress')
+    expect(action?.actionUrl).toBe('/#/publish')
+    expect(action?.priority).toBe('HIGH')
+  })
+
+  it('does not recommend demand already represented in the active product titles', () => {
+    const actions = recommendMerchantActions({
+      ...base,
+      activeProducts: [{ id: 'listing-1', title: 'Queen size mattress', photoCount: 2 }],
+      unmetSearchTerms: [{ term: 'mattress', searches: 8, zeroResultSearches: 5 }],
+    })
+    expect(actions.map((item) => item.type)).not.toContain('GROWTH_MEET_SEARCH_DEMAND')
+  })
+
   it('recommends profile completion when product photos are present', () => {
     const result = recommendNextMerchantAction({
       ...base,
