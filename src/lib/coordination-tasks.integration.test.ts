@@ -44,6 +44,16 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
       createCoordinationTask({
         ownerId: ownerA,
         taskType: 'RESTOCK_ANALYSIS',
+        idempotencyKey: 'credential-' + suffix,
+        payload: { accessToken: 'must-not-be-stored' },
+      }),
+      (error: unknown) => error instanceof CoordinationTaskError && error.code === 'INVALID_INPUT',
+    )
+
+    await assert.rejects(
+      createCoordinationTask({
+        ownerId: ownerA,
+        taskType: 'RESTOCK_ANALYSIS',
         idempotencyKey: 'restock-' + suffix,
         payload: { retailerId: ownerA, filters: { category: 'OTHER' } },
         maxAttempts: 2,
@@ -103,7 +113,6 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
       leaseToken: lease.leaseToken,
       kind: 'TRANSIENT',
       failureCode: 'SUPPLIER_TIMEOUT',
-      message: 'temporary upstream timeout',
     })
     assert.equal(retried.status, 'QUEUED')
     assert.equal(retried.attemptCount, 1)
@@ -116,7 +125,6 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
       leaseToken: secondLease.leaseToken,
       kind: 'TRANSIENT',
       failureCode: 'SUPPLIER_TIMEOUT',
-      message: 'still unavailable',
     })
     assert.equal(failed.status, 'FAILED', 'retry budget exhaustion is terminal')
 
@@ -194,6 +202,7 @@ test('coordination task lifecycle enforces owner scope, immutable ownership, ide
       })
     })
     assert.deepEqual(events.map((event) => event.version), [0, 1, 2, 3, 4], 'all transitions have contiguous durable versions')
+    assert.deepEqual(events.map((event) => event.actorType), ['OWNER', 'WORKER', 'WORKER', 'WORKER', 'WORKER'])
     await assert.rejects(
       db.$transaction(async (tx) => {
         await tx.$queryRawUnsafe<Array<{ set_config: string }>>(
