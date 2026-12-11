@@ -52,6 +52,12 @@ type BusinessAnalytics = {
     convertedConversations: number
     conversionRate: number | null
   }
+  repeatBuyers: {
+    identifiedContacts: number
+    repeatContacts: number
+    repeatSales: number
+    repeatContactRate: number | null
+  }
   activeBusinessProducts: number
   inventoryTrackedProducts: number
 }
@@ -158,6 +164,37 @@ export function BusinessInsightsPanel() {
               </div>
               <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
                 A conversation counts once when at least one completed sale is linked to it. Walk-in or unlinked sales and wholesale conversations are excluded. These are conversation threads, not unique buyers or payment-verified orders.
+              </p>
+            </section>
+
+            <section className="rounded-lg border p-4" aria-label="Buyer-confirmed repeat purchase signals">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold">Repeat purchase signals</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Based on completed sales that buyers confirmed in the selected period.</p>
+                </div>
+                <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium">Retention</span>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Identified contacts</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">{number(data.repeatBuyers.identifiedContacts)}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Repeat contacts</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">{number(data.repeatBuyers.repeatContacts)}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Sales from repeat contacts</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">{number(data.repeatBuyers.repeatSales)}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Repeat contact rate</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">{data.repeatBuyers.repeatContactRate === null ? 'N/A' : String(data.repeatBuyers.repeatContactRate) + '%'}</p>
+                </div>
+              </div>
+              <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+                Counts use a private matching key created only after buyer confirmation. Only the aggregate totals are shown. Contacts who do not confirm a sale are not included, and one person using different accounts may be counted separately.
               </p>
             </section>
 
