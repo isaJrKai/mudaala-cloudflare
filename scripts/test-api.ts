@@ -3858,8 +3858,10 @@ async function main() {
       items: [{ productId: repeatProduct.id, quantity: 1 }],
     }, seller)
     const enableTrackingAfterUntrackedSale = await call('PATCH', '/api/my/business-products/' + repeatProduct.id, { trackInventory: true }, seller)
+    const changeUnitAfterUntrackedSale = await call('PATCH', '/api/my/business-products/' + repeatProduct.id, { unit: 'kg' }, seller)
     const repeatProductAfterRejectedToggle = await db.businessProduct.findUnique({ where: { id: repeatProduct.id } })
     ok('21a.27 untracked sale also freezes tracking mode to preserve ledger meaning', repeatSaleResponse.status === 201 && enableTrackingAfterUntrackedSale.status === 409 && repeatProductAfterRejectedToggle?.trackInventory === false)
+    ok('21a.27b a unit cannot change after an untracked sale either', changeUnitAfterUntrackedSale.status === 409 && repeatProductAfterRejectedToggle?.unit === 'piece')
     const untrackedSaleId = repeatSaleResponse.json?.sale?.id ?? ''
     const unsafeUntrackedReturn = await call('POST', '/api/my/business-products/' + repeatProduct.id + '/stock', {
       type: 'RETURN', saleId: untrackedSaleId, quantity: 1, note: 'Untracked historical sale return test',
