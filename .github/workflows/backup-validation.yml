@@ -1,0 +1,24 @@
+name: Backup code validation
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/backup/**'
+      - '.github/workflows/mudaala-production-backup.yml'
+      - '.github/workflows/backup-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  node-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check backup scripts parse
+        run: |
+          node --check scripts/backup/storage-backup.mjs
+          node --check scripts/backup/dropbox-upload.mjs
