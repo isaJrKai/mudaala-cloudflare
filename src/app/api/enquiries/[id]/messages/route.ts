@@ -108,10 +108,6 @@ export async function POST(request: Request, { params }: Params) {
       },
     })
     if (!enquiry) throw new ApiError(404, 'Open enquiry not found.')
-    const senderType = enquiry.merchantId === user.id ? 'MERCHANT' : 'SHOPPER'
-    const recipientId = senderType === 'MERCHANT' ? enquiry.shopperId : enquiry.merchantId
-    const inApp = enquiry.contactChannel === 'WEB'
-
     const findPrior = () => body.clientMessageId
       ? db.enquiryMessage.findUnique({
           where: {
@@ -203,7 +199,7 @@ export async function POST(request: Request, { params }: Params) {
           body: (created.senderType === 'MERCHANT' ? 'The seller replied about ' : 'A customer sent a message about ') + created.listingTitle + '.',
           actionUrl: created.senderType === 'MERCHANT' ? '/#/messages' : '/#/enquiries',
           actionLabel: 'Open messages',
-          dedupeKey: 'enquiry-message:' + created.id,
+          dedupeKey: 'enquiry-message:' + created.message.id,
         },
         select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
       }).catch((error) => {
