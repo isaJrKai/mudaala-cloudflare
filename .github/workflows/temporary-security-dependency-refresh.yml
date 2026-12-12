@@ -1,0 +1,51 @@
+name: Temporary security dependency refresh
+
+on:
+  pull_request:
+    types: [synchronize]
+    paths:
+      - package.json
+      - package-lock.json
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  refresh-compatible-lockfile:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'security/hardening-admin-workers-dev-auth-edge-2026-12-12'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the PR branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+
+      - name: Update only compatible dependency resolutions
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
+          npm audit --include=dev --audit-level=high
+
+      - name: Commit the regenerated lockfile and dispatch full validation
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git add package.json package-lock.json
+            git commit -m "chore(security): resolve high-severity dependency advisories"
+            git push origin "HEAD:${PR_HEAD_REF}"
+          fi
+          gh workflow run validate-pr.yml --ref "${PR_HEAD_REF}" --repo "${GITHUB_REPOSITORY}"
