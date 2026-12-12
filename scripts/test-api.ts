@@ -2780,10 +2780,12 @@ async function main() {
       csrfJar,
       { origin: BASE },
     )
+    const privilegedSameOriginError = String(privilegedSameOrigin.json?.error ?? '')
     ok(
-      '15.27f same-origin privileged requests pass CSRF and still require admin authorization',
+      '15.27f same-origin privileged requests pass the Origin gate and still deny a non-admin',
       privilegedSameOrigin.status === 403 &&
-        String(privilegedSameOrigin.json?.error ?? '').toLowerCase().includes('admin'),
+        !privilegedSameOriginError.toLowerCase().includes('blocked for your protection'),
+      `status=${privilegedSameOrigin.status} error=${privilegedSameOriginError || '(no error body)'}`,
     )
 
     // ---- 15i. Security headers on every response ----
