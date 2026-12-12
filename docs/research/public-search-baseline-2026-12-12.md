@@ -1,4 +1,4 @@
-# Mudaala public search baseline — 12 December 2026
+# Mudaala public search baseline: 12 December 2026
 
 ## Purpose
 
