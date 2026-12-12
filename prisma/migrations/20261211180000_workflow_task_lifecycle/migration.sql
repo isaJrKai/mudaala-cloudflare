@@ -288,7 +288,8 @@ BEGIN
     valid_recovery := task_recovery
       AND OLD."leaseExpiresAt" IS NOT NULL
       AND OLD."leaseExpiresAt" <= transition_now
-      AND NEW."status" IN ('queued','failed');
+      AND NEW."status" IN ('queued','failed')
+      AND (NEW."status" <> 'failed' OR OLD."attemptCount" >= OLD."maxAttempts");
     IF (NOT valid_worker_lease AND NOT valid_recovery)
        OR NEW."attemptCount" <> OLD."attemptCount"
        OR NEW."leaseTokenHash" IS NOT NULL OR NEW."leaseExpiresAt" IS NOT NULL
@@ -371,12 +372,15 @@ AS $function$
 DECLARE
   task_status TEXT;
   task_version INTEGER;
+  task_attempt_count INTEGER;
+  task_max_attempts INTEGER;
   previous_status TEXT;
   actor_user_id TEXT := NULLIF(current_setting('mudaala.actor_user_id', true), '');
   task_worker BOOLEAN := COALESCE(current_setting('mudaala.task_worker', true) = 'true', false);
   task_recovery BOOLEAN := COALESCE(current_setting('mudaala.task_recovery', true) = 'true', false);
 BEGIN
-  SELECT "status", "version" INTO task_status, task_version
+  SELECT "status", "version", "attemptCount", "maxAttempts"
+    INTO task_status, task_version, task_attempt_count, task_max_attempts
   FROM public."WorkflowTask"
   WHERE "id" = NEW."taskId" AND "ownerUserId" = NEW."ownerUserId";
 
@@ -414,6 +418,11 @@ BEGIN
       OR (NEW."fromStatus" = 'cancel_requested' AND NEW."toStatus" = 'cancelled' AND NEW."eventType" = 'expired_cancel_completed' AND NEW."actorType" = 'system')
     ) THEN
       RAISE EXCEPTION 'WorkflowTaskEvent type and actor do not match the authorized state transition'
+        USING ERRCODE = '55000';
+    END IF;
+    IF NEW."eventType" IN ('task_attempts_exhausted','lease_expired_failed')
+       AND task_attempt_count < task_max_attempts THEN
+      RAISE EXCEPTION 'Attempts-exhausted evidence requires the maximum attempt count'
         USING ERRCODE = '55000';
     END IF;
   END IF;
@@ -458,6 +467,15 @@ BEGIN
     AND "version" = NEW."version";
   IF recorded_status IS DISTINCT FROM NEW."status" THEN
     RAISE EXCEPTION 'WorkflowTask version % must have matching transition evidence', NEW."version"
+      USING ERRCODE = '55000';
+  END IF;
+  -- A claim must still have a live lease at commit, not merely when its row
+  -- update ran. This rolls back both the claim and its event if the lease
+  -- expires while the transaction is finishing.
+  IF TG_OP = 'UPDATE' AND OLD."status" = 'queued' AND NEW."status" = 'running'
+     AND (NEW."leaseExpiresAt" IS NULL
+       OR NEW."leaseExpiresAt" <= timezone('UTC', clock_timestamp())) THEN
+    RAISE EXCEPTION 'workflow_task_claim_lease_expired_at_commit'
       USING ERRCODE = '55000';
   END IF;
   RETURN NULL;
