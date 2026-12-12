@@ -51,17 +51,40 @@ function createPrisma(): PrismaClient {
  * invocation ends. AsyncLocalStorage lets every db.* call in that request
  * reuse the same client without sharing it with concurrent requests.
  */
-export async function withRequestDb<T>(handler: () => Promise<T>): Promise<T> {
+export async function withRequestDb<T>(
+  handler: () => Promise<T>,
+  options: { disconnectTimeoutMs?: number } = {},
+): Promise<T> {
   return requestDatabaseScope.run({}, async () => {
     try {
       return await handler()
     } finally {
       const client = requestDatabaseScope.getStore()?.client
       if (client) {
+        let timeout: ReturnType<typeof setTimeout> | undefined
         try {
-          await client.$disconnect()
+          const disconnect = client.$disconnect()
+          if (options.disconnectTimeoutMs === undefined) {
+            await disconnect
+          } else {
+            let timedOut = false
+            await Promise.race([
+              disconnect,
+              new Promise<void>((resolve) => {
+                timeout = setTimeout(() => {
+                  timedOut = true
+                  resolve()
+                }, options.disconnectTimeoutMs)
+              }),
+            ])
+            if (timedOut) {
+              console.warn('[db] request-scoped Prisma disconnect exceeded the test cleanup bound; process shutdown will close the disposable connection')
+            }
+          }
         } catch (error) {
           console.error('[db] request-scoped Prisma disconnect failed:', error instanceof Error ? error.message : 'unknown error')
+        } finally {
+          if (timeout) clearTimeout(timeout)
         }
       }
     }

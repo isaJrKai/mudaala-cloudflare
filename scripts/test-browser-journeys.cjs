@@ -283,16 +283,16 @@ async function verifyAccountDropdown(browser) {
       throw new Error('Account-dropdown profile request failed: HTTP ' + profileResponse.status());
     }
 
-    // A newly registered disposable account can receive the first-run shop
-    // setup prompt after its profile query resolves. Dismiss it before opening
-    // the account menu so its modal overlay cannot intercept pointer events.
+    // This disposable account has no completed shop profile, so the profile
+    // query opens the first-run setup dialog. Wait for the dialog itself (not
+    // the already-visible header button), then dismiss it before opening the
+    // account menu. Otherwise the overlay can arrive between the visibility
+    // check and the click and intercept the pointer event.
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
     const sessionButton = page.locator('header button').filter({ hasText: fixture.name }).first();
-    await shopSetupDialog.or(sessionButton).first().waitFor({ state: 'visible', timeout });
-    if (await shopSetupDialog.isVisible().catch(() => false)) {
-      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
-    }
+    await shopSetupDialog.waitFor({ state: 'visible', timeout });
+    await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+    await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     await sessionButton.waitFor({ state: 'visible', timeout });
 
     // Desktop and narrow mobile widths exercise the same real Radix dropdown,
