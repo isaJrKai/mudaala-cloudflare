@@ -22,3 +22,7 @@ jobs:
         run: |
           node --check scripts/backup/storage-backup.mjs
           node --check scripts/backup/dropbox-upload.mjs
+          node --check scripts/backup/backup.test.mjs
+          node --check scripts/backup/tests/mock-dropbox-fetch.mjs
+      - name: Test Dropbox upload sessions without network access
+        run: node --test scripts/backup/backup.test.mjs
