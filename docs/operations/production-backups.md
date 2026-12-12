@@ -40,7 +40,7 @@ Supabase-managed authentication configuration and internal Storage tables are no
 3. Confirm the run completes and both encrypted archive and `.sha256` file appear in `/Mudaala Production Backups`.
 4. Download the archive and checksum from Dropbox. Verify the checksum with `sha256sum -c mudaala-production-backup.tar.gz.age.sha256`.
 5. Decrypt on a trusted machine using the private identity: `age -d -i mudaala-backup-identity.txt -o mudaala-production-backup.tar.gz mudaala-production-backup.tar.gz.age`.
-6. Extract into a temporary directory and verify `backup/SHA256SUMS` with `sha256sum -c SHA256SUMS` from inside the extracted directory.
+6. Extract into a temporary directory and verify `backup/SHA256SUMS` with `sha256sum -c SHA256SUMS` from inside the extracted `backup/` directory.
 7. Perform a restore drill only against a disposable, isolated PostgreSQL/Supabase environment—not production. Confirm schema objects, row counts, custom roles/policies, and representative Storage objects/checksums.
 
 ## Important status rule
