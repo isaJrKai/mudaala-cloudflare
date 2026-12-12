@@ -1104,6 +1104,7 @@ async function verifyBusinessInsights(browser) {
     const productOneResponse = await productOneResponsePromise;
     if (productOneResponse.status() !== 201) throw new Error('First stock item UI failed: HTTP ' + productOneResponse.status());
     const one = await productOneResponse.json();
+    await page.locator('select[id^="business-sale-product-"] option[value="' + one.product.id + '"]').first().waitFor({ state: 'attached', timeout });
 
     const twoName = 'Browser rice ' + Date.now();
     await page.locator('#business-product-name').fill(twoName);
@@ -1117,6 +1118,7 @@ async function verifyBusinessInsights(browser) {
     const productTwoResponse = await productTwoResponsePromise;
     if (productTwoResponse.status() !== 201) throw new Error('Second stock item UI failed: HTTP ' + productTwoResponse.status());
     const two = await productTwoResponse.json();
+    await page.locator('select[id^="business-sale-product-"] option[value="' + two.product.id + '"]').first().waitFor({ state: 'attached', timeout });
 
     await page.getByRole('button', { name: /Add another item/i }).click();
     const productSelects = page.locator('select[id^="business-sale-product-"]');
