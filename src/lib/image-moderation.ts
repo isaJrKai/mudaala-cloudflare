@@ -34,9 +34,8 @@ interface ModerationResponse {
 }
 
 /**
- * Keep provider diagnostics useful without logging the response message: an
- * invalid image_url error may echo the short-lived moderation capability URL.
- * Only non-sensitive, structured fields and OpenAI's request ID are retained.
+ * Keep provider diagnostics useful while removing capability URLs, data URLs,
+ * and long token-like strings before a provider message reaches Worker logs.
  */
 async function moderationUnavailable(response: Response): Promise<ImageModerationResult> {
   let providerError: ModerationResponse['error']
@@ -50,15 +49,7 @@ async function moderationUnavailable(response: Response): Promise<ImageModeratio
   const safeString = (value: unknown): string | undefined =>
     typeof value === 'string' && value.length > 0 && value.length <= 120 ? value : undefined
   const requestId = safeString(response.headers.get('x-request-id'))
-  const providerMessage = typeof providerError?.message === 'string'
-    ? providerError.message
-        .replace(/https?:\\/\\/[^\\s"'<>]+/gi, '[redacted URL]')
-        .replace(/data:image\\/[a-z0-9.+-]+;base64,[a-z0-9+/=_-]+/gi, '[redacted image data]')
-        .replace(/[A-Za-z0-9_-]{96,}/g, '[redacted token]')
-        .replace(/[\\r\\n\\t]+/g, ' ')
-        .trim()
-        .slice(0, 240)
-    : undefined
+  const providerMessage = sanitizeModerationProviderMessage(providerError?.message)
 
   return {
     status: 'unavailable',
@@ -73,6 +64,20 @@ async function moderationUnavailable(response: Response): Promise<ImageModeratio
     ...(providerMessage ? { providerErrorMessage: providerMessage } : {}),
     ...(requestId ? { providerRequestId: requestId } : {}),
   }
+}
+
+
+/** Redact private image URLs and bearer-like material from provider diagnostics. */
+export function sanitizeModerationProviderMessage(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const sanitized = value
+    .replace(/https?:\/\/[^\s"'<>]+/gi, '[redacted URL]')
+    .replace(/data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=_-]+/gi, '[redacted image data]')
+    .replace(/[A-Za-z0-9_-]{96,}/g, '[redacted token]')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, 240)
+  return sanitized || undefined
 }
 
 const MIME_TYPES: Record<SupportedImageType, string> = {
