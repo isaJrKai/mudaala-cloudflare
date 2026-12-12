@@ -182,7 +182,11 @@ export class S3Storage implements PhotoStorage {
   }
 
   /** Resolve a signed moderation token to a private quarantine object stream. */
-  async readModerationProxyObject(token: string): Promise<{ body: ReadableStream<Uint8Array>; contentType: string } | null> {
+  async readModerationProxyObject(token: string): Promise<{
+    body: ReadableStream<Uint8Array>
+    contentType: string
+    contentLength: number
+  } | null> {
     const [payload, signature, extra] = token.split('.')
     if (!payload || !signature || extra !== undefined) return null
     const expected = createHmac('sha256', this.env.secret).update(payload).digest()
@@ -193,12 +197,27 @@ export class S3Storage implements PhotoStorage {
     try { decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) } catch { return null }
     if (typeof decoded.key !== 'string' || !decoded.key.startsWith('pending/') || decoded.key.startsWith('/') || decoded.key.includes('..')) return null
     if (typeof decoded.exp !== 'number' || !Number.isFinite(decoded.exp) || decoded.exp < Date.now()) return null
+
+    // The extension is set only after the upload boundary has checked image
+    // magic bytes. Use its MIME type explicitly rather than relying on S3
+    // metadata surviving every storage-provider/proxy hop.
+    const extension = /\.(jpg|png|webp)$/i.exec(decoded.key)?.[1]?.toLowerCase()
+    if (!extension) return null
+    const contentType = extension === 'jpg' ? 'image/jpeg' : extension === 'png' ? 'image/png' : 'image/webp'
+
     const result = await this.client.send(new GetObjectCommand({
       Bucket: this.env.quarantineBucket ?? 'mudaala-photo-quarantine',
       Key: decoded.key,
     }))
-    if (!result.Body) return null
-    return { body: result.Body.transformToWebStream(), contentType: result.ContentType ?? 'application/octet-stream' }
+    if (!result.Body || !Number.isSafeInteger(result.ContentLength) || result.ContentLength! <= 0 ||
+        result.ContentLength! > 8 * 1024 * 1024) return null
+    if (result.ContentType && result.ContentType !== contentType) return null
+
+    return {
+      body: result.Body.transformToWebStream(),
+      contentType,
+      contentLength: result.ContentLength!,
+    }
   }
 
   /** Create a short-lived, single-object S3 URL. The secret key never leaves this Worker. */
