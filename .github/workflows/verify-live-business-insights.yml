@@ -211,7 +211,7 @@ jobs:
               await page.getByLabel('What happened?').selectOption('RETURN');
               await page.locator('#business-stock-return-sale option[value="' + liveSaleId + '"]').waitFor({ state: 'attached', timeout });
               await page.locator('#business-stock-return-sale').selectOption(liveSaleId);
-              await page.getByLabel('Quantity (kg)').fill('1');
+              await page.getByLabel('Quantity (kg)', { exact: true }).fill('1');
               await page.getByLabel('Reason (required)').fill('Live acceptance: customer returned sealed goods');
               const liveReturnPromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
               await page.getByRole('button', { name: 'Save stock movement', exact: true }).click();
@@ -254,7 +254,7 @@ jobs:
               await page.getByRole('button', { name: /Adjust stock/i }).first().click();
               await page.locator('#business-restock-product').selectOption(productOneId);
               await page.getByLabel('What happened?').selectOption('RESTOCK');
-              await page.getByLabel('Quantity (kg)').fill('2');
+              await page.getByLabel('Quantity (kg)', { exact: true }).fill('2');
               await page.getByLabel('Note (optional)').fill('Live acceptance supplier delivery');
               const liveRestockPromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
               await page.getByRole('button', { name: 'Save stock movement' }).click();
@@ -262,7 +262,7 @@ jobs:
               if (liveRestockResponse.status() !== 201) throw new Error('Live stock receipt failed: HTTP ' + liveRestockResponse.status());
 
               await page.locator('#business-stock-movement-type').selectOption('DAMAGE');
-              await page.getByLabel('Quantity (kg)').fill('1');
+              await page.getByLabel('Quantity (kg)', { exact: true }).fill('1');
               await page.getByLabel('Reason (required)').fill('Live acceptance: one damaged unit');
               const liveDamagePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
               await page.getByRole('button', { name: 'Save stock movement' }).click();
