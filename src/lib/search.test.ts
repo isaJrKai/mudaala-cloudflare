@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  diversifySearchResultsBySeller,
+  getSearchTermGroups,
+  normalizeSearchText,
+  parseSearchIntent,
+  scoreListingSearch,
+} from './search'
+
+describe('customer-friendly search', () => {
+  it('normalizes Unicode styling, accents, punctuation and case', () => {
+    expect(normalizeSearchText('𝐏𝐞𝐫𝐟𝐮𝐦𝐞 — Café')).toBe('perfume cafe')
+  })
+
+  it('understands common Ugandan product vocabulary', () => {
+    const groups = getSearchTermGroups('matooke')
+    expect(groups).toHaveLength(1)
+    expect(groups[0]?.terms).toContain('matoke')
+    expect(groups[0]?.categories).toContain('farm-produce')
+  })
+
+  it('extracts UGX-style shorthand price intent without searching the number as a word', () => {
+    expect(parseSearchIntent('perfume under 50k')).toEqual({ text: 'perfume', maxPrice: 50000 })
+    expect(parseSearchIntent('rice between UGX 2,000 and 5,000')).toEqual({
+      text: 'rice', minPrice: 2000, maxPrice: 5000,
+    })
+  })
+
+  it('keeps multi-product searches specific instead of widening to a broad shared category', () => {
+    const groups = getSearchTermGroups('phone charger')
+    expect(groups).toHaveLength(2)
+    expect(groups.every((group) => group.categories.length === 0)).toBe(true)
+  })
+
+  it('ranks an exact product title above a weak descriptive match', () => {
+    const exact = scoreListingSearch({ title: 'Samsung Galaxy S24 Ultra' }, 'Samsung Galaxy S24 Ultra')
+    const weak = scoreListingSearch({ title: 'Android smartphone in good condition' }, 'Samsung Galaxy S24 Ultra')
+    expect(exact).toBeGreaterThan(weak)
+  })
+})
+
+describe('shop-diverse search ordering', () => {
+  it('shows the best result from each shop before a second result from any shop', () => {
+    const ranked = [
+      { id: 'a1', shop: 'shop-a', score: 100 },
+      { id: 'a2', shop: 'shop-a', score: 95 },
+      { id: 'b1', shop: 'shop-b', score: 80 },
+      { id: 'c1', shop: 'shop-c', score: 75 },
+      { id: 'b2', shop: 'shop-b', score: 60 },
+    ]
+    const result = diversifySearchResultsBySeller(ranked, (item) => item.shop)
+    expect(result.map((item) => item.id)).toEqual(['a1', 'b1', 'c1', 'a2', 'b2'])
+  })
+
+  it('preserves every result and preserves each shop\'s internal relevance order', () => {
+    const ranked = [
+      { id: 'a1', shop: 'a' },
+      { id: 'b1', shop: 'b' },
+      { id: 'a2', shop: 'a' },
+      { id: 'a3', shop: 'a' },
+      { id: 'b2', shop: 'b' },
+    ]
+    const result = diversifySearchResultsBySeller(ranked, (item) => item.shop)
+    expect(result).toHaveLength(ranked.length)
+    expect(result.map((item) => item.id)).toEqual(['a1', 'b1', 'a2', 'b2', 'a3'])
+  })
+
+  it('does not reorder a single-shop result set', () => {
+    const ranked = [{ id: 'a1', shop: 'a' }, { id: 'a2', shop: 'a' }]
+    expect(diversifySearchResultsBySeller(ranked, (item) => item.shop)).toEqual(ranked)
+  })
+})
