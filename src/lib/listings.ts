@@ -553,7 +553,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const groups = searchText ? getSearchTermGroups(query.q ?? '') : []
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
-        group, [row.title, row.description, row.category, row.area, row.county], row.category,
+        group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
       )),
     )
     const allIds = new Set(all.map((row) => row.id))
@@ -598,7 +598,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const groups = getSearchTermGroups(query.q ?? '')
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
-        group, [row.title, row.description, row.category, row.area, row.county], row.category,
+        group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
       )),
     )
     const allIds = new Set(all.map((row) => row.id))
@@ -651,7 +651,7 @@ function listingMatchesQuery(listing: Listing, query: ListingQuery): boolean {
   if (query.unit && listing.unit !== query.unit) return false
   const intent = parseSearchIntent(query.q ?? '')
   if (intent.text) {
-    const values = [listing.title, listing.description, listing.category, listing.area, listing.county]
+    const values = [listing.title, listing.description, listing.category, listing.area, listing.county, listing.brand, listing.model, ...getSearchableAttributeValues(listing.attributes)]
     if (!getSearchTermGroups(query.q ?? '').every((group) => searchTextMatchesGroup(group, values, listing.category))) return false
   }
   const minPrice = query.minPrice === undefined ? intent.minPrice
