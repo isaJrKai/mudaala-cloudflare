@@ -37,8 +37,9 @@ async function walk(bucket, prefix) {
       }
       const encoded = objectPath.split("/").map(encodeURIComponent).join("/");
       const response = await api("/storage/v1/object/" + encodeURIComponent(bucket) + "/" + encoded);
-      const target = resolve(root, bucket, objectPath);
-      if (target !== root && !target.startsWith(root + sep)) throw new Error("Unsafe object path");
+      const bucketRoot = resolve(root, bucket);
+      const target = resolve(bucketRoot, objectPath);
+      if (target !== bucketRoot && !target.startsWith(bucketRoot + sep)) throw new Error("Unsafe object path");
       await mkdir(dirname(target), { recursive: true });
       const bytes = Buffer.from(await response.arrayBuffer());
       await writeFile(target, bytes, { flag: "wx" });
