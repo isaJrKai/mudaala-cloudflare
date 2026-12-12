@@ -96,6 +96,9 @@ jobs:
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
+      - name: Test seller enquiry push delivery and retry lease
+        run: npm run test:push-delivery
+
       - name: Test upload image metadata sanitization
         run: npm run test:image-metadata
 
