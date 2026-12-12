@@ -3939,6 +3939,27 @@ async function main() {
     const secondAfterMulti = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
     ok('21a.18 one sale can record multiple products and decrement each tracked balance atomically', secondLineProduct.status === 201 && multiLineSale.status === 201 && multiLineSale.json?.sale?.items?.length === 2 && multiLineSale.json?.sale?.revenue === 74000 && Number(firstAfterMulti?.stockOnHand) === 6 && Number(secondAfterMulti?.stockOnHand) === 2)
 
+    const originalMultiSaleId = multiLineSale.json?.sale?.id ?? ''
+    const linkedReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
+      type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'Original sale return: item remained sealed',
+    }, seller)
+    const excessiveReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
+      type: 'RETURN', saleId: originalMultiSaleId, quantity: 0.001, note: 'Attempt to return more than the sold quantity',
+    }, seller)
+    const afterLinkedReturn = await db.businessProduct.findUnique({ where: { id: productId } })
+    ok('21a.18a a return can be linked to an owner sale and adds stock once', linkedReturn.status === 201 && linkedReturn.json?.movement?.saleId === originalMultiSaleId && Number(afterLinkedReturn?.stockOnHand) === 7)
+    ok('21a.18b linked returns cannot exceed the remaining original sale quantity', excessiveReturn.status === 409 && Number((await db.businessProduct.findUnique({ where: { id: productId } }))?.stockOnHand) === 7)
+
+    const foreignReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
+      type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'Foreign-owner return attempt',
+    }, otherSeller)
+    ok('21a.18c another seller cannot link a return to a foreign sale', foreignReturn.status === 404)
+
+    const voidAfterReturn = await call('POST', '/api/my/sales/' + originalMultiSaleId + '/void', { reason: 'Test void after a linked return' }, seller)
+    const firstAfterVoidReturn = await db.businessProduct.findUnique({ where: { id: productId } })
+    const secondAfterVoidReturn = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
+    ok('21a.18d void after a linked return restores only the unreturned sale quantity', voidAfterReturn.status === 200 && Number(firstAfterVoidReturn?.stockOnHand) === 7 && Number(secondAfterVoidReturn?.stockOnHand) === 4)
+
     const rollbackKey = randomUUID()
     const failedMultiLineSale = await call('POST', '/api/my/sales', {
       idempotencyKey: rollbackKey,
@@ -3947,7 +3968,7 @@ async function main() {
     }, seller)
     const firstAfterRollback = await db.businessProduct.findUnique({ where: { id: productId } })
     const secondAfterRollback = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
-    ok('21a.19 a failed later sale line rolls back the whole multi-product transaction', failedMultiLineSale.status === 409 && Number(firstAfterRollback?.stockOnHand) === 6 && Number(secondAfterRollback?.stockOnHand) === 2)
+    ok('21a.19 a failed later sale line rolls back the whole multi-product transaction', failedMultiLineSale.status === 409 && Number(firstAfterRollback?.stockOnHand) === 7 && Number(secondAfterRollback?.stockOnHand) === 4)
   }
 
   console.log('\n== 21b. Privacy-safe listing and shop engagement analytics ==')
