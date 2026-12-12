@@ -90,16 +90,19 @@ async function withDueTaskInsert<T>(taskType: string, callback: () => Promise<T>
   const triggerName = 'AAA_task_test_' + suffix + '_due'
   await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS "' + triggerName + '" ON public."WorkflowTask"')
   await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS public."' + functionName + '"()')
-  const functionSql = [
-    'CREATE FUNCTION public."' + functionName + '"() RETURNS trigger',
-    "LANGUAGE plpgsql SET search_path = ''",
-    "AS E'BEGIN",
-    "  IF left(NEW.\"ownerUserId\", length(''" + runPrefix + "'')) = ''" + runPrefix + "'' AND NEW.\"taskType\" = ''" + taskType + "'' THEN",
-    "    NEW.\"availableAt\" := timezone(''UTC'', clock_timestamp()) - interval ''10 seconds'';",
-    '  END IF;',
-    '  RETURN NEW;',
-    "END'",
-  ].join('\n')
+  // Both interpolated values are generated/validated lowercase identifiers.
+  // Dollar quoting keeps the PL/pgSQL body readable and avoids nested E-string escaping.
+  const functionSql = `CREATE FUNCTION public."${functionName}"() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = ''
+    AS $task_test$
+    BEGIN
+      IF left(NEW."ownerUserId", length('${runPrefix}')) = '${runPrefix}'
+         AND NEW."taskType" = '${taskType}' THEN
+        NEW."availableAt" := timezone('UTC', clock_timestamp()) - interval '10 seconds';
+      END IF;
+      RETURN NEW;
+    END
+    $task_test$`
   await db.$executeRawUnsafe(functionSql)
   await db.$executeRawUnsafe('CREATE TRIGGER "' + triggerName + '" BEFORE INSERT ON public."WorkflowTask" FOR EACH ROW EXECUTE FUNCTION public."' + functionName + '"()')
   try {
