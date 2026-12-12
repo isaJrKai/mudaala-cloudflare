@@ -198,7 +198,25 @@ export class S3Storage implements PhotoStorage {
       Key: decoded.key,
     }))
     if (!result.Body) return null
-    return { body: result.Body.transformToWebStream(), contentType: result.ContentType ?? 'application/octet-stream' }
+
+    // The key extension is chosen from bytes already validated by sniffImage().
+    // Supabase S3 metadata can be absent or generic; moderation fetchers need an
+    // explicit, trustworthy image MIME rather than application/octet-stream.
+    const extension = decoded.key.split('.').pop()?.toLowerCase()
+    const contentType = extension === 'jpg'
+      ? 'image/jpeg'
+      : extension === 'png'
+        ? 'image/png'
+        : extension === 'webp'
+          ? 'image/webp'
+          : null
+    if (!contentType) return null
+
+    return {
+      body: result.Body.transformToWebStream(),
+      contentType,
+      contentLength: typeof result.ContentLength === 'number' ? result.ContentLength : undefined,
+    }
   }
 
   /** Create a short-lived, single-object S3 URL. The secret key never leaves this Worker. */
