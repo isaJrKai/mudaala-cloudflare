@@ -309,6 +309,29 @@ export async function getTask(actorUserId: string, taskId: string): Promise<Owne
   })
 }
 
+/** List a bounded page of one owner's tasks for a known internal task type. */
+export async function listOwnerTasks(
+  actorUserId: string,
+  taskType: string,
+  limit = 10,
+): Promise<OwnerVisibleTask[]> {
+  const owner = assertNonEmpty(actorUserId, 'Authenticated owner', 128)
+  const type = assertNonEmpty(taskType, 'Task type', 100)
+  if (!/^[a-z][a-z0-9_]{0,99}$/.test(type)) throw new TypeError('Task type must be a lowercase identifier')
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    throw new RangeError('Task list limit must be between 1 and 50')
+  }
+  return inOwnerScope(owner, async (tx) => {
+    const tasks = await tx.workflowTask.findMany({
+      where: { ownerUserId: owner, taskType: type },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    })
+    return tasks.map(ownerVisible)
+  })
+}
+
+/** Owner-visible transition history. Foreign task IDs intentionally return an empty list. */
 export async function getTaskEvents(actorUserId: string, taskId: string) {
   const owner = assertNonEmpty(actorUserId, 'Authenticated owner', 128)
   return inOwnerScope(owner, async (tx) => {
