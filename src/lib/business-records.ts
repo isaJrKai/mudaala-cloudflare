@@ -42,6 +42,9 @@ export const stockMovementSchema = z.object({
 }).refine((value) => !['ADJUSTMENT', 'CORRECTION'].includes(value.type) || value.direction !== undefined, {
   message: 'Choose whether this adjustment adds or removes stock',
   path: ['direction'],
+}).refine((value) => value.type === 'RESTOCK' || Boolean(value.note?.trim() && value.note.trim().length >= 3), {
+  message: 'Add a short reason for this stock movement',
+  path: ['note'],
 })
 
 export const saleCreateSchema = z.object({
