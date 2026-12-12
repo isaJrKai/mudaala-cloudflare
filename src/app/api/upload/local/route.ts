@@ -17,7 +17,7 @@ import { ApiError, route, jsonOk, requireSeller } from '@/lib/api'
 import { hit, UPLOAD_HOUR_MAX, UPLOAD_WINDOW_MS } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import { chooseStorage, S3Storage } from '@/lib/storage'
-import { moderateImageContent, moderateImageUrl } from '@/lib/image-moderation'
+import { moderateImageContent, moderateImageUrlWithFallback } from '@/lib/image-moderation'
 import { stripImageMetadata } from '@/lib/image-metadata'
 
 const MAX_BYTES = 8 * 1024 * 1024 // 8MB upload limit
@@ -119,16 +119,21 @@ export async function POST(request: Request) {
         throw new ApiError(502, 'The photo could not be stored right now. Please try again')
       }
 
-      const moderateQuarantinedObject = async (key: string) => {
+      const moderateQuarantinedObject = async (
+        key: string,
+        bytes: Uint8Array,
+        imageType: 'jpg' | 'png' | 'webp',
+      ) => {
         // The moderation provider cannot reliably fetch Supabase S3 presigned
-        // URLs. Give it a short-lived HTTPS URL on this Worker instead; the
-        // proxy validates an HMAC token and streams only this private object.
+        // URLs. Give it a short-lived HTTPS URL on this Worker first; for the
+        // provider's specific invalid_image_url response, the bounded helper
+        // can retry small sanitized images as data URLs.
         const token = storage.createModerationProxyToken(key, 90)
         const proxyUrl = new URL(`/api/moderation-image/${encodeURIComponent(token)}`, request.url)
-        return moderateImageUrl(proxyUrl.toString())
+        return moderateImageUrlWithFallback(proxyUrl.toString(), bytes, imageType)
       }
 
-      const moderation = await moderateQuarantinedObject(originalKey)
+      const moderation = await moderateQuarantinedObject(originalKey, input, detectedType)
       if (moderation.status === 'blocked') {
         await discardQuarantine()
         throw new ApiError(400, 'This photo appears to contain explicit sexual content, which is not allowed on Mudaala. Please choose another photo.')
@@ -147,7 +152,7 @@ export async function POST(request: Request) {
       }
 
       if (thumbnailKey) {
-        const thumbnailModeration = await moderateQuarantinedObject(thumbnailKey)
+        const thumbnailModeration = await moderateQuarantinedObject(thumbnailKey, thumbnailInput!, 'webp')
         if (thumbnailModeration.status !== 'safe') {
           await discardQuarantine()
           if (thumbnailModeration.status === 'blocked') {
