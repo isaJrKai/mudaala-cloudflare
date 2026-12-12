@@ -1102,7 +1102,7 @@ async function verifyBusinessInsights(browser) {
       throw new Error('Could not create disposable stock items for merchant UI verification');
     }
     const one = await productOne.json();
-    const two = await productTwo.json()
+    const two = await productTwo.json();
 
     // The API setup above is intentionally disposable; reload the owner page
     // so its private product query reads the two fixtures from this test account.
