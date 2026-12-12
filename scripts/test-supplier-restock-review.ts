@@ -368,7 +368,7 @@ async function main(): Promise<void> {
     assert.equal(conditionalResult[0]?.suggestedQuantity, null)
 
     console.log('Read-only supplier restock review workflow checks passed.')
-  })
+  }, { disconnectTimeoutMs: 5_000 })
 }
 
 main().then(() => {
