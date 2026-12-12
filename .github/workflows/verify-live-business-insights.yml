@@ -151,6 +151,126 @@ jobs:
                 throw new Error('The 7-day reporting control did not become selected');
               }
 
+              // Verify the real merchant operations interface using only this
+              // newly registered disposable account. The account is deleted
+              // in the finally block, including every product/sale/stock row.
+              await page.getByRole('button', { name: 'Open Sales & stock', exact: true }).click();
+              await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
+
+              const productOneName = 'Live verifier beans ' + Date.now();
+              await page.locator('#business-product-name').fill(productOneName);
+              await page.locator('#business-product-unit').fill('kg');
+              await page.locator('#business-product-price').fill('5000');
+              await page.locator('#business-product-cost').fill('3000');
+              await page.locator('#business-product-opening').fill('2');
+              await page.locator('#business-product-reorder').fill('1');
+              const createOnePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'POST', { timeout });
+              await page.getByRole('button', { name: 'Save stock item', exact: true }).click();
+              const createOneResponse = await createOnePromise;
+              if (createOneResponse.status() !== 201) throw new Error('Live first stock item create failed: HTTP ' + createOneResponse.status());
+              const productOnePayload = await createOneResponse.json();
+              const productOneId = productOnePayload.product?.id;
+              if (!productOneId) throw new Error('Live first stock item response did not include an ID');
+              await page.locator('select[id^="business-sale-product-"] option[value="' + productOneId + '"]').first().waitFor({ state: 'attached', timeout });
+
+              const productTwoName = 'Live verifier rice ' + Date.now();
+              await page.locator('#business-product-name').fill(productTwoName);
+              await page.locator('#business-product-unit').fill('kg');
+              await page.locator('#business-product-price').fill('4500');
+              await page.locator('#business-product-cost').fill('2800');
+              await page.locator('#business-product-opening').fill('6');
+              await page.locator('#business-product-reorder').fill('1');
+              const createTwoPromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'POST', { timeout });
+              await page.getByRole('button', { name: 'Save stock item', exact: true }).click();
+              const createTwoResponse = await createTwoPromise;
+              if (createTwoResponse.status() !== 201) throw new Error('Live second stock item create failed: HTTP ' + createTwoResponse.status());
+              const productTwoPayload = await createTwoResponse.json();
+              const productTwoId = productTwoPayload.product?.id;
+              if (!productTwoId) throw new Error('Live second stock item response did not include an ID');
+              await page.locator('select[id^="business-sale-product-"] option[value="' + productTwoId + '"]').first().waitFor({ state: 'attached', timeout });
+
+              await page.getByRole('button', { name: /Add another item/i }).click();
+              const saleProductSelects = page.locator('select[id^="business-sale-product-"]');
+              if (await saleProductSelects.count() !== 2) throw new Error('Live multi-item sale did not render two line selectors');
+              await saleProductSelects.nth(0).selectOption(productOneId);
+              await saleProductSelects.nth(1).selectOption(productTwoId);
+
+              const liveSalePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/sales' && response.request().method() === 'POST', { timeout });
+              await page.getByRole('button', { name: 'Record completed sale', exact: true }).click();
+              const liveSaleResponse = await liveSalePromise;
+              if (liveSaleResponse.status() !== 201) throw new Error('Live two-item sale failed: HTTP ' + liveSaleResponse.status());
+              const liveSalePayload = await liveSaleResponse.json();
+              const liveSaleId = liveSalePayload.sale?.id;
+              if (!liveSaleId || liveSalePayload.sale?.items?.length !== 2) throw new Error('Live sale did not persist both items');
+              await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
+
+              // Link a sealed return to the original sale, then verify the
+              // seller's remaining returnable quantity is updated by the API.
+              await page.getByRole('button', { name: /Adjust stock/i }).first().click();
+              await page.locator('#business-restock-product').selectOption(productOneId);
+              await page.getByLabel('What happened?').selectOption('RETURN');
+              await page.locator('#business-stock-return-sale option[value="' + liveSaleId + '"]').waitFor({ state: 'attached', timeout });
+              await page.locator('#business-stock-return-sale').selectOption(liveSaleId);
+              await page.getByLabel('Quantity (kg)', { exact: true }).fill('1');
+              await page.getByLabel('Reason (required)').fill('Live acceptance: customer returned sealed goods');
+              const liveReturnPromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
+              await page.getByRole('button', { name: 'Save stock movement', exact: true }).click();
+              const liveReturnResponse = await liveReturnPromise;
+              if (liveReturnResponse.status() !== 201) throw new Error('Live linked return failed: HTTP ' + liveReturnResponse.status());
+              const salesAfterReturn = await context.request.get(base + '/api/my/sales?limit=100', { timeout });
+              if (!salesAfterReturn.ok()) throw new Error('Live sales history after return failed: HTTP ' + salesAfterReturn.status());
+              const salesAfterReturnPayload = await salesAfterReturn.json();
+              const returnedLine = salesAfterReturnPayload.sales?.find((sale) => sale.id === liveSaleId)?.items?.find((item) => item.productId === productOneId);
+              if (returnedLine?.returnableQuantity !== 0) throw new Error('Live remaining returnable quantity was not updated after return');
+              await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'hidden', timeout });
+
+              // Voiding a sale must not restore its already-returned unit a
+              // second time. It also asks the merchant for a real reason.
+              await page.getByRole('button', { name: 'Void', exact: true }).first().click();
+              await page.locator('input[id^="void-sale-reason-"]').fill('Live acceptance: void after a linked customer return');
+              const liveVoidPromise = page.waitForResponse((response) => {
+                const pathname = new URL(response.url()).pathname;
+                return pathname.startsWith('/api/my/sales/') && pathname.endsWith('/void') && response.request().method() === 'POST';
+              }, { timeout });
+              await page.getByRole('button', { name: 'Confirm void', exact: true }).click();
+              const liveVoidResponse = await liveVoidPromise;
+              if (!liveVoidResponse.ok()) throw new Error('Live sale void failed: HTTP ' + liveVoidResponse.status());
+              const productsAfterVoid = await context.request.get(base + '/api/my/business-products', { timeout });
+              if (!productsAfterVoid.ok()) throw new Error('Live stock read after void failed: HTTP ' + productsAfterVoid.status());
+              const balanceAfterVoid = (await productsAfterVoid.json()).products?.find((product) => product.id === productOneId)?.stockOnHand;
+              if (balanceAfterVoid !== 2) throw new Error('Live void restored an already-returned item twice; expected stock 2, got ' + balanceAfterVoid);
+
+              // A later sale can re-arm the low-stock warning after recovery.
+              await page.locator('select[id^="business-sale-product-"]').first().selectOption(productOneId);
+              await page.locator('input[id^="business-sale-quantity-"]').first().fill('2');
+              const secondSalePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/sales' && response.request().method() === 'POST', { timeout });
+              await page.getByRole('button', { name: 'Record completed sale', exact: true }).click();
+              const secondSaleResponse = await secondSalePromise;
+              if (secondSaleResponse.status() !== 201) throw new Error('Live second sale failed: HTTP ' + secondSaleResponse.status());
+              await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
+
+              // Restock, then record a damage/loss event. The reason is required,
+              // and the balance/label must be reflected in the live ledger.
+              await page.getByRole('button', { name: /Adjust stock/i }).first().click();
+              await page.locator('#business-restock-product').selectOption(productOneId);
+              await page.getByLabel('What happened?').selectOption('RESTOCK');
+              await page.getByLabel('Quantity (kg)', { exact: true }).fill('2');
+              await page.getByLabel('Note (optional)').fill('Live acceptance supplier delivery');
+              const liveRestockPromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
+              await page.getByRole('button', { name: 'Save stock movement' }).click();
+              const liveRestockResponse = await liveRestockPromise;
+              if (liveRestockResponse.status() !== 201) throw new Error('Live stock receipt failed: HTTP ' + liveRestockResponse.status());
+
+              await page.locator('#business-stock-movement-type').selectOption('DAMAGE');
+              await page.getByLabel('Quantity (kg)', { exact: true }).fill('1');
+              await page.getByLabel('Reason (required)').fill('Live acceptance: one damaged unit');
+              const liveDamagePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
+              await page.getByRole('button', { name: 'Save stock movement' }).click();
+              const liveDamageResponse = await liveDamagePromise;
+              if (liveDamageResponse.status() !== 201) throw new Error('Live damage/loss entry failed: HTTP ' + liveDamageResponse.status());
+              await page.getByRole('button', { name: 'History', exact: true }).first().click();
+              await page.getByText('Damage or loss', { exact: true }).waitFor({ state: 'visible', timeout });
+
               const viewport = await page.evaluate(() => ({
                 width: document.documentElement.clientWidth,
                 scrollWidth: document.documentElement.scrollWidth,
@@ -164,6 +284,11 @@ jobs:
                 authenticatedDashboard: 'pass',
                 initial30DayAnalytics: 'pass',
                 sevenDaySwitch: 'pass',
+                multiItemSale: 'pass',
+                linkedReturnAndRemainingQuantity: 'pass',
+                voidAfterReturnDoesNotDoubleRestore: 'pass',
+                lowStockResolveAndRearm: 'pass',
+                damageAndStockHistory: 'pass',
                 mobile390pxNoOverflow: 'pass',
               };
             } catch (error) {

@@ -11,6 +11,11 @@ export async function POST(request: Request, context: Context) {
     const { reason } = await parseBody(request, saleVoidSchema)
 
     const result = await db.$transaction(async (tx) => {
+      // Returns lock this row before the related product row. Lock the same
+      // sale first so return-vs-void races cannot add stock after a void.
+      const lockedSale = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Sale" WHERE "id" = ${id} AND "userId" = ${user.id} FOR UPDATE`
+      if (lockedSale.length === 0) throw new ApiError(404, 'Sale not found')
+
       const sale = await tx.sale.findFirst({
         where: { id, userId: user.id },
         include: { items: true },
@@ -21,11 +26,26 @@ export async function POST(request: Request, context: Context) {
       const movements = await tx.stockMovement.findMany({
         where: { userId: user.id, saleId: sale.id, type: 'SALE' },
       })
+      const returns = await tx.stockMovement.findMany({
+        where: { userId: user.id, saleId: sale.id, type: 'RETURN' },
+        select: { productId: true, quantityDelta: true },
+      })
+      const returnedByProduct = new Map<string, number>()
+      for (const movement of returns) {
+        returnedByProduct.set(
+          movement.productId,
+          (returnedByProduct.get(movement.productId) ?? 0) + Number(movement.quantityDelta),
+        )
+      }
 
-      // Restore stock only for items whose original sale actually decremented
-      // tracked inventory. The reversal itself is another immutable movement.
+      // Restore only the quantity still out with the buyer. A linked return
+      // already put returned goods back into stock and must not be reversed a
+      // second time. The reversal itself is another immutable movement.
       for (const movement of movements) {
-        const reversal = -Number(movement.quantityDelta)
+        const originallySold = -Number(movement.quantityDelta)
+        const alreadyReturned = returnedByProduct.get(movement.productId) ?? 0
+        const reversal = Math.max(0, originallySold - alreadyReturned)
+        if (reversal === 0) continue
         await tx.businessProduct.updateMany({
           where: { id: movement.productId, userId: user.id },
           data: { stockOnHand: { increment: reversal.toFixed(3) } },

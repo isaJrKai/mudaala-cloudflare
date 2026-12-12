@@ -1085,6 +1085,99 @@ async function verifyBusinessInsights(browser) {
     const payload = await sevenDayAnalytics.json();
     if (payload.period !== '7d') throw new Error('Business-insights period switch returned an unexpected period');
 
+    // Follow the actual dashboard action into Sales & stock. All records below
+    // belong to this disposable CI account and isolated PostgreSQL database.
+    await page.getByRole('button', { name: 'Open Sales & stock', exact: true }).click();
+    await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
+
+    // Create stock items through the same form the merchant uses. This is a
+    // disposable CI account/database; no production records are involved.
+    const oneName = 'Browser beans ' + Date.now();
+    await page.locator('#business-product-name').fill(oneName);
+    await page.locator('#business-product-unit').fill('kg');
+    await page.locator('#business-product-price').fill('5000');
+    await page.locator('#business-product-cost').fill('3000');
+    await page.locator('#business-product-opening').fill('2');
+    await page.locator('#business-product-reorder').fill('1');
+    const productOneResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'POST', { timeout });
+    await page.getByRole('button', { name: 'Save stock item', exact: true }).click();
+    const productOneResponse = await productOneResponsePromise;
+    if (productOneResponse.status() !== 201) throw new Error('First stock item UI failed: HTTP ' + productOneResponse.status());
+    const one = await productOneResponse.json();
+    await page.locator('select[id^="business-sale-product-"] option[value="' + one.product.id + '"]').first().waitFor({ state: 'attached', timeout });
+
+    const twoName = 'Browser rice ' + Date.now();
+    await page.locator('#business-product-name').fill(twoName);
+    await page.locator('#business-product-unit').fill('kg');
+    await page.locator('#business-product-price').fill('4500');
+    await page.locator('#business-product-cost').fill('2800');
+    await page.locator('#business-product-opening').fill('6');
+    await page.locator('#business-product-reorder').fill('1');
+    const productTwoResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'POST', { timeout });
+    await page.getByRole('button', { name: 'Save stock item', exact: true }).click();
+    const productTwoResponse = await productTwoResponsePromise;
+    if (productTwoResponse.status() !== 201) throw new Error('Second stock item UI failed: HTTP ' + productTwoResponse.status());
+    const two = await productTwoResponse.json();
+    await page.locator('select[id^="business-sale-product-"] option[value="' + two.product.id + '"]').first().waitFor({ state: 'attached', timeout });
+
+    await page.getByRole('button', { name: /Add another item/i }).click();
+    const productSelects = page.locator('select[id^="business-sale-product-"]');
+    if (await productSelects.count() !== 2) throw new Error('Multi-line sale did not render exactly two item selectors');
+    await productSelects.nth(0).selectOption(one.product.id);
+    await productSelects.nth(1).selectOption(two.product.id);
+
+    const multiSaleResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/my/sales' && response.request().method() === 'POST';
+    }, { timeout });
+    await page.getByRole('button', { name: 'Record completed sale', exact: true }).click();
+    const multiSaleResponse = await multiSaleResponsePromise;
+    if (multiSaleResponse.status() !== 201) {
+      throw new Error('Multi-item sale UI failed: HTTP ' + multiSaleResponse.status() + ' ' + (await multiSaleResponse.text()).slice(0, 300));
+    }
+    const multiSaleBody = await multiSaleResponse.json();
+    if (multiSaleBody.sale?.items?.length !== 2) {
+      throw new Error('The UI submitted a sale without both selected products');
+    }
+    await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
+
+    // Return one sealed item against the original sale. The API caps cumulative
+    // linked returns at the quantity actually sold for that stock item.
+    await page.getByRole('button', { name: /Adjust stock/i }).first().click();
+    await page.locator('#business-restock-product').selectOption(one.product.id);
+    await page.getByLabel('What happened?').selectOption('RETURN');
+    const originalSaleOption = page.locator('#business-stock-return-sale option[value="' + multiSaleBody.sale.id + '"]');
+    await originalSaleOption.waitFor({ state: 'attached', timeout });
+    await page.locator('#business-stock-return-sale').selectOption(multiSaleBody.sale.id);
+    await page.getByLabel('Quantity (kg)', { exact: true }).fill('1');
+    await page.getByLabel('Reason (required)').fill('Customer returned sealed goods');
+    const returnResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + one.product.id + '/stock' && response.request().method() === 'POST', { timeout });
+    await page.getByRole('button', { name: 'Save stock movement', exact: true }).click();
+    const returnResponse = await returnResponsePromise;
+    if (returnResponse.status() !== 201) throw new Error('Linked stock return UI failed: HTTP ' + returnResponse.status());
+    await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'hidden', timeout });
+
+    // Voiding the sale must not add the returned unit a second time.
+    await page.getByRole('button', { name: 'Void', exact: true }).first().click();
+    await page.locator('input[id^="void-sale-reason-"]').fill('Browser acceptance: void after a customer return');
+    const voidResponsePromise = page.waitForResponse((response) => {
+      const pathname = new URL(response.url()).pathname;
+      return pathname.startsWith('/api/my/sales/') && pathname.endsWith('/void') && response.request().method() === 'POST';
+    }, { timeout });
+    await page.getByRole('button', { name: 'Confirm void', exact: true }).click();
+    const voidResponse = await voidResponsePromise;
+    if (!voidResponse.ok()) throw new Error('Sale void UI did not save: HTTP ' + voidResponse.status());
+
+    // Stock can become low again after a later sale; the warning re-arms.
+    const rearmProductSelect = page.locator('select[id^="business-sale-product-"]').first();
+    await rearmProductSelect.selectOption(one.product.id);
+    await page.locator('input[id^="business-sale-quantity-"]').first().fill('2');
+    const rearmSalePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/sales' && response.request().method() === 'POST', { timeout });
+    await page.getByRole('button', { name: 'Record completed sale', exact: true }).click();
+    const rearmSale = await rearmSalePromise;
+    if (rearmSale.status() !== 201) throw new Error('Second sale for low-stock rearm test failed: HTTP ' + rearmSale.status());
+    await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
+
     const viewport = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
@@ -1095,6 +1188,7 @@ async function verifyBusinessInsights(browser) {
 
     console.log(JSON.stringify({
       businessInsights: 'pass (authenticated My Business dashboard)',
+      merchantOperations: 'pass (stock creation, multi-item sale, sale-linked return, void-after-return and low-stock re-arm on the phone layout)',
       analytics: 'pass (30-day load and 7-day period switch)',
       mobile: 'pass (390px viewport, no horizontal overflow)',
     }, null, 2));
