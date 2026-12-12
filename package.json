@@ -40,7 +40,8 @@
     "test:money": "tsx --test src/lib/money.test.ts",
     "db:hash-sessions": "tsx scripts/migrate-session-token-hashes.ts",
     "test:disposable-db-guard": "tsx --test scripts/lib/assert-disposable-database.test.ts",
-    "test:local-db-guard": "node --test scripts/guard-local-db.test.mjs"
+    "test:local-db-guard": "node --test scripts/guard-local-db.test.mjs",
+    "test:image-moderation": "tsx --test src/lib/image-moderation.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",
