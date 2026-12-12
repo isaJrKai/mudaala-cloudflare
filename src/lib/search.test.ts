@@ -64,7 +64,12 @@ describe('customer-friendly search', () => {
     ])
     const withAttributes = scoreListingSearch({ title: 'Smartphone', attributes }, '256GB')
     const withoutAttributes = scoreListingSearch({ title: 'Smartphone' }, '256GB')
+    const optionGroup = getSearchTermGroups('256GB')[0]!
+    expect(searchTextMatchesGroup(optionGroup, getSearchableAttributeValues(attributes))).toBe(true)
     expect(withAttributes).toBeGreaterThan(withoutAttributes)
+
+    const manyAttributes = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`field${index}`, 'value']))
+    expect(getSearchableAttributeValues(manyAttributes)).toHaveLength(32)
   })
 
   it('ranks an exact product title above a weak descriptive match', () => {
