@@ -1385,6 +1385,32 @@ jobs:
           fi
           echo "Tag attribution migration passed: nullable source column, index and SET NULL foreign key are present."
 
+      - name: Apply and verify owner-scoped coordination task migration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."CoordinationTaskEvent", public."CoordinationTaskAttempt", public."CoordinationTask" CASCADE;'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211170000_coordination_task_foundation/migration.sql
+          table_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('CoordinationTask','CoordinationTaskAttempt','CoordinationTaskEvent') AND c.relrowsecurity AND c.relforcerowsecurity")"
+          owner_policies="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('CoordinationTask','CoordinationTaskAttempt','CoordinationTaskEvent') AND policyname='mudaala_runtime_owner_scope'")"
+          deny_policies="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('CoordinationTask','CoordinationTaskAttempt','CoordinationTaskEvent') AND policyname='deny_direct_api_clients'")"
+          runtime_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('CoordinationTask','CoordinationTaskAttempt','CoordinationTaskEvent') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE')")"
+          task_delete="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime','public.\"CoordinationTask\"','DELETE')")"
+          event_update="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime','public.\"CoordinationTaskEvent\"','UPDATE')")"
+          event_delete="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('mudaala_runtime','public.\"CoordinationTaskEvent\"','DELETE')")"
+          if [ "$table_count" != "3" ] || [ "$owner_policies" != "3" ] || [ "$deny_policies" != "3" ] || [ "$runtime_grants" != "8" ] || [ "$task_delete" != "f" ] || [ "$event_update" != "f" ] || [ "$event_delete" != "f" ]; then
+            echo "Coordination task migration failed: tables=$table_count owner_policies=$owner_policies deny_policies=$deny_policies runtime_grants=$runtime_grants task_delete=$task_delete event_update=$event_update event_delete=$event_delete"
+            exit 1
+          fi
+          echo "Coordination task migration passed: owner-scoped RLS, direct API denial and least-privilege grants verified."
+
+      - name: Test owner-scoped coordination task lifecycle
+        run: npm run test:coordination-tasks
+        env:
+          DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+
       - name: Verify public listing pages in production-mode Next
         run: |
           set -euo pipefail

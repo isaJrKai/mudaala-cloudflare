@@ -106,6 +106,8 @@ model User {
   adCampaigns AdCampaign[]
   mediaEntitlement MerchantMediaEntitlement?
   auditActor AuditActor?
+  coordinationTasks CoordinationTask[] @relation("CoordinationTaskOwner")
+  submittedCoordinationTasks CoordinationTask[] @relation("CoordinationTaskSubmitter")
 }
 
 // Products a shop can showcase beyond its current stock. These records are
@@ -1580,3 +1582,75 @@ model MerchantMediaEntitlement {
 
   @@index([status, startsAt, endsAt])
 }
+
+// Durable coordination records. These are task execution records, not a
+// parallel commerce ledger. Every request is owned by the authenticated
+// Mudaala user; agents/workers do not receive direct database access.
+model CoordinationTask {
+  id                 String   @id @default(cuid())
+  ownerId            String
+  owner              User     @relation("CoordinationTaskOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  submittedByUserId  String
+  submittedBy        User     @relation("CoordinationTaskSubmitter", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  taskType           String   @db.VarChar(80)
+  contractVersion    Int      @default(1)
+  payload            Json?
+  payloadHash        String   @db.VarChar(64)
+  idempotencyKey     String   @db.VarChar(128)
+  status             String   @default("QUEUED") @db.VarChar(24)
+  version            Int      @default(0)
+  attemptCount       Int      @default(0)
+  maxAttempts        Int      @default(3)
+  leaseTokenHash     String?  @unique @db.VarChar(64)
+  leaseExpiresAt     DateTime?
+  cancelRequestedAt  DateTime?
+  result             Json?
+  resultHash         String?  @db.VarChar(64)
+  failureCode        String?  @db.VarChar(80)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  completedAt        DateTime?
+
+  attempts CoordinationTaskAttempt[]
+  events   CoordinationTaskEvent[]
+
+  @@unique([ownerId, idempotencyKey])
+  @@unique([id, ownerId])
+  @@index([ownerId, status, createdAt])
+  @@index([status, leaseExpiresAt])
+}
+
+model CoordinationTaskAttempt {
+  id             String   @id @default(cuid())
+  taskId         String
+  ownerId        String
+  task           CoordinationTask @relation(fields: [taskId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  attemptNumber  Int
+  leaseTokenHash String   @unique @db.VarChar(64)
+  startedAt      DateTime @default(now())
+  finishedAt     DateTime?
+  outcome        String?  @db.VarChar(32)
+  failureCode    String?  @db.VarChar(80)
+
+  @@unique([taskId, attemptNumber])
+  @@index([ownerId, taskId, startedAt])
+}
+
+model CoordinationTaskEvent {
+  id         String   @id @default(cuid())
+  taskId     String
+  ownerId    String
+  task       CoordinationTask @relation(fields: [taskId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  eventType  String   @db.VarChar(40)
+  actorType  String   @default("SYSTEM") @db.VarChar(16)
+  fromStatus String?  @db.VarChar(24)
+  toStatus   String   @db.VarChar(24)
+  version    Int
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@unique([taskId, version])
+  @@index([ownerId, createdAt])
+  @@index([taskId, createdAt])
+}
+
