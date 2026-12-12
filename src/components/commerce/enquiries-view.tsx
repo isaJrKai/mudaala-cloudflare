@@ -706,7 +706,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
           {selected ? <>
             <header className="shrink-0 space-y-2 border-b px-4 py-3">
               <div className="mb-1 flex items-center gap-2 md:hidden">
-                <Button type="button" size="sm" variant="ghost" className="-ml-2 h-8 px-2" onClick={() => setMobilePane('inbox')}><ChevronLeft className="mr-1 size-4" aria-hidden /> Inbox</Button>
+                <Button type="button" size="sm" variant="ghost" className="-ml-[15px] h-8 px-2" onClick={() => setMobilePane('inbox')}><ChevronLeft className="mr-1 size-4" aria-hidden /> Inbox</Button>
               </div>
               <div className="flex items-center gap-3">
                 {selected.counterpart.profileHref
