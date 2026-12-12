@@ -26,8 +26,8 @@ export async function PATCH(request: Request, context: Context) {
           tx.saleItem.count({ where: { productId: id } }),
         ])
 
-        if (data.unit !== undefined && data.unit !== existing.unit && movementCount > 0) {
-          throw new ApiError(409, 'This product unit is part of its stock history and cannot be changed. Create a new stock item or use an audited conversion.')
+        if (data.unit !== undefined && data.unit !== existing.unit && (movementCount > 0 || saleItemCount > 0)) {
+          throw new ApiError(409, 'This product unit is part of its stock or sale history and cannot be changed. Create a new stock item or use an audited conversion.')
         }
 
         if (
