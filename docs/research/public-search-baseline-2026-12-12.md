@@ -26,6 +26,8 @@ The snapshot returned:
 | Listings with a brand field | 15 |
 | Listings with a model field | 0 |
 | Listings with non-empty structured attributes | 5 |
+| Active public product variants | 0 |
+| Listings with at least one active public variant | 0 |
 | Listings with a non-empty photos JSON field | 20 |
 
 ### Category distribution
@@ -52,6 +54,10 @@ Among the five listings with non-empty JSON attributes, the stored keys were:
 | shoeSize | 1 |
 
 No model values were present in the sampled public catalogue, even though the Listing model has a dedicated `model` field.
+
+### Variant coverage
+
+A second read-only query of the `ListingVariant` relation returned 0 active public variants across 0 active public listings. The application supports seller-defined variant labels, option key/value pairs and optional SKUs, but there is no live variant catalogue to evaluate yet. Variant-option search is therefore recorded as a follow-on once sellers begin publishing variants, rather than adding a more expensive relation scan to the current search path without production examples.
 
 ## Search implementation observations
 
