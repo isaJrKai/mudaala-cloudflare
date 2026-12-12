@@ -89,37 +89,44 @@ async function checkAsset(asset) {
   }
 }
 
-const html = await readHomepage();
-const assets = extractAssets(html);
-let failures = assets;
-let attempt = 0;
+async function main() {
+  const html = await readHomepage();
+  const assets = extractAssets(html);
+  let failures = assets;
+  let attempt = 0;
 
-while (attempt < maxAttempts) {
-  attempt += 1;
-  const results = await Promise.all(failures.map(checkAsset));
-  failures = results.filter(Boolean);
-  console.log(JSON.stringify({
-    attempt,
-    maxAttempts,
-    checkedAssets: assets.length,
-    passedAssets: assets.length - failures.length,
-    failedAssets: failures.length,
-  }));
+  while (attempt < maxAttempts) {
+    attempt += 1;
+    const results = await Promise.all(failures.map(checkAsset));
+    failures = results.filter(Boolean);
+    console.log(JSON.stringify({
+      attempt,
+      maxAttempts,
+      checkedAssets: assets.length,
+      passedAssets: assets.length - failures.length,
+      failedAssets: failures.length,
+    }));
 
-  if (failures.length === 0) break;
-  if (attempt < maxAttempts && retryDelayMs > 0) {
-    await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+    if (failures.length === 0) break;
+    if (attempt < maxAttempts && retryDelayMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+    }
   }
+
+  if (failures.length > 0) {
+    throw new Error('Deployed Next.js assets failed verification after ' + attempt + ' attempts: ' + JSON.stringify(failures));
+  }
+
+  console.log(JSON.stringify({
+    nextJsAssets: 'pass',
+    javascriptBundles: assets.filter(asset => asset.type === 'js').length,
+    stylesheets: assets.filter(asset => asset.type === 'css').length,
+    checkedAssets: assets.length,
+    attempts: attempt,
+  }));
 }
 
-if (failures.length > 0) {
-  throw new Error('Deployed Next.js assets failed verification after ' + attempt + ' attempts: ' + JSON.stringify(failures));
-}
-
-console.log(JSON.stringify({
-  nextJsAssets: 'pass',
-  javascriptBundles: assets.filter(asset => asset.type === 'js').length,
-  stylesheets: assets.filter(asset => asset.type === 'css').length,
-  checkedAssets: assets.length,
-  attempts: attempt,
-}));
+main().catch(error => {
+  console.error(error instanceof Error ? error.stack || error.message : String(error));
+  process.exitCode = 1;
+});
