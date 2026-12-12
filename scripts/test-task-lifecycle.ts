@@ -209,7 +209,7 @@ async function main(): Promise<void> {
     await assert.rejects(createTask(ownerA, {
       taskType: fixtureTaskType('test_large_string'),
       idempotencyKey: fixtureId('large_string'),
-      payload: { data: '\\u0000'.repeat(8 * 1024 * 1024) },
+      payload: { data: '\u0000'.repeat(8 * 1024 * 1024) },
     }), /64 KiB/)
 
     // Owner scope is enforced by both the Prisma predicate and task-table RLS.
