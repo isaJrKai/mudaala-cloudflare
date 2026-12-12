@@ -1,6 +1,9 @@
 import { Buffer } from 'node:buffer'
 
 export type SupportedImageType = 'jpg' | 'png' | 'webp'
+
+// Bound inline retries to keep base64 work predictable on Workers.
+export const MAX_INLINE_MODERATION_BYTES = 512 * 1024
 export type ImageModerationResult =
   | { status: 'safe' }
   | { status: 'blocked'; category: 'sexual' | 'sexual/minors' }
@@ -173,4 +176,25 @@ export async function moderateImageUrl(
   } catch {
     return { status: 'unavailable' }
   }
+}
+
+/**
+ * Prefer the private HTTPS proxy. Retry as a data URL only for the provider's
+ * specific invalid_image_url response and only for small sanitized images.
+ */
+export async function moderateImageUrlWithFallback(
+  imageUrl: string,
+  bytes: Uint8Array,
+  type: SupportedImageType,
+  options: ModerationOptions = {},
+): Promise<ImageModerationResult> {
+  const result = await moderateImageUrl(imageUrl, options)
+  if (
+    result.status !== 'unavailable' ||
+    result.providerErrorCode !== 'invalid_image_url' ||
+    bytes.byteLength > MAX_INLINE_MODERATION_BYTES
+  ) {
+    return result
+  }
+  return moderateImageContent(bytes, type, options)
 }
