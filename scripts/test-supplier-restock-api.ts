@@ -123,15 +123,30 @@ async function main(): Promise<void> {
     assert.equal(cronBody.leaseLost, 0)
 
     console.log('Supplier restock API checks passed: authentication, idempotency, owner-only reads/cancellation and secret-protected scheduling.')
-  })
+  }, { disconnectTimeoutMs: 5_000 })
 }
 
 main().catch((error: unknown) => {
   console.error(error)
   process.exitCode = 1
 }).finally(async () => {
-  if (userIds.length) {
-    await db.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => undefined)
+  // This runner uses a disposable CI database. Bound fixture cleanup and the
+  // final adapter shutdown so a lingering PrismaPg handle cannot stall CI.
+  let cleanupTimer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      (async () => {
+        if (userIds.length) {
+          await db.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => undefined)
+        }
+        await db.$disconnect().catch(() => undefined)
+      })(),
+      new Promise<void>((resolve) => {
+        cleanupTimer = setTimeout(resolve, 5_000)
+      }),
+    ])
+  } finally {
+    if (cleanupTimer) clearTimeout(cleanupTimer)
   }
-  await db.$disconnect().catch(() => undefined)
+  process.exit(process.exitCode ?? 0)
 })
