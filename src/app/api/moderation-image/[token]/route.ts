@@ -17,6 +17,7 @@ export async function GET(
       status: 200,
       headers: {
         'content-type': object.contentType,
+        'content-length': String(object.contentLength),
         'cache-control': 'private, no-store, max-age=0',
         'x-content-type-options': 'nosniff',
       },
