@@ -433,12 +433,12 @@ async function run() {
     body: JSON.stringify({ consent: true }),
   }, merchant.token)
   assertStatus(foreignConsent.status, 404, 'merchant cannot grant or change shopper follow-up consent')
-  const shopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+  const boundaryShopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
     method: 'PATCH',
     body: JSON.stringify({ consent: true }),
   }, shopper.token)
-  assertStatus(shopperConsent.status, 200, 'only the participating shopper can grant follow-up consent')
-  assert.ok(shopperConsent.body.followUpConsentAt, 'shopper consent is recorded')
+  assertStatus(boundaryShopperConsent.status, 200, 'only the participating shopper can grant follow-up consent')
+  assert.ok(boundaryShopperConsent.body.followUpConsentAt, 'shopper consent is recorded')
   const merchantConsentRevoke = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
     method: 'PATCH',
     body: JSON.stringify({ consent: false }),
@@ -966,11 +966,11 @@ async function run() {
   assertStatus(shopperWebReply.status, 201, 'shopper web inbox reply')
   assert.ok(telegramRequests.some((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('shopper reply sent from the Mudaala web inbox')), 'shopper web reply is delivered only to the selected merchant')
 
-  const shopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/follow-up-consent', {
+  const boundaryShopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/follow-up-consent', {
     method: 'PATCH', body: JSON.stringify({ consent: true }),
   }, shopper.token)
-  assertStatus(shopperConsent.status, 200, 'shopper web follow-up consent')
-  assert.ok(shopperConsent.body.followUpConsentAt, 'web inbox consent is persisted')
+  assertStatus(boundaryShopperConsent.status, 200, 'shopper web follow-up consent')
+  assert.ok(boundaryShopperConsent.body.followUpConsentAt, 'web inbox consent is persisted')
   const strangerConsent = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/follow-up-consent', {
     method: 'PATCH', body: JSON.stringify({ consent: false }),
   }, stranger.token)
