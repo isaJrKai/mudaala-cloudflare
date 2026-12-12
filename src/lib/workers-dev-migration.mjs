@@ -234,23 +234,45 @@ const PAGE_HEADERS = {
  * the legacy hostname. Returning null leaves APIs and all other Worker traffic
  * untouched.
  */
+const RETIRED_HEADERS = {
+  'content-type': 'application/json; charset=utf-8',
+  'cache-control': 'private, no-store, max-age=0, must-revalidate',
+  'cdn-cache-control': 'no-store',
+  'content-security-policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+  'x-robots-tag': 'noindex, nofollow, noarchive',
+}
+
+/**
+ * The legacy hostname is a migration-only surface. Browser document
+ * navigations receive the move notice; every other request gets 410 Gone.
+ * APIs, webhooks, assets and machine requests must use the canonical hostname.
+ */
 export function getWorkersDevMigrationResponse(request) {
   const url = new URL(request.url)
   if (url.hostname !== WORKERS_DEV_HOST) return null
-  if (request.method !== 'GET' && request.method !== 'HEAD') return null
-  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return null
 
   const accept = request.headers.get('accept') ?? ''
-  if (!accept.includes('text/html') && !accept.includes('application/xhtml+xml')) return null
-
-  // Cloudflare's edge can report a document request as fetch-mode "cors"
-  // (for example, synthetic probes). The destination is the reliable signal;
-  // Accept still has to identify an HTML document.
   const fetchDestination = request.headers.get('sec-fetch-dest')
-  if (fetchDestination && fetchDestination !== 'document') return null
+  const isDocumentNavigation =
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    url.pathname !== '/api' &&
+    !url.pathname.startsWith('/api/') &&
+    (accept.includes('text/html') || accept.includes('application/xhtml+xml')) &&
+    (!fetchDestination || fetchDestination === 'document')
 
-  return new Response(request.method === 'HEAD' ? null : MIGRATION_PAGE, {
-    status: 200,
-    headers: PAGE_HEADERS,
-  })
+  if (isDocumentNavigation) {
+    return new Response(request.method === 'HEAD' ? null : MIGRATION_PAGE, {
+      status: 200,
+      headers: PAGE_HEADERS,
+    })
+  }
+
+  return new Response(
+    request.method === 'HEAD'
+      ? null
+      : JSON.stringify({ error: 'This address has been retired. Use https://mudaala.store.' }),
+    { status: 410, headers: RETIRED_HEADERS },
+  )
 }
