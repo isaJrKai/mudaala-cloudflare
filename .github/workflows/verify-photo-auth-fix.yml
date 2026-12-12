@@ -17,7 +17,6 @@ on:
       - ".github/workflows/verify-live-api.yml"
       - ".github/workflows/deploy-cloudflare.yml"
   pull_request:
-    branches: [main]
     paths:
       - "wrangler.jsonc"
       - "next.config.ts"
