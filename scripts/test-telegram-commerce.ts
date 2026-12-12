@@ -393,6 +393,72 @@ async function run() {
     'rejected cross-merchant message write creates no message row',
   )
 
+  const firstSellerUnifiedInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, merchant.token)
+  assertStatus(firstSellerUnifiedInbox.status, 200, 'first seller unified inbox remains available')
+  assert.equal(
+    firstSellerUnifiedInbox.body.conversations.some((item: { id: string }) => item.id === secondSellerEnquiryId),
+    false,
+    'unified inbox cannot leak a different merchant enquiry',
+  )
+  const secondSellerUnifiedInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, stranger.token)
+  assertStatus(secondSellerUnifiedInbox.status, 200, 'second seller unified inbox is available')
+  assert.ok(
+    secondSellerUnifiedInbox.body.conversations.some((item: { id: string }) => item.id === secondSellerEnquiryId),
+    'unified inbox returns the enquiry to its actual merchant',
+  )
+
+  const foreignInboxState = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'PRODUCT_ENQUIRY', id: secondSellerEnquiryId, action: 'ARCHIVE' }),
+  }, merchant.token)
+  assertStatus(foreignInboxState.status, 404, 'foreign merchant cannot archive another shop enquiry')
+  assert.equal(
+    await db.enquiryInboxState.count({ where: { enquiryId: secondSellerEnquiryId, userId: merchant.id } }),
+    0,
+    'rejected foreign inbox-state mutation creates no state row',
+  )
+  const ownerInboxState = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'PRODUCT_ENQUIRY', id: secondSellerEnquiryId, action: 'ARCHIVE' }),
+  }, stranger.token)
+  assertStatus(ownerInboxState.status, 200, 'actual merchant can archive their own enquiry')
+  assert.equal(
+    await db.enquiryInboxState.count({ where: { enquiryId: secondSellerEnquiryId, userId: stranger.id } }),
+    1,
+    'inbox state is stored under the acting participant only',
+  )
+
+  const foreignConsent = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+    method: 'PATCH',
+    body: JSON.stringify({ consent: true }),
+  }, merchant.token)
+  assertStatus(foreignConsent.status, 404, 'merchant cannot grant or change shopper follow-up consent')
+  const shopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+    method: 'PATCH',
+    body: JSON.stringify({ consent: true }),
+  }, shopper.token)
+  assertStatus(shopperConsent.status, 200, 'only the participating shopper can grant follow-up consent')
+  assert.ok(shopperConsent.body.followUpConsentAt, 'shopper consent is recorded')
+  const merchantConsentRevoke = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+    method: 'PATCH',
+    body: JSON.stringify({ consent: false }),
+  }, stranger.token)
+  assertStatus(merchantConsentRevoke.status, 404, 'merchant cannot revoke or alter shopper-owned consent')
+  assert.ok(
+    (await db.enquiry.findUnique({ where: { id: secondSellerEnquiryId }, select: { followUpConsentAt: true } }))?.followUpConsentAt,
+    'rejected merchant consent mutation leaves shopper consent unchanged',
+  )
+  const shopperConsentRevoke = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+    method: 'PATCH',
+    body: JSON.stringify({ consent: false }),
+  }, shopper.token)
+  assertStatus(shopperConsentRevoke.status, 200, 'shopper can revoke their own follow-up consent')
+  assert.equal(
+    (await db.enquiry.findUnique({ where: { id: secondSellerEnquiryId }, select: { followUpConsentAt: true } }))?.followUpConsentAt,
+    null,
+    'shopper revocation is persisted',
+  )
+
   const sellerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, merchant.token)
   assertStatus(sellerConversationInbox.status, 200, 'seller conversation inbox returns basket context')
   const sellerBasketThread = sellerConversationInbox.body.conversations.find((item: { id: string }) => item.id === basketEnquiryId)
