@@ -1090,24 +1090,33 @@ async function verifyBusinessInsights(browser) {
     await page.getByRole('button', { name: 'Open Sales & stock', exact: true }).click();
     await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
 
-    const productOne = await context.request.post(base + '/api/my/business-products', {
-      data: { name: 'Browser beans ' + Date.now(), unit: 'kg', currency: 'UGX', sellingPrice: 5000, costPrice: 3000, openingStock: 2, reorderLevel: 1, trackInventory: true },
-      headers: { origin: base, referer: base + '/' }, timeout,
-    });
-    const productTwo = await context.request.post(base + '/api/my/business-products', {
-      data: { name: 'Browser rice ' + Date.now(), unit: 'kg', currency: 'UGX', sellingPrice: 4500, costPrice: 2800, openingStock: 6, reorderLevel: 1, trackInventory: true },
-      headers: { origin: base, referer: base + '/' }, timeout,
-    });
-    if (productOne.status() !== 201 || productTwo.status() !== 201) {
-      throw new Error('Could not create disposable stock items for merchant UI verification');
-    }
-    const one = await productOne.json();
-    const two = await productTwo.json();
+    // Create stock items through the same form the merchant uses. This is a
+    // disposable CI account/database; no production records are involved.
+    const oneName = 'Browser beans ' + Date.now();
+    await page.locator('#business-product-name').fill(oneName);
+    await page.locator('#business-product-unit').fill('kg');
+    await page.locator('#business-product-price').fill('5000');
+    await page.locator('#business-product-cost').fill('3000');
+    await page.locator('#business-product-opening').fill('2');
+    await page.locator('#business-product-reorder').fill('1');
+    const productOneResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'POST', { timeout });
+    await page.getByRole('button', { name: 'Save stock item', exact: true }).click();
+    const productOneResponse = await productOneResponsePromise;
+    if (productOneResponse.status() !== 201) throw new Error('First stock item UI failed: HTTP ' + productOneResponse.status());
+    const one = await productOneResponse.json();
 
-    // The API setup above is intentionally disposable; reload the owner page
-    // so its private product query reads the two fixtures from this test account.
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
+    const twoName = 'Browser rice ' + Date.now();
+    await page.locator('#business-product-name').fill(twoName);
+    await page.locator('#business-product-unit').fill('kg');
+    await page.locator('#business-product-price').fill('4500');
+    await page.locator('#business-product-cost').fill('2800');
+    await page.locator('#business-product-opening').fill('6');
+    await page.locator('#business-product-reorder').fill('1');
+    const productTwoResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'POST', { timeout });
+    await page.getByRole('button', { name: 'Save stock item', exact: true }).click();
+    const productTwoResponse = await productTwoResponsePromise;
+    if (productTwoResponse.status() !== 201) throw new Error('Second stock item UI failed: HTTP ' + productTwoResponse.status());
+    const two = await productTwoResponse.json();
 
     await page.getByRole('button', { name: /Add another item/i }).click();
     const productSelects = page.locator('select[id^="business-sale-product-"]');
@@ -1130,9 +1139,25 @@ async function verifyBusinessInsights(browser) {
     }
     await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
 
-    // Voiding asks for a merchant-supplied reason and records a reversal, not a deletion.
+    // Return one sealed item against the original sale. The API caps cumulative
+    // linked returns at the quantity actually sold for that stock item.
+    await page.getByRole('button', { name: /Adjust stock/i }).first().click();
+    await page.locator('#business-restock-product').selectOption(one.product.id);
+    await page.getByLabel('What happened?').selectOption('RETURN');
+    const originalSaleOption = page.locator('#business-stock-return-sale option[value="' + multiSaleBody.sale.id + '"]');
+    await originalSaleOption.waitFor({ state: 'attached', timeout });
+    await page.locator('#business-stock-return-sale').selectOption(multiSaleBody.sale.id);
+    await page.getByLabel('Quantity (kg)').fill('1');
+    await page.getByLabel('Reason (required)').fill('Customer returned sealed goods');
+    const returnResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + one.product.id + '/stock' && response.request().method() === 'POST', { timeout });
+    await page.getByRole('button', { name: 'Save stock movement', exact: true }).click();
+    const returnResponse = await returnResponsePromise;
+    if (returnResponse.status() !== 201) throw new Error('Linked stock return UI failed: HTTP ' + returnResponse.status());
+    await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'hidden', timeout });
+
+    // Voiding the sale must not add the returned unit a second time.
     await page.getByRole('button', { name: 'Void', exact: true }).first().click();
-    await page.locator('input[id^="void-sale-reason-"]').fill('Browser acceptance: entered against the wrong customer');
+    await page.locator('input[id^="void-sale-reason-"]').fill('Browser acceptance: void after a customer return');
     const voidResponsePromise = page.waitForResponse((response) => {
       const pathname = new URL(response.url()).pathname;
       return pathname.startsWith('/api/my/sales/') && pathname.endsWith('/void') && response.request().method() === 'POST';
@@ -1140,21 +1165,8 @@ async function verifyBusinessInsights(browser) {
     await page.getByRole('button', { name: 'Confirm void', exact: true }).click();
     const voidResponse = await voidResponsePromise;
     if (!voidResponse.ok()) throw new Error('Sale void UI did not save: HTTP ' + voidResponse.status());
-    await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'hidden', timeout });
 
-    // A return is only added back when a merchant records that it is resalable.
-    await page.getByRole('button', { name: /Adjust stock/i }).first().click();
-    await page.locator('#business-restock-product').selectOption(one.product.id);
-    await page.getByLabel('What happened?').selectOption('RETURN');
-    await page.getByLabel('Quantity (kg)').fill('1');
-    await page.getByLabel('Reason (required)').fill('Customer returned sealed goods');
-    const returnResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + one.product.id + '/stock' && response.request().method() === 'POST', { timeout });
-    await page.getByRole('button', { name: 'Save stock movement', exact: true }).click();
-    const returnResponse = await returnResponsePromise;
-    if (returnResponse.status() !== 201) throw new Error('Stock return UI failed: HTTP ' + returnResponse.status());
-
-    // The warning can re-arm after recovery when recorded stock falls below
-    // the merchant's threshold again.
+    // Stock can become low again after a later sale; the warning re-arms.
     const rearmProductSelect = page.locator('select[id^="business-sale-product-"]').first();
     await rearmProductSelect.selectOption(one.product.id);
     await page.locator('input[id^="business-sale-quantity-"]').first().fill('2');
@@ -1174,7 +1186,7 @@ async function verifyBusinessInsights(browser) {
 
     console.log(JSON.stringify({
       businessInsights: 'pass (authenticated My Business dashboard)',
-      merchantOperations: 'pass (multi-item sale, reasoned void and resalable return from the phone layout)',
+      merchantOperations: 'pass (stock creation, multi-item sale, sale-linked return, void-after-return and low-stock re-arm on the phone layout)',
       analytics: 'pass (30-day load and 7-day period switch)',
       mobile: 'pass (390px viewport, no horizontal overflow)',
     }, null, 2));
