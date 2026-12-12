@@ -1091,7 +1091,7 @@ async function verifyBusinessInsights(browser) {
     await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
 
     const productOne = await context.request.post(base + '/api/my/business-products', {
-      data: { name: 'Browser beans ' + Date.now(), unit: 'kg', currency: 'UGX', sellingPrice: 5000, costPrice: 3000, openingStock: 8, reorderLevel: 2, trackInventory: true },
+      data: { name: 'Browser beans ' + Date.now(), unit: 'kg', currency: 'UGX', sellingPrice: 5000, costPrice: 3000, openingStock: 2, reorderLevel: 1, trackInventory: true },
       headers: { origin: base, referer: base + '/' }, timeout,
     });
     const productTwo = await context.request.post(base + '/api/my/business-products', {
@@ -1128,6 +1128,7 @@ async function verifyBusinessInsights(browser) {
     if (multiSaleBody.sale?.items?.length !== 2) {
       throw new Error('The UI submitted a sale without both selected products');
     }
+    await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
 
     // Voiding asks for a merchant-supplied reason and records a reversal, not a deletion.
     await page.getByRole('button', { name: 'Void', exact: true }).first().click();
@@ -1139,6 +1140,7 @@ async function verifyBusinessInsights(browser) {
     await page.getByRole('button', { name: 'Confirm void', exact: true }).click();
     const voidResponse = await voidResponsePromise;
     if (!voidResponse.ok()) throw new Error('Sale void UI did not save: HTTP ' + voidResponse.status());
+    await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'hidden', timeout });
 
     // A return is only added back when a merchant records that it is resalable.
     await page.getByRole('button', { name: /Adjust stock/i }).first().click();
@@ -1150,6 +1152,17 @@ async function verifyBusinessInsights(browser) {
     await page.getByRole('button', { name: 'Save stock movement', exact: true }).click();
     const returnResponse = await returnResponsePromise;
     if (returnResponse.status() !== 201) throw new Error('Stock return UI failed: HTTP ' + returnResponse.status());
+
+    // The warning can re-arm after recovery when recorded stock falls below
+    // the merchant's threshold again.
+    const rearmProductSelect = page.locator('select[id^="business-sale-product-"]').first();
+    await rearmProductSelect.selectOption(one.product.id);
+    await page.locator('input[id^="business-sale-quantity-"]').first().fill('2');
+    const rearmSalePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/sales' && response.request().method() === 'POST', { timeout });
+    await page.getByRole('button', { name: 'Record completed sale', exact: true }).click();
+    const rearmSale = await rearmSalePromise;
+    if (rearmSale.status() !== 201) throw new Error('Second sale for low-stock rearm test failed: HTTP ' + rearmSale.status());
+    await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
 
     const viewport = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
