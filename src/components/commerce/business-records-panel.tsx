@@ -119,8 +119,17 @@ export function BusinessRecordsPanel() {
   const refresh = async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['business-products'] }), qc.invalidateQueries({ queryKey: ['business-sales'] }), qc.invalidateQueries({ queryKey: ['business-unattributed-sales'] }), qc.invalidateQueries({ queryKey: ['business-analytics'] })]) }
 
   const createProduct = useMutation({
-    mutationFn: () => apiPost('/api/my/business-products', { name, sku: sku.trim() || null, unit, currency: 'UGX', sellingPrice: Number(price), costPrice: cost.trim() ? Number(cost) : null, openingStock: Number(opening), reorderLevel: Number(reorderLevel), trackInventory: track }),
-    onSuccess: async () => { setName(''); setSku(''); setPrice(''); setCost(''); setOpening('0'); setReorderLevel('0'); setError(''); await refresh() },
+    mutationFn: () => apiPost<{ product: Product }>('/api/my/business-products', { name, sku: sku.trim() || null, unit, currency: 'UGX', sellingPrice: Number(price), costPrice: cost.trim() ? Number(cost) : null, openingStock: Number(opening), reorderLevel: Number(reorderLevel), trackInventory: track }),
+    onSuccess: async ({ product }) => {
+      setName(''); setSku(''); setPrice(''); setCost(''); setOpening('0'); setReorderLevel('0'); setError('')
+      await refresh()
+      // The sale form reads from this query cache. Seed it with the product
+      // returned by the successful create so it is selectable immediately,
+      // even if a subsequent GET is briefly stale at the edge.
+      qc.setQueryData<{ products: Product[] }>(['business-products'], (current) => ({
+        products: [product, ...(current?.products ?? []).filter((item) => item.id !== product.id)],
+      }))
+    },
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not save stock item'),
   })
   const recordSale = useMutation({
