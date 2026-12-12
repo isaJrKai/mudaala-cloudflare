@@ -2748,6 +2748,31 @@ async function main() {
     })
     ok('15.27d Sec-Fetch-Site cross-site is blocked when Origin is absent', fetchMetadataOnly.status === 403)
 
+    const privilegedNoOrigin = await call(
+      'POST',
+      '/api/admin/people/not-a-real-user/restriction',
+      undefined,
+      csrfJar,
+    )
+    ok(
+      '15.27e privileged admin mutations without Origin are rejected before route authorization',
+      privilegedNoOrigin.status === 403 &&
+        String(privilegedNoOrigin.json?.error ?? '').includes('blocked for your protection'),
+    )
+
+    const privilegedSameOrigin = await call(
+      'POST',
+      '/api/admin/people/not-a-real-user/restriction',
+      undefined,
+      csrfJar,
+      { origin: BASE },
+    )
+    ok(
+      '15.27f same-origin privileged requests pass CSRF and still require admin authorization',
+      privilegedSameOrigin.status === 403 &&
+        String(privilegedSameOrigin.json?.error ?? '').includes('administrator'),
+    )
+
     // ---- 15i. Security headers on every response ----
     const homeRes = await fetch(`${BASE}/`)
     const hdrs = homeRes.headers
