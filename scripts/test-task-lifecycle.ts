@@ -83,6 +83,119 @@ async function claimWithShortLease(ownerUserId: string, taskId: string, workerRe
   return leaseToken
 }
 
+async function withDueTaskInsert<T>(taskType: string, callback: () => Promise<T>): Promise<T> {
+  const suffix = runPrefix.slice('task_test_'.length, -1)
+  const functionName = `task_test_${suffix}_due_fn`
+  const triggerName = `AAA_task_test_${suffix}_due`
+  await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${triggerName}" ON public."WorkflowTask"`)
+  await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS public."${functionName}"()`)
+  const functionSql = `CREATE FUNCTION public."${functionName}"() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = ''
+    AS $task_test$
+    BEGIN
+      IF left(NEW."ownerUserId", length('${runPrefix}')) = '${runPrefix}'
+         AND NEW."taskType" = '${taskType}' THEN
+        NEW."availableAt" := timezone('UTC', clock_timestamp()) - interval '10 seconds';
+      END IF;
+      RETURN NEW;
+    END
+    $task_testimport assert from 'node:assert/strict'
+import { createHash, randomInt, randomBytes } from 'node:crypto'
+import { db, withRequestDb } from '../src/lib/db'
+import {
+  claimNextTask,
+  createTask,
+  getTask,
+  getTaskEvents,
+  recoverExpiredTasks,
+  requestTaskCancellation,
+  renewTaskLease,
+  settleTask,
+  TaskIdempotencyConflictError,
+} from '../src/lib/task-lifecycle'
+import { assertDisposableDatabase } from './lib/assert-disposable-database'
+
+assertDisposableDatabase()
+
+const runPrefix = `task_test_${randomBytes(6).toString('hex')}_`
+
+function fixtureId(label: string): string {
+  return `${runPrefix}${label}_${randomBytes(6).toString('hex')}`
+}
+
+function fixtureTaskType(label: string): string {
+  return `${runPrefix}${label}`
+}
+
+function fixturePhone(): string {
+  return `+2567${randomInt(0, 100_000_000).toString().padStart(8, '0')}`
+}
+
+async function createOwner(label: string): Promise<string> {
+  const id = fixtureId(label)
+  await db.user.create({
+    data: {
+      id,
+      phone: fixturePhone(),
+      name: `Task lifecycle fixture ${label}`,
+      passwordHash: 'not-a-real-password-hash',
+    },
+  })
+  return id
+}
+
+async function claimWithShortLease(ownerUserId: string, taskId: string, workerRef: string): Promise<string> {
+  const leaseToken = randomBytes(32).toString('hex')
+  const leaseTokenHash = createHash('sha256').update(leaseToken).digest('hex')
+  const now = new Date()
+  const leaseExpiresAt = new Date(now.getTime() + 2_000)
+
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE mudaala_runtime`
+    await tx.$queryRaw`SELECT set_config('mudaala.actor_user_id', '', true)`
+    await tx.$queryRaw`SELECT set_config('mudaala.task_worker', 'true', true)`
+    await tx.$queryRaw`SELECT set_config('mudaala.task_recovery', '', true)`
+    await tx.$queryRaw`SELECT set_config('mudaala.task_lease_token_hash', '', true)`
+    await tx.$queryRaw`SELECT set_config('mudaala.task_now', ${now.toISOString()}, true)`
+    const changed = await tx.workflowTask.updateMany({
+      where: { id: taskId, ownerUserId, status: 'queued', version: 0, availableAt: { lte: now } },
+      data: {
+        status: 'running',
+        version: { increment: 1 },
+        attemptCount: { increment: 1 },
+        leaseTokenHash,
+        leaseExpiresAt,
+      },
+    })
+    assert.equal(changed.count, 1)
+    await tx.workflowTaskEvent.create({
+      data: {
+        taskId,
+        ownerUserId,
+        version: 1,
+        eventType: 'task_claimed',
+        fromStatus: 'queued',
+        toStatus: 'running',
+        actorType: 'worker',
+        actorRef: workerRef,
+      },
+    })
+  })
+  return leaseToken
+}
+
+
+  await db.$executeRawUnsafe(functionSql)
+  await db.$executeRawUnsafe(`CREATE TRIGGER "${triggerName}" BEFORE INSERT ON public."WorkflowTask"
+    FOR EACH ROW EXECUTE FUNCTION public."${functionName}"()`)
+  try {
+    return await callback()
+  } finally {
+    await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${triggerName}" ON public."WorkflowTask"`)
+    await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS public."${functionName}"()`)
+  }
+}
+
 async function withSlowTaskWrite<T>(callback: () => Promise<T>, sleepSeconds = 3, timing: 'BEFORE' | 'AFTER' = 'BEFORE'): Promise<T> {
   if (!Number.isSafeInteger(sleepSeconds) || sleepSeconds < 1 || sleepSeconds > 15) {
     throw new RangeError('Slow-write test delay must be between 1 and 15 seconds')
@@ -728,16 +841,16 @@ async function main(): Promise<void> {
 
     // Claims also check the lease against the database clock after any row-lock
     // wait. A deliberately slow UPDATE must not return an already-expired lease.
-    const writeClockClaimTask = await createTask(ownerA, {
+    const writeClockClaimTask = await withDueTaskInsert('test_write_clock_claim', () => createTask(ownerA, {
       taskType: 'test_write_clock_claim',
       idempotencyKey: fixtureId('write_clock_claim'),
       payload: { action: 'claim_after_expiry' },
       maxAttempts: 1,
-    })
-    // Give this deterministic test clock exactly two seconds of lease time
-    // before the delayed UPDATE reaches PostgreSQL.
-    await new Promise((resolve) => setTimeout(resolve, 9_000))
-    const claimClock = new Date(Date.now() - 8_000)
+    }))
+    // The fixture trigger makes the task due without a wall-clock sleep.
+    // Leave two seconds of lease time before the three-second write delay.
+    const claimDatabaseNow = (await db.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS "now"`)[0]!.now
+    const claimClock = new Date(claimDatabaseNow.getTime() - 8_000)
     assert.ok(claimClock >= writeClockClaimTask.task.availableAt, 'the queued task is due under the controlled clock')
     await assert.rejects(withSlowTaskWrite(() => claimNextTask({
       workerRef: 'ci-write-clock-claim',
@@ -751,14 +864,14 @@ async function main(): Promise<void> {
 
     // The row update sees a live lease, but the AFTER trigger delays commit
     // until expiry. The deferred constraint must roll back task and event.
-    const commitClockTask = await createTask(ownerA, {
+    const commitClockTask = await withDueTaskInsert('test_write_clock_commit', () => createTask(ownerA, {
       taskType: 'test_write_clock_commit',
       idempotencyKey: fixtureId('write_clock_commit'),
       payload: { action: 'commit_after_expiry' },
       maxAttempts: 1,
-    })
-    await new Promise((resolve) => setTimeout(resolve, 9_000))
-    const commitClock = new Date(Date.now() - 8_000)
+    }))
+    const commitDatabaseNow = (await db.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS "now"`)[0]!.now
+    const commitClock = new Date(commitDatabaseNow.getTime() - 8_000)
     assert.ok(commitClock >= commitClockTask.task.availableAt)
     await assert.rejects(withSlowTaskWrite(() => claimNextTask({
       workerRef: 'ci-write-clock-commit',
