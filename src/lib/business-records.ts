@@ -37,11 +37,18 @@ export const stockMovementSchema = z.object({
   type: z.enum(['RESTOCK', 'RETURN', 'ADJUSTMENT', 'DAMAGE', 'CORRECTION']),
   quantity: quantity,
   direction: z.enum(['ADD', 'REMOVE']).optional(),
+  saleId: z.string().trim().min(1).max(128).nullable().optional(),
   note: z.string().trim().max(300).optional().nullable(),
   idempotencyKey: z.string().uuid().optional(),
 }).refine((value) => !['ADJUSTMENT', 'CORRECTION'].includes(value.type) || value.direction !== undefined, {
   message: 'Choose whether this adjustment adds or removes stock',
   path: ['direction'],
+}).refine((value) => value.type === 'RESTOCK' || Boolean(value.note?.trim() && value.note.trim().length >= 3), {
+  message: 'Add a short reason for this stock movement',
+  path: ['note'],
+}).refine((value) => value.saleId == null || value.type === 'RETURN', {
+  message: 'An original sale can only be linked to a return',
+  path: ['saleId'],
 })
 
 export const saleCreateSchema = z.object({

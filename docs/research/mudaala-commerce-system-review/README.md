@@ -25,6 +25,7 @@ Each document is kept below 10,000 characters for tools with per-document limits
 14. [Deepening Work Register](./14-deepening-work-register.md) — current foundations, incomplete connections, P0/P1/P2 dependencies, open PR reconciliation and evidence needed before choosing the next slice.
 15. [Agricultural Value Chains](./15-agricultural-value-chains.md) — production, expected supply, aggregation, procurement, quality, traceability, warehousing, logistics, finance and Uganda evidence.
 16. [Domain Research Standard and Expansion Programme](./16-domain-research-standard-and-expansion-programme.md) — the required depth for every domain, a cross-domain comparison method, AI-ready knowledge principles and the wider research programme.
+17. [Operating Depth — Domain Capillaries, Decisions and Evidence](./17-operating-depth-capillaries.md) — purpose-led domain detail from real-world actors and authority through specifications, quantities, commercial terms, lifecycle, handoffs, exceptions, evidence, economics and AI decision support.
 
 ## Executive position
 

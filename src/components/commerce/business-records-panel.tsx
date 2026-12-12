@@ -16,13 +16,28 @@ import { UNITS, unitLabel } from '@/lib/constants'
 import { formatQuantity } from '@/lib/format'
 
 type Product = { id: string; name: string; sku: string | null; unit: string; currency: string; sellingPrice: number; costPrice: number | null; stockOnHand: number; reorderLevel: number; trackInventory: boolean; archived: boolean }
-type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productName: string; quantity: number; unit: string; unitPrice: number }[] }
+type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productId: string; productName: string; quantity: number; returnableQuantity: number; unit: string; unitPrice: number }[] }
 type Enquiry = { id: string; status: string; role: string; listing: { id: string; title: string }; lastMessageAt: string }
 type StockMovement = { id: string; type: string; quantityDelta: number; note: string | null; createdAt: string; saleId: string | null }
 type SalesPage = { sales: Sale[]; nextCursor: string | null }
 type StockHistoryPage = { movements: StockMovement[]; nextCursor: string | null }
 type BusinessAnalytics = { period: string; since: string; sales: { currency: string; completedSales: number; recordedRevenue: number; buyerConfirmedSales: number; buyerConfirmedRevenue: number; estimatedGrossProfit: number | null; saleLines: number; linesWithKnownCost: number; costCoverage: number | null }[]; listingViews: number; listingCount: number; engagement: { views: number; callClicks: number; whatsappClicks: number; shareClicks: number; contactClicks: number; topListings: { listingId: string; title: string; views: number; callClicks: number; whatsappClicks: number; shareClicks: number }[]; definitions: Record<string, string> }; shopEngagement: { views: number; callClicks: number; whatsappClicks: number; shareClicks: number; contactClicks: number }; activeBusinessProducts: number; inventoryTrackedProducts: number }
 const ugx = (amount: number) => new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX', maximumFractionDigits: 0 }).format(amount)
+
+function stockMovementLabel(type: string): string {
+  switch (type) {
+    case 'OPENING': return 'Opening stock'
+    case 'RESTOCK': return 'Stock received'
+    case 'RETURN': return 'Resalable customer return'
+    case 'DAMAGE': return 'Damage or loss'
+    case 'ADJUSTMENT': return 'Physical count adjustment'
+    case 'CORRECTION': return 'Correction of earlier entry'
+    case 'SALE': return 'Sale recorded'
+    default: return type.replaceAll('_', ' ').toLowerCase()
+  }
+}
+
+type SaleDraftLine = { key: string; productId: string; quantity: string; unitPrice: string }
 
 export function BusinessRecordsPanel() {
   const qc = useQueryClient()
@@ -36,15 +51,18 @@ export function BusinessRecordsPanel() {
   const [opening, setOpening] = useState('0')
   const [reorderLevel, setReorderLevel] = useState('0')
   const [track, setTrack] = useState(true)
-  const [productId, setProductId] = useState('')
-  const [saleQty, setSaleQty] = useState('1')
+  const [saleLines, setSaleLines] = useState<SaleDraftLine[]>([{ key: 'sale-line-1', productId: '', quantity: '1', unitPrice: '' }])
   const [saleRequestKey, setSaleRequestKey] = useState('')
-  const [salePrice, setSalePrice] = useState('')
+  const [voidSaleId, setVoidSaleId] = useState('')
+  const [voidReason, setVoidReason] = useState('')
   const [channel, setChannel] = useState('IN_PERSON')
   const [saleEnquiryId, setSaleEnquiryId] = useState('')
   const [queueEnquiryIds, setQueueEnquiryIds] = useState<Record<string, string>>({})
   const [stockProductId, setStockProductId] = useState('')
   const [stockQty, setStockQty] = useState('')
+  const [stockType, setStockType] = useState<'RESTOCK' | 'RETURN' | 'DAMAGE' | 'ADJUSTMENT' | 'CORRECTION'>('RESTOCK')
+  const [stockReturnSaleId, setStockReturnSaleId] = useState('')
+  const [stockDirection, setStockDirection] = useState<'ADD' | 'REMOVE'>('ADD')
   const [stockNote, setStockNote] = useState('')
   const [stockRequestKey, setStockRequestKey] = useState('')
   const [stockHistoryProductId, setStockHistoryProductId] = useState('')
@@ -81,8 +99,17 @@ export function BusinessRecordsPanel() {
   const analyticsQuery = useQuery({ queryKey: ['business-analytics'], queryFn: () => apiGet<BusinessAnalytics>('/api/my/business-analytics?period=30d'), enabled: Boolean(user), staleTime: 30000 })
   const products = productsQuery.data?.products ?? []
   const active = useMemo(() => products.filter((p) => !p.archived), [products])
-  const selected = active.find((p) => p.id === productId) ?? active[0]
   const stockHistoryProduct = active.find((p) => p.id === stockHistoryProductId)
+  const saleEstimate = saleLines.reduce((sum, line) => {
+    const product = active.find((item) => item.id === line.productId)
+    const quantity = Number(line.quantity)
+    const price = line.unitPrice.trim() ? Number(line.unitPrice) : product?.sellingPrice ?? 0
+    return sum + (Number.isFinite(quantity) && Number.isFinite(price) ? quantity * price : 0)
+  }, 0)
+  const updateSaleLine = (key: string, patch: Partial<SaleDraftLine>) => {
+    setSaleLines((current) => current.map((line) => line.key === key ? { ...line, ...patch } : line))
+    setSaleRequestKey('')
+  }
   const lowStockProducts = useMemo(() => active.filter((p) => p.trackInventory && p.reorderLevel > 0 && p.stockOnHand <= p.reorderLevel), [active])
   const salesSummary = analyticsQuery.data?.sales.find((row) => row.currency === 'UGX')
   const merchantEnquiries = useMemo(
@@ -98,10 +125,32 @@ export function BusinessRecordsPanel() {
   })
   const recordSale = useMutation({
     mutationFn: (idempotencyKey: string) => {
-      if (!selected) throw new Error('Add a stock item before recording a sale')
-      return apiPost('/api/my/sales', { idempotencyKey, channel, enquiryId: saleEnquiryId || null, items: [{ productId: selected.id, quantity: Number(saleQty), ...(salePrice.trim() ? { unitPrice: Number(salePrice) } : {}) }] })
+      if (saleLines.length === 0 || saleLines.some((line) => !line.productId)) {
+        throw new Error('Choose a stock item for every sale line')
+      }
+      const productIds = saleLines.map((line) => line.productId)
+      if (new Set(productIds).size !== productIds.length) {
+        throw new Error('Each stock item can appear only once in a sale. Increase its quantity on that line.')
+      }
+      return apiPost('/api/my/sales', {
+        idempotencyKey,
+        channel,
+        enquiryId: saleEnquiryId || null,
+        items: saleLines.map((line) => ({
+          productId: line.productId,
+          quantity: Number(line.quantity),
+          ...(line.unitPrice.trim() ? { unitPrice: Number(line.unitPrice) } : {}),
+        })),
+      })
     },
-    onSuccess: async () => { setSaleQty('1'); setSalePrice(''); setSaleRequestKey(''); setSaleEnquiryId(''); setError(''); await refresh(); if (stockHistoryProductId) await qc.invalidateQueries({ queryKey: ['business-stock-history', stockHistoryProductId] }) },
+    onSuccess: async () => {
+      setSaleLines([{ key: crypto.randomUUID(), productId: '', quantity: '1', unitPrice: '' }])
+      setSaleRequestKey('')
+      setSaleEnquiryId('')
+      setError('')
+      await refresh()
+      if (stockHistoryProductId) await qc.invalidateQueries({ queryKey: ['business-stock-history', stockHistoryProductId] })
+    },
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not record sale'),
   })
   const linkSaleEnquiry = useMutation({
@@ -117,10 +166,10 @@ export function BusinessRecordsPanel() {
     },
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not link enquiry'),
   })
-  const restock = useMutation({
-    mutationFn: (input: { productId: string; idempotencyKey: string; quantity: number; note: string | null }) => apiPost('/api/my/business-products/' + input.productId + '/stock', { type: 'RESTOCK', quantity: input.quantity, note: input.note, idempotencyKey: input.idempotencyKey }),
-    onSuccess: async () => { setStockQty(''); setStockNote(''); setStockRequestKey(''); setError(''); await refresh(); if (stockHistoryProductId) await qc.invalidateQueries({ queryKey: ['business-stock-history', stockHistoryProductId] }) },
-    onError: (e) => setError(e instanceof Error ? e.message : 'Could not record stock'),
+  const adjustStock = useMutation({
+    mutationFn: (input: { productId: string; idempotencyKey: string; quantity: number; note: string | null; type: typeof stockType; direction?: 'ADD' | 'REMOVE'; saleId?: string }) => apiPost('/api/my/business-products/' + input.productId + '/stock', { type: input.type, direction: input.direction, saleId: input.saleId, quantity: input.quantity, note: input.note, idempotencyKey: input.idempotencyKey }),
+    onSuccess: async () => { setStockQty(''); setStockNote(''); setStockType('RESTOCK'); setStockDirection('ADD'); setStockReturnSaleId(''); setStockRequestKey(''); setError(''); await refresh(); if (stockHistoryProductId) await qc.invalidateQueries({ queryKey: ['business-stock-history', stockHistoryProductId] }) },
+    onError: (e) => setError(e instanceof Error ? e.message : 'Could not record stock movement'),
   })
   const requestBuyerConfirmation = useMutation({
     mutationFn: (id: string) => apiPost('/api/my/sales/' + encodeURIComponent(id) + '/confirmation', {}),
@@ -128,8 +177,8 @@ export function BusinessRecordsPanel() {
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not contact the buyer'),
   })
   const voidSale = useMutation({
-    mutationFn: (id: string) => apiPost('/api/my/sales/' + id + '/void', { reason: 'Seller marked this recorded sale as entered in error' }),
-    onSuccess: async () => { setError(''); await refresh() },
+    mutationFn: (input: { id: string; reason: string }) => apiPost('/api/my/sales/' + input.id + '/void', { reason: input.reason }),
+    onSuccess: async () => { setVoidSaleId(''); setVoidReason(''); setError(''); await refresh() },
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not void sale'),
   })
   const updateThreshold = useMutation({
@@ -143,8 +192,48 @@ export function BusinessRecordsPanel() {
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not archive product'),
   })
   const submitProduct = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setError(''); createProduct.mutate() }
-  const submitSale = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setError(''); const key = saleRequestKey || crypto.randomUUID(); setSaleRequestKey(key); recordSale.mutate(key) }
-  const submitStock = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setError(''); const idempotencyKey = stockRequestKey || crypto.randomUUID(); setStockRequestKey(idempotencyKey); restock.mutate({ productId: stockProductId, idempotencyKey, quantity: Number(stockQty), note: stockNote.trim() || null }) }
+  const submitSale = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setError('')
+    if (saleLines.length === 0 || saleLines.some((line) => !line.productId || !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0)) {
+      setError('Choose a stock item and enter a valid quantity for every line.')
+      return
+    }
+    if (new Set(saleLines.map((line) => line.productId)).size !== saleLines.length) {
+      setError('Each stock item can appear only once. Combine its quantity on one line.')
+      return
+    }
+    const key = saleRequestKey || crypto.randomUUID()
+    setSaleRequestKey(key)
+    recordSale.mutate(key)
+  }
+  const submitStock = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setError('')
+    if (stockType !== 'RESTOCK' && stockNote.trim().length < 3) {
+      setError('Add a short reason for this stock movement so the history remains useful.')
+      return
+    }
+    const idempotencyKey = stockRequestKey || crypto.randomUUID()
+    setStockRequestKey(idempotencyKey)
+    adjustStock.mutate({
+      productId: stockProductId,
+      idempotencyKey,
+      quantity: Number(stockQty),
+      note: stockNote.trim() || null,
+      type: stockType,
+      ...(stockType === 'RETURN' && stockReturnSaleId ? { saleId: stockReturnSaleId } : {}),
+      ...(['ADJUSTMENT', 'CORRECTION'].includes(stockType) ? { direction: stockDirection } : {}),
+    })
+  }
+  const submitVoid = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (voidReason.trim().length < 3) {
+      setError('Add a short reason before voiding this sale.')
+      return
+    }
+    voidSale.mutate({ id: voidSaleId, reason: voidReason.trim() })
+  }
   const sales = salesQuery.data?.pages.flatMap((page) => page.sales) ?? []
   const unattributedSales = unattributedSalesQuery.data?.pages.flatMap((page) => page.sales) ?? []
   const stockMovements = stockHistoryQuery.data?.pages.flatMap((page) => page.movements) ?? []
@@ -231,12 +320,42 @@ export function BusinessRecordsPanel() {
 
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><ShoppingBag className="size-5" aria-hidden /> Record a sale</CardTitle></CardHeader><CardContent>
         {active.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">Add a stock item first, then record a completed sale from any channel.</p> : <form className="space-y-3" onSubmit={submitSale}>
-          <div className="space-y-1.5"><Label htmlFor="business-sale-product">Stock item</Label><select id="business-sale-product" value={selected?.id ?? ''} onChange={(e) => { setProductId(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name} - {ugx(p.sellingPrice)}</option>)}</select></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-sale-qty">Quantity sold ({selected ? unitLabel(selected.unit) : 'unit'})</Label><Input id="business-sale-qty" type="number" min="0.001" step="0.001" value={saleQty} onChange={(e) => { setSaleQty(e.target.value); setSaleRequestKey('') }} required /></div><div className="space-y-1.5"><Label htmlFor="business-sale-price">Unit sale price (UGX per {selected ? unitLabel(selected.unit) : 'unit'})</Label><Input id="business-sale-price" type="number" min="0" step="0.01" value={salePrice} onChange={(e) => { setSalePrice(e.target.value); setSaleRequestKey('') }} placeholder={selected ? String(selected.sellingPrice) : ''} /></div></div>
+          <div className="space-y-2">
+            {saleLines.map((line, index) => {
+              const chosen = active.find((item) => item.id === line.productId)
+              const selectedElsewhere = new Set(saleLines.filter((other) => other.key !== line.key).map((other) => other.productId))
+              const lineTotal = Number(line.quantity || 0) * (line.unitPrice.trim() ? Number(line.unitPrice) : chosen?.sellingPrice ?? 0)
+              return (
+                <div key={line.key} className="grid gap-2 rounded-md border p-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(90px,0.7fr)_minmax(115px,0.9fr)_auto] sm:items-end">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor={'business-sale-product-' + line.key}>Stock item {index + 1}</Label>
+                    <select id={'business-sale-product-' + line.key} value={line.productId} onChange={(e) => updateSaleLine(line.key, { productId: e.target.value })} className="flex h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm">
+                      <option value="">Choose stock item…</option>
+                      {active.map((item) => <option key={item.id} value={item.id} disabled={selectedElsewhere.has(item.id)}>{item.name} · {ugx(item.sellingPrice)}</option>)}
+                    </select>
+                    {chosen ? <p className="text-xs text-muted-foreground">{chosen.trackInventory ? formatQuantity(chosen.stockOnHand, chosen.unit) + ' available' : 'Stock not tracked'}</p> : null}
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor={'business-sale-quantity-' + line.key}>Quantity ({chosen ? unitLabel(chosen.unit) : 'unit'})</Label>
+                    <Input id={'business-sale-quantity-' + line.key} type="number" min="0.001" step="0.001" value={line.quantity} onChange={(e) => updateSaleLine(line.key, { quantity: e.target.value })} required />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor={'business-sale-price-' + line.key}>Unit price (UGX)</Label>
+                    <Input id={'business-sale-price-' + line.key} type="number" min="0" step="0.01" value={line.unitPrice} onChange={(e) => updateSaleLine(line.key, { unitPrice: e.target.value })} placeholder={chosen ? String(chosen.sellingPrice) : 'Use product price'} />
+                    <p className="text-xs text-muted-foreground">Line: {ugx(Number.isFinite(lineTotal) ? lineTotal : 0)}</p>
+                  </div>
+                  <div className="flex justify-end">
+                    {saleLines.length > 1 ? <Button type="button" variant="ghost" size="sm" onClick={() => { setSaleLines((current) => current.filter((item) => item.key !== line.key)); setSaleRequestKey('') }}>Remove</Button> : null}
+                  </div>
+                </div>
+              )
+            })}
+            {saleLines.length < 50 ? <Button type="button" variant="outline" size="sm" onClick={() => { setSaleLines((current) => [...current, { key: crypto.randomUUID(), productId: '', quantity: '1', unitPrice: '' }]); setSaleRequestKey('') }}><PlusCircle className="mr-2 size-4" aria-hidden />Add another item</Button> : null}
+            <p className="text-sm font-semibold tabular-nums">Estimated sale total: {ugx(saleEstimate)}</p>
+          </div>
           <div className="space-y-1.5"><Label htmlFor="business-sale-enquiry">Mudaala enquiry (optional)</Label><select id="business-sale-enquiry" value={saleEnquiryId} onChange={(e) => { setSaleEnquiryId(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">No linked enquiry · record as unattributed</option>{merchantEnquiries.map((item) => <option key={item.id} value={item.id}>{item.listing.title} · {new Date(item.lastMessageAt).toLocaleDateString()}</option>)}</select><p className="text-xs text-muted-foreground">Link the conversation that led to this sale. The payment channel is recorded separately.</p></div>
           <div className="space-y-1.5"><Label htmlFor="business-sale-channel">How was the sale completed?</Label><select id="business-sale-channel" value={channel} onChange={(e) => { setChannel(e.target.value); setSaleRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="IN_PERSON">In person / at the shop</option><option value="WHATSAPP">WhatsApp</option><option value="PHONE">Phone call</option><option value="OTHER">Other / not specified</option></select></div>
-          {selected ? <p className="text-xs text-muted-foreground">Estimated line revenue: {ugx(Number(saleQty || 0) * Number(salePrice || selected.sellingPrice))}. {selected.trackInventory ? 'Recorded stock decreases when saved.' : 'Stock tracking is off for this product.'}</p> : null}
-          <Button type="submit" disabled={recordSale.isPending} className="w-full"><ShoppingBag className="mr-2 size-4" aria-hidden />{recordSale.isPending ? 'Recording sale…' : 'Record completed sale'}</Button><p className="text-xs text-muted-foreground">This records your business book; it does not claim Mudaala processed payment.</p>
+          <Button type="submit" disabled={recordSale.isPending || active.length === 0} className="w-full"><ShoppingBag className="mr-2 size-4" aria-hidden />{recordSale.isPending ? 'Recording sale…' : 'Record completed sale'}</Button><p className="text-xs text-muted-foreground">One sale can contain several items. Stock decreases only for items with tracking enabled. This records your business book; it does not claim Mudaala processed payment.</p>
         </form>}
       </CardContent></Card>
     </div>
@@ -246,10 +365,18 @@ export function BusinessRecordsPanel() {
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Warehouse className="size-5" aria-hidden /> Stock on hand</CardTitle></CardHeader><CardContent className="space-y-4">
       {lowStockProducts.length > 0 ? <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3"><p className="text-sm font-semibold">Low stock needs attention</p><ul className="mt-1 space-y-1 text-sm">{lowStockProducts.map((p) => <li key={p.id}>{p.name}: {formatQuantity(p.stockOnHand, p.unit)} left (alert at {formatQuantity(p.reorderLevel, p.unit)})</li>)}</ul></div> : null}
       {productsQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading products…</p> : active.length === 0 ? <p className="text-sm text-muted-foreground">Saved products and recorded stock appear here.</p> : <>
-        <div className="divide-y">{active.map((p) => <div key={p.id} className="flex flex-wrap items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted-foreground">{p.sku ? 'SKU ' + p.sku + ' · ' : ''}{ugx(p.sellingPrice)} per {unitLabel(p.unit)}{p.costPrice === null ? ' · Cost unknown' : ' · Cost ' + ugx(p.costPrice)}</p></div><div className="text-right"><p className="text-sm font-semibold tabular-nums">{p.trackInventory ? formatQuantity(p.stockOnHand, p.unit) : 'Not tracked'}</p><p className="text-xs text-muted-foreground">{p.trackInventory ? p.unit : 'Inventory'}</p></div><Button variant="outline" size="sm" onClick={() => { setStockProductId(p.id); setStockRequestKey('') }}>Restock</Button><Button variant="outline" size="sm" onClick={() => setStockHistoryProductId((current) => current === p.id ? '' : p.id)}>History</Button><Button variant="outline" size="sm" onClick={() => { setThresholdProductId(p.id); setThresholdValue(String(p.reorderLevel)) }}>Alert level</Button><Button variant="ghost" size="sm" disabled={archive.isPending} onClick={() => archive.mutate(p.id)}>Archive</Button></div>)}</div>
-        {stockHistoryProductId ? <div className="space-y-2 rounded-md border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Stock history · {stockHistoryProduct?.name ?? 'Product'}</p><Button type="button" size="sm" variant="ghost" onClick={() => setStockHistoryProductId('')}>Close</Button></div>{stockHistoryQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading stock history…</p> : stockHistoryQuery.isError ? <p className="text-sm text-muted-foreground">Stock history could not be loaded. <Button type="button" size="sm" variant="link" onClick={() => void stockHistoryQuery.refetch()}>Retry</Button></p> : stockMovements.length === 0 ? <p className="text-sm text-muted-foreground">No stock movements recorded yet.</p> : <div className="divide-y">{stockMovements.map((movement) => <div key={movement.id} className="flex flex-wrap items-start justify-between gap-2 py-2"><div><p className="text-sm font-medium">{movement.type.replace('_', ' ').toLowerCase()}</p><p className="text-xs text-muted-foreground">{movement.note || 'No note'} · {new Date(movement.createdAt).toLocaleString()}</p></div><p className="text-sm font-semibold tabular-nums">{movement.quantityDelta > 0 ? '+' : movement.quantityDelta < 0 ? '−' : ''}{formatQuantity(Math.abs(movement.quantityDelta), stockHistoryProduct?.unit ?? 'piece')}</p></div>)}</div>}{stockHistoryQuery.hasNextPage ? <Button type="button" size="sm" variant="outline" onClick={() => void stockHistoryQuery.fetchNextPage()} disabled={stockHistoryQuery.isFetchingNextPage}>{stockHistoryQuery.isFetchingNextPage ? 'Loading…' : 'Load older stock movements'}</Button> : null}</div> : null}
+        <div className="divide-y">{active.map((p) => <div key={p.id} className="flex flex-wrap items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted-foreground">{p.sku ? 'SKU ' + p.sku + ' · ' : ''}{ugx(p.sellingPrice)} per {unitLabel(p.unit)}{p.costPrice === null ? ' · Cost unknown' : ' · Cost ' + ugx(p.costPrice)}</p></div><div className="text-right"><p className="text-sm font-semibold tabular-nums">{p.trackInventory ? formatQuantity(p.stockOnHand, p.unit) : 'Not tracked'}</p><p className="text-xs text-muted-foreground">{p.trackInventory ? p.unit : 'Inventory'}</p></div><Button variant="outline" size="sm" onClick={() => { setStockProductId(p.id); setStockQty(''); setStockNote(''); setStockType('RESTOCK'); setStockDirection('ADD'); setStockReturnSaleId(''); setStockRequestKey('') }}>Adjust stock</Button><Button variant="outline" size="sm" onClick={() => setStockHistoryProductId((current) => current === p.id ? '' : p.id)}>History</Button><Button variant="outline" size="sm" onClick={() => { setThresholdProductId(p.id); setThresholdValue(String(p.reorderLevel)) }}>Alert level</Button><Button variant="ghost" size="sm" disabled={archive.isPending} onClick={() => archive.mutate(p.id)}>Archive</Button></div>)}</div>
+        {stockHistoryProductId ? <div className="space-y-2 rounded-md border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Stock history · {stockHistoryProduct?.name ?? 'Product'}</p><Button type="button" size="sm" variant="ghost" onClick={() => setStockHistoryProductId('')}>Close</Button></div>{stockHistoryQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading stock history…</p> : stockHistoryQuery.isError ? <p className="text-sm text-muted-foreground">Stock history could not be loaded. <Button type="button" size="sm" variant="link" onClick={() => void stockHistoryQuery.refetch()}>Retry</Button></p> : stockMovements.length === 0 ? <p className="text-sm text-muted-foreground">No stock movements recorded yet.</p> : <div className="divide-y">{stockMovements.map((movement) => <div key={movement.id} className="flex flex-wrap items-start justify-between gap-2 py-2"><div><p className="text-sm font-medium">{stockMovementLabel(movement.type)}</p><p className="text-xs text-muted-foreground">{movement.note || 'No note'} · {new Date(movement.createdAt).toLocaleString()}</p></div><p className="text-sm font-semibold tabular-nums">{movement.quantityDelta > 0 ? '+' : movement.quantityDelta < 0 ? '−' : ''}{formatQuantity(Math.abs(movement.quantityDelta), stockHistoryProduct?.unit ?? 'piece')}</p></div>)}</div>}{stockHistoryQuery.hasNextPage ? <Button type="button" size="sm" variant="outline" onClick={() => void stockHistoryQuery.fetchNextPage()} disabled={stockHistoryQuery.isFetchingNextPage}>{stockHistoryQuery.isFetchingNextPage ? 'Loading…' : 'Load older stock movements'}</Button> : null}</div> : null}
         {thresholdProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_180px_auto]" onSubmit={(e) => { e.preventDefault(); updateThreshold.mutate() }}><div className="space-y-1.5"><Label htmlFor="business-threshold-product">Stock item</Label><select id="business-threshold-product" value={thresholdProductId} onChange={(e) => { setThresholdProductId(e.target.value); setThresholdValue(String(active.find((p) => p.id === e.target.value)?.reorderLevel ?? 0)) }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><div className="space-y-1.5"><Label htmlFor="business-threshold-value">Alert when stock is at or below</Label><Input id="business-threshold-value" type="number" min="0" step="0.001" value={thresholdValue} onChange={(e) => setThresholdValue(e.target.value)} required /></div><div className="flex items-end gap-2"><Button type="submit" disabled={updateThreshold.isPending}>{updateThreshold.isPending ? 'Saving…' : 'Save alert'}</Button><Button type="button" variant="ghost" onClick={() => setThresholdProductId('')}>Cancel</Button></div></form> : null}
-        {stockProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_150px_minmax(0,1fr)_auto]" onSubmit={submitStock}><div className="space-y-1.5"><Label htmlFor="business-restock-product">Stock item</Label><select id="business-restock-product" value={stockProductId} onChange={(e) => { setStockProductId(e.target.value); setStockRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><div className="space-y-1.5"><Label htmlFor="business-restock-qty">Quantity added ({unitLabel(active.find((p) => p.id === stockProductId)?.unit ?? 'piece')})</Label><Input id="business-restock-qty" type="number" min="0.001" step="0.001" value={stockQty} onChange={(e) => { setStockQty(e.target.value); setStockRequestKey('') }} required /></div><div className="space-y-1.5"><Label htmlFor="business-restock-note">Note (optional)</Label><Input id="business-restock-note" value={stockNote} onChange={(e) => { setStockNote(e.target.value); setStockRequestKey('') }} maxLength={300} /></div><div className="flex items-end gap-2"><Button type="submit" disabled={restock.isPending}>{restock.isPending ? 'Saving…' : 'Save stock'}</Button><Button type="button" variant="ghost" onClick={() => { setStockProductId(''); setStockRequestKey('') }}>Cancel</Button></div></form> : null}
+        {stockProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-2" onSubmit={submitStock}>
+          <div className="space-y-1.5"><Label htmlFor="business-restock-product">Stock item</Label><select id="business-restock-product" value={stockProductId} onChange={(e) => { setStockProductId(e.target.value); setStockQty(''); setStockNote(''); setStockReturnSaleId(''); setStockRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+          <div className="space-y-1.5"><Label htmlFor="business-stock-movement-type">What happened?</Label><select id="business-stock-movement-type" value={stockType} onChange={(e) => { setStockType(e.target.value as typeof stockType); setStockQty(''); setStockNote(''); setStockReturnSaleId(''); setStockRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="RESTOCK">Stock received</option><option value="RETURN">Resalable customer return</option><option value="DAMAGE">Damage or loss</option><option value="ADJUSTMENT">Physical count adjustment</option><option value="CORRECTION">Correct an earlier entry</option></select></div>
+          {['ADJUSTMENT', 'CORRECTION'].includes(stockType) ? <div className="space-y-1.5"><Label htmlFor="business-stock-direction">Quantity change</Label><select id="business-stock-direction" value={stockDirection} onChange={(e) => { setStockDirection(e.target.value as typeof stockDirection); setStockRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="ADD">Add to recorded stock</option><option value="REMOVE">Remove from recorded stock</option></select></div> : null}
+          {stockType === 'RETURN' ? <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="business-stock-return-sale">Original Mudaala sale (optional)</Label><select id="business-stock-return-sale" value={stockReturnSaleId} onChange={(e) => { setStockReturnSaleId(e.target.value); setStockRequestKey('') }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">Off-platform sale (not recorded in Mudaala)</option>{sales.filter((sale) => sale.status === 'COMPLETED' && sale.items.some((item) => item.productId === stockProductId && item.returnableQuantity > 0)).map((sale) => <option key={sale.id} value={sale.id}>{new Date(sale.soldAt).toLocaleDateString()} · {sale.items.filter((item) => item.productId === stockProductId && item.returnableQuantity > 0).map((item) => formatQuantity(item.returnableQuantity, item.unit) + ' returnable · ' + item.productName).join(', ')} · {ugx(sale.revenue)}</option>)}</select>{salesQuery.hasNextPage ? <Button type="button" size="sm" variant="outline" onClick={() => void salesQuery.fetchNextPage()} disabled={salesQuery.isFetchingNextPage}>{salesQuery.isFetchingNextPage ? 'Loading sales…' : 'Load older Mudaala sales'}</Button> : null}<p className="text-xs text-muted-foreground">Link a completed Mudaala sale only when it reduced tracked stock. The remaining returnable quantity is shown above. For an untracked Mudaala sale, check the physical quantity and use a count adjustment. Unlinked returns are for off-platform sales.</p></div> : null}
+          <div className="space-y-1.5"><Label htmlFor="business-restock-qty">Quantity ({unitLabel(active.find((p) => p.id === stockProductId)?.unit ?? 'piece')})</Label><Input id="business-restock-qty" type="number" min="0.001" step="0.001" value={stockQty} onChange={(e) => { setStockQty(e.target.value); setStockRequestKey('') }} required /><p className="text-xs text-muted-foreground">{stockType === 'RESTOCK' ? 'Received from a supplier or another source.' : stockType === 'RETURN' ? 'Only add units that are safe to sell again.' : stockType === 'DAMAGE' ? 'Damaged, expired or missing units are removed.' : stockType === 'ADJUSTMENT' ? 'Use this to bring the record in line with a physical count.' : 'Use this to correct an earlier recording mistake; keep the original entry in history.'}</p></div>
+          <div className="space-y-1.5"><Label htmlFor="business-restock-note">{stockType === 'RESTOCK' ? 'Note (optional)' : 'Reason (required)'}</Label><Input id="business-restock-note" value={stockNote} onChange={(e) => { setStockNote(e.target.value); setStockRequestKey('') }} maxLength={300} required={stockType !== 'RESTOCK'} placeholder={stockType === 'RESTOCK' ? 'Supplier or delivery note' : 'Explain what happened'} /></div>
+          <div className="flex items-end gap-2 sm:col-span-2"><Button type="submit" disabled={adjustStock.isPending}>{adjustStock.isPending ? 'Saving…' : 'Save stock movement'}</Button><Button type="button" variant="ghost" onClick={() => { setStockProductId(''); setStockQty(''); setStockNote(''); setStockType('RESTOCK'); setStockDirection('ADD'); setStockReturnSaleId(''); setStockRequestKey('') }}>Cancel</Button></div>
+        </form> : null}
       </>}
     </CardContent></Card>
 
@@ -271,7 +398,7 @@ export function BusinessRecordsPanel() {
     </CardContent></Card>
 
     <Card><CardHeader><CardTitle>Recent recorded sales</CardTitle></CardHeader><CardContent>
-      {salesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading sales…</p> : sales.length === 0 ? <p className="text-sm text-muted-foreground">No sales recorded yet. Include in-person and WhatsApp sales.</p> : <div className="divide-y">{sales.map((sale) => <div key={sale.id} className="flex flex-wrap items-start gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-medium">{sale.items.map((item) => (formatQuantity(item.quantity, item.unit) ?? item.quantity + ' ' + item.unit) + ' · ' + item.productName).join(', ')}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(sale.soldAt).toLocaleString()} · {sale.channel.replace('_', ' ').toLowerCase()}</p></div><div className="text-right"><p className="text-sm font-semibold tabular-nums">{sale.status === 'VOIDED' ? 'Voided · ' + ugx(sale.revenue) : ugx(sale.revenue)}</p><p className="text-xs text-muted-foreground">{sale.status === 'VOIDED' ? 'Excluded from active sales' : sale.grossProfit === null ? 'Profit unknown' : 'Est. gross profit ' + ugx(sale.grossProfit)}</p><p className="text-xs">{sale.status === 'VOIDED' ? 'Voided record' : sale.attribution === 'MUDAALA_ENQUIRY' ? 'Linked to Mudaala enquiry' : 'Unattributed sale'}</p><p className="mt-1 text-xs text-muted-foreground">{sale.buyerConfirmationStatus === 'CONFIRMED' ? 'Buyer confirmed receipt' : sale.buyerConfirmationStatus === 'DISPUTED' ? 'Buyer reported a problem' : sale.buyerConfirmationStatus === 'AWAITING_BUYER' ? 'Awaiting buyer response' : sale.buyerConfirmationStatus === 'DELIVERY_FAILED' ? 'Confirmation message failed' : sale.buyerConfirmationStatus === 'EXPIRED' ? 'Confirmation link expired' : 'Buyer confirmation not requested'}</p></div><div className="flex flex-col items-end gap-2">{sale.status === 'COMPLETED' && sale.enquiryId && !sale.buyerConfirmedAt ? <Button variant="outline" size="sm" onClick={() => requestBuyerConfirmation.mutate(sale.id)} disabled={requestBuyerConfirmation.isPending}>{requestBuyerConfirmation.isPending ? 'Sending…' : sale.buyerConfirmationStatus === 'AWAITING_BUYER' ? 'Send again' : 'Ask buyer to confirm'}</Button> : null}{sale.status === 'COMPLETED' ? <Button variant="ghost" size="sm" onClick={() => { if (window.confirm('Void this recorded sale? If stock was tracked, its quantity will be restored and the action will remain in the history.')) voidSale.mutate(sale.id) }} disabled={voidSale.isPending}>Void</Button> : null}</div></div>)}</div>}
+      {salesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading sales…</p> : sales.length === 0 ? <p className="text-sm text-muted-foreground">No sales recorded yet. Include in-person and WhatsApp sales.</p> : <div className="divide-y">{sales.map((sale) => <div key={sale.id} className="flex flex-wrap items-start gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-medium">{sale.items.map((item) => (formatQuantity(item.quantity, item.unit) ?? item.quantity + ' ' + item.unit) + ' · ' + item.productName).join(', ')}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(sale.soldAt).toLocaleString()} · {sale.channel.replace('_', ' ').toLowerCase()}</p></div><div className="text-right"><p className="text-sm font-semibold tabular-nums">{sale.status === 'VOIDED' ? 'Voided · ' + ugx(sale.revenue) : ugx(sale.revenue)}</p><p className="text-xs text-muted-foreground">{sale.status === 'VOIDED' ? 'Excluded from active sales' : sale.grossProfit === null ? 'Profit unknown' : 'Est. gross profit ' + ugx(sale.grossProfit)}</p><p className="text-xs">{sale.status === 'VOIDED' ? 'Voided record' : sale.attribution === 'MUDAALA_ENQUIRY' ? 'Linked to Mudaala enquiry' : 'Unattributed sale'}</p><p className="mt-1 text-xs text-muted-foreground">{sale.buyerConfirmationStatus === 'CONFIRMED' ? 'Buyer confirmed receipt' : sale.buyerConfirmationStatus === 'DISPUTED' ? 'Buyer reported a problem' : sale.buyerConfirmationStatus === 'AWAITING_BUYER' ? 'Awaiting buyer response' : sale.buyerConfirmationStatus === 'DELIVERY_FAILED' ? 'Confirmation message failed' : sale.buyerConfirmationStatus === 'EXPIRED' ? 'Confirmation link expired' : 'Buyer confirmation not requested'}</p></div><div className="flex flex-col items-end gap-2">{sale.status === 'COMPLETED' && sale.enquiryId && !sale.buyerConfirmedAt ? <Button variant="outline" size="sm" onClick={() => requestBuyerConfirmation.mutate(sale.id)} disabled={requestBuyerConfirmation.isPending}>{requestBuyerConfirmation.isPending ? 'Sending…' : sale.buyerConfirmationStatus === 'AWAITING_BUYER' ? 'Send again' : 'Ask buyer to confirm'}</Button> : null}{sale.status === 'COMPLETED' ? (voidSaleId === sale.id ? <form className="mt-2 flex flex-col gap-2" onSubmit={submitVoid}><Label htmlFor={'void-sale-reason-' + sale.id}>Why is this sale being voided?</Label><Input id={'void-sale-reason-' + sale.id} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} minLength={3} maxLength={300} required placeholder="e.g. entered twice or wrong quantity" /><div className="flex gap-2"><Button type="submit" variant="outline" size="sm" disabled={voidSale.isPending || voidReason.trim().length < 3}>{voidSale.isPending ? 'Voiding…' : 'Confirm void'}</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setVoidSaleId(''); setVoidReason('') }}>Cancel</Button></div><p className="text-xs text-muted-foreground">The sale remains in history. Tracked stock is reversed; this does not reverse a payment.</p></form> : <Button variant="ghost" size="sm" onClick={() => { setVoidSaleId(sale.id); setVoidReason(''); setError('') }} disabled={voidSale.isPending}>Void</Button>) : null}</div></div>)}</div>}
       {salesQuery.hasNextPage ? <Button type="button" size="sm" variant="outline" onClick={() => void salesQuery.fetchNextPage()} disabled={salesQuery.isFetchingNextPage}>{salesQuery.isFetchingNextPage ? 'Loading…' : 'Load older sales'}</Button> : null}
       <p className="mt-3 text-xs text-muted-foreground">Gross profit uses entered product costs and excludes rent, transport, wages and other operating expenses. Use CSV export for a complete portable record.</p>
     </CardContent></Card>
