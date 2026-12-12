@@ -22,6 +22,17 @@ describe('customer-friendly search', () => {
     expect(groups[0]?.categories).toContain('farm-produce')
   })
 
+  it('understands common Ugandan market names and food vocabulary', () => {
+    const dodo = getSearchTermGroups('dodo')
+    const greens = getSearchTermGroups('sukuma wiki')
+    const posho = getSearchTermGroups('posho')
+    expect(dodo[0]?.terms).toContain('amaranth')
+    expect(dodo[0]?.categories).toContain('farm-produce')
+    expect(greens).toHaveLength(2)
+    expect(greens.every((group) => group.terms.includes('collard greens'))).toBe(true)
+    expect(posho[0]?.categories).toContain('food-groceries')
+  })
+
   it('extracts UGX-style shorthand price intent without searching the number as a word', () => {
     expect(parseSearchIntent('perfume under 50k')).toEqual({ text: 'perfume', maxPrice: 50000 })
     expect(parseSearchIntent('rice between UGX 2,000 and 5,000')).toEqual({
