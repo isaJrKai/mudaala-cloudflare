@@ -2,7 +2,6 @@ name: Validate Mudaala pull requests
 
 on:
   pull_request:
-    branches: [main, feat/tenant-safe-task-lifecycle-2026-12-11]
   workflow_dispatch:
 
 permissions:
