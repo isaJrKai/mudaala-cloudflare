@@ -66,6 +66,21 @@ describe('shop-diverse search ordering', () => {
     expect(result.map((item) => item.id)).toEqual(['a1', 'b1', 'a2', 'b2', 'a3'])
   })
 
+
+  it('does not promote a shop beyond the three-result lookahead window', () => {
+    const ranked = [
+      { id: 'a1', shop: 'a' },
+      { id: 'a2', shop: 'a' },
+      { id: 'a3', shop: 'a' },
+      { id: 'a4', shop: 'a' },
+      { id: 'a5', shop: 'a' },
+      { id: 'b1', shop: 'b' },
+    ]
+    const result = diversifySearchResultsBySeller(ranked, (item) => item.shop)
+    expect(result.slice(0, 2).map((item) => item.id)).toEqual(['a1', 'a2'])
+    expect(result).toHaveLength(ranked.length)
+  })
+
   it('does not reorder a single-shop result set', () => {
     const ranked = [{ id: 'a1', shop: 'a' }, { id: 'a2', shop: 'a' }]
     expect(diversifySearchResultsBySeller(ranked, (item) => item.shop)).toEqual(ranked)
