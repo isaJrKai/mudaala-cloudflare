@@ -1102,7 +1102,12 @@ async function verifyBusinessInsights(browser) {
       throw new Error('Could not create disposable stock items for merchant UI verification');
     }
     const one = await productOne.json();
-    const two = await productTwo.json();
+    const two = await productTwo.json()
+
+    // The API setup above is intentionally disposable; reload the owner page
+    // so its private product query reads the two fixtures from this test account.
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
 
     await page.getByRole('button', { name: /Add another item/i }).click();
     const productSelects = page.locator('select[id^="business-sale-product-"]');
@@ -1127,7 +1132,10 @@ async function verifyBusinessInsights(browser) {
     // Voiding asks for a merchant-supplied reason and records a reversal, not a deletion.
     await page.getByRole('button', { name: 'Void', exact: true }).first().click();
     await page.locator('input[id^="void-sale-reason-"]').fill('Browser acceptance: entered against the wrong customer');
-    const voidResponsePromise = page.waitForResponse((response) => /\\/api\\/my\\/sales\\/[^/]+\\/void$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST', { timeout });
+    const voidResponsePromise = page.waitForResponse((response) => {
+      const pathname = new URL(response.url()).pathname;
+      return pathname.startsWith('/api/my/sales/') && pathname.endsWith('/void') && response.request().method() === 'POST';
+    }, { timeout });
     await page.getByRole('button', { name: 'Confirm void', exact: true }).click();
     const voidResponse = await voidResponsePromise;
     if (!voidResponse.ok()) throw new Error('Sale void UI did not save: HTTP ' + voidResponse.status());
@@ -1153,6 +1161,7 @@ async function verifyBusinessInsights(browser) {
 
     console.log(JSON.stringify({
       businessInsights: 'pass (authenticated My Business dashboard)',
+      merchantOperations: 'pass (multi-item sale, reasoned void and resalable return from the phone layout)',
       analytics: 'pass (30-day load and 7-day period switch)',
       mobile: 'pass (390px viewport, no horizontal overflow)',
     }, null, 2));
