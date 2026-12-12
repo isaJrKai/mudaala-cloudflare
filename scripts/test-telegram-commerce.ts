@@ -145,7 +145,7 @@ async function run() {
       userId: stranger.id,
       businessName: 'Telegram boundary test second shop ' + suffix,
       phone: stranger.phone,
-      shopCode: 'M2-' + suffix.slice(0, 8),
+      shopCode: 'MD-' + String(1000 + ((Number.parseInt(suffix.slice(0, 3), 16) % 8000) + 1) % 8000).padStart(4, '0'),
     },
   })
   const merchantListing = await createListing(merchant.id, merchant.phone, 0)
