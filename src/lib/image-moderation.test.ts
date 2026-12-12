@@ -48,7 +48,7 @@ test('small images fall back to inline moderation only for invalid_image_url', a
     submittedImages.push(body.input[0].image_url.url)
     if (submittedImages.length === 1) {
       return new Response(JSON.stringify({
-        error: { type: 'invalid_request_error', code: 'invalid_image_url', param: 'input' },
+        error: { type: 'invalid_request_error', param: 'input' },
       }), { status: 400, headers: { 'content-type': 'application/json' } })
     }
     return new Response(JSON.stringify({
@@ -87,6 +87,21 @@ test('large images and unrelated provider failures never fall back inline', asyn
   assert.equal(largeResult.status, 'unavailable')
   assert.equal(calls, 1)
 
+  const differentProviderError: typeof fetch = async () => {
+    calls += 1
+    return new Response(JSON.stringify({
+      error: { type: 'invalid_request_error', code: 'invalid_api_key', param: 'input' },
+    }), { status: 400, headers: { 'content-type': 'application/json' } })
+  }
+  const invalidKeyResult = await moderateImageUrlWithFallback(
+    'https://mudaala.store/api/moderation-image/signed-token',
+    new Uint8Array([0xff, 0xd8, 0xff, 0x00]),
+    'jpg',
+    { apiKey: 'test-moderation-key', fetchImpl: differentProviderError },
+  )
+  assert.equal(invalidKeyResult.status, 'unavailable')
+  assert.equal(calls, 2)
+
   const providerDown: typeof fetch = async () => {
     calls += 1
     return new Response('temporarily unavailable', { status: 503 })
@@ -98,5 +113,5 @@ test('large images and unrelated provider failures never fall back inline', asyn
     { apiKey: 'test-moderation-key', fetchImpl: providerDown },
   )
   assert.equal(unavailableResult.status, 'unavailable')
-  assert.equal(calls, 2)
+  assert.equal(calls, 3)
 })
