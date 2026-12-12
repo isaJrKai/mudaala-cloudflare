@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   diversifySearchResultsBySeller,
+  getSearchableAttributeValues,
   getSearchTermGroups,
   normalizeSearchText,
   parseSearchIntent,
@@ -31,6 +32,22 @@ describe('customer-friendly search', () => {
     const groups = getSearchTermGroups('phone charger')
     expect(groups).toHaveLength(2)
     expect(groups.every((group) => group.categories.length === 0)).toBe(true)
+  })
+
+  it('matches dedicated brand and model fields even when the title is generic', () => {
+    const structured = scoreListingSearch({ title: 'Smartphone', brand: 'Samsung', model: 'Galaxy S24 Ultra' }, 'Samsung Galaxy S24 Ultra')
+    const titleOnly = scoreListingSearch({ title: 'Smartphone' }, 'Samsung Galaxy S24 Ultra')
+    expect(structured).toBeGreaterThan(titleOnly)
+  })
+
+  it('includes bounded scalar taxonomy attributes in product search text', () => {
+    const attributes = { colour: 'Black', storage: '256GB', shoeSize: '42', nested: { ignored: true }, tags: ['ignored'] }
+    expect(getSearchableAttributeValues(attributes)).toEqual([
+      'colour Black', 'storage 256GB', 'shoe Size 42',
+    ])
+    const withAttributes = scoreListingSearch({ title: 'Smartphone', attributes }, '256GB')
+    const withoutAttributes = scoreListingSearch({ title: 'Smartphone' }, '256GB')
+    expect(withAttributes).toBeGreaterThan(withoutAttributes)
   })
 
   it('ranks an exact product title above a weak descriptive match', () => {
