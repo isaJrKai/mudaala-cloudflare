@@ -8,7 +8,7 @@ import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from 
 import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
-import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent } from '@/lib/search'
+import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
@@ -141,6 +141,8 @@ function searchWhereGroups(query: string): Prisma.ListingWhereInput[] {
       alternatives.push(
         { title: { contains: term, mode: 'insensitive' } },
         { description: { contains: term, mode: 'insensitive' } },
+        { brand: { contains: term, mode: 'insensitive' } },
+        { model: { contains: term, mode: 'insensitive' } },
         { category: { contains: term, mode: 'insensitive' } },
         { area: { contains: term, mode: 'insensitive' } },
         { county: { contains: term, mode: 'insensitive' } },
@@ -431,6 +433,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // Browse request while preserving the existing ranking and Unicode fallback.
     const rankingSelect = {
       id: true,
+      userId: true,
       photos: true,
       refreshedAt: true,
       title: true,
@@ -438,6 +441,9 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       category: true,
       area: true,
       county: true,
+      brand: true,
+      model: true,
+      attributes: true,
     } as const
     const [all, total, fallbackCandidates] = await Promise.all([
       db.listing.findMany({
@@ -454,7 +460,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
             take: PHOTO_BOOST_SCAN_CAP,
             select: rankingSelect,
           })
-        : Promise.resolve([] as Array<Pick<Listing, 'id' | 'photos' | 'refreshedAt' | 'title' | 'description' | 'category' | 'area' | 'county'>>),
+        : Promise.resolve([] as Array<Pick<Listing, 'id' | 'userId' | 'photos' | 'refreshedAt' | 'title' | 'description' | 'category' | 'area' | 'county' | 'brand' | 'model' | 'attributes'>>),
     ])
 
     // Match normalized seller text in a capped recent window, then merge it
@@ -465,7 +471,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group,
-        [row.title, row.description, row.category, row.area, row.county],
+        [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)],
         row.category,
       )),
     )
@@ -488,6 +494,9 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
         category: row.category,
         area: row.area,
         county: row.county,
+        brand: row.brand,
+        model: row.model,
+        attributes: row.attributes,
       }, searchText) : 0,
     }))
     ranked.sort((a, b) =>
@@ -495,7 +504,11 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       a.band - b.band ||
       (a.hasPhoto === b.hasPhoto ? a.index - b.index : a.hasPhoto ? -1 : 1),
     )
-    let pageIds = ranked.slice(pageStart, pageStart + pageSize).map((entry) => entry.row.id)
+    // Keep relevance ranking as the primary order, but prevent one shop's
+    // catalogue from occupying the first results when other relevant shops
+    // have matching listings. Pagination happens after diversification.
+    const diversified = diversifySearchResultsBySeller(ranked, (entry) => entry.row.userId)
+    let pageIds = diversified.slice(pageStart, pageStart + pageSize).map((entry) => entry.row.id)
 
     // Only the current page needs the seller join and full fields used by cards.
     // Restore the ranker's exact order after the indexed ID lookup.
@@ -540,7 +553,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const groups = searchText ? getSearchTermGroups(query.q ?? '') : []
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
-        group, [row.title, row.description, row.category, row.area, row.county], row.category,
+        group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
       )),
     )
     const allIds = new Set(all.map((row) => row.id))
@@ -585,7 +598,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const groups = getSearchTermGroups(query.q ?? '')
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
-        group, [row.title, row.description, row.category, row.area, row.county], row.category,
+        group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
       )),
     )
     const allIds = new Set(all.map((row) => row.id))
@@ -638,7 +651,7 @@ function listingMatchesQuery(listing: Listing, query: ListingQuery): boolean {
   if (query.unit && listing.unit !== query.unit) return false
   const intent = parseSearchIntent(query.q ?? '')
   if (intent.text) {
-    const values = [listing.title, listing.description, listing.category, listing.area, listing.county]
+    const values = [listing.title, listing.description, listing.category, listing.area, listing.county, listing.brand, listing.model, ...getSearchableAttributeValues(listing.attributes)]
     if (!getSearchTermGroups(query.q ?? '').every((group) => searchTextMatchesGroup(group, values, listing.category))) return false
   }
   const minPrice = query.minPrice === undefined ? intent.minPrice

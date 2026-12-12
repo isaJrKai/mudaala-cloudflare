@@ -38,10 +38,18 @@ const CONCEPTS: SearchConcept[] = [
   { terms: ['art', 'arts', 'craft', 'crafts', 'handmade', 'handmade gifts', 'handcrafted', 'beadwork', 'beaded', 'crochet', 'knitting', 'woven crafts', 'woven basket', 'woven baskets', 'pottery', 'ceramics', 'sculpture', 'sculptures', 'painting', 'paintings', 'craft supplies', 'artwork', 'artworks'], categories: ['arts-crafts'] },
   { terms: ['cooker', 'cookers', 'saucepan', 'saucepans', 'pot', 'pots', 'pan', 'pans', 'plate', 'plates', 'cup', 'cups', 'kettle', 'kettles', 'gas cylinder', 'gas cylinders'], categories: ['home-kitchen'] },
   { terms: ['matooke', 'matoke', 'banana', 'bananas', 'cassava', 'sweet potato', 'sweet potatoes', 'tomato', 'tomatoes', 'onion', 'onions', 'vegetable', 'vegetables', 'maize', 'beans', 'eggs'], categories: ['farm-produce'] },
-  { terms: ['food essentials', 'grocery essentials', 'rice', 'flour', 'sugar', 'cooking oil', 'salt', 'bread', 'milk', 'posho', 'wheat flour', 'tea', 'coffee', 'spice', 'spices', 'groceries', 'food'], categories: ['food-groceries'] },
+  { terms: ['food essentials', 'grocery essentials', 'rice', 'flour', 'sugar', 'cooking oil', 'salt', 'bread', 'milk', 'posho', 'wheat flour', 'tea', 'coffee', 'spice', 'spices', 'groceries', 'food', 'maize meal', 'maize flour', 'cornmeal', 'ugali', 'fresh milk', 'sour milk', 'yogurt', 'yoghurt', 'juice', 'bottled water', 'water', 'soda', 'soft drinks'], categories: ['food-groceries'] },
   { terms: ['cement', 'timber', 'steel', 'iron sheets', 'roofing', 'nail', 'nails', 'paint', 'tiles', 'brick', 'bricks', 'plumbing'], categories: ['hardware-building'] },
   { terms: ['copper', 'brass', 'aluminium', 'aluminum', 'scrap metal', 'plastic bottles', 'cartons', 'recyclables'], categories: ['scrap-recyclables'] },
   { terms: ['charcoal', 'firewood', 'briquettes', 'cooking fuel'], categories: ['other'] },
+  // Common Ugandan market names and everyday synonyms. These are search-time
+  // equivalents only; seller-entered titles and taxonomy values are unchanged.
+  { terms: ['dodo', 'amaranth', 'amaranth greens', 'african spinach'], categories: ['farm-produce'] },
+  { terms: ['nakati', 'african nightshade', 'nightshade greens'], categories: ['farm-produce'] },
+  { terms: ['sukuma wiki', 'collard greens', 'kale'], categories: ['farm-produce'] },
+  { terms: ['groundnut', 'groundnuts', 'ground nut', 'ground nuts', 'peanut', 'peanuts', 'gnuts', 'g nuts'], categories: ['farm-produce'] },
+  { terms: ['simsim', 'sesame', 'sesame seeds'], categories: ['farm-produce'] },
+  { terms: ['irish potato', 'irish potatoes', 'potato', 'potatoes'], categories: ['farm-produce'] },
 ]
 
 const GENDER_TERMS: Record<string, string[]> = {
@@ -57,6 +65,24 @@ const GENDER_TERMS: Record<string, string[]> = {
 
 function includesPhrase(haystack: string, phrase: string): boolean {
   return (' ' + haystack + ' ').includes(' ' + normalizeSearchText(phrase) + ' ')
+}
+
+/**
+ * Flatten validated scalar product attributes into bounded search text.
+ * Nested objects and arrays are ignored so arbitrary JSON cannot create an
+ * unbounded search payload. Keys are split from camelCase for natural queries.
+ */
+export function getSearchableAttributeValues(attributes: unknown): string[] {
+  if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return []
+
+  return Object.entries(attributes as Record<string, unknown>)
+    .slice(0, 32)
+    .flatMap(([rawKey, value]) => {
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return []
+      const key = rawKey.replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().slice(0, 64)
+      const text = String(value).trim().slice(0, 120)
+      return key && text ? [`${key} ${text}`] : []
+    })
 }
 
 export interface ParsedSearchIntent {
@@ -198,6 +224,9 @@ export function scoreListingSearch(input: {
   category?: string | null
   area?: string | null
   county?: string | null
+  brand?: string | null
+  model?: string | null
+  attributes?: unknown
 }, query: string): number {
   const parsed = parseSearchIntent(query)
   const normalizedQuery = normalizeSearchText(parsed.text)
@@ -205,12 +234,65 @@ export function scoreListingSearch(input: {
   const description = normalizeSearchText(input.description ?? '')
   const category = normalizeSearchText(input.category ?? '')
   const location = normalizeSearchText([input.area, input.county].filter(Boolean).join(' '))
+  const brandModel = normalizeSearchText([input.brand, input.model].filter(Boolean).join(' '))
+  const attributes = normalizeSearchText(getSearchableAttributeValues(input.attributes).join(' '))
   let score = !normalizedQuery ? 0 : title === normalizedQuery ? 1000 : title.startsWith(normalizedQuery) ? 600 : title.includes(normalizedQuery) ? 400 : 0
   for (const group of getSearchTermGroups(query)) {
     if (group.terms.some((term) => title.includes(normalizeSearchText(term)))) score += 40
+    else if (group.terms.some((term) => brandModel.includes(normalizeSearchText(term)))) score += 55
+    else if (group.terms.some((term) => attributes.includes(normalizeSearchText(term)))) score += 36
     else if (group.categories.some((key) => key === input.category) || group.terms.some((term) => category.includes(normalizeSearchText(term)))) score += 24
     else if (group.terms.some((term) => description.includes(normalizeSearchText(term)))) score += 18
     else if (group.terms.some((term) => location.includes(normalizeSearchText(term)))) score += 3
   }
   return score
+}
+
+/**
+ * Add bounded shop variety to ranked search results.
+ * At each position, prefer a shop not seen in the previous two results when
+ * its next result is within three places. This preserves each shop's internal
+ * relevance order and prevents a distant, weaker match from jumping the queue.
+ * A linked index avoids repeated array splices on the bounded candidate set.
+ */
+export function diversifySearchResultsBySeller<T>(
+  items: readonly T[],
+  getSellerId: (item: T) => string,
+): T[] {
+  if (items.length < 2) return [...items]
+
+  const next = Array.from({ length: items.length }, (_, index) =>
+    index + 1 < items.length ? index + 1 : -1,
+  )
+  const diversified: T[] = []
+  let head = 0
+  const maxLookahead = 3
+  const recentShopWindow = 2
+
+  while (head !== -1) {
+    const recentShops = new Set(
+      diversified.slice(-recentShopWindow).map(getSellerId),
+    )
+    let previous = -1
+    let cursor = head
+    let selected = head
+    let selectedPrevious = -1
+
+    for (let offset = 0; cursor !== -1 && offset <= maxLookahead; offset += 1) {
+      if (!recentShops.has(getSellerId(items[cursor]!))) {
+        selected = cursor
+        selectedPrevious = previous
+        break
+      }
+      previous = cursor
+      cursor = next[cursor]!
+    }
+
+    const afterSelected = next[selected]!
+    if (selectedPrevious === -1) head = afterSelected
+    else next[selectedPrevious] = afterSelected
+    diversified.push(items[selected]!)
+  }
+
+  return diversified
 }
