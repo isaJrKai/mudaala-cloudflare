@@ -834,7 +834,7 @@ async function main(): Promise<void> {
     assert.equal(Number(eventRemnants[0]?.count ?? -1), 0)
 
     console.log('Tenant-safe workflow task lifecycle checks passed.')
-  })
+  }, { disconnectTimeoutMs: 5_000 })
 }
 
 main().then(() => {
