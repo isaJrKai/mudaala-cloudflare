@@ -1,8 +1,9 @@
 /**
- * Browser landing page for the retired workers.dev app address.
+ * Retire the legacy workers.dev application origin.
  *
- * Only HTML document navigations are intercepted. API routes, webhooks,
- * static assets and non-browser requests must continue to reach OpenNext.
+ * Only human browser document navigations receive the migration page. API
+ * calls, webhooks, assets, and every non-document request are closed with 410
+ * so the old hostname cannot bypass controls applied to mudaala.store.
  */
 export const WORKERS_DEV_HOST = 'mudaala-cloudflare.kaisoisaac.workers.dev'
 
@@ -189,7 +190,7 @@ const MIGRATION_PAGE = `<!doctype html>
   <body>
     <header class="masthead shell">
       <a class="brand" href="https://mudaala.store/" aria-label="Mudaala home">
-        <img src="/logo.svg" alt="Mudaala" width="142" height="44">
+        <img src="https://mudaala.store/logo.svg" alt="Mudaala" width="142" height="44">
       </a>
     </header>
 
@@ -221,7 +222,7 @@ const PAGE_HEADERS = {
   'cache-control': 'private, no-store, max-age=0, must-revalidate',
   'cdn-cache-control': 'no-store',
   'vary': 'Host',
-  'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; img-src https://mudaala.store; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
   'x-robots-tag': 'noindex, nofollow, noarchive',
