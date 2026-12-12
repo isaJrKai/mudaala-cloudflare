@@ -67,7 +67,10 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
 
         const sale = await tx.sale.findFirst({
           where: { id: operation.saleId, userId: merchantId, status: 'COMPLETED' },
-          include: { items: true },
+          include: {
+            items: true,
+            movements: { where: { type: { in: ['SALE', 'RETURN'] } }, select: { productId: true, type: true, quantityDelta: true } },
+          },
         })
         if (!sale) throw new ApiError(409, 'A return can only be linked to a completed sale')
         const saleItem = sale.items.find((item) => item.productId === productId)
@@ -148,7 +151,10 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
       if (data.idempotencyKey) {
         const previous = await tx.sale.findFirst({
           where: { userId: merchantId, idempotencyKey: data.idempotencyKey },
-          include: { items: true },
+          include: {
+            items: true,
+            movements: { where: { type: { in: ['SALE', 'RETURN'] } }, select: { productId: true, type: true, quantityDelta: true } },
+          },
         })
         if (previous) {
           if (!previous.requestFingerprint || previous.requestFingerprint !== fingerprint) {
