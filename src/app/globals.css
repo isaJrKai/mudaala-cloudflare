@@ -57,7 +57,7 @@
 :root {
   /* Geometry contract: Tailwind spacing is built on a 4px (0.25rem) unit. */
   --mudaala-space-unit: 0.25rem;
-  --mudaala-page-gutter: 1rem;
+  --mudaala-page-gutter: calc(var(--mudaala-space-unit) * 4);
   --radius: 0.5rem;
   /* The real Mudaala palette: forest green, mango and warm paper. */
   --mango: #E9B824;
@@ -136,10 +136,10 @@
   padding-inline: var(--mudaala-page-gutter);
 }
 @media (min-width: 640px) {
-  :root { --mudaala-page-gutter: 1.5rem; }
+  :root { --mudaala-page-gutter: calc(var(--mudaala-space-unit) * 6); }
 }
 @media (min-width: 1024px) {
-  :root { --mudaala-page-gutter: 2rem; }
+  :root { --mudaala-page-gutter: calc(var(--mudaala-space-unit) * 8); }
 }
 
 @layer base {
