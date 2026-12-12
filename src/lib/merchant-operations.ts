@@ -7,12 +7,13 @@ type StockInput = z.infer<typeof stockMovementSchema>
 type SaleInput = z.infer<typeof saleCreateSchema>
 
 function sameStockOperation(
-  movement: { userId: string; productId: string; type: string; quantityDelta: { toString(): string }; note: string | null },
-  input: { userId: string; productId: string; type: string; quantityDelta: string; note: string | null },
+  movement: { userId: string; productId: string; type: string; saleId: string | null; quantityDelta: { toString(): string }; note: string | null },
+  input: { userId: string; productId: string; type: string; saleId: string | null; quantityDelta: string; note: string | null },
 ): boolean {
   return movement.userId === input.userId
     && movement.productId === input.productId
     && movement.type === input.type
+    && movement.saleId === input.saleId
     && Number(movement.quantityDelta).toFixed(3) === Number(input.quantityDelta).toFixed(3)
     && movement.note === input.note
 }
@@ -34,6 +35,7 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
     userId: merchantId,
     productId,
     type: data.type,
+    saleId: data.saleId?.trim() || null,
     quantityDelta: delta.toFixed(3),
     note: data.note?.trim() || null,
   }
@@ -53,6 +55,32 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
         if (previous) {
           if (!sameStockOperation(previous, operation)) stockKeyConflict()
           return { movement: previous, replayed: true }
+        }
+      }
+
+      // A linked return and a sale void must take the sale lock first. This
+      // ensures the return either commits against a completed sale or is denied
+      // after that sale has been voided; both paths use the same lock order.
+      if (operation.saleId) {
+        const lockedSale = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Sale" WHERE "id" = ${operation.saleId} AND "userId" = ${merchantId} FOR UPDATE`
+        if (lockedSale.length === 0) throw new ApiError(404, 'Original sale not found')
+
+        const sale = await tx.sale.findFirst({
+          where: { id: operation.saleId, userId: merchantId, status: 'COMPLETED' },
+          include: { items: true },
+        })
+        if (!sale) throw new ApiError(409, 'A return can only be linked to a completed sale')
+        const saleItem = sale.items.find((item) => item.productId === productId)
+        if (!saleItem) throw new ApiError(409, 'The selected sale does not contain this stock item')
+
+        const priorReturns = await tx.stockMovement.aggregate({
+          where: { userId: merchantId, productId, saleId: sale.id, type: 'RETURN' },
+          _sum: { quantityDelta: true },
+        })
+        const alreadyReturned = Number(priorReturns._sum.quantityDelta ?? 0)
+        const remainingReturnable = Number(saleItem.quantity) - alreadyReturned
+        if (data.quantity > remainingReturnable + 0.000001) {
+          throw new ApiError(409, 'Return quantity exceeds the remaining quantity on the original sale')
         }
       }
 
