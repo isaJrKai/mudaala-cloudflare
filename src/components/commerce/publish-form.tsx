@@ -213,7 +213,7 @@ export function PublishForm() {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5" autoComplete="on">
-      <Button type="button" variant="ghost" size="sm" className="-ml-2 gap-1 press" onClick={() => navigate({ name: 'browse' })}>
+      <Button type="button" variant="ghost" size="sm" className="-ml-3 gap-1 press" onClick={() => navigate({ name: 'browse' })}>
         <ArrowLeft className="size-4" aria-hidden /> Cancel
       </Button>
 
@@ -808,7 +808,7 @@ export function EditListingForm({ id }: { id: string }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
-      <Button type="button" variant="ghost" size="sm" className="-ml-2 gap-1" onClick={() => navigate({ name: 'listing', id })}>
+      <Button type="button" variant="ghost" size="sm" className="-ml-3 gap-1" onClick={() => navigate({ name: 'listing', id })}>
         <ArrowLeft className="size-4" aria-hidden /> Back to listing
       </Button>
       <h1 className="text-xl font-semibold tracking-tight">{copy.publish.editTitle}</h1>
