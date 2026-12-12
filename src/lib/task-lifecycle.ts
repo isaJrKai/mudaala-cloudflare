@@ -476,8 +476,8 @@ export async function renewTaskLease(input: {
 
 /** Commit one worker outcome, or schedule a bounded transient retry. */
 export async function settleTask(input: SettleTaskInput): Promise<boolean> {
-  const outcome = outcome
-  const taskId = assertNonEmpty(taskId, 'Task ID', 128)
+  const outcome = input.outcome
+  const taskId = assertNonEmpty(input.taskId, 'Task ID', 128)
   const workerRef = assertNonEmpty(input.workerRef, 'Worker reference', 160)
   const tokenHash = hashLeaseToken(assertNonEmpty(input.leaseToken, 'Lease token', 128))
   const failureCode = input.failureCode ? assertNonEmpty(input.failureCode, 'Failure code', 80) : undefined
