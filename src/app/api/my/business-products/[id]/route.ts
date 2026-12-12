@@ -9,23 +9,48 @@ export async function PATCH(request: Request, context: Context) {
     const user = await requireSeller()
     const { id } = await context.params
     const data = await parseBody(request, businessProductUpdateSchema)
-    const existing = await db.businessProduct.findFirst({ where: { id, userId: user.id } })
-    if (!existing) throw new ApiError(404, 'Product not found')
 
     let product
     try {
-      product = await db.businessProduct.update({
-        where: { id, userId: user.id },
-        data: {
-          ...(data.name !== undefined ? { name: data.name } : {}),
-          ...(data.sku !== undefined ? { sku: data.sku?.trim() || null } : {}),
-          ...(data.unit !== undefined ? { unit: data.unit } : {}),
-          ...(data.sellingPrice !== undefined ? { sellingPrice: data.sellingPrice.toFixed(2) } : {}),
-          ...(data.costPrice !== undefined ? { costPrice: data.costPrice === null ? null : data.costPrice.toFixed(2) } : {}),
-          ...(data.trackInventory !== undefined ? { trackInventory: data.trackInventory } : {}),
-          ...(data.reorderLevel !== undefined ? { reorderLevel: data.reorderLevel.toFixed(3) } : {}),
-          ...(data.archived !== undefined ? { archived: data.archived } : {}),
-        },
+      product = await db.$transaction(async (tx) => {
+        // Serialize edits with sales and stock movements. Those operations take
+        // the same row lock before reading the product or writing its ledger.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "BusinessProduct" WHERE "id" = ${id} AND "userId" = ${user.id} FOR UPDATE`
+        if (locked.length === 0) throw new ApiError(404, 'Product not found')
+
+        const existing = await tx.businessProduct.findFirst({ where: { id, userId: user.id } })
+        if (!existing) throw new ApiError(404, 'Product not found')
+
+        const [movementCount, saleItemCount] = await Promise.all([
+          tx.stockMovement.count({ where: { productId: id, userId: user.id } }),
+          tx.saleItem.count({ where: { productId: id } }),
+        ])
+
+        if (data.unit !== undefined && data.unit !== existing.unit && movementCount > 0) {
+          throw new ApiError(409, 'This product unit is part of its stock history and cannot be changed. Create a new stock item or use an audited conversion.')
+        }
+
+        if (
+          data.trackInventory !== undefined
+          && data.trackInventory !== existing.trackInventory
+          && (movementCount > 0 || saleItemCount > 0)
+        ) {
+          throw new ApiError(409, 'Inventory tracking cannot be changed after a sale or stock movement exists. Reconcile stock or create a new stock item.')
+        }
+
+        return tx.businessProduct.update({
+          where: { id, userId: user.id },
+          data: {
+            ...(data.name !== undefined ? { name: data.name } : {}),
+            ...(data.sku !== undefined ? { sku: data.sku?.trim() || null } : {}),
+            ...(data.unit !== undefined ? { unit: data.unit } : {}),
+            ...(data.sellingPrice !== undefined ? { sellingPrice: data.sellingPrice.toFixed(2) } : {}),
+            ...(data.costPrice !== undefined ? { costPrice: data.costPrice === null ? null : data.costPrice.toFixed(2) } : {}),
+            ...(data.trackInventory !== undefined ? { trackInventory: data.trackInventory } : {}),
+            ...(data.reorderLevel !== undefined ? { reorderLevel: data.reorderLevel.toFixed(3) } : {}),
+            ...(data.archived !== undefined ? { archived: data.archived } : {}),
+          },
+        })
       })
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
