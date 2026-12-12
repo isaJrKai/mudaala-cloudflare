@@ -220,6 +220,7 @@ export function scoreListingSearch(input: {
  * At each position, prefer a shop not seen in the previous two results when
  * its next result is within three places. This preserves each shop's internal
  * relevance order and prevents a distant, weaker match from jumping the queue.
+ * A linked index avoids repeated array splices on the bounded candidate set.
  */
 export function diversifySearchResultsBySeller<T>(
   items: readonly T[],
@@ -227,20 +228,37 @@ export function diversifySearchResultsBySeller<T>(
 ): T[] {
   if (items.length < 2) return [...items]
 
-  const remaining = [...items]
+  const next = Array.from({ length: items.length }, (_, index) =>
+    index + 1 < items.length ? index + 1 : -1,
+  )
   const diversified: T[] = []
+  let head = 0
   const maxLookahead = 3
   const recentShopWindow = 2
 
-  while (remaining.length > 0) {
+  while (head !== -1) {
     const recentShops = new Set(
       diversified.slice(-recentShopWindow).map(getSellerId),
     )
-    const alternativeIndex = remaining.findIndex((item, index) =>
-      index <= maxLookahead && !recentShops.has(getSellerId(item)),
-    )
-    const selectedIndex = alternativeIndex < 0 ? 0 : alternativeIndex
-    diversified.push(remaining.splice(selectedIndex, 1)[0]!)
+    let previous = -1
+    let cursor = head
+    let selected = head
+    let selectedPrevious = -1
+
+    for (let offset = 0; cursor !== -1 && offset <= maxLookahead; offset += 1) {
+      if (!recentShops.has(getSellerId(items[cursor]!))) {
+        selected = cursor
+        selectedPrevious = previous
+        break
+      }
+      previous = cursor
+      cursor = next[cursor]!
+    }
+
+    const afterSelected = next[selected]!
+    if (selectedPrevious === -1) head = afterSelected
+    else next[selectedPrevious] = afterSelected
+    diversified.push(items[selected]!)
   }
 
   return diversified
