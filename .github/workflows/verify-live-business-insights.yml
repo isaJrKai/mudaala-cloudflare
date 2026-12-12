@@ -269,7 +269,7 @@ jobs:
               const liveDamageResponse = await liveDamagePromise;
               if (liveDamageResponse.status() !== 201) throw new Error('Live damage/loss entry failed: HTTP ' + liveDamageResponse.status());
               await page.getByRole('button', { name: 'History', exact: true }).first().click();
-              await page.getByText('Damage or loss', { exact: true }).waitFor({ state: 'visible', timeout });
+              await page.locator('p').filter({ hasText: /^Damage or loss$/ }).waitFor({ state: 'visible', timeout });
 
               const viewport = await page.evaluate(() => ({
                 width: document.documentElement.clientWidth,
