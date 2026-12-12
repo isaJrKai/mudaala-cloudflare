@@ -126,18 +126,13 @@ jobs:
                 throw new Error('Google link start returned an invalid or unsafe OAuth authorization URL');
               }
 
-              // Production smoke tests fail closed on every unexpected API mutation.
-              // Only account registration, Google-link initiation and cleanup are allowed.
-              const allowedMutations = new Set([
-                'POST /api/auth/register',
-                'POST /api/auth/google/start',
-                'DELETE /api/account',
-              ]);
+              // Registration, OAuth initiation and cleanup use explicit context.request calls.
+              // Browser-page API traffic is read-only; every page-originated write is aborted.
               await context.route('**/api/**', async (route) => {
                 const request = route.request();
                 const method = request.method().toUpperCase();
                 const pathname = new URL(request.url()).pathname;
-                if (['GET', 'HEAD', 'OPTIONS'].includes(method) || allowedMutations.has(method + ' ' + pathname)) {
+                if (['GET', 'HEAD', 'OPTIONS'].includes(method)) {
                   return route.continue();
                 }
                 if (method === 'POST' && pathname === '/api/growth/events') {
