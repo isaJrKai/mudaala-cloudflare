@@ -8,6 +8,8 @@
     "nodejs_compat_populate_process_env"
   ],
   "keep_names": false,
+  // Keep the legacy workers.dev host only for the migration notice.
+  // custom-worker.ts returns 410 for every non-document request on that host.
   "workers_dev": true,
   "preview_urls": false,
   // Keep non-sensitive runtime settings in vars. Configure OPENAI_MODERATION_API_KEY
