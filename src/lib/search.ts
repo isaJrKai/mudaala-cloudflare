@@ -216,10 +216,10 @@ export function scoreListingSearch(input: {
 }
 
 /**
- * Diversify ranked search results without changing relevance within a shop.
- * The first pass returns each shop's best-ranked result before any shop's
- * second result. Later passes preserve the original ranking order per shop.
- * This is intentionally deterministic and requires no buyer profiling.
+ * Add bounded shop variety to ranked search results.
+ * At each position, prefer a shop not seen in the previous two results when
+ * its next result is within three places. This preserves each shop's internal
+ * relevance order and prevents a distant, weaker match from jumping the queue.
  */
 export function diversifySearchResultsBySeller<T>(
   items: readonly T[],
@@ -227,26 +227,21 @@ export function diversifySearchResultsBySeller<T>(
 ): T[] {
   if (items.length < 2) return [...items]
 
-  const bySeller = new Map<string, T[]>()
-  for (const item of items) {
-    const sellerId = getSellerId(item)
-    const sellerItems = bySeller.get(sellerId)
-    if (sellerItems) sellerItems.push(item)
-    else bySeller.set(sellerId, [item])
-  }
-  if (bySeller.size < 2) return [...items]
-
-  const sellerGroups = [...bySeller.values()]
+  const remaining = [...items]
   const diversified: T[] = []
-  for (let round = 0; diversified.length < items.length; round += 1) {
-    let added = false
-    for (const sellerItems of sellerGroups) {
-      const item = sellerItems[round]
-      if (item === undefined) continue
-      diversified.push(item)
-      added = true
-    }
-    if (!added) break
+  const maxLookahead = 3
+  const recentShopWindow = 2
+
+  while (remaining.length > 0) {
+    const recentShops = new Set(
+      diversified.slice(-recentShopWindow).map(getSellerId),
+    )
+    const alternativeIndex = remaining.findIndex((item, index) =>
+      index <= maxLookahead && !recentShops.has(getSellerId(item)),
+    )
+    const selectedIndex = alternativeIndex < 0 ? 0 : alternativeIndex
+    diversified.push(remaining.splice(selectedIndex, 1)[0]!)
   }
+
   return diversified
 }
