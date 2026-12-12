@@ -191,6 +191,64 @@ jobs:
           }));
           NODE
 
+      - name: Verify deployed Next.js JavaScript and CSS assets
+        if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        env:
+          APP_URL: https://mudaala.store
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.APP_URL;
+          const page = await fetch(new URL('/', base), { cache: 'no-store' });
+          const html = await page.text();
+          if (!page.ok || !(page.headers.get('content-type') || '').toLowerCase().includes('text/html')) {
+            throw new Error('Homepage HTML check failed: HTTP ' + page.status);
+          }
+
+          const references = [...new Set(
+            [...html.matchAll(/["']([^"' ]*\/_next\/static\/[^"' ]+\.(?:js|css)(?:\?[^"' ]*)?)["']/g)]
+              .map(match => match[1].replace(/&amp;/g, '&')),
+          )];
+          const scripts = references.filter(reference => /\.js(?:\?|$)/i.test(reference));
+          const styles = references.filter(reference => /\.css(?:\?|$)/i.test(reference));
+          if (scripts.length === 0 || styles.length === 0) {
+            throw new Error('Homepage did not expose both Next.js JS and CSS assets (JS=' + scripts.length + ', CSS=' + styles.length + ')');
+          }
+
+          const expectedOrigin = new URL(base).origin;
+          const failures = [];
+          for (const reference of references) {
+            const url = new URL(reference, base);
+            if (url.origin !== expectedOrigin) {
+              failures.push({ path: url.pathname, reason: 'unexpected_asset_origin' });
+              continue;
+            }
+            const response = await fetch(url, { cache: 'no-store' });
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            const expectsCss = /\.css(?:\?|$)/i.test(url.pathname);
+            const correctType = expectsCss
+              ? contentType.includes('text/css')
+              : contentType.includes('javascript');
+            if (!response.ok || !correctType) {
+              failures.push({
+                path: url.pathname,
+                status: response.status,
+                contentType: contentType || 'missing',
+                expected: expectsCss ? 'text/css' : 'javascript',
+              });
+            }
+          }
+
+          if (failures.length > 0) {
+            throw new Error('Deployed Next.js assets failed verification: ' + JSON.stringify(failures));
+          }
+          console.log(JSON.stringify({
+            nextJsAssets: 'pass',
+            javascriptBundles: scripts.length,
+            stylesheets: styles.length,
+            checkedAssets: references.length,
+          }));
+          NODE
+
       - name: Smoke test cookie-bearing authentication request (read-only)
         if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
