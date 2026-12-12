@@ -1149,7 +1149,7 @@ async function verifyBusinessInsights(browser) {
     const originalSaleOption = page.locator('#business-stock-return-sale option[value="' + multiSaleBody.sale.id + '"]');
     await originalSaleOption.waitFor({ state: 'attached', timeout });
     await page.locator('#business-stock-return-sale').selectOption(multiSaleBody.sale.id);
-    await page.getByLabel('Quantity (kg)').fill('1');
+    await page.getByLabel('Quantity (kg)', { exact: true }).fill('1');
     await page.getByLabel('Reason (required)').fill('Customer returned sealed goods');
     const returnResponsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + one.product.id + '/stock' && response.request().method() === 'POST', { timeout });
     await page.getByRole('button', { name: 'Save stock movement', exact: true }).click();
