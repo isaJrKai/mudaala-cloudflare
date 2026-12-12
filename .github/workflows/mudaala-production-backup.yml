@@ -2,8 +2,6 @@ name: Mudaala encrypted production backup
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 2 * * 0"
 
 permissions:
   contents: read
@@ -45,9 +43,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup
-          supabase db dump --remote="$SUPABASE_DB_URL" --role-only --file backup/roles.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" --file backup/schema.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" --data-only --use-copy --file backup/data.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" --role-only --file backup/roles.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" --file backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy --file backup/data.sql
+          test -s backup/roles.sql
+          test -s backup/schema.sql
+          test -s backup/data.sql
       - name: Back up every Storage bucket
         run: node scripts/backup/storage-backup.mjs
       - name: Encrypt and checksum
@@ -55,6 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           find backup -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > backup/SHA256SUMS
+          test -s backup/SHA256SUMS
           tar -czf mudaala-production-backup.tar.gz backup
           sudo apt-get update -qq
           sudo apt-get install -y age
@@ -65,6 +67,7 @@ jobs:
           echo "BACKUP_ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
           echo "BACKUP_CHECKSUM=$ARCHIVE.sha256" >> "$GITHUB_ENV"
           test -s "$ARCHIVE"
+          test -s "$ARCHIVE.sha256"
       - name: Upload encrypted archive to Dropbox
         run: node scripts/backup/dropbox-upload.mjs "$BACKUP_ARCHIVE"
       - name: Upload encrypted archive checksum
