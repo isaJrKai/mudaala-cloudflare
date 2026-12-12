@@ -259,7 +259,7 @@ export function BusinessRecordsPanel() {
   return <section className="space-y-5" aria-labelledby="business-records-title">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex flex-col gap-2">
-        <Button type="button" variant="ghost" size="sm" className="-ml-2 w-fit" onClick={() => navigate({ name: 'business' })}>
+        <Button type="button" variant="ghost" size="sm" className="-ml-2.5 w-fit" onClick={() => navigate({ name: 'business' })}>
           <ArrowLeft className="mr-1 size-4" aria-hidden /> Back to Overview
         </Button>
         <div><h1 id="business-records-title" className="text-2xl font-semibold tracking-tight">Sales & stock</h1><p className="mt-1 text-sm text-muted-foreground">Keep records for sales made through Mudaala, WhatsApp, phone or in person.</p></div>

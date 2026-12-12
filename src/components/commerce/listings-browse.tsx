@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, SlidersHorizontal, Bookmark, X, ChevronLeft, ChevronRight, Hash, Heart, MapPin, Info, Store } from 'lucide-react'
+import { Search, SlidersHorizontal, Bookmark, X, ChevronLeft, ChevronRight, Hash, Heart, MapPin, Play, Info, Store } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -1428,7 +1428,7 @@ function ExploreMerchantVideosSection({
               <iframe src={playbackUrl} title={video.caption || video.shop.name + ' video'} className="aspect-video w-full" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowFullScreen loading="lazy" />
             ) : (
               <button type="button" onClick={() => void play(video.id)} className="flex aspect-video w-full items-center justify-center bg-[#e9e3d7] text-[#315b3b]" aria-label={'Play video from ' + video.shop.name}>
-                <span className="flex size-12 items-center justify-center rounded-full border border-current/30 bg-white/70 text-lg">▶</span>
+                <span className="flex size-12 items-center justify-center rounded-full border border-current/30 bg-white/70"><Play className="ml-0.5 size-4 fill-current" aria-hidden /></span>
               </button>
             )}
             <div className="space-y-1.5 p-3">

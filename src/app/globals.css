@@ -55,6 +55,9 @@
  * - Small spacing scale, restrained radii, flat surfaces (1px borders, no glow)
  */
 :root {
+  /* Geometry contract: Tailwind spacing is built on a 4px (0.25rem) unit. */
+  --mudaala-space-unit: 0.25rem;
+  --mudaala-page-gutter: calc(var(--mudaala-space-unit) * 4);
   --radius: 0.5rem;
   /* The real Mudaala palette: forest green, mango and warm paper. */
   --mango: #E9B824;
@@ -125,6 +128,18 @@
   --sidebar-accent-foreground: #FFF4CC;
   --sidebar-border: rgb(255 255 255 / 14%);
   --sidebar-ring: #A6D8B8;
+}
+
+/* Shared horizontal alignment for the primary application frame.
+   16px mobile / 24px tablet / 32px desktop, all on the 4px rhythm. */
+.mudaala-shell-gutter {
+  padding-inline: var(--mudaala-page-gutter);
+}
+@media (min-width: 640px) {
+  :root { --mudaala-page-gutter: calc(var(--mudaala-space-unit) * 6); }
+}
+@media (min-width: 1024px) {
+  :root { --mudaala-page-gutter: calc(var(--mudaala-space-unit) * 8); }
 }
 
 @layer base {

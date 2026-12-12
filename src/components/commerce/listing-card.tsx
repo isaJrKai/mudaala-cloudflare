@@ -172,8 +172,8 @@ function MetaLine({
   const parts = [place, quantity, distanceLabel, timeAgo(timestamp)].filter(Boolean)
   return (
     <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[10px] text-muted-foreground tabular-nums">
-      <FreshnessDot refreshedAt={timestamp} />
       <span className="truncate">{parts.join(' · ')}</span>
+      <FreshnessDot refreshedAt={timestamp} />
     </p>
   )
 }

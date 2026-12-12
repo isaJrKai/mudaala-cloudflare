@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, MapPin, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, MapPin, Play, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import { ReportButton } from './report-button'
 import QRCode from 'react-qr-code'
@@ -182,7 +182,7 @@ export function ShopView({ id }: { id: string }) {
   if (isLoading || data?.shop.id !== id) {
     return (
       <div className="space-y-3">
-        <Button variant="ghost" size="sm" className="-ml-2 gap-1" onClick={() => navigate({ name: 'browse' })}>
+        <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
           <ArrowLeft className="size-4" aria-hidden /> Back to browse
         </Button>
         <ListingGridSkeleton count={6} />
@@ -193,7 +193,7 @@ export function ShopView({ id }: { id: string }) {
   if (isError || !data) {
     return (
       <div className="space-y-3">
-        <Button variant="ghost" size="sm" className="-ml-2 gap-1" onClick={() => navigate({ name: 'browse' })}>
+        <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
           <ArrowLeft className="size-4" aria-hidden /> Back to browse
         </Button>
         <ErrorState message={error instanceof Error ? error.message : 'Could not load this shop'} onRetry={() => refetch()} />
@@ -225,7 +225,7 @@ export function ShopView({ id }: { id: string }) {
 
   return (
     <div className="space-y-4">
-      <Button variant="ghost" size="sm" className="-ml-2 gap-1" onClick={() => navigate({ name: 'browse' })}>
+      <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
         <ArrowLeft className="size-4" aria-hidden /> Back to browse
       </Button>
 
@@ -562,7 +562,7 @@ function ShopMediaSection({
               />
             ) : (
               <button type="button" onClick={() => void play(item.id)} className="flex aspect-video w-full items-center justify-center bg-[#e9e3d7] text-[#315b3b] hover:bg-[#e2dacb]" aria-label={'Play ' + (item.caption || 'shop video')}>
-                <span className="flex size-12 items-center justify-center rounded-full border border-current/30 bg-white/70 text-lg">▶</span>
+                <span className="flex size-12 items-center justify-center rounded-full border border-current/30 bg-white/70"><Play className="ml-0.5 size-4 fill-current" aria-hidden /></span>
               </button>
             )}
             <div className="space-y-2 p-3">
