@@ -13,7 +13,7 @@ Add these under Repository Settings → Secrets and variables → Actions. Add o
 - `DROPBOX_REFRESH_TOKEN` — refresh token for a Dropbox app authorized to write files in the backup folder. The app needs the `files.content.write` scope.
 - `MUDAALA_BACKUP_AGE_RECIPIENT` — age public recipient string (starts with `age1`).
 
-`SUPABASE_URL` and the Dropbox destination are already configured as non-secret workflow values. The workflow installs Supabase CLI `2.122.1` explicitly so dump behavior does not drift with a moving `latest` tag.
+`SUPABASE_URL` and the Dropbox destination are already configured as non-secret workflow values. The workflow uses the official Supabase setup action to install CLI `2.122.1` explicitly, so dump behavior does not drift with a moving `latest` tag.
 
 ## Create the encryption key
 
