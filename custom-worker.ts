@@ -67,8 +67,8 @@ async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv
 async function handleFetch(...args: Parameters<typeof handler.fetch>): Promise<Response> {
   const [request] = args
 
-  // Retire only browser page visits to workers.dev. API calls, bot webhooks,
-  // static assets and machine clients continue through the existing handler.
+  // The workers.dev hostname is a migration-only surface. The helper returns
+  // the notice for browser navigations and 410 Gone for all other traffic.
   const migrationResponse = getWorkersDevMigrationResponse(request)
   if (migrationResponse) return migrationResponse
 
