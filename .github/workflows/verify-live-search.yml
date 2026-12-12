@@ -100,8 +100,13 @@ jobs:
               !((item.title || '').toLowerCase().includes('colored')) &&
               !((item.description || '').toLowerCase().includes('colored'))
             );
-            let structuredBrandSearch = 'not exercised: no current brand-only fixture';
-            if (brandOnlyListings.length > 0) {
+            const canVerifyDeployedBrandSearch =
+              process.env.GITHUB_EVENT_NAME === 'workflow_run' ||
+              process.env.GITHUB_EVENT_NAME === 'workflow_dispatch';
+            let structuredBrandSearch = canVerifyDeployedBrandSearch
+              ? 'not exercised: no current brand-only fixture'
+              : 'deferred until production deployment';
+            if (canVerifyDeployedBrandSearch && brandOnlyListings.length > 0) {
               const matchedIds = new Set(coloredBrandItems.map(item => item.id));
               const matched = brandOnlyListings.some(item => matchedIds.has(item.id));
               if (!matched) {
