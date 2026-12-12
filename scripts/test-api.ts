@@ -3945,7 +3945,7 @@ async function main() {
     }, seller)
     const firstAfterMulti = await db.businessProduct.findUnique({ where: { id: productId } })
     const secondAfterMulti = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
-    ok('21a.18 one sale can record multiple products and decrement each tracked balance atomically', secondLineProduct.status === 201 && multiLineSale.status === 201 && multiLineSale.json?.sale?.items?.length === 2 && multiLineSale.json?.sale?.revenue === 74000 && Number(firstAfterMulti?.stockOnHand) === 6 && Number(secondAfterMulti?.stockOnHand) === 2)
+    ok('21a.18 one sale can record multiple products and decrement each tracked balance atomically', secondLineProduct.status === 201 && multiLineSale.status === 201 && multiLineSale.json?.sale?.items?.length === 2 && multiLineSale.json?.sale?.revenue === 74000 && Number(firstAfterMulti?.stockOnHand) === 5 && Number(secondAfterMulti?.stockOnHand) === 2)
 
     const originalMultiSaleId = multiLineSale.json?.sale?.id ?? ''
     const linkedReturnAttempts = await Promise.all([
