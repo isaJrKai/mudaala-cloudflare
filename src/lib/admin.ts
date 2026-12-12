@@ -4,6 +4,8 @@
 // fallback only when no ID allowlist is configured and NODE_ENV is not production.
 
 import { ApiError, requireUser } from './api'
+import { getCurrentSessionRecord } from './auth'
+import { hasFreshAdminPasswordSession } from './admin-security'
 import { phoneCandidates } from './validation'
 import type { User } from '@prisma/client'
 import { isMediaTestAdmin, mediaTestingModeEnabled } from './merchant-media'
@@ -41,8 +43,13 @@ export function isAdminIdentity(
 }
 
 export async function requireAdmin(message = 'Only the shop admin can change deployment settings'): Promise<User> {
-  const user = await requireUser('Sign in to view deployment settings')
+  const session = await getCurrentSessionRecord()
+  if (!session) throw new ApiError(401, 'Sign in to access administrator controls')
+  const user = session.user
   if (!isAdminIdentity(user)) throw new ApiError(403, message)
+  if (!hasFreshAdminPasswordSession(session)) {
+    throw new ApiError(403, 'Administrator access requires a password sign-in within the last hour. Sign out and sign in again with your password.')
+  }
   return user
 }
 
