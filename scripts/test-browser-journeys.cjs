@@ -33,6 +33,12 @@ async function syncSessionCookie(context, response) {
 
 async function verifySavedSearch(browser) {
   const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
+  // This journey verifies saved-search behavior, not first-run merchant
+  // onboarding. Suppress the unrelated Shop Setup modal only in this isolated
+  // disposable browser context so it cannot hide Browse controls from Playwright.
+  await context.addInitScript(() => {
+    try { localStorage.setItem('mudaala_shop_setup_dismissed', '1') } catch { /* storage may be unavailable */ }
+  });
   const page = await context.newPage();
   const phone = uniquePhone();
   const searchTerm = 'browser persistence ' + Date.now();
