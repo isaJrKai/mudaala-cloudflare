@@ -5,7 +5,7 @@
 generator client {
   provider        = "prisma-client-js"
   engineType      = "client"
-  previewFeatures = ["driverAdapters", "partialIndexes"]
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
@@ -513,6 +513,8 @@ model AuditLog {
  
 // Durable coordination records. Domain facts remain in their owning systems;
 // this table stores only bounded work requests, execution state and evidence.
+// The expired-task partial index is defined in the matching migration SQL.
+// Prisma 6.19.3 cannot represent PostgreSQL partial-index predicates in PSL.
 model WorkflowTask {
   id                String   @id @default(cuid())
   ownerUserId       String
@@ -542,7 +544,6 @@ model WorkflowTask {
   @@unique([ownerUserId, taskType, idempotencyKey], map: "WorkflowTask_owner_type_idempotency_key")
   @@index([status, availableAt, createdAt])
   @@index([ownerUserId, status, createdAt])
-  @@index([leaseExpiresAt, id], where: raw("\"status\" IN ('running', 'cancel_requested')"))
 }
 
 // Event rows are inserted in the same transaction as each task transition.
