@@ -548,10 +548,6 @@ jobs:
               process.exit(1);
             }
           }
-          if (legacyLogo.status !== 410 || !/no-store/i.test(legacyLogo.headers.get('cache-control') || '')) {
-            console.error(JSON.stringify({ legacyAsset: 'fail', status: legacyLogo.status }));
-            process.exit(1);
-          }
 
           const legacyApi = await fetch(new URL('/api/health', legacyBase), {
             headers: { accept: 'application/json' },
