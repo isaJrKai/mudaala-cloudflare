@@ -75,18 +75,39 @@ jobs:
             // Search queries must return the documented response shape. Empty
             // results are valid: production inventory is owned by sellers and
             // must never be fabricated or required by a smoke test.
-            const queries = ['', 'perfume', 'perfume under 30k', 'cheap perfume'];
+            const queries = ['', 'perfume', 'perfume under 30k', 'cheap perfume', 'Colored'];
             const searchResults = {};
             let browseItems = [];
+            let coloredBrandItems = [];
             for (const query of queries) {
               const items = await search(query);
               if (query === '') browseItems = items;
+              if (query === 'Colored') coloredBrandItems = items;
               searchResults[query || '<browse>'] = items.length;
               for (const item of items) {
                 if (!item || typeof item.id !== 'string' || typeof item.title !== 'string') {
                   throw new Error('Search "' + query + '" returned a malformed listing');
                 }
               }
+            }
+
+            // Current production inventory includes some listings whose brand
+            // value adds words not present in their title or description.
+            // When one is still public, verify that the separate brand field
+            // actually makes that product discoverable.
+            const brandOnlyListings = browseItems.filter(item =>
+              typeof item.brand === 'string' && item.brand.toLowerCase().includes('colored') &&
+              !((item.title || '').toLowerCase().includes('colored')) &&
+              !((item.description || '').toLowerCase().includes('colored'))
+            );
+            let structuredBrandSearch = 'not exercised: no current brand-only fixture';
+            if (brandOnlyListings.length > 0) {
+              const matchedIds = new Set(coloredBrandItems.map(item => item.id));
+              const matched = brandOnlyListings.some(item => matchedIds.has(item.id));
+              if (!matched) {
+                throw new Error('Search "Colored" failed to find a public listing through its dedicated brand field');
+              }
+              structuredBrandSearch = 'verified (' + brandOnlyListings.length + ' eligible listing(s))';
             }
 
             // Check the shop-name search response and privacy boundary. Use
@@ -150,6 +171,7 @@ jobs:
             console.log(JSON.stringify({
               productionHealth: 'pass',
               listingSearchContracts: searchResults,
+              structuredBrandSearch,
               shopNameSearch: {
                 results: shopSearch.shops.length,
                 privacy: shopSearch.shops.length ? 'verified' : 'not exercised: no matching shop',
