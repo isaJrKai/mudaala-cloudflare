@@ -182,7 +182,7 @@ export function ShopView({ id }: { id: string }) {
   if (isLoading || data?.shop.id !== id) {
     return (
       <div className="space-y-3">
-        <Button variant="ghost" size="sm" className="-ml-3 gap-1" onClick={() => navigate({ name: 'browse' })}>
+        <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
           <ArrowLeft className="size-4" aria-hidden /> Back to browse
         </Button>
         <ListingGridSkeleton count={6} />
@@ -193,7 +193,7 @@ export function ShopView({ id }: { id: string }) {
   if (isError || !data) {
     return (
       <div className="space-y-3">
-        <Button variant="ghost" size="sm" className="-ml-3 gap-1" onClick={() => navigate({ name: 'browse' })}>
+        <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
           <ArrowLeft className="size-4" aria-hidden /> Back to browse
         </Button>
         <ErrorState message={error instanceof Error ? error.message : 'Could not load this shop'} onRetry={() => refetch()} />
@@ -225,7 +225,7 @@ export function ShopView({ id }: { id: string }) {
 
   return (
     <div className="space-y-4">
-      <Button variant="ghost" size="sm" className="-ml-3 gap-1" onClick={() => navigate({ name: 'browse' })}>
+      <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
         <ArrowLeft className="size-4" aria-hidden /> Back to browse
       </Button>
 
