@@ -1,0 +1,67 @@
+name: Mudaala encrypted production backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mudaala-production-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_URL: https://xuzdkfqahshokenlgvjh.supabase.co
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+      DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+      DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+      MUDAALA_BACKUP_AGE_RECIPIENT: ${{ secrets.MUDAALA_BACKUP_AGE_RECIPIENT }}
+      DROPBOX_BACKUP_PATH: /Mudaala Production Backups
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Validate required credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in SUPABASE_DB_URL SUPABASE_SERVICE_ROLE_KEY DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN MUDAALA_BACKUP_AGE_RECIPIENT; do
+            if [ -z "${!name:-}" ]; then echo "::error::Missing GitHub Actions secret: $name"; exit 1; fi
+          done
+      - name: Dump database schema, data and roles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          supabase db dump --remote="$SUPABASE_DB_URL" --role-only --file backup/roles.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" --file backup/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" --data-only --use-copy --file backup/data.sql
+      - name: Back up every Storage bucket
+        run: node scripts/backup/storage-backup.mjs
+      - name: Encrypt and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          find backup -type f -print0 | sort -z | xargs -0 sha256sum > backup/SHA256SUMS
+          tar -czf mudaala-production-backup.tar.gz backup
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+          age -r "$MUDAALA_BACKUP_AGE_RECIPIENT" -o mudaala-production-backup.tar.gz.age mudaala-production-backup.tar.gz
+          sha256sum mudaala-production-backup.tar.gz.age > mudaala-production-backup.tar.gz.age.sha256
+          test -s mudaala-production-backup.tar.gz.age
+      - name: Upload encrypted archive to Dropbox
+        run: node scripts/backup/dropbox-upload.mjs mudaala-production-backup.tar.gz.age
+      - name: Upload encrypted archive checksum
+        run: node scripts/backup/dropbox-upload.mjs mudaala-production-backup.tar.gz.age.sha256
