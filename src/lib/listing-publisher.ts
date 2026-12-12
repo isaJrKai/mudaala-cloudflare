@@ -34,6 +34,15 @@ export async function publishListingForSeller(input: {
   }
 
   const country = (data.country ?? seller.country ?? 'UG') as CountryKey
+  // Product location belongs to the shop. Reuse the saved shop address by
+  // default so sellers enter it once; explicit legacy/integration values are
+  // only a fallback for accounts that have not completed their shop profile.
+  const shopProfile = await db.businessProfile.findUnique({
+    where: { userId: seller.id },
+    select: { county: true, area: true },
+  })
+  const county = shopProfile?.county || data.county
+  const area = shopProfile?.county ? shopProfile.area : (data.area ?? shopProfile?.area ?? null)
   const currency = data.currency ?? currencyDef(country).key
   const contactPhone = normalizePhone(data.contactPhone, country)
   if (!contactPhone) {
@@ -48,9 +57,9 @@ export async function publishListingForSeller(input: {
     })
   }
   const def = countryDef(country)
-  if (!def.locations.includes(data.county)) {
+  if (!county || !def.locations.includes(county)) {
     throw new ApiError(400, `Choose a district or region in ${def.name}`, {
-      county: `Choose a district or region in ${def.name}`,
+      county: 'Add your shop location in Shop profile before publishing.',
     })
   }
 
@@ -72,9 +81,9 @@ export async function publishListingForSeller(input: {
     priceNegotiable: data.priceNegotiable,
     unit: data.unit,
     quantity: data.quantity,
-    county: data.county,
+    county,
     country,
-    area: data.area,
+    area,
     contactPhone,
     contactWhatsapp,
     photos: JSON.stringify(photos),
