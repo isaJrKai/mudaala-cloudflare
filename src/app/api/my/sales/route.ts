@@ -47,7 +47,7 @@ function serializeSale(sale: SaleForResponse) {
       unitPrice: Number(item.unitPrice),
       unitCost: item.unitCost === null ? null : Number(item.unitCost),
       lineTotal: Number(item.lineTotal),
-      returnableQuantity: trackedSaleProducts.has(item.productId) ? Math.max(0, Number((quantity - alreadyReturned).toFixed(3))) : 0,
+      returnableQuantity: sale.status === 'COMPLETED' && trackedSaleProducts.has(item.productId) ? Math.max(0, Number((quantity - alreadyReturned).toFixed(3))) : 0,
     }
   })
   const grossProfit = items.every((item) => item.unitCost !== null)
