@@ -78,7 +78,8 @@ This PR makes only bounded application-code changes:
 1. Include dedicated brand and model fields in text-search candidate matching and relevance scoring.
 2. Include bounded scalar taxonomy attributes in normalized fallback matching and saved-search matching. Nested objects and arrays are ignored; at most 32 key/value pairs and bounded key/value lengths are inspected.
 3. Add a bounded shop-diversity preference: a different shop from the previous two results may be preferred only when its next result is within three remaining positions. Each shop's internal relevance order is preserved.
-4. Add deterministic regression tests for local search intent, metadata matching and shop diversity.
+4. Expand the curated Ugandan vocabulary for terms such as dodo, nakati, sukuma wiki, groundnuts, simsim, Irish potatoes and posho.
+5. Add deterministic regression tests for local search intent, metadata matching and shop diversity.
 
 No production database schema change, extension installation, migration, paid search service, embedding service, vector database, or buyer-level query logging is introduced.
 
@@ -94,10 +95,11 @@ No production database schema change, extension installation, migration, paid se
 
 After the Priority 1 backup and isolated restore are verified:
 
-1. Run read-only live API tests for brand, model, category synonyms, UGX price intent, Unicode variants, empty results and shop name lookup.
+1. Run read-only live API tests for brand, model, local vocabulary, category synonyms, UGX price intent, Unicode variants, empty results and shop name lookup.
 2. Build a small human-reviewed Ugandan search benchmark using generic or anonymised queries; do not store raw buyer histories.
 3. Compare baseline and candidate top results for relevance, shop coverage and no-result behaviour.
 4. Reassess the 500-candidate limit and indexing only when catalogue size and query evidence justify it.
-5. Consider typo recovery only with a controlled distance threshold and false-positive evaluation.
+5. Revisit variant-option matching when the first public listings use variants; current public variant count is zero.
+6. Consider typo recovery only with a controlled distance threshold and false-positive evaluation.
 
 Production changes remain blocked until the backup/recovery gate is complete.
