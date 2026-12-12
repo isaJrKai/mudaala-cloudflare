@@ -98,7 +98,14 @@ async function inspectRoute(browser, width, route) {
       const elements = [];
       for (const selector of selectors) {
         for (const element of document.querySelectorAll(selector)) {
-          if (checked.has(element) || !visible(element)) continue;
+          if (checked.has(element)) continue;
+          // SVG child geometry (paths, strokes and glyphs) can have a geometric
+          // bounding box outside the SVG viewport without creating document
+          // overflow. The SVG viewport itself remains in the scan, so a truly
+          // oversized or off-screen icon/container is still reported.
+          if (element.namespaceURI === 'http://www.w3.org/2000/svg' &&
+              element.tagName.toLowerCase() !== 'svg') continue;
+          if (!visible(element)) continue;
           checked.add(element);
           const rect = element.getBoundingClientRect();
           const style = getComputedStyle(element);
