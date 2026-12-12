@@ -1,0 +1,67 @@
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { sep, dirname, resolve } from "node:path";
+
+const base = process.env.SUPABASE_URL;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const root = resolve("backup/storage");
+if (!base || !key) throw new Error("Missing Supabase storage credentials");
+
+async function api(path, options = {}) {
+  const r = await fetch(base + path, { ...options, headers: {
+    apikey: key, Authorization: "Bearer " + key, ...(options.headers || {})
+  }});
+  if (!r.ok) throw new Error("Storage API failed: " + r.status + " " + path);
+  return r;
+}
+const buckets = await (await api("/storage/v1/bucket")).json();
+if (!Array.isArray(buckets)) throw new Error("Invalid bucket listing");
+const manifest = { createdAt: new Date().toISOString(), buckets: [], objects: [] };
+
+async function walk(bucket, prefix) {
+  let offset = 0;
+  const limit = 100;
+  while (true) {
+    const entries = await (await api("/storage/v1/object/list/" + encodeURIComponent(bucket), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prefix, limit, offset, sortBy: { column: "name", order: "asc" } })
+    })).json();
+    if (!Array.isArray(entries)) throw new Error("Invalid listing for " + bucket + "/" + prefix);
+    for (const item of entries) {
+      if (typeof item.name !== "string" || !item.name || item.name === "." || item.name === "..") continue;
+      const objectPath = prefix ? prefix + "/" + item.name : item.name;
+      if (item.id == null && item.metadata == null) {
+        await walk(bucket, objectPath);
+        continue;
+      }
+      const encoded = objectPath.split("/").map(encodeURIComponent).join("/");
+      const response = await api("/storage/v1/object/" + encodeURIComponent(bucket) + "/" + encoded);
+      const target = resolve(root, bucket, objectPath);
+      if (target !== root && !target.startsWith(root + sep)) throw new Error("Unsafe object path");
+      await mkdir(dirname(target), { recursive: true });
+      const bytes = Buffer.from(await response.arrayBuffer());
+      await writeFile(target, bytes, { flag: "wx" });
+      manifest.objects.push({
+        bucket, path: objectPath, bytes: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        metadata: item.metadata || null,
+        updated_at: item.updated_at || null,
+        created_at: item.created_at || null,
+        last_accessed_at: item.last_accessed_at || null
+      });
+    }
+    offset += entries.length;
+    if (entries.length < limit) break;
+  }
+}
+for (const bucket of buckets) {
+  manifest.buckets.push({
+    id: bucket.id, name: bucket.name, public: bucket.public,
+    file_size_limit: bucket.file_size_limit, allowed_mime_types: bucket.allowed_mime_types
+  });
+  await walk(bucket.name, "");
+}
+await mkdir("backup", { recursive: true });
+await writeFile("backup/storage-manifest.json", JSON.stringify(manifest, null, 2));
+console.log("Storage backup complete: " + manifest.buckets.length + " buckets; " + manifest.objects.length + " objects");
