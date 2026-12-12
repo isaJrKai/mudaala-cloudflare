@@ -426,6 +426,38 @@ async function main(): Promise<void> {
     assert.equal(recoveredTask?.status, 'succeeded')
     assert.deepEqual(recoveredTask?.result, { recovered: true })
 
+    // Each recovered task starts its own retry delay. The delayed row trigger
+    // makes the second recovery transaction begin three seconds after the first.
+    const slowRecoveryType = fixtureTaskType('test_per_task_recovery_delay')
+    const slowRecoveryA = await createTask(ownerA, {
+      taskType: slowRecoveryType,
+      idempotencyKey: fixtureId('slow_recovery_a'),
+      payload: { action: 'recover_a' },
+      maxAttempts: 2,
+    })
+    const slowRecoveryB = await createTask(ownerA, {
+      taskType: slowRecoveryType,
+      idempotencyKey: fixtureId('slow_recovery_b'),
+      payload: { action: 'recover_b' },
+      maxAttempts: 2,
+    })
+    await claimWithShortLease(ownerA, slowRecoveryA.task.id, 'ci-slow-recovery-worker')
+    await claimWithShortLease(ownerA, slowRecoveryB.task.id, 'ci-slow-recovery-worker')
+    await new Promise((resolve) => setTimeout(resolve, 2_300))
+    const slowRecoveryTotals = await withSlowTaskWrite(
+      () => recoverExpiredTasks({ limit: 2, taskTypes: [slowRecoveryType] }),
+      3,
+    )
+    assert.equal(slowRecoveryTotals.requeued, 2)
+    const slowRecoveryAState = await getTask(ownerA, slowRecoveryA.task.id)
+    const slowRecoveryBState = await getTask(ownerA, slowRecoveryB.task.id)
+    assert.equal(slowRecoveryAState?.status, 'queued')
+    assert.equal(slowRecoveryBState?.status, 'queued')
+    assert.ok(
+      slowRecoveryBState!.availableAt.getTime() - slowRecoveryAState!.availableAt.getTime() >= 2_500,
+      'second recovery task receives a fresh retry-delay start',
+    )
+
     // Worker-reported transient failures are retried with bounded attempts.
     const retryable = await createTask(ownerA, {
       taskType: fixtureTaskType('test_retryable_failure'),
