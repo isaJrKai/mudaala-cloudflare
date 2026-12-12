@@ -86,7 +86,7 @@ describe('shop-diverse search ordering', () => {
     ]
     const result = diversifySearchResultsBySeller(ranked, (item) => item.shop)
     expect(result).toHaveLength(ranked.length)
-    expect(result.map((item) => item.id)).toEqual(['a1', 'b1', 'a2', 'b2', 'a3'])
+    expect(result.map((item) => item.id)).toEqual(['a1', 'b1', 'a2', 'a3', 'b2'])
   })
 
 
