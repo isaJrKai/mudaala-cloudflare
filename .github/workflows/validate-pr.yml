@@ -249,22 +249,29 @@ jobs:
           echo "Canonical static assets passed: logo, favicon, touch icon, manifest and service worker."
 
           # Worker-first routing also captures Next.js hashed JS/CSS files.
-          # Verify a real generated bundle is served by the ASSETS binding.
-          next_asset="$(find .open-next/assets/_next/static -type f | grep -E '\.(js|css)$' | head -n 1 || true)"
-          if [ -z "$next_asset" ]; then
-            echo "No generated Next.js static bundle found under .open-next/assets/_next/static"
-            exit 1
-          fi
-          next_asset_path="/${next_asset#.open-next/assets/}"
-          next_asset_status="$(curl --silent --show-error --connect-timeout 2 --max-time 10 --dump-header /tmp/mudaala-next-asset.headers --output /tmp/mudaala-next-asset.body --write-out '%{http_code}' "http://127.0.0.1:8791$next_asset_path" || true)"
-          if [ "$next_asset_status" != "200" ] || ! grep -Eiq '^content-type:.*(javascript|text/css)' /tmp/mudaala-next-asset.headers; then
-            echo "Next.js static bundle failed: $next_asset_path HTTP $next_asset_status"
-            cat /tmp/mudaala-next-asset.headers
-            cat /tmp/mudaala-next-asset.body
-            cat /tmp/mudaala-cookie-worker.log
-            exit 1
-          fi
-          echo "Next.js hashed static bundle passed: $next_asset_path"
+          # Verify one real generated JavaScript bundle and one stylesheet through the ASSETS binding.
+          for extension in js css; do
+            next_asset="$(find .open-next/assets/_next/static -type f -name "*.$extension" | head -n 1 || true)"
+            if [ -z "$next_asset" ]; then
+              echo "No generated Next.js .$extension bundle found under .open-next/assets/_next/static"
+              exit 1
+            fi
+            next_asset_path="$(printf '%s' "$next_asset" | sed 's#^\.open-next/assets##')"
+            next_asset_status="$(curl --silent --show-error --connect-timeout 2 --max-time 10 --dump-header "/tmp/mudaala-next-asset-$extension.headers" --output "/tmp/mudaala-next-asset-$extension.body" --write-out '%{http_code}' "http://127.0.0.1:8791$next_asset_path" || true)"
+            if [ "$extension" = "js" ]; then
+              expected_content_type="javascript"
+            else
+              expected_content_type="text/css"
+            fi
+            if [ "$next_asset_status" != "200" ] || ! grep -Eiq "^content-type:.*$expected_content_type" "/tmp/mudaala-next-asset-$extension.headers"; then
+              echo "Next.js .$extension bundle failed: $next_asset_path HTTP $next_asset_status"
+              cat "/tmp/mudaala-next-asset-$extension.headers"
+              cat "/tmp/mudaala-next-asset-$extension.body"
+              cat /tmp/mudaala-cookie-worker.log
+              exit 1
+            fi
+            echo "Next.js .$extension static bundle passed: $next_asset_path"
+          done
 
           kill -- -"$worker_pid" 2>/dev/null || true
           wait "$worker_pid" 2>/dev/null || true
