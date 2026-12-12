@@ -11,7 +11,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
         padded && 'pb-16 lg:pb-0',
       )}
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 py-4 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 py-4 text-sm mudaala-shell-gutter text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <span className="font-display font-bold lowercase tracking-tight text-foreground">mudaala</span>
         <nav aria-label="Site links" className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <a
