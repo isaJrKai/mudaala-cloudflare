@@ -4,6 +4,7 @@ import { getWorkersDevMigrationResponse } from './src/lib/workers-dev-migration.
 export { RateLimitShard } from './src/lib/rate-limit-do'
 
 type MudaalaWorkerEnv = CloudflareEnv & {
+  ASSETS?: { fetch(request: Request): Promise<Response> }
   CRON_SECRET?: string
   APP_ORIGIN?: string
   NEXT_PUBLIC_APP_URL?: string
@@ -64,16 +65,38 @@ async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv
   }
 }
 
+const CANONICAL_PUBLIC_ASSET_PATHS = new Set([
+  '/apple-touch-icon.png',
+  '/favicon.svg',
+  '/logo.svg',
+  '/manifest.webmanifest',
+  '/mudaala-african-textile.svg',
+  '/mudaala-icon-v3.svg',
+  '/mudaala-mark.svg',
+  '/sw.js',
+])
+
 async function handleFetch(...args: Parameters<typeof handler.fetch>): Promise<Response> {
   const [request] = args
+  const env = args[1] as MudaalaWorkerEnv
 
-  // The workers.dev hostname is a migration-only surface. The helper returns
-  // the notice for browser navigations and 410 Gone for all other traffic.
+  // The workers.dev hostname is a migration-only surface. Check it before
+  // any asset pass-through so legacy file URLs remain retired with HTTP 410.
   const migrationResponse = getWorkersDevMigrationResponse(request)
   if (migrationResponse) return migrationResponse
 
-  const response = await handler.fetch(...args)
   const pathname = new URL(request.url).pathname
+
+  // With file-like paths routed through the Worker first, explicitly pass the
+  // known canonical public assets to Cloudflare's static asset binding. Without
+  // this, OpenNext treats them as app routes and responds 404 instead of letting
+  // the platform serve the files.
+  if (CANONICAL_PUBLIC_ASSET_PATHS.has(pathname)) {
+    if (!env.ASSETS) return new Response('Not found', { status: 404 })
+    return env.ASSETS.fetch(request)
+  }
+
+  const response = await handler.fetch(...args)
   const hasAuthCredential = request.headers.has('cookie') || request.headers.has('authorization')
   if (pathname !== '/api/auth/me' && !(pathname.startsWith('/api/') && hasAuthCredential)) return response
 
