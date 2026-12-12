@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          find backup -type f -print0 | sort -z | xargs -0 sha256sum > backup/SHA256SUMS
+          find backup -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > backup/SHA256SUMS
           tar -czf mudaala-production-backup.tar.gz backup
           sudo apt-get update -qq
           sudo apt-get install -y age
