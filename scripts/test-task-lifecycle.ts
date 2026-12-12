@@ -601,7 +601,9 @@ async function main(): Promise<void> {
     await assert.rejects(db.$transaction(async (tx) => {
       await tx.$executeRaw`SET LOCAL ROLE mudaala_runtime`
       await tx.$queryRaw`SELECT set_config('mudaala.actor_user_id', '', true)`
-      await tx.$queryRaw`SELECT set_config('mudaala.task_worker', '', true)`
+      // Recovery uses the internal worker role plus its dedicated recovery flag.
+      // Without worker scope, RLS hides the row before the trigger is exercised.
+      await tx.$queryRaw`SELECT set_config('mudaala.task_worker', 'true', true)`
       await tx.$queryRaw`SELECT set_config('mudaala.task_recovery', 'true', true)`
       await tx.$queryRaw`SELECT set_config('mudaala.task_lease_token_hash', '', true)`
       await tx.$queryRaw`SELECT set_config('mudaala.task_now', ${earlyFailureExpiry.toISOString()}, true)`
