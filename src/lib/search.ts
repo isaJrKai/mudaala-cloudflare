@@ -59,6 +59,24 @@ function includesPhrase(haystack: string, phrase: string): boolean {
   return (' ' + haystack + ' ').includes(' ' + normalizeSearchText(phrase) + ' ')
 }
 
+/**
+ * Flatten validated scalar product attributes into bounded search text.
+ * Nested objects and arrays are ignored so arbitrary JSON cannot create an
+ * unbounded search payload. Keys are split from camelCase for natural queries.
+ */
+export function getSearchableAttributeValues(attributes: unknown): string[] {
+  if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return []
+
+  return Object.entries(attributes as Record<string, unknown>)
+    .slice(0, 32)
+    .flatMap(([rawKey, value]) => {
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return []
+      const key = rawKey.replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().slice(0, 64)
+      const text = String(value).trim().slice(0, 120)
+      return key && text ? [`${key} ${text}`] : []
+    })
+}
+
 export interface ParsedSearchIntent {
   text: string
   minPrice?: number
@@ -198,6 +216,9 @@ export function scoreListingSearch(input: {
   category?: string | null
   area?: string | null
   county?: string | null
+  brand?: string | null
+  model?: string | null
+  attributes?: unknown
 }, query: string): number {
   const parsed = parseSearchIntent(query)
   const normalizedQuery = normalizeSearchText(parsed.text)
@@ -205,9 +226,13 @@ export function scoreListingSearch(input: {
   const description = normalizeSearchText(input.description ?? '')
   const category = normalizeSearchText(input.category ?? '')
   const location = normalizeSearchText([input.area, input.county].filter(Boolean).join(' '))
+  const brandModel = normalizeSearchText([input.brand, input.model].filter(Boolean).join(' '))
+  const attributes = normalizeSearchText(getSearchableAttributeValues(input.attributes).join(' '))
   let score = !normalizedQuery ? 0 : title === normalizedQuery ? 1000 : title.startsWith(normalizedQuery) ? 600 : title.includes(normalizedQuery) ? 400 : 0
   for (const group of getSearchTermGroups(query)) {
     if (group.terms.some((term) => title.includes(normalizeSearchText(term)))) score += 40
+    else if (group.terms.some((term) => brandModel.includes(normalizeSearchText(term)))) score += 55
+    else if (group.terms.some((term) => attributes.includes(normalizeSearchText(term)))) score += 36
     else if (group.categories.some((key) => key === input.category) || group.terms.some((term) => category.includes(normalizeSearchText(term)))) score += 24
     else if (group.terms.some((term) => description.includes(normalizeSearchText(term)))) score += 18
     else if (group.terms.some((term) => location.includes(normalizeSearchText(term)))) score += 3
