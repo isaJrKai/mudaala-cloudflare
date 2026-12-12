@@ -56,6 +56,9 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
         }
       }
 
+      // Serialize stock writes with product-unit and tracking-mode edits.
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "BusinessProduct" WHERE "id" = ${productId} AND "userId" = ${merchantId} FOR UPDATE`
+
       const product = await tx.businessProduct.findFirst({
         where: { id: productId, userId: merchantId, archived: false },
         select: { id: true },
@@ -130,6 +133,13 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
         : null
       if (data.enquiryId && (!enquiry || enquiry.merchantId !== merchantId)) {
         throw new ApiError(403, 'You cannot attribute a sale to that enquiry.')
+      }
+
+      // Lock every requested product in stable order before reading its
+      // current tracking mode/unit. This serializes sales with product edits
+      // and stock movements, including sales for products not tracking stock.
+      for (const productId of [...productIds].sort()) {
+        await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "BusinessProduct" WHERE "id" = ${productId} AND "userId" = ${merchantId} FOR UPDATE`
       }
 
       const products = await tx.businessProduct.findMany({

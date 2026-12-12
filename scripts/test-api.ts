@@ -3603,6 +3603,12 @@ async function main() {
     const productId = productRes.json?.product?.id ?? ''
     ok('21a.1 create product captures opening stock and cost', productRes.status === 201 && productId !== '' && productRes.json?.product?.stockOnHand === 5 && productRes.json?.product?.costPrice === 30000 && productRes.json?.product?.reorderLevel === 2)
 
+    const changeUnitAfterOpening = await call('PATCH', '/api/my/business-products/' + productId, { unit: 'carton' }, seller)
+    const toggleTrackingAfterOpening = await call('PATCH', '/api/my/business-products/' + productId, { trackInventory: false }, seller)
+    const afterRejectedProductEdits = await db.businessProduct.findUnique({ where: { id: productId } })
+    ok('21a.1a unit cannot change after opening stock has entered the ledger', changeUnitAfterOpening.status === 409 && afterRejectedProductEdits?.unit === 'piece')
+    ok('21a.1b inventory tracking cannot be disabled after stock history exists', toggleTrackingAfterOpening.status === 409 && afterRejectedProductEdits?.trackInventory === true)
+
     const sellerProducts = await call('GET', '/api/my/business-products', undefined, seller)
     const otherProducts = await call('GET', '/api/my/business-products', undefined, otherSeller)
     ok('21a.2 product catalogue is owner-scoped', sellerProducts.status === 200 && sellerProducts.json?.products?.some((p: any) => p.id === productId) && !otherProducts.json?.products?.some((p: any) => p.id === productId))
@@ -3841,6 +3847,9 @@ async function main() {
       channel: 'IN_PERSON',
       items: [{ productId: repeatProduct.id, quantity: 1 }],
     }, seller)
+    const enableTrackingAfterUntrackedSale = await call('PATCH', '/api/my/business-products/' + repeatProduct.id, { trackInventory: true }, seller)
+    const repeatProductAfterRejectedToggle = await db.businessProduct.findUnique({ where: { id: repeatProduct.id } })
+    ok('21a.27 untracked sale also freezes tracking mode to preserve ledger meaning', repeatSaleResponse.status === 201 && enableTrackingAfterUntrackedSale.status === 409 && repeatProductAfterRejectedToggle?.trackInventory === false)
     const repeatSaleId = repeatSaleResponse.json?.sale?.id ?? ''
     const repeatBuyerToken = randomBytes(32).toString('base64url')
     await db.saleConfirmation.create({
