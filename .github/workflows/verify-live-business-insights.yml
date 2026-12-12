@@ -27,17 +27,18 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install Playwright Chromium for production browser journey
+      - name: Install pinned Playwright Chromium
         run: |
           npm install --prefix /tmp/mudaala-browser-test playwright@1.56.1
-          /tmp/mudaala-browser-test/node_modules/.bin/playwright install --with-deps chromium
+          /tmp/mudaala-browser-test/node_modules/.bin/playwright install chromium
 
-      - name: Verify authenticated My Business insights with a disposable account
+      - name: Verify live My Business insights without production business writes
         env:
           APP_URL: https://mudaala.store
         run: |
           node <<'NODE'
           const { chromium } = require('/tmp/mudaala-browser-test/node_modules/playwright');
+          const { randomUUID } = require('node:crypto');
           const base = process.env.APP_URL.replace(/\/$/, '');
           const timeout = 30000;
 
@@ -50,13 +51,37 @@ jobs:
             });
             const page = await context.newPage();
             const phone = '+2567' + String(Math.floor(10000000 + Math.random() * 89999999));
-            const password = 'MudaalaLiveSmoke-' + crypto.randomUUID() + '!9';
+            const password = 'MudaalaLiveSmoke-' + randomUUID() + '!9';
+            let registrationAttempted = false;
+            let registrationStatus = null;
             let registered = false;
             let testError = null;
             let cleanupError = null;
             let result = null;
+            const blockedProductionMutations = [];
+
+            async function cleanupTestAccount() {
+              const cleanup = await context.request.fetch(base + '/api/account', {
+                method: 'DELETE',
+                data: { password },
+                headers: { origin: base, referer: base + '/' },
+                timeout,
+              });
+              const cleanupPayload = await cleanup.json().catch(() => null);
+              if (cleanup.status() !== 200 || cleanupPayload?.deleted !== true) {
+                throw new Error('Disposable account cleanup failed with HTTP ' + cleanup.status());
+              }
+
+              // The account-delete response must also revoke the browser session.
+              const sessionAfterDelete = await context.request.get(base + '/api/auth/me', { timeout });
+              const sessionPayload = await sessionAfterDelete.json().catch(() => null);
+              if (sessionAfterDelete.status() !== 200 || sessionPayload?.user !== null) {
+                throw new Error('Disposable account cleanup returned success but the session remained active');
+              }
+            }
 
             try {
+              registrationAttempted = true;
               const registration = await context.request.post(base + '/api/auth/register', {
                 data: {
                   phone,
@@ -68,14 +93,13 @@ jobs:
                 headers: { origin: base, referer: base + '/' },
                 timeout,
               });
-              if (registration.status() !== 201) {
-                throw new Error('Disposable insights account registration failed with HTTP ' + registration.status());
+              registrationStatus = registration.status();
+              if (registrationStatus !== 201) {
+                throw new Error('Disposable insights account registration failed with HTTP ' + registrationStatus);
               }
               registered = true;
 
-              // Prove Google seller linking no longer depends on an SMS provider.
-              // Registration creates a fresh PASSWORD session; the endpoint must
-              // return a valid Google authorization URL without issuing an OTP.
+              // Prove password-authenticated Google linking starts without an SMS challenge.
               const googleStart = await context.request.post(base + '/api/auth/google/start', {
                 headers: { origin: base, referer: base + '/' },
                 timeout,
@@ -101,6 +125,24 @@ jobs:
                 throw new Error('Google link start returned an invalid or unsafe OAuth authorization URL');
               }
 
+              // Production smoke tests fail closed on every unexpected API mutation.
+              // Only account registration, Google-link initiation and cleanup are allowed.
+              const allowedMutations = new Set([
+                'POST /api/auth/register',
+                'POST /api/auth/google/start',
+                'DELETE /api/account',
+              ]);
+              await context.route('**/api/**', async (route) => {
+                const request = route.request();
+                const method = request.method().toUpperCase();
+                const pathname = new URL(request.url()).pathname;
+                if (['GET', 'HEAD', 'OPTIONS'].includes(method) || allowedMutations.has(method + ' ' + pathname)) {
+                  return route.continue();
+                }
+                blockedProductionMutations.push(method + ' ' + pathname);
+                return route.abort('blockedbyclient');
+              });
+
               const sessionPromise = page.waitForResponse((response) => {
                 return new URL(response.url()).pathname === '/api/auth/me' && response.request().method() === 'GET';
               }, { timeout });
@@ -121,17 +163,27 @@ jobs:
                 await shopSetupDialog.waitFor({ state: 'hidden', timeout });
               }
 
-              // Business insights intentionally live under the collapsed progressive-disclosure
-              // section. Expand it before waiting for the lazy-mounted analytics query.
+              // Business insights are read-only aggregates. Check both reporting periods.
               const initialAnalyticsPromise = page.waitForResponse((response) => {
                 const url = new URL(response.url());
                 return url.pathname === '/api/my/business-analytics' && url.searchParams.get('period') === '30d';
               }, { timeout });
               await page.getByRole('button', { name: /More business tools/ }).click();
               const initialAnalytics = await initialAnalyticsPromise;
-              if (!initialAnalytics.ok()) throw new Error('Production 30-day analytics failed with HTTP ' + initialAnalytics.status());
+              if (!initialAnalytics.ok()) {
+                throw new Error('Production 30-day analytics failed with HTTP ' + initialAnalytics.status());
+              }
               const initialPayload = await initialAnalytics.json();
-              if (initialPayload.period !== '30d') throw new Error('Production analytics returned the wrong initial period');
+              if (
+                initialPayload.period !== '30d' ||
+                !Array.isArray(initialPayload.sales) ||
+                !initialPayload.engagement ||
+                !initialPayload.shopEngagement ||
+                !initialPayload.conversationSales ||
+                !initialPayload.repeatBuyers
+              ) {
+                throw new Error('Production 30-day analytics response has an invalid shape');
+              }
 
               await page.getByText('Business insights', { exact: true }).waitFor({ state: 'visible', timeout });
               await page.getByText('Product views', { exact: true }).waitFor({ state: 'visible', timeout });
@@ -144,139 +196,49 @@ jobs:
               const sevenDayButton = page.getByRole('button', { name: '7 days', exact: true });
               await sevenDayButton.click();
               const sevenDayResponse = await sevenDayPromise;
-              if (!sevenDayResponse.ok()) throw new Error('Production 7-day analytics failed with HTTP ' + sevenDayResponse.status());
+              if (!sevenDayResponse.ok()) {
+                throw new Error('Production 7-day analytics failed with HTTP ' + sevenDayResponse.status());
+              }
               const sevenDayPayload = await sevenDayResponse.json();
-              if (sevenDayPayload.period !== '7d') throw new Error('Production period switch returned the wrong period');
+              if (sevenDayPayload.period !== '7d' || !Array.isArray(sevenDayPayload.sales)) {
+                throw new Error('Production 7-day analytics returned an invalid response');
+              }
               if (await sevenDayButton.getAttribute('aria-pressed') !== 'true') {
                 throw new Error('The 7-day reporting control did not become selected');
               }
 
-              // Verify the real merchant operations interface using only this
-              // newly registered disposable account. The account is deleted
-              // in the finally block, including every product/sale/stock row.
+              // The Sales & stock screen is opened only to verify authenticated GETs.
+              // Its product/sale/stock mutation routes are guarded above and cannot run here.
+              const productsPromise = page.waitForResponse((response) => {
+                return new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'GET';
+              }, { timeout });
+              const salesPromise = page.waitForResponse((response) => {
+                const url = new URL(response.url());
+                return url.pathname === '/api/my/sales' && url.searchParams.get('limit') === '20' && response.request().method() === 'GET';
+              }, { timeout });
               await page.getByRole('button', { name: 'Open Sales & stock', exact: true }).click();
               await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
-
-              const productOneName = 'Live verifier beans ' + Date.now();
-              await page.locator('#business-product-name').fill(productOneName);
-              await page.locator('#business-product-unit').fill('kg');
-              await page.locator('#business-product-price').fill('5000');
-              await page.locator('#business-product-cost').fill('3000');
-              await page.locator('#business-product-opening').fill('2');
-              await page.locator('#business-product-reorder').fill('1');
-              const createOnePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'POST', { timeout });
-              await page.getByRole('button', { name: 'Save stock item', exact: true }).click();
-              const createOneResponse = await createOnePromise;
-              if (createOneResponse.status() !== 201) throw new Error('Live first stock item create failed: HTTP ' + createOneResponse.status());
-              const productOnePayload = await createOneResponse.json();
-              const productOneId = productOnePayload.product?.id;
-              if (!productOneId) throw new Error('Live first stock item response did not include an ID');
-              await page.locator('select[id^="business-sale-product-"] option[value="' + productOneId + '"]').first().waitFor({ state: 'attached', timeout });
-
-              const productTwoName = 'Live verifier rice ' + Date.now();
-              await page.locator('#business-product-name').fill(productTwoName);
-              await page.locator('#business-product-unit').fill('kg');
-              await page.locator('#business-product-price').fill('4500');
-              await page.locator('#business-product-cost').fill('2800');
-              await page.locator('#business-product-opening').fill('6');
-              await page.locator('#business-product-reorder').fill('1');
-              const createTwoPromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products' && response.request().method() === 'POST', { timeout });
-              await page.getByRole('button', { name: 'Save stock item', exact: true }).click();
-              const createTwoResponse = await createTwoPromise;
-              if (createTwoResponse.status() !== 201) throw new Error('Live second stock item create failed: HTTP ' + createTwoResponse.status());
-              const productTwoPayload = await createTwoResponse.json();
-              const productTwoId = productTwoPayload.product?.id;
-              if (!productTwoId) throw new Error('Live second stock item response did not include an ID');
-              await page.locator('select[id^="business-sale-product-"] option[value="' + productTwoId + '"]').first().waitFor({ state: 'attached', timeout });
-
-              await page.getByRole('button', { name: /Add another item/i }).click();
-              const saleProductSelects = page.locator('select[id^="business-sale-product-"]');
-              if (await saleProductSelects.count() !== 2) throw new Error('Live multi-item sale did not render two line selectors');
-              await saleProductSelects.nth(0).selectOption(productOneId);
-              await saleProductSelects.nth(1).selectOption(productTwoId);
-
-              const liveSalePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/sales' && response.request().method() === 'POST', { timeout });
-              await page.getByRole('button', { name: 'Record completed sale', exact: true }).click();
-              const liveSaleResponse = await liveSalePromise;
-              if (liveSaleResponse.status() !== 201) throw new Error('Live two-item sale failed: HTTP ' + liveSaleResponse.status());
-              const liveSalePayload = await liveSaleResponse.json();
-              const liveSaleId = liveSalePayload.sale?.id;
-              if (!liveSaleId || liveSalePayload.sale?.items?.length !== 2) throw new Error('Live sale did not persist both items');
-              await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
-
-              // Link a sealed return to the original sale, then verify the
-              // seller's remaining returnable quantity is updated by the API.
-              await page.getByRole('button', { name: /Adjust stock/i }).first().click();
-              await page.locator('#business-restock-product').selectOption(productOneId);
-              await page.getByLabel('What happened?').selectOption('RETURN');
-              await page.locator('#business-stock-return-sale option[value="' + liveSaleId + '"]').waitFor({ state: 'attached', timeout });
-              await page.locator('#business-stock-return-sale').selectOption(liveSaleId);
-              await page.getByLabel('Quantity (kg)', { exact: true }).fill('1');
-              await page.getByLabel('Reason (required)').fill('Live acceptance: customer returned sealed goods');
-              const liveReturnPromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
-              await page.getByRole('button', { name: 'Save stock movement', exact: true }).click();
-              const liveReturnResponse = await liveReturnPromise;
-              if (liveReturnResponse.status() !== 201) throw new Error('Live linked return failed: HTTP ' + liveReturnResponse.status());
-              const salesAfterReturn = await context.request.get(base + '/api/my/sales?limit=100', { timeout });
-              if (!salesAfterReturn.ok()) throw new Error('Live sales history after return failed: HTTP ' + salesAfterReturn.status());
-              const salesAfterReturnPayload = await salesAfterReturn.json();
-              const returnedLine = salesAfterReturnPayload.sales?.find((sale) => sale.id === liveSaleId)?.items?.find((item) => item.productId === productOneId);
-              if (returnedLine?.returnableQuantity !== 0) throw new Error('Live remaining returnable quantity was not updated after return');
-              await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'hidden', timeout });
-
-              // Voiding a sale must not restore its already-returned unit a
-              // second time. It also asks the merchant for a real reason.
-              await page.getByRole('button', { name: 'Void', exact: true }).first().click();
-              await page.locator('input[id^="void-sale-reason-"]').fill('Live acceptance: void after a linked customer return');
-              const liveVoidPromise = page.waitForResponse((response) => {
-                const pathname = new URL(response.url()).pathname;
-                return pathname.startsWith('/api/my/sales/') && pathname.endsWith('/void') && response.request().method() === 'POST';
-              }, { timeout });
-              await page.getByRole('button', { name: 'Confirm void', exact: true }).click();
-              const liveVoidResponse = await liveVoidPromise;
-              if (!liveVoidResponse.ok()) throw new Error('Live sale void failed: HTTP ' + liveVoidResponse.status());
-              const productsAfterVoid = await context.request.get(base + '/api/my/business-products', { timeout });
-              if (!productsAfterVoid.ok()) throw new Error('Live stock read after void failed: HTTP ' + productsAfterVoid.status());
-              const balanceAfterVoid = (await productsAfterVoid.json()).products?.find((product) => product.id === productOneId)?.stockOnHand;
-              if (balanceAfterVoid !== 2) throw new Error('Live void restored an already-returned item twice; expected stock 2, got ' + balanceAfterVoid);
-
-              // A later sale can re-arm the low-stock warning after recovery.
-              await page.locator('select[id^="business-sale-product-"]').first().selectOption(productOneId);
-              await page.locator('input[id^="business-sale-quantity-"]').first().fill('2');
-              const secondSalePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/sales' && response.request().method() === 'POST', { timeout });
-              await page.getByRole('button', { name: 'Record completed sale', exact: true }).click();
-              const secondSaleResponse = await secondSalePromise;
-              if (secondSaleResponse.status() !== 201) throw new Error('Live second sale failed: HTTP ' + secondSaleResponse.status());
-              await page.getByText('Low stock needs attention', { exact: true }).waitFor({ state: 'visible', timeout });
-
-              // Restock, then record a damage/loss event. The reason is required,
-              // and the balance/label must be reflected in the live ledger.
-              await page.getByRole('button', { name: /Adjust stock/i }).first().click();
-              await page.locator('#business-restock-product').selectOption(productOneId);
-              await page.getByLabel('What happened?').selectOption('RESTOCK');
-              await page.getByLabel('Quantity (kg)', { exact: true }).fill('2');
-              await page.getByLabel('Note (optional)').fill('Live acceptance supplier delivery');
-              const liveRestockPromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
-              await page.getByRole('button', { name: 'Save stock movement' }).click();
-              const liveRestockResponse = await liveRestockPromise;
-              if (liveRestockResponse.status() !== 201) throw new Error('Live stock receipt failed: HTTP ' + liveRestockResponse.status());
-
-              await page.locator('#business-stock-movement-type').selectOption('DAMAGE');
-              await page.getByLabel('Quantity (kg)', { exact: true }).fill('1');
-              await page.getByLabel('Reason (required)').fill('Live acceptance: one damaged unit');
-              const liveDamagePromise = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/my/business-products/' + productOneId + '/stock' && response.request().method() === 'POST', { timeout });
-              await page.getByRole('button', { name: 'Save stock movement' }).click();
-              const liveDamageResponse = await liveDamagePromise;
-              if (liveDamageResponse.status() !== 201) throw new Error('Live damage/loss entry failed: HTTP ' + liveDamageResponse.status());
-              await page.getByRole('button', { name: 'History', exact: true }).first().click();
-              await page.locator('p').filter({ hasText: /^Damage or loss$/ }).waitFor({ state: 'visible', timeout });
+              const [productsResponse, salesResponse] = await Promise.all([productsPromise, salesPromise]);
+              if (!productsResponse.ok()) throw new Error('Production business-products read failed with HTTP ' + productsResponse.status());
+              if (!salesResponse.ok()) throw new Error('Production sales-history read failed with HTTP ' + salesResponse.status());
+              const productsPayload = await productsResponse.json();
+              const salesPayload = await salesResponse.json();
+              if (!Array.isArray(productsPayload.products) || productsPayload.products.length !== 0) {
+                throw new Error('Fresh live verifier account unexpectedly has business products');
+              }
+              if (!Array.isArray(salesPayload.sales) || salesPayload.sales.length !== 0) {
+                throw new Error('Fresh live verifier account unexpectedly has recorded sales');
+              }
 
               const viewport = await page.evaluate(() => ({
                 width: document.documentElement.clientWidth,
                 scrollWidth: document.documentElement.scrollWidth,
               }));
               if (viewport.scrollWidth > viewport.width + 1) {
-                throw new Error('Production Business Insights overflows mobile viewport: ' + JSON.stringify(viewport));
+                throw new Error('Production My Business overflows the 390px mobile viewport: ' + JSON.stringify(viewport));
+              }
+              if (blockedProductionMutations.length > 0) {
+                throw new Error('Unexpected production API mutation was blocked: ' + blockedProductionMutations.join(', '));
               }
 
               result = {
@@ -284,28 +246,36 @@ jobs:
                 authenticatedDashboard: 'pass',
                 initial30DayAnalytics: 'pass',
                 sevenDaySwitch: 'pass',
-                multiItemSale: 'pass',
-                linkedReturnAndRemainingQuantity: 'pass',
-                voidAfterReturnDoesNotDoubleRestore: 'pass',
-                lowStockResolveAndRearm: 'pass',
-                damageAndStockHistory: 'pass',
+                salesAndStockReadOnlyReads: 'pass',
+                zeroBusinessProductsOrSalesCreated: 'pass',
+                productionMutationGuard: 'pass',
                 mobile390pxNoOverflow: 'pass',
               };
             } catch (error) {
               testError = error;
             } finally {
-              if (registered) {
+              if (!registered && registrationAttempted && (registrationStatus === null || registrationStatus >= 500)) {
+                // A transport/5xx failure can happen after the server commits registration.
+                // Recover only with the exact randomly generated credentials from this run.
                 try {
-                  const cleanup = await context.request.fetch(base + '/api/account', {
-                    method: 'DELETE',
-                    data: { password },
+                  const recoveryLogin = await context.request.post(base + '/api/auth/login', {
+                    data: { phone, password },
                     headers: { origin: base, referer: base + '/' },
                     timeout,
                   });
-                  const cleanupPayload = await cleanup.json().catch(() => null);
-                  if (cleanup.status() !== 200 || cleanupPayload?.deleted !== true) {
-                    cleanupError = new Error('Disposable insights account cleanup failed with HTTP ' + cleanup.status());
+                  if (recoveryLogin.status() === 200) {
+                    registered = true;
+                  } else {
+                    cleanupError = new Error('Registration outcome was ambiguous; recovery login returned HTTP ' + recoveryLogin.status());
                   }
+                } catch (error) {
+                  cleanupError = error;
+                }
+              }
+
+              if (registered) {
+                try {
+                  await cleanupTestAccount();
                 } catch (error) {
                   cleanupError = error;
                 }
@@ -314,8 +284,14 @@ jobs:
               await browser.close();
             }
 
+            if (testError && cleanupError) {
+              throw new Error(
+                'Production verifier failed: ' + (testError instanceof Error ? testError.message : String(testError)) +
+                '; cleanup also failed: ' + (cleanupError instanceof Error ? cleanupError.message : String(cleanupError))
+              );
+            }
+            if (cleanupError) throw cleanupError;
             if (testError) throw testError;
-            if (cleanupError) throw new Error('Disposable account cleanup failed; investigate before repeating this live verifier');
             console.log(JSON.stringify(result, null, 2));
           })().catch((error) => {
             console.error(error instanceof Error ? error.stack || error.message : String(error));
