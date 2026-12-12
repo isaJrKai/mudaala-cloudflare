@@ -158,7 +158,7 @@ export function NotificationsView() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" className="-ml-3 gap-1 press lg:hidden" onClick={() => navigate({ name: 'browse' })}>
+          <Button variant="ghost" size="sm" className="-ml-2.5 gap-1 press lg:hidden" onClick={() => navigate({ name: 'browse' })}>
             <ArrowLeft className="size-4" aria-hidden /> Back
           </Button>
           <div>
