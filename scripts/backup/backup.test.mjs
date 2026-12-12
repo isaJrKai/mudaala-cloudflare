@@ -51,3 +51,33 @@ test("Dropbox uploader appends chunks and commits a multi-chunk archive", async 
   const calls = await runUpload(chunkSize * 2 + 17);
   assert.deepEqual(calls, ["token", "start", "append", "finish"]);
 });
+
+test("Storage backup recursively exports bucket objects and records checksums", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mudaala-storage-test-"));
+  try {
+    const result = spawnSync(process.execPath, [
+      "--import", resolve("scripts/backup/tests/mock-storage-fetch.mjs"),
+      resolve("scripts/backup/storage-backup.mjs")
+    ], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        SUPABASE_URL: "https://mock.supabase.test",
+        SUPABASE_SERVICE_ROLE_KEY: "mock-service-key"
+      }
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const manifest = JSON.parse(await readFile(join(dir, "backup/storage-manifest.json"), "utf8"));
+    assert.equal(manifest.buckets.length, 1);
+    assert.equal(manifest.objects.length, 2);
+    assert.deepEqual(manifest.objects.map((item) => item.path).sort(), ["nested/child.txt", "root.txt"]);
+    for (const item of manifest.objects) {
+      const bytes = await readFile(join(dir, "backup/storage", item.bucket, item.path));
+      assert.equal(bytes.length, item.bytes);
+      assert.equal(item.sha256, (await import("node:crypto")).createHash("sha256").update(bytes).digest("hex"));
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
