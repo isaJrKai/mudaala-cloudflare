@@ -29,6 +29,8 @@
     "test:notifications": "bun test src/lib/notification-policy.test.mjs src/lib/notification-links.test.mjs",
     "test:tenant-isolation": "bun test src/lib/tenant-query-cache.test.ts",
     "test:task-lifecycle": "tsx scripts/test-task-lifecycle.ts",
+    "test:supplier-restock-review": "tsx scripts/test-supplier-restock-review.ts",
+    "test:supplier-restock-api": "tsx scripts/test-supplier-restock-api.ts",
     "test:notification-buttons-browser": "node scripts/test-notification-buttons-browser.cjs",
     "test:workers-dev-migration": "bun test src/lib/workers-dev-migration.test.mjs",
     "test:merchant-media": "bun test src/lib/merchant-media.test.mjs",
