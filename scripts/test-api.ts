@@ -3664,7 +3664,17 @@ async function main() {
     const stockHistory = await call('GET', '/api/my/business-products/' + productId + '/stock', undefined, seller)
     ok('21a.14 stock history includes opening, sale, reversal and restock', stockHistory.status === 200 && ['OPENING', 'SALE', 'CORRECTION', 'RESTOCK'].every((type) => stockHistory.json?.movements?.some((m: any) => m.type === type)))
 
-    const noStock = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'ADJUSTMENT', direction: 'REMOVE', quantity: 99 }, seller)
+    const returnStock = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'RETURN', quantity: 1, note: 'Returned sealed and resalable' }, seller)
+    const damageStock = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'DAMAGE', quantity: 1, note: 'Two units damaged during storage' }, seller)
+    const countAdjustment = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'ADJUSTMENT', direction: 'ADD', quantity: 0.5, note: 'Physical count found half-unit variance' }, seller)
+    const entryCorrection = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'CORRECTION', direction: 'REMOVE', quantity: 0.5, note: 'Corrected duplicate count entry' }, seller)
+    const afterStockMovements = await db.businessProduct.findUnique({ where: { id: productId } })
+    ok('21a.14a resalable returns add stock and damage/loss removes stock with reasons', returnStock.status === 201 && damageStock.status === 201 && Number(afterStockMovements?.stockOnHand) === 7)
+    ok('21a.14b physical count and correction are separate auditable movement types', countAdjustment.status === 201 && entryCorrection.status === 201 && countAdjustment.json?.movement?.type === 'ADJUSTMENT' && entryCorrection.json?.movement?.type === 'CORRECTION' && Number(afterStockMovements?.stockOnHand) === 7)
+    const missingStockReason = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'DAMAGE', quantity: 1 }, seller)
+    ok('21a.14c non-restock movements require an explanatory reason', missingStockReason.status === 400)
+
+    const noStock = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'ADJUSTMENT', direction: 'REMOVE', quantity: 99, note: 'Physical count correction test' }, seller)
     const afterNoStock = await db.businessProduct.findUnique({ where: { id: productId } })
     ok('21a.15 stock adjustment cannot make inventory negative', noStock.status === 409 && Number(afterNoStock?.stockOnHand) === 7)
 
@@ -3912,6 +3922,32 @@ async function main() {
     const noAuthExport = await fetch(BASE + '/api/my/business-export?type=products')
     ok('21a.16 business CSV exports are authenticated and owner-scoped', exportProducts.status === 200 && exportSales.status === 200 && exportStock.status === 200 && privateExport.status === 200 && !privateCsv.includes('Business ledger test product') && noAuthExport.status === 401)
     ok('21a.17 exports use CSV content type and preserve void history', exportProducts.headers.get('content-type')?.includes('text/csv') === true && exportSales.headers.get('content-type')?.includes('text/csv') === true && exportStock.headers.get('content-type')?.includes('text/csv') === true && productsCsv.includes('Business ledger test product') && salesCsv.includes('VOIDED') && stockCsv.includes('RESTOCK'))
+
+    const secondLineProduct = await call('POST', '/api/my/business-products', {
+      name: 'Second line test product ' + RUN_TAG,
+      unit: 'piece', currency: 'UGX', sellingPrice: 12000, costPrice: 5000,
+      openingStock: 4, reorderLevel: 0, trackInventory: true,
+    }, seller)
+    const secondLineProductId = secondLineProduct.json?.product?.id ?? ''
+    const multiLineKey = randomUUID()
+    const multiLineSale = await call('POST', '/api/my/sales', {
+      idempotencyKey: multiLineKey,
+      channel: 'IN_PERSON',
+      items: [{ productId, quantity: 1, unitPrice: 50000 }, { productId: secondLineProductId, quantity: 2, unitPrice: 12000 }],
+    }, seller)
+    const firstAfterMulti = await db.businessProduct.findUnique({ where: { id: productId } })
+    const secondAfterMulti = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
+    ok('21a.18 one sale can record multiple products and decrement each tracked balance atomically', secondLineProduct.status === 201 && multiLineSale.status === 201 && multiLineSale.json?.sale?.items?.length === 2 && multiLineSale.json?.sale?.revenue === 74000 && Number(firstAfterMulti?.stockOnHand) === 6 && Number(secondAfterMulti?.stockOnHand) === 2)
+
+    const rollbackKey = randomUUID()
+    const failedMultiLineSale = await call('POST', '/api/my/sales', {
+      idempotencyKey: rollbackKey,
+      channel: 'IN_PERSON',
+      items: [{ productId, quantity: 1 }, { productId: secondLineProductId, quantity: 99 }],
+    }, seller)
+    const firstAfterRollback = await db.businessProduct.findUnique({ where: { id: productId } })
+    const secondAfterRollback = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
+    ok('21a.19 a failed later sale line rolls back the whole multi-product transaction', failedMultiLineSale.status === 409 && Number(firstAfterRollback?.stockOnHand) === 6 && Number(secondAfterRollback?.stockOnHand) === 2)
   }
 
   console.log('\n== 21b. Privacy-safe listing and shop engagement analytics ==')
