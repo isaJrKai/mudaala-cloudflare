@@ -91,7 +91,7 @@ async function handleFetch(...args: Parameters<typeof handler.fetch>): Promise<R
   // known canonical public assets to Cloudflare's static asset binding. Without
   // this, OpenNext treats them as app routes and responds 404 instead of letting
   // the platform serve the files.
-  if (CANONICAL_PUBLIC_ASSET_PATHS.has(pathname)) {
+  if (CANONICAL_PUBLIC_ASSET_PATHS.has(pathname) || pathname.startsWith('/_next/static/')) {
     if (!env.ASSETS) return new Response('Not found', { status: 404 })
     return env.ASSETS.fetch(request)
   }
