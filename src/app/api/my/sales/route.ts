@@ -17,6 +17,7 @@ type SaleForResponse = {
   buyerConfirmedAt: Date | null
   buyerConfirmationChannel: string | null
   confirmations?: { deliveryStatus: string; outcome: string | null; expiresAt: Date; channel: string; createdAt: Date }[]
+  movements?: { productId: string; type: string; quantityDelta: { toString(): string } }[]
   items: {
     id: string
     productId: string
@@ -30,13 +31,25 @@ type SaleForResponse = {
 }
 
 function serializeSale(sale: SaleForResponse) {
-  const items = sale.items.map((item) => ({
-    ...item,
-    quantity: Number(item.quantity),
-    unitPrice: Number(item.unitPrice),
-    unitCost: item.unitCost === null ? null : Number(item.unitCost),
-    lineTotal: Number(item.lineTotal),
-  }))
+  const trackedSaleProducts = new Set((sale.movements ?? []).filter((movement) => movement.type === 'SALE').map((movement) => movement.productId))
+  const returnedByProduct = new Map<string, number>()
+  for (const movement of sale.movements ?? []) {
+    if (movement.type === 'RETURN') {
+      returnedByProduct.set(movement.productId, (returnedByProduct.get(movement.productId) ?? 0) + Number(movement.quantityDelta))
+    }
+  }
+  const items = sale.items.map((item) => {
+    const quantity = Number(item.quantity)
+    const alreadyReturned = returnedByProduct.get(item.productId) ?? 0
+    return {
+      ...item,
+      quantity,
+      unitPrice: Number(item.unitPrice),
+      unitCost: item.unitCost === null ? null : Number(item.unitCost),
+      lineTotal: Number(item.lineTotal),
+      returnableQuantity: trackedSaleProducts.has(item.productId) ? Math.max(0, Number((quantity - alreadyReturned).toFixed(3))) : 0,
+    }
+  })
   const grossProfit = items.every((item) => item.unitCost !== null)
     ? Number(items.reduce((sum, item) => sum + item.lineTotal - (item.unitCost! * item.quantity), 0).toFixed(2))
     : null
@@ -95,7 +108,11 @@ export async function GET(request: Request) {
           ],
         } : {}),
       },
-      include: { items: true, confirmations: { orderBy: { createdAt: 'desc' }, take: 1 } },
+      include: {
+        items: true,
+        confirmations: { orderBy: { createdAt: 'desc' }, take: 1 },
+        movements: { where: { type: { in: ['SALE', 'RETURN'] } }, select: { productId: true, type: true, quantityDelta: true } },
+      },
       orderBy: [{ soldAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
       take: take + 1,
     })
