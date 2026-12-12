@@ -144,6 +144,16 @@ export function signS3Put(
   return signS3Request(env, 'PUT', objectKey, createHash('sha256').update(payload).digest('hex'), now)
 }
 
+/** Resolve the MIME type from a server-generated, magic-byte-validated quarantine key. */
+export function quarantineImageContentType(objectKey: string): string | null {
+  if (!objectKey.startsWith('pending/') || objectKey.startsWith('/') || objectKey.includes('..')) return null
+  const extension = objectKey.split('/').pop()?.split('.').pop()?.toLowerCase()
+  if (extension === 'jpg') return 'image/jpeg'
+  if (extension === 'png') return 'image/png'
+  if (extension === 'webp') return 'image/webp'
+  return null
+}
+
 export class S3Storage implements PhotoStorage {
   readonly name = 's3-compatible'
   private readonly client: S3Client
@@ -182,7 +192,7 @@ export class S3Storage implements PhotoStorage {
   }
 
   /** Resolve a signed moderation token to a private quarantine object stream. */
-  async readModerationProxyObject(token: string): Promise<{ body: ReadableStream<Uint8Array>; contentType: string } | null> {
+  async readModerationProxyObject(token: string): Promise<{ body: ReadableStream<Uint8Array>; contentType: string; contentLength?: number } | null> {
     const [payload, signature, extra] = token.split('.')
     if (!payload || !signature || extra !== undefined) return null
     const expected = createHmac('sha256', this.env.secret).update(payload).digest()
@@ -193,25 +203,13 @@ export class S3Storage implements PhotoStorage {
     try { decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) } catch { return null }
     if (typeof decoded.key !== 'string' || !decoded.key.startsWith('pending/') || decoded.key.startsWith('/') || decoded.key.includes('..')) return null
     if (typeof decoded.exp !== 'number' || !Number.isFinite(decoded.exp) || decoded.exp < Date.now()) return null
+    const contentType = quarantineImageContentType(decoded.key)
+    if (!contentType) return null
     const result = await this.client.send(new GetObjectCommand({
       Bucket: this.env.quarantineBucket ?? 'mudaala-photo-quarantine',
       Key: decoded.key,
     }))
     if (!result.Body) return null
-
-    // The key extension is chosen from bytes already validated by sniffImage().
-    // Supabase S3 metadata can be absent or generic; moderation fetchers need an
-    // explicit, trustworthy image MIME rather than application/octet-stream.
-    const extension = decoded.key.split('.').pop()?.toLowerCase()
-    const contentType = extension === 'jpg'
-      ? 'image/jpeg'
-      : extension === 'png'
-        ? 'image/png'
-        : extension === 'webp'
-          ? 'image/webp'
-          : null
-    if (!contentType) return null
-
     return {
       body: result.Body.transformToWebStream(),
       contentType,
