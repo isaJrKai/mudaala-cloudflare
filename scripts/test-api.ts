@@ -103,14 +103,26 @@ async function call(
   jar?: Jar,
   extraHeaders?: Record<string, string>,
 ): Promise<{ status: number; json: any; setCookie?: string; cacheControl: string; cdnCacheControl: string }> {
+  // Model a real same-origin browser for privileged routes by default.
+  // A dedicated test sentinel keeps the explicit missing-Origin regression
+  // test able to exercise the fail-closed branch without weakening production.
+  const omitTestOrigin = extraHeaders?.['x-test-omit-origin'] === '1'
+  const requestHeaders = { ...extraHeaders }
+  delete requestHeaders['x-test-omit-origin']
+  const privilegedBrowserMutation =
+    method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' &&
+    ['/api/admin', '/api/settings/postgres', '/api/appeals'].some((prefix) =>
+      path === prefix || path.startsWith(prefix + '/'),
+    )
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
       'cf-connecting-ip': autoEdgeIp(),
+      ...(privilegedBrowserMutation && !omitTestOrigin ? { origin: BASE } : {}),
       ...(jar?.cookie ? { cookie: jar.cookie } : {}),
       ...(jar?.token ? { authorization: `Bearer ${jar.token}` } : {}),
-      ...extraHeaders,
+      ...requestHeaders,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
@@ -2753,6 +2765,7 @@ async function main() {
       '/api/admin/people/not-a-real-user/restriction',
       undefined,
       csrfJar,
+      { 'x-test-omit-origin': '1' },
     )
     ok(
       '15.27e privileged admin mutations without Origin are rejected before route authorization',
