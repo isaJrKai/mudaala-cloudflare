@@ -30,6 +30,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
+      - name: Validate every GitHub Actions workflow
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/*.yml
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6
         with:
