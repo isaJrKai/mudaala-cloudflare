@@ -163,7 +163,7 @@ export function ListingDetail({ id }: { id: string }) {
   if (isLoading) {
     return (
       <div className="space-y-3">
-        <Button variant="ghost" size="sm" className="-ml-3 gap-1" onClick={() => navigate({ name: 'browse' })}>
+        <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
           <ArrowLeft className="size-4" aria-hidden /> {copy.listing.backToBrowse}
         </Button>
         <ListingListSkeleton count={2} />
@@ -174,7 +174,7 @@ export function ListingDetail({ id }: { id: string }) {
   if (isError || !data || !listing) {
     return (
       <div className="space-y-3">
-        <Button variant="ghost" size="sm" className="-ml-3 gap-1" onClick={() => navigate({ name: 'browse' })}>
+        <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
           <ArrowLeft className="size-4" aria-hidden /> {copy.listing.backToBrowse}
         </Button>
         <ErrorState message={error instanceof Error ? error.message : copy.listing.loadError} onRetry={() => refetch()} />
@@ -197,7 +197,7 @@ export function ListingDetail({ id }: { id: string }) {
 
   return (
     <div className="space-y-4">
-      <Button variant="ghost" size="sm" className="-ml-3 gap-1" onClick={() => navigate({ name: 'browse' })}>
+      <Button variant="ghost" size="sm" className="-ml-2.5 gap-1" onClick={() => navigate({ name: 'browse' })}>
         <ArrowLeft className="size-4" aria-hidden /> {copy.listing.backToBrowse}
       </Button>
 
