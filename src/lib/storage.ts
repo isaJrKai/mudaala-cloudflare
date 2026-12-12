@@ -209,11 +209,13 @@ export class S3Storage implements PhotoStorage {
       Bucket: this.env.quarantineBucket ?? 'mudaala-photo-quarantine',
       Key: decoded.key,
     }))
-    if (!result.Body) return null
+    const contentLength = result.ContentLength
+    if (!result.Body || !Number.isSafeInteger(contentLength) || contentLength! <= 0 ||
+        contentLength! > 8 * 1024 * 1024) return null
     return {
       body: result.Body.transformToWebStream(),
       contentType,
-      contentLength: typeof result.ContentLength === 'number' ? result.ContentLength : undefined,
+      contentLength: contentLength!,
     }
   }
 
