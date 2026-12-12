@@ -837,7 +837,12 @@ async function main(): Promise<void> {
   })
 }
 
-main().catch((error: unknown) => {
+main().then(() => {
+  // PrismaPg can leave a Node handle alive after the database work has completed.
+  // The test's request-scoped client has already disconnected before main resolves.
+  // Exit explicitly so CI can proceed to the next isolated integration test.
+  process.exit(0)
+}).catch((error: unknown) => {
   console.error(error)
-  process.exitCode = 1
+  process.exit(1)
 })
