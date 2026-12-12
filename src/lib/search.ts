@@ -42,6 +42,16 @@ const CONCEPTS: SearchConcept[] = [
   { terms: ['cement', 'timber', 'steel', 'iron sheets', 'roofing', 'nail', 'nails', 'paint', 'tiles', 'brick', 'bricks', 'plumbing'], categories: ['hardware-building'] },
   { terms: ['copper', 'brass', 'aluminium', 'aluminum', 'scrap metal', 'plastic bottles', 'cartons', 'recyclables'], categories: ['scrap-recyclables'] },
   { terms: ['charcoal', 'firewood', 'briquettes', 'cooking fuel'], categories: ['other'] },
+  // Common Ugandan market names and everyday synonyms. These are search-time
+  // equivalents only; seller-entered titles and taxonomy values are unchanged.
+  { terms: ['dodo', 'amaranth', 'amaranth greens', 'african spinach'], categories: ['farm-produce'] },
+  { terms: ['nakati', 'african nightshade', 'nightshade greens'], categories: ['farm-produce'] },
+  { terms: ['sukuma wiki', 'collard greens', 'kale'], categories: ['farm-produce'] },
+  { terms: ['groundnut', 'groundnuts', 'ground nut', 'ground nuts', 'peanut', 'peanuts', 'gnuts', 'g nuts'], categories: ['farm-produce'] },
+  { terms: ['simsim', 'sesame', 'sesame seeds'], categories: ['farm-produce'] },
+  { terms: ['irish potato', 'irish potatoes', 'potato', 'potatoes'], categories: ['farm-produce'] },
+  { terms: ['posho', 'maize meal', 'maize flour', 'cornmeal', 'ugali'], categories: ['food-groceries'] },
+  { terms: ['milk', 'fresh milk', 'sour milk', 'yogurt', 'yoghurt', 'juice', 'bottled water', 'water', 'soda', 'soft drinks'], categories: ['food-groceries'] },
 ]
 
 const GENDER_TERMS: Record<string, string[]> = {
