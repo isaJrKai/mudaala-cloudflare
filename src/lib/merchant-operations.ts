@@ -263,7 +263,13 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
           })
         }
       }
-      const sale = await tx.sale.findUniqueOrThrow({ where: { id: created.id }, include: { items: true } })
+      const sale = await tx.sale.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          items: true,
+          movements: { where: { type: 'SALE' }, select: { productId: true, type: true, quantityDelta: true } },
+        },
+      })
       if (enquiry) {
         const { ensureSaleAffiliateConversion } = await import('@/lib/sale-affiliates')
         await ensureSaleAffiliateConversion(tx, sale.id, merchantId, enquiry.id)
