@@ -2,7 +2,6 @@ name: Verify shop, listing, and public response changes
 
 on:
   pull_request:
-    branches: [main]
     paths:
       - "prisma/schema.prisma"
       - "prisma/migrations/**"
