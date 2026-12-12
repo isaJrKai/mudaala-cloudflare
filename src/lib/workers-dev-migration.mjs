@@ -1,8 +1,9 @@
 /**
- * Browser landing page for the retired workers.dev app address.
+ * Retire the legacy workers.dev application origin.
  *
- * Only HTML document navigations are intercepted. API routes, webhooks,
- * static assets and non-browser requests must continue to reach OpenNext.
+ * Only human browser document navigations receive the migration page. API
+ * calls, webhooks, assets, and every non-document request are closed with 410
+ * so the old hostname cannot bypass controls applied to mudaala.store.
  */
 export const WORKERS_DEV_HOST = 'mudaala-cloudflare.kaisoisaac.workers.dev'
 
@@ -189,7 +190,7 @@ const MIGRATION_PAGE = `<!doctype html>
   <body>
     <header class="masthead shell">
       <a class="brand" href="https://mudaala.store/" aria-label="Mudaala home">
-        <img src="/logo.svg" alt="Mudaala" width="142" height="44">
+        <img src="https://mudaala.store/logo.svg" alt="Mudaala" width="142" height="44">
       </a>
     </header>
 
@@ -221,7 +222,7 @@ const PAGE_HEADERS = {
   'cache-control': 'private, no-store, max-age=0, must-revalidate',
   'cdn-cache-control': 'no-store',
   'vary': 'Host',
-  'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; img-src https://mudaala.store; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
   'x-robots-tag': 'noindex, nofollow, noarchive',
@@ -233,23 +234,45 @@ const PAGE_HEADERS = {
  * the legacy hostname. Returning null leaves APIs and all other Worker traffic
  * untouched.
  */
+const RETIRED_HEADERS = {
+  'content-type': 'application/json; charset=utf-8',
+  'cache-control': 'private, no-store, max-age=0, must-revalidate',
+  'cdn-cache-control': 'no-store',
+  'content-security-policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+  'x-robots-tag': 'noindex, nofollow, noarchive',
+}
+
+/**
+ * The legacy hostname is a migration-only surface. Browser document
+ * navigations receive the move notice; every other request gets 410 Gone.
+ * APIs, webhooks, assets and machine requests must use the canonical hostname.
+ */
 export function getWorkersDevMigrationResponse(request) {
   const url = new URL(request.url)
   if (url.hostname !== WORKERS_DEV_HOST) return null
-  if (request.method !== 'GET' && request.method !== 'HEAD') return null
-  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return null
 
   const accept = request.headers.get('accept') ?? ''
-  if (!accept.includes('text/html') && !accept.includes('application/xhtml+xml')) return null
-
-  // Cloudflare's edge can report a document request as fetch-mode "cors"
-  // (for example, synthetic probes). The destination is the reliable signal;
-  // Accept still has to identify an HTML document.
   const fetchDestination = request.headers.get('sec-fetch-dest')
-  if (fetchDestination && fetchDestination !== 'document') return null
+  const isDocumentNavigation =
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    url.pathname !== '/api' &&
+    !url.pathname.startsWith('/api/') &&
+    (accept.includes('text/html') || accept.includes('application/xhtml+xml')) &&
+    (!fetchDestination || fetchDestination === 'document')
 
-  return new Response(request.method === 'HEAD' ? null : MIGRATION_PAGE, {
-    status: 200,
-    headers: PAGE_HEADERS,
-  })
+  if (isDocumentNavigation) {
+    return new Response(request.method === 'HEAD' ? null : MIGRATION_PAGE, {
+      status: 200,
+      headers: PAGE_HEADERS,
+    })
+  }
+
+  return new Response(
+    request.method === 'HEAD'
+      ? null
+      : JSON.stringify({ error: 'This address has been retired. Use https://mudaala.store.' }),
+    { status: 410, headers: RETIRED_HEADERS },
+  )
 }

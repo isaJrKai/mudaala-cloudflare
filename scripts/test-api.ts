@@ -103,14 +103,26 @@ async function call(
   jar?: Jar,
   extraHeaders?: Record<string, string>,
 ): Promise<{ status: number; json: any; setCookie?: string; cacheControl: string; cdnCacheControl: string }> {
+  // Model a real same-origin browser for privileged routes by default.
+  // A dedicated test sentinel keeps the explicit missing-Origin regression
+  // test able to exercise the fail-closed branch without weakening production.
+  const omitTestOrigin = extraHeaders?.['x-test-omit-origin'] === '1'
+  const requestHeaders = { ...extraHeaders }
+  delete requestHeaders['x-test-omit-origin']
+  const privilegedBrowserMutation =
+    method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' &&
+    ['/api/admin', '/api/settings/postgres', '/api/appeals'].some((prefix) =>
+      path === prefix || path.startsWith(prefix + '/'),
+    )
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
       'cf-connecting-ip': autoEdgeIp(),
+      ...(privilegedBrowserMutation && !omitTestOrigin ? { origin: BASE } : {}),
       ...(jar?.cookie ? { cookie: jar.cookie } : {}),
       ...(jar?.token ? { authorization: `Bearer ${jar.token}` } : {}),
-      ...extraHeaders,
+      ...requestHeaders,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
@@ -2747,6 +2759,39 @@ async function main() {
       'sec-fetch-site': 'cross-site',
     })
     ok('15.27d Sec-Fetch-Site cross-site is blocked when Origin is absent', fetchMetadataOnly.status === 403)
+
+    // csrfJar was deliberately logged out above; use a fresh signed-in
+    // non-admin account so this assertion reaches authorization, not authn.
+    const privilegedJar: Jar = { cookie: '' }
+    await register(privilegedJar, uniquePhone(), 'Privileged Route Non Admin', 'quiet-harbor-31')
+
+    const privilegedNoOrigin = await call(
+      'POST',
+      '/api/admin/people/not-a-real-user/restriction',
+      undefined,
+      privilegedJar,
+      { 'x-test-omit-origin': '1' },
+    )
+    ok(
+      '15.27e privileged admin mutations without Origin are rejected before route authorization',
+      privilegedNoOrigin.status === 403 &&
+        String(privilegedNoOrigin.json?.error ?? '').includes('blocked for your protection'),
+    )
+
+    const privilegedSameOrigin = await call(
+      'POST',
+      '/api/admin/people/not-a-real-user/restriction',
+      undefined,
+      privilegedJar,
+      { origin: BASE },
+    )
+    const privilegedSameOriginError = String(privilegedSameOrigin.json?.error ?? '')
+    ok(
+      '15.27f same-origin privileged requests pass the Origin gate and still deny a non-admin',
+      privilegedSameOrigin.status === 403 &&
+        !privilegedSameOriginError.toLowerCase().includes('blocked for your protection'),
+      `status=${privilegedSameOrigin.status} error=${privilegedSameOriginError || '(no error body)'}`,
+    )
 
     // ---- 15i. Security headers on every response ----
     const homeRes = await fetch(`${BASE}/`)

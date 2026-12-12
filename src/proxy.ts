@@ -11,6 +11,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { buildContentSecurityPolicy, frameOptionsForAncestors } from '@/lib/content-security-policy'
 import { getClientIp } from '@/lib/client-ip'
 import { hit, RateLimitUnavailableError } from '@/lib/rate-limit'
+import { requiresExplicitOriginForMutation } from '@/lib/privileged-origin'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -98,6 +99,13 @@ export default async function proxy(request: NextRequest) {
   if (pathname.startsWith('/api/') && !SAFE_METHODS.has(request.method)) {
     const rawOrigin = request.headers.get('origin')
     const fetchSite = request.headers.get('sec-fetch-site')?.toLowerCase()
+
+    // Admin, advanced database-settings and moderator-appeal mutations are
+    // browser-only surfaces. Unlike general server APIs, they must never
+    // accept a credentialed mutation with a missing Origin header.
+    if (rawOrigin === null && requiresExplicitOriginForMutation(pathname)) {
+      return blockedResponse(csp)
+    }
 
     if (rawOrigin !== null) {
       const origin = parseOrigin(rawOrigin)

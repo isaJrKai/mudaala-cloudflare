@@ -46,16 +46,19 @@ describe('workers.dev migration landing page', () => {
       expect(html).toContain('<h1 id="page-title">Mudaala has moved.</h1>')
       expect(html).toContain('href="https://mudaala.store/"')
       expect(html).toContain('Visit mudaala.store')
-      expect(html).toContain('src="/logo.svg"')
+      expect(html).toContain('src="https://mudaala.store/logo.svg"')
       expect(html).toContain('Buy and sell near you.')
       expect(html).not.toMatch(/http-equiv\s*=\s*["']refresh/i)
       expect(html).not.toMatch(/<script\b/i)
     }
   })
 
-  it('does not intercept API endpoints or webhook requests, even when opened as HTML', () => {
+  it('closes legacy API and webhook paths even when requested as HTML', async () => {
     for (const path of ['/api', '/api/health', '/api/webhooks/telegram']) {
-      expect(getWorkersDevMigrationResponse(documentRequest(path))).toBeNull()
+      const response = getWorkersDevMigrationResponse(documentRequest(path))
+      expect(response?.status).toBe(410)
+      expect(response?.headers.get('cache-control')).toContain('no-store')
+      expect((await response?.json()).error).toContain('mudaala.store')
     }
 
     const postWebhook = new Request('https://' + WORKERS_DEV_HOST + '/api/webhooks/telegram', {
@@ -63,7 +66,7 @@ describe('workers.dev migration landing page', () => {
       headers: { accept: 'text/html', 'content-type': 'application/json' },
       body: '{}',
     })
-    expect(getWorkersDevMigrationResponse(postWebhook)).toBeNull()
+    expect(getWorkersDevMigrationResponse(postWebhook)?.status).toBe(410)
   })
 
   it('accepts HTML document requests when the edge reports fetch mode as cors', () => {
@@ -73,22 +76,21 @@ describe('workers.dev migration landing page', () => {
     expect(response?.status).toBe(200)
   })
 
-  it('leaves assets, API fetches and non-document requests alone', () => {
-    expect(getWorkersDevMigrationResponse(new Request('https://' + WORKERS_DEV_HOST + '/logo.svg', {
-      headers: { accept: 'image/svg+xml', 'sec-fetch-dest': 'image' },
-    }))).toBeNull()
-
-    expect(getWorkersDevMigrationResponse(new Request('https://' + WORKERS_DEV_HOST + '/', {
-      headers: { accept: 'application/json', 'sec-fetch-mode': 'cors' },
-    }))).toBeNull()
-
-    expect(getWorkersDevMigrationResponse(new Request('https://' + WORKERS_DEV_HOST + '/', {
-      headers: { accept: 'text/html', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' },
-    }))).toBeNull()
-
-    expect(getWorkersDevMigrationResponse(documentRequest('/', {
-      method: 'POST',
-    }))).toBeNull()
+  it('closes assets, API fetches and non-document requests on the retired hostname', () => {
+    for (const request of [
+      new Request('https://' + WORKERS_DEV_HOST + '/logo.svg', {
+        headers: { accept: 'image/svg+xml', 'sec-fetch-dest': 'image' },
+      }),
+      new Request('https://' + WORKERS_DEV_HOST + '/', {
+        headers: { accept: 'application/json', 'sec-fetch-mode': 'cors' },
+      }),
+      new Request('https://' + WORKERS_DEV_HOST + '/', {
+        headers: { accept: 'text/html', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' },
+      }),
+      documentRequest('/', { method: 'POST' }),
+    ]) {
+      expect(getWorkersDevMigrationResponse(request)?.status).toBe(410)
+    }
   })
 
   it('supports HEAD without returning a response body', async () => {

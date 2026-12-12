@@ -2,7 +2,6 @@ name: Validate Mudaala pull requests
 
 on:
   pull_request:
-    branches: [main, feat/tenant-safe-task-lifecycle-2026-12-11]
   workflow_dispatch:
 
 permissions:
@@ -28,10 +27,12 @@ jobs:
           --health-retries 10
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: npm
@@ -46,7 +47,7 @@ jobs:
           grep -R -n -F 'resolvedPath === result.path' node_modules/@opennextjs/cloudflare
 
       - name: Set up Bun for content-policy tests
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
 
       - name: Test session hashing and nonce CSP helpers
         run: npm run test:security-hardening
@@ -1754,12 +1755,7 @@ jobs:
         env:
           APP_URL: http://localhost:3000
 
-      # Run security audits after functional tests so a known dependency advisory
-      # does not prevent schema, migration, API-isolation, and browser evidence.
-      # The blocking production audit still fails the job until the dependency is patched.
-      - name: Audit production dependency vulnerabilities (blocking)
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: Report all dependency advisories, including development tools (tracked in issue #132)
+      # Audit all runtime and development dependencies. No high-severity
+      # advisory may pass silently into the main branch.
+      - name: Audit all dependency vulnerabilities (blocking)
         run: npm audit --include=dev --audit-level=high
-        continue-on-error: true
