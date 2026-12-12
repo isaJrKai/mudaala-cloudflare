@@ -28,10 +28,10 @@ jobs:
           --health-retries 10
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: npm
@@ -46,7 +46,7 @@ jobs:
           grep -R -n -F 'resolvedPath === result.path' node_modules/@opennextjs/cloudflare
 
       - name: Set up Bun for content-policy tests
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
 
       - name: Test session hashing and nonce CSP helpers
         run: npm run test:security-hardening
