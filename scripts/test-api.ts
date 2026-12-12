@@ -3632,7 +3632,7 @@ async function main() {
 
     const replay = await call('POST', '/api/my/sales', saleBody, seller)
     const afterReplay = await db.businessProduct.findUnique({ where: { id: productId } })
-    ok('21a.7 retry with same idempotency key does not duplicate sale or stock deduction', replay.status === 200 && replay.json?.replayed === true && replay.json?.sale?.id === saleId && Number(afterReplay?.stockOnHand) === 3)
+    ok('21a.7 retry with same idempotency key does not duplicate sale or stock deduction', replay.status === 200 && replay.json?.replayed === true && replay.json?.sale?.id === saleId && replay.json?.sale?.items?.[0]?.returnableQuantity === 2 && Number(afterReplay?.stockOnHand) === 3)
 
     const oversale = await call('POST', '/api/my/sales', {
       idempotencyKey: randomUUID(), channel: 'WHATSAPP', items: [{ productId, quantity: 4 }],
@@ -3984,6 +3984,11 @@ async function main() {
     const firstAfterVoidReturn = await db.businessProduct.findUnique({ where: { id: productId } })
     const secondAfterVoidReturn = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
     ok('21a.18d void after a linked return restores only the unreturned sale quantity', voidAfterReturn.status === 200 && Number(firstAfterVoidReturn?.stockOnHand) === 6 && Number(secondAfterVoidReturn?.stockOnHand) === 4)
+    const replayMultiAfterVoid = await call('POST', '/api/my/sales', {
+      idempotencyKey: multiLineKey, channel: 'IN_PERSON',
+      items: [{ productId, quantity: 1, unitPrice: 50000 }, { productId: secondLineProductId, quantity: 2, unitPrice: 12000 }],
+    }, seller)
+    ok('21a.18dd idempotent replay of a voided sale remains non-returnable', replayMultiAfterVoid.status === 200 && replayMultiAfterVoid.json?.replayed === true && replayMultiAfterVoid.json?.sale?.status === 'VOIDED' && replayMultiAfterVoid.json?.sale?.items?.every((item: any) => item.returnableQuantity === 0))
 
     const raceSaleResponse = await call('POST', '/api/my/sales', {
       idempotencyKey: randomUUID(), channel: 'IN_PERSON',
