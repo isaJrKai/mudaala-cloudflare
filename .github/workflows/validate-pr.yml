@@ -230,6 +230,24 @@ jobs:
             exit 1
           fi
           echo "Cloudflare Worker cookie regression passed: both requests returned HTTP 200 with user:null."
+
+          # The workers.dev asset retirement must not break canonical assets.
+          # These requests run against the locally built Worker and its ASSETS binding.
+          for asset_path in /logo.svg /favicon.svg /apple-touch-icon.png /manifest.webmanifest /sw.js; do
+            asset_status="$(curl --silent --show-error --connect-timeout 2 --max-time 10 \
+              --dump-header /tmp/mudaala-static-asset.headers \
+              --output /tmp/mudaala-static-asset.body --write-out '%{http_code}' \
+              "http://127.0.0.1:8791$asset_path" || true)"
+            if [ "$asset_status" != "200" ] || ! grep -Eiq '^content-type: .+' /tmp/mudaala-static-asset.headers; then
+              echo "Canonical static asset failed: $asset_path HTTP $asset_status"
+              cat /tmp/mudaala-static-asset.headers
+              cat /tmp/mudaala-static-asset.body
+              cat /tmp/mudaala-cookie-worker.log
+              exit 1
+            fi
+          done
+          echo "Canonical static assets passed: logo, favicon, touch icon, manifest and service worker."
+
           kill -- -"$worker_pid" 2>/dev/null || true
           wait "$worker_pid" 2>/dev/null || true
           trap - EXIT
