@@ -73,6 +73,17 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
         const saleItem = sale.items.find((item) => item.productId === productId)
         if (!saleItem) throw new ApiError(409, 'The selected sale does not contain this stock item')
 
+        // A sale recorded while inventory tracking was off has no SALE stock
+        // movement. Adding a linked return to the balance would create stock
+        // that was never deducted, so require a physical count adjustment.
+        const originalSaleMovement = await tx.stockMovement.findFirst({
+          where: { userId: merchantId, productId, saleId: sale.id, type: 'SALE' },
+          select: { id: true },
+        })
+        if (!originalSaleMovement) {
+          throw new ApiError(409, 'This sale was recorded without stock tracking. Use a physical count adjustment after checking the actual stock.')
+        }
+
         const priorReturns = await tx.stockMovement.aggregate({
           where: { userId: merchantId, productId, saleId: sale.id, type: 'RETURN' },
           _sum: { quantityDelta: true },
