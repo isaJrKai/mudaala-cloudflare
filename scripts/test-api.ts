@@ -3948,18 +3948,25 @@ async function main() {
     ok('21a.18 one sale can record multiple products and decrement each tracked balance atomically', secondLineProduct.status === 201 && multiLineSale.status === 201 && multiLineSale.json?.sale?.items?.length === 2 && multiLineSale.json?.sale?.revenue === 74000 && Number(firstAfterMulti?.stockOnHand) === 6 && Number(secondAfterMulti?.stockOnHand) === 2)
 
     const originalMultiSaleId = multiLineSale.json?.sale?.id ?? ''
-    const linkedReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
-      type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'Original sale return: item remained sealed',
-    }, seller)
+    const linkedReturnAttempts = await Promise.all([
+      call('POST', '/api/my/business-products/' + productId + '/stock', {
+        type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'Original sale return: item remained sealed', idempotencyKey: randomUUID(),
+      }, seller),
+      call('POST', '/api/my/business-products/' + productId + '/stock', {
+        type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'Concurrent duplicate return attempt', idempotencyKey: randomUUID(),
+      }, seller),
+    ])
+    const linkedReturn = linkedReturnAttempts.find((response) => response.status === 201)
+    const concurrentReturnRejected = linkedReturnAttempts.find((response) => response.status === 409)
     const excessiveReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
       type: 'RETURN', saleId: originalMultiSaleId, quantity: 0.001, note: 'Attempt to return more than the sold quantity',
     }, seller)
     const afterLinkedReturn = await db.businessProduct.findUnique({ where: { id: productId } })
     const salesAfterLinkedReturn = await call('GET', '/api/my/sales?limit=100', undefined, seller)
     const returnableAfterLinkedReturn = salesAfterLinkedReturn.json?.sales?.find((sale: any) => sale.id === originalMultiSaleId)?.items?.find((item: any) => item.productId === productId)?.returnableQuantity
-    ok('21a.18a a return can be linked to an owner sale and adds stock once', linkedReturn.status === 201 && linkedReturn.json?.movement?.saleId === originalMultiSaleId && Number(afterLinkedReturn?.stockOnHand) === 7)
+    ok('21a.18a concurrent linked returns allow only one return of the sold quantity', linkedReturnAttempts.length === 2 && Boolean(linkedReturn) && Boolean(concurrentReturnRejected) && linkedReturn?.json?.movement?.saleId === originalMultiSaleId && Number(afterLinkedReturn?.stockOnHand) === 7)
     ok('21a.18aa sales history reports the remaining returnable quantity accurately', salesAfterLinkedReturn.status === 200 && returnableAfterLinkedReturn === 0)
-    ok('21a.18b linked returns cannot exceed the remaining original sale quantity', excessiveReturn.status === 409 && Number((await db.businessProduct.findUnique({ where: { id: productId } }))?.stockOnHand) === 7)
+    ok('21a.18b a later linked return cannot exceed the remaining original sale quantity', excessiveReturn.status === 409 && Number((await db.businessProduct.findUnique({ where: { id: productId } }))?.stockOnHand) === 7)
 
     const foreignReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
       type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'Foreign-owner return attempt',
@@ -3970,6 +3977,20 @@ async function main() {
     const firstAfterVoidReturn = await db.businessProduct.findUnique({ where: { id: productId } })
     const secondAfterVoidReturn = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
     ok('21a.18d void after a linked return restores only the unreturned sale quantity', voidAfterReturn.status === 200 && Number(firstAfterVoidReturn?.stockOnHand) === 7 && Number(secondAfterVoidReturn?.stockOnHand) === 4)
+
+    const raceSaleResponse = await call('POST', '/api/my/sales', {
+      idempotencyKey: randomUUID(), channel: 'IN_PERSON',
+      items: [{ productId: secondLineProductId, quantity: 1 }],
+    }, seller)
+    const raceSaleId = raceSaleResponse.json?.sale?.id ?? ''
+    const [racingReturn, racingVoid] = await Promise.all([
+      call('POST', '/api/my/business-products/' + secondLineProductId + '/stock', {
+        type: 'RETURN', saleId: raceSaleId, quantity: 1, note: 'Concurrent return before void', idempotencyKey: randomUUID(),
+      }, seller),
+      call('POST', '/api/my/sales/' + raceSaleId + '/void', { reason: 'Concurrent void race test' }, seller),
+    ])
+    const balanceAfterReturnVoidRace = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
+    ok('21a.18e return and void serialize without duplicating restored stock', raceSaleResponse.status === 201 && racingVoid.status === 200 && [201, 409].includes(racingReturn.status) && Number(balanceAfterReturnVoidRace?.stockOnHand) === 4)
 
     const rollbackKey = randomUUID()
     const failedMultiLineSale = await call('POST', '/api/my/sales', {
