@@ -98,14 +98,7 @@ export async function POST(request: Request, { params }: Params) {
     }))
     const enquiry = await db.enquiry.findFirst({
       where: { id, status: 'OPEN', OR: [{ merchantId: user.id }, { shopperId: user.id }] },
-      select: {
-        id: true,
-        merchantId: true,
-        shopperId: true,
-        buyerTelegramHash: true,
-        contactChannel: true,
-        listing: { select: { title: true } },
-      },
+      select: { id: true },
     })
     if (!enquiry) throw new ApiError(404, 'Open enquiry not found.')
     const findPrior = () => body.clientMessageId
