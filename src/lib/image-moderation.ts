@@ -191,7 +191,10 @@ export async function moderateImageUrlWithFallback(
   const result = await moderateImageUrl(imageUrl, options)
   if (
     result.status !== 'unavailable' ||
-    result.providerErrorCode !== 'invalid_image_url' ||
+    result.providerStatus !== 400 ||
+    result.providerErrorType !== 'invalid_request_error' ||
+    result.providerErrorParam !== 'input' ||
+    (result.providerErrorCode !== undefined && result.providerErrorCode !== 'invalid_image_url') ||
     bytes.byteLength > MAX_INLINE_MODERATION_BYTES
   ) {
     return result
