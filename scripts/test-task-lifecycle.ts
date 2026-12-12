@@ -83,7 +83,7 @@ async function claimWithShortLease(ownerUserId: string, taskId: string, workerRe
   return leaseToken
 }
 
-async function withSlowTaskWrite<T>(callback: () => Promise<T>, sleepSeconds = 3): Promise<T> {
+async function withSlowTaskWrite<T>(callback: () => Promise<T>, sleepSeconds = 3, timing: 'BEFORE' | 'AFTER' = 'BEFORE'): Promise<T> {
   if (!Number.isSafeInteger(sleepSeconds) || sleepSeconds < 1 || sleepSeconds > 15) {
     throw new RangeError('Slow-write test delay must be between 1 and 15 seconds')
   }
@@ -103,7 +103,7 @@ async function withSlowTaskWrite<T>(callback: () => Promise<T>, sleepSeconds = 3
     END
     $task_test$`
   await db.$executeRawUnsafe(functionSql)
-  await db.$executeRawUnsafe(`CREATE TRIGGER "${triggerName}" BEFORE UPDATE ON public."WorkflowTask"
+  await db.$executeRawUnsafe(`CREATE TRIGGER "${triggerName}" ${timing} UPDATE ON public."WorkflowTask"
     FOR EACH ROW EXECUTE FUNCTION public."${functionName}"()`)
   try {
     return await callback()
@@ -200,6 +200,18 @@ async function main(): Promise<void> {
       /64 KiB/,
     )
 
+    const protoPayload = JSON.parse('{"__proto__":{"polluted":true},"ordinary":1}')
+    await assert.rejects(createTask(ownerA, {
+      taskType: fixtureTaskType('test_proto_payload'),
+      idempotencyKey: fixtureId('proto_payload'),
+      payload: protoPayload,
+    }), /reserved __proto__ key/)
+    await assert.rejects(createTask(ownerA, {
+      taskType: fixtureTaskType('test_large_string'),
+      idempotencyKey: fixtureId('large_string'),
+      payload: { data: '\\u0000'.repeat(8 * 1024 * 1024) },
+    }), /64 KiB/)
+
     // Owner scope is enforced by both the Prisma predicate and task-table RLS.
     assert.equal((await getTask(ownerA, first.task.id))?.id, first.task.id)
     assert.equal(await getTask(ownerB, first.task.id), null)
@@ -273,6 +285,15 @@ async function main(): Promise<void> {
       result: deeplyNestedResult as never,
       now: claimTime,
     }), /maximum nesting depth/)
+    const protoResult = JSON.parse('{"__proto__":{"polluted":true},"ordinary":1}')
+    await assert.rejects(settleTask({
+      taskId: claimed.task.id,
+      leaseToken: claimed.leaseToken,
+      workerRef: 'ci-worker-a',
+      outcome: 'succeeded',
+      result: protoResult as never,
+      now: claimTime,
+    }), /reserved __proto__ key/)
     assert.equal(await renewTaskLease({
       taskId: claimed.task.id,
       leaseToken: claimed.leaseToken,
@@ -449,6 +470,37 @@ async function main(): Promise<void> {
     }), true)
     assert.equal((await getTask(ownerA, retryable.task.id))?.status, 'failed')
 
+    // Settlement snapshots the submitted outcome before the first async wait.
+    const mutableOutcomeTask = await createTask(ownerA, {
+      taskType: fixtureTaskType('test_mutable_outcome'),
+      idempotencyKey: fixtureId('mutable_outcome'),
+      payload: { action: 'snapshot_outcome' },
+      maxAttempts: 3,
+    })
+    const mutableOutcomeClock = new Date(Date.now() + 5_000)
+    const mutableOutcomeLease = await claimNextTask({
+      workerRef: 'ci-mutable-outcome-worker',
+      taskTypes: [fixtureTaskType('test_mutable_outcome')],
+      leaseMs: 10_000,
+      now: mutableOutcomeClock,
+    })
+    assert.ok(mutableOutcomeLease)
+    assert.equal(mutableOutcomeLease.task.id, mutableOutcomeTask.task.id)
+    const mutableSettlementInput: Parameters<typeof settleTask>[0] = {
+      taskId: mutableOutcomeTask.task.id,
+      leaseToken: mutableOutcomeLease.leaseToken,
+      workerRef: 'ci-mutable-outcome-worker',
+      outcome: 'failed',
+      failureCode: 'submitted_failure',
+      now: mutableOutcomeClock,
+    }
+    const pendingOutcomeSettlement = settleTask(mutableSettlementInput)
+    mutableSettlementInput.outcome = 'succeeded'
+    assert.equal(await pendingOutcomeSettlement, true)
+    const mutableOutcomeSaved = await getTask(ownerA, mutableOutcomeTask.task.id)
+    assert.equal(mutableOutcomeSaved?.status, 'failed')
+    assert.equal(mutableOutcomeSaved?.failureCode, 'submitted_failure')
+
     // Exhaustion becomes an observable failure, never a permanently stuck row.
     const exhausted = await createTask(ownerA, {
       taskType: fixtureTaskType('test_exhaustion'),
@@ -547,12 +599,11 @@ async function main(): Promise<void> {
       payload: { action: 'claim_after_expiry' },
       maxAttempts: 1,
     })
-    // Use the task's creation-time availability as a controlled clock, then
-    // let the lease approach expiry. The 3-second row-lock delay crosses the
-    // expiry inside the database trigger but stays under the transaction timeout.
-    await new Promise((resolve) => setTimeout(resolve, 7_500))
-    const claimClock = writeClockClaimTask.task.availableAt
-    assert.ok(claimClock.getTime() + 10_000 - Date.now() > 2_000, 'test starts the claim with a live lease window')
+    // Give this deterministic test clock exactly two seconds of lease time
+    // before the delayed UPDATE reaches PostgreSQL.
+    await new Promise((resolve) => setTimeout(resolve, 9_000))
+    const claimClock = new Date(Date.now() - 8_000)
+    assert.ok(claimClock >= writeClockClaimTask.task.availableAt, 'the queued task is due under the controlled clock')
     await assert.rejects(withSlowTaskWrite(() => claimNextTask({
       workerRef: 'ci-write-clock-claim',
       taskTypes: ['test_write_clock_claim'],
@@ -562,6 +613,27 @@ async function main(): Promise<void> {
     const unclaimedAfterDelay = await getTask(ownerA, writeClockClaimTask.task.id)
     assert.equal(unclaimedAfterDelay?.status, 'queued')
     assert.equal(unclaimedAfterDelay?.attemptCount, 0)
+
+    // The row update sees a live lease, but the AFTER trigger delays commit
+    // until expiry. The deferred constraint must roll back task and event.
+    const commitClockTask = await createTask(ownerA, {
+      taskType: 'test_write_clock_commit',
+      idempotencyKey: fixtureId('write_clock_commit'),
+      payload: { action: 'commit_after_expiry' },
+      maxAttempts: 1,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 9_000))
+    const commitClock = new Date(Date.now() - 8_000)
+    assert.ok(commitClock >= commitClockTask.task.availableAt)
+    await assert.rejects(withSlowTaskWrite(() => claimNextTask({
+      workerRef: 'ci-write-clock-commit',
+      taskTypes: ['test_write_clock_commit'],
+      leaseMs: 10_000,
+      now: commitClock,
+    }), 3, 'AFTER'), /workflow_task_claim_lease_expired_at_commit|commit/i)
+    assert.equal((await getTask(ownerA, commitClockTask.task.id))?.status, 'queued')
+    assert.equal((await getTask(ownerA, commitClockTask.task.id))?.attemptCount, 0)
+
     const recoveredClaim = await claimNextTask({
       workerRef: 'ci-write-clock-claim',
       taskTypes: ['test_write_clock_claim'],
