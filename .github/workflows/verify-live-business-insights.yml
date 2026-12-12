@@ -58,6 +58,7 @@ jobs:
             let testError = null;
             let cleanupError = null;
             let result = null;
+            const blockedExpectedGrowthEvents = [];
             const blockedProductionMutations = [];
 
             async function cleanupTestAccount() {
@@ -125,19 +126,28 @@ jobs:
                 throw new Error('Google link start returned an invalid or unsafe OAuth authorization URL');
               }
 
-              // Production smoke tests fail closed on every unexpected API mutation.
-              // Only account registration, Google-link initiation and cleanup are allowed.
-              const allowedMutations = new Set([
-                'POST /api/auth/register',
-                'POST /api/auth/google/start',
-                'DELETE /api/account',
-              ]);
+              // Registration, OAuth initiation and cleanup use explicit context.request calls.
+              // Browser-page API traffic is read-only; every page-originated write is aborted.
               await context.route('**/api/**', async (route) => {
                 const request = route.request();
                 const method = request.method().toUpperCase();
                 const pathname = new URL(request.url()).pathname;
-                if (['GET', 'HEAD', 'OPTIONS'].includes(method) || allowedMutations.has(method + ' ' + pathname)) {
+                if (['GET', 'HEAD', 'OPTIONS'].includes(method)) {
                   return route.continue();
+                }
+                if (method === 'POST' && pathname === '/api/growth/events') {
+                  let eventType = null;
+                  try {
+                    eventType = request.postDataJSON()?.eventType ?? null;
+                  } catch {
+                    // Unparseable event bodies remain unexpected and fail closed.
+                  }
+                  if (eventType === 'SHOP_OPENED') {
+                    // Opening the dashboard emits a persisted Growth Coach event.
+                    // Abort it for this synthetic account; never write test history.
+                    blockedExpectedGrowthEvents.push(eventType);
+                    return route.abort('blockedbyclient');
+                  }
                 }
                 blockedProductionMutations.push(method + ' ' + pathname);
                 return route.abort('blockedbyclient');
@@ -237,6 +247,9 @@ jobs:
               if (viewport.scrollWidth > viewport.width + 1) {
                 throw new Error('Production My Business overflows the 390px mobile viewport: ' + JSON.stringify(viewport));
               }
+              if (blockedExpectedGrowthEvents.length === 0) {
+                throw new Error('Expected SHOP_OPENED growth event was not intercepted');
+              }
               if (blockedProductionMutations.length > 0) {
                 throw new Error('Unexpected production API mutation was blocked: ' + blockedProductionMutations.join(', '));
               }
@@ -249,6 +262,7 @@ jobs:
                 salesAndStockReadOnlyReads: 'pass',
                 zeroBusinessProductsOrSalesCreated: 'pass',
                 productionMutationGuard: 'pass',
+                shopOpenedGrowthEventBlocked: 'pass',
                 mobile390pxNoOverflow: 'pass',
               };
             } catch (error) {
