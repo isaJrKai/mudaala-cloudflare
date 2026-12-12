@@ -3860,7 +3860,7 @@ async function main() {
     const enableTrackingAfterUntrackedSale = await call('PATCH', '/api/my/business-products/' + repeatProduct.id, { trackInventory: true }, seller)
     const changeUnitAfterUntrackedSale = await call('PATCH', '/api/my/business-products/' + repeatProduct.id, { unit: 'kg' }, seller)
     const repeatProductAfterRejectedToggle = await db.businessProduct.findUnique({ where: { id: repeatProduct.id } })
-    ok('21a.27 untracked sale also freezes tracking mode to preserve ledger meaning', repeatSaleResponse.status === 201 && enableTrackingAfterUntrackedSale.status === 409 && repeatProductAfterRejectedToggle?.trackInventory === false)
+    ok('21a.27 untracked sale also freezes tracking mode to preserve ledger meaning', repeatSaleResponse.status === 201 && enableTrackingAfterUntrackedSale.status === 409 && repeatProductAfterRejectedToggle?.trackInventory === false && repeatSaleResponse.json?.sale?.items?.[0]?.returnableQuantity === 0)
     ok('21a.27b a unit cannot change after an untracked sale either', changeUnitAfterUntrackedSale.status === 409 && repeatProductAfterRejectedToggle?.unit === 'piece')
     const untrackedSaleId = repeatSaleResponse.json?.sale?.id ?? ''
     const unsafeUntrackedReturn = await call('POST', '/api/my/business-products/' + repeatProduct.id + '/stock', {
@@ -3955,7 +3955,10 @@ async function main() {
       type: 'RETURN', saleId: originalMultiSaleId, quantity: 0.001, note: 'Attempt to return more than the sold quantity',
     }, seller)
     const afterLinkedReturn = await db.businessProduct.findUnique({ where: { id: productId } })
+    const salesAfterLinkedReturn = await call('GET', '/api/my/sales?limit=100', undefined, seller)
+    const returnableAfterLinkedReturn = salesAfterLinkedReturn.json?.sales?.find((sale: any) => sale.id === originalMultiSaleId)?.items?.find((item: any) => item.productId === productId)?.returnableQuantity
     ok('21a.18a a return can be linked to an owner sale and adds stock once', linkedReturn.status === 201 && linkedReturn.json?.movement?.saleId === originalMultiSaleId && Number(afterLinkedReturn?.stockOnHand) === 7)
+    ok('21a.18aa sales history reports the remaining returnable quantity accurately', salesAfterLinkedReturn.status === 200 && returnableAfterLinkedReturn === 0)
     ok('21a.18b linked returns cannot exceed the remaining original sale quantity', excessiveReturn.status === 409 && Number((await db.businessProduct.findUnique({ where: { id: productId } }))?.stockOnHand) === 7)
 
     const foreignReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
