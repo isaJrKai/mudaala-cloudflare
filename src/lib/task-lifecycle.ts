@@ -76,9 +76,15 @@ function canonicalJson(value: unknown, maxBytes: number, label = 'Task JSON'): s
     if (bytes > maxBytes) throw new RangeError(`${label} exceeds 64 KiB`)
     return part
   }
+  const emitString = (value: string): string => {
+    // Reject clearly oversized strings before JSON.stringify allocates their escaped representation.
+    if (value.length + 2 > maxBytes - bytes) throw new RangeError(`${label} exceeds 64 KiB`)
+    return emit(JSON.stringify(value))
+  }
   const visit = (item: unknown, depth = 0): string => {
     if (depth > MAX_JSON_DEPTH) throw new RangeError(`${label} exceeds maximum nesting depth of ${MAX_JSON_DEPTH}`)
-    if (item === null || typeof item === 'string' || typeof item === 'boolean') return emit(JSON.stringify(item))
+    if (item === null || typeof item === 'boolean') return emit(JSON.stringify(item))
+    if (typeof item === 'string') return emitString(item)
     if (typeof item === 'number') {
       if (!Number.isFinite(item)) throw new TypeError('Task payload numbers must be finite')
       return emit(JSON.stringify(item))
@@ -106,9 +112,10 @@ function canonicalJson(value: unknown, maxBytes: number, label = 'Task JSON'): s
       const parts = [emit('{')]
       for (let i = 0; i < keys.length; i += 1) {
         const key = keys[i]
+        if (key === '__proto__') throw new TypeError('Task JSON cannot contain the reserved __proto__ key')
         if (record[key] === undefined) throw new TypeError('Task payload cannot contain undefined values')
         if (i) parts.push(emit(','))
-        parts.push(emit(JSON.stringify(key)), emit(':'), visit(record[key], depth + 1))
+        parts.push(emitString(key), emit(':'), visit(record[key], depth + 1))
       }
       parts.push(emit('}'))
       return parts.join('')
@@ -179,7 +186,10 @@ async function inWorkerScope<T>(
     await tx.$queryRaw`SELECT set_config('mudaala.task_worker', 'true', true)`
     await tx.$queryRaw`SELECT set_config('mudaala.task_recovery', ${recovery ? 'true' : ''}, true)`
     await tx.$queryRaw`SELECT set_config('mudaala.task_lease_token_hash', '', true)`
-    const scopeNow = now ?? new Date()
+    const databaseClock = useDatabaseClockForLiveLease && !now
+      ? (await tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS "now"`)[0]?.now
+      : undefined
+    const scopeNow = now ?? databaseClock ?? new Date()
     const taskNow = useDatabaseClockForLiveLease && !now ? '' : scopeNow.toISOString()
     await tx.$queryRaw`SELECT set_config('mudaala.task_now', ${taskNow}, true)`
     return callback(tx, scopeNow)
@@ -466,10 +476,12 @@ export async function renewTaskLease(input: {
 
 /** Commit one worker outcome, or schedule a bounded transient retry. */
 export async function settleTask(input: SettleTaskInput): Promise<boolean> {
+  const outcome = outcome
+  const taskId = assertNonEmpty(taskId, 'Task ID', 128)
   const workerRef = assertNonEmpty(input.workerRef, 'Worker reference', 160)
   const tokenHash = hashLeaseToken(assertNonEmpty(input.leaseToken, 'Lease token', 128))
   const failureCode = input.failureCode ? assertNonEmpty(input.failureCode, 'Failure code', 80) : undefined
-  if (failureCode && input.outcome !== 'failed' && input.outcome !== 'retryable_failure') {
+  if (failureCode && outcome !== 'failed' && outcome !== 'retryable_failure') {
     throw new TypeError('Failure codes are only valid for failed outcomes')
   }
   const resultSnapshot = input.result === undefined
@@ -478,26 +490,26 @@ export async function settleTask(input: SettleTaskInput): Promise<boolean> {
 
   try {
     return await inWorkerScope(async (tx, now) => {
-      const current = await tx.workflowTask.findUnique({ where: { id: input.taskId } })
+      const current = await tx.workflowTask.findUnique({ where: { id: taskId } })
       if (!current || (current.status !== 'running' && current.status !== 'cancel_requested')) return false
       if (current.leaseTokenHash !== tokenHash || !current.leaseExpiresAt || current.leaseExpiresAt <= now) return false
-      if (current.status === 'cancel_requested' && input.outcome !== 'cancelled') return false
-      if (input.outcome === 'cancelled' && current.status !== 'cancel_requested') return false
+      if (current.status === 'cancel_requested' && outcome !== 'cancelled') return false
+      if (outcome === 'cancelled' && current.status !== 'cancel_requested') return false
       await tx.$queryRaw`SELECT set_config('mudaala.task_lease_token_hash', ${tokenHash}, true)`
-      if ((input.outcome === 'failed' || input.outcome === 'retryable_failure') && !failureCode) {
+      if ((outcome === 'failed' || outcome === 'retryable_failure') && !failureCode) {
         throw new TypeError('A classified failure code is required for failed outcomes')
       }
 
       let nextStatus: TaskStatus
       let eventType: string
       let availableAt: Date | undefined
-      if (input.outcome === 'succeeded') {
+      if (outcome === 'succeeded') {
         nextStatus = 'succeeded'
         eventType = 'task_succeeded'
-      } else if (input.outcome === 'cancelled') {
+      } else if (outcome === 'cancelled') {
         nextStatus = 'cancelled'
         eventType = 'task_cancelled'
-      } else if (input.outcome === 'failed') {
+      } else if (outcome === 'failed') {
         nextStatus = 'failed'
         eventType = 'task_failed'
       } else if (current.attemptCount < current.maxAttempts) {
@@ -523,8 +535,8 @@ export async function settleTask(input: SettleTaskInput): Promise<boolean> {
           leaseTokenHash: null,
           leaseExpiresAt: null,
           ...(availableAt ? { availableAt } : {}),
-          ...(input.outcome === 'succeeded' && resultSnapshot !== undefined ? { result: resultSnapshot } : {}),
-          ...((input.outcome === 'failed' || input.outcome === 'retryable_failure') && failureCode ? { failureCode } : {}),
+          ...(outcome === 'succeeded' && resultSnapshot !== undefined ? { result: resultSnapshot } : {}),
+          ...((outcome === 'failed' || outcome === 'retryable_failure') && failureCode ? { failureCode } : {}),
         },
       })
       if (changed.count !== 1) return false
@@ -561,8 +573,8 @@ export async function recoverExpiredTasks(input: { limit?: number; now?: Date; t
   const limit = input.limit ?? 50
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new RangeError('Recovery limit must be between 1 and 100')
   const taskTypes = input.taskTypes?.map((taskType) => {
-    const normalized = taskType.trim()
-    if (!normalized || normalized.length > 64) throw new TypeError('Recovery task types must be non-empty strings up to 64 characters')
+    const normalized = assertNonEmpty(taskType, 'Task type', 100)
+    if (!/^[a-z][a-z0-9_]{0,99}$/.test(normalized)) throw new TypeError('Task type must be a lowercase identifier')
     return normalized
   })
   if (taskTypes && taskTypes.length === 0) throw new TypeError('Recovery task types cannot be empty')
@@ -586,8 +598,12 @@ export async function recoverExpiredTasks(input: { limit?: number; now?: Date; t
         : current.attemptCount >= current.maxAttempts
           ? 'failed'
           : 'queued'
+      // Each task's retry delay starts from its own recovery transaction.
+      const retryStart = input.now
+        ?? (await tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS "now"`)[0]?.now
+        ?? taskNow
       const availableAt = nextStatus === 'queued'
-        ? new Date(taskNow.getTime() + retryDelayMs(current.attemptCount))
+        ? new Date(retryStart.getTime() + retryDelayMs(current.attemptCount))
         : undefined
       const changed = await tx.workflowTask.updateMany({
         where: {
@@ -621,7 +637,7 @@ export async function recoverExpiredTasks(input: { limit?: number; now?: Date; t
         details: { attemptCount: updated.attemptCount },
       })
       return nextStatus
-    }, input.now, true)
+    }, sweepStart, true)
 
     if (outcome === null) break
     if (outcome === 'queued') totals.requeued += 1
