@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { EmptyState } from './empty-state'
+import { SupplierRestockReviewPanel } from './supplier-restock-review-panel'
 import { UNITS, unitLabel } from '@/lib/constants'
 import { formatQuantity } from '@/lib/format'
 
@@ -239,6 +240,8 @@ export function BusinessRecordsPanel() {
         </form>}
       </CardContent></Card>
     </div>
+
+    <SupplierRestockReviewPanel products={active} />
 
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Warehouse className="size-5" aria-hidden /> Stock on hand</CardTitle></CardHeader><CardContent className="space-y-4">
       {lowStockProducts.length > 0 ? <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3"><p className="text-sm font-semibold">Low stock needs attention</p><ul className="mt-1 space-y-1 text-sm">{lowStockProducts.map((p) => <li key={p.id}>{p.name}: {formatQuantity(p.stockOnHand, p.unit)} left (alert at {formatQuantity(p.reorderLevel, p.unit)})</li>)}</ul></div> : null}
