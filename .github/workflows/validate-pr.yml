@@ -248,6 +248,27 @@ jobs:
           done
           echo "Canonical static assets passed: logo, favicon, touch icon, manifest and service worker."
 
+          # Worker-first routing also captures Next.js hashed JS/CSS files.
+          # Verify a real generated bundle is served by the ASSETS binding.
+          next_asset="$(find .open-next/assets/_next/static -type f \\( -name '*.js' -o -name '*.css' \\) -print -quit)"
+          if [ -z "$next_asset" ]; then
+            echo "No generated Next.js static bundle found under .open-next/assets/_next/static"
+            exit 1
+          fi
+          next_asset_path="/${next_asset#.open-next/assets/}"
+          next_asset_status="$(curl --silent --show-error --connect-timeout 2 --max-time 10 \\
+            --dump-header /tmp/mudaala-next-asset.headers \\
+            --output /tmp/mudaala-next-asset.body --write-out '%{http_code}' \\
+            "http://127.0.0.1:8791$next_asset_path" || true)"
+          if [ "$next_asset_status" != "200" ] || ! grep -Eiq '^content-type:.*(javascript|text/css)' /tmp/mudaala-next-asset.headers; then
+            echo "Next.js static bundle failed: $next_asset_path HTTP $next_asset_status"
+            cat /tmp/mudaala-next-asset.headers
+            cat /tmp/mudaala-next-asset.body
+            cat /tmp/mudaala-cookie-worker.log
+            exit 1
+          fi
+          echo "Next.js hashed static bundle passed: $next_asset_path"
+
           kill -- -"$worker_pid" 2>/dev/null || true
           wait "$worker_pid" 2>/dev/null || true
           trap - EXIT
