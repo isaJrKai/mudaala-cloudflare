@@ -94,7 +94,7 @@ async function withDueTaskInsert<T>(taskType: string, callback: () => Promise<T>
     'CREATE FUNCTION public."' + functionName + '"() RETURNS trigger',
     "LANGUAGE plpgsql SET search_path = ''",
     "AS E'BEGIN",
-    "  IF left(NEW.\"ownerUserId\", length('" + runPrefix + "')) = '" + runPrefix + "' AND NEW.\"taskType\" = '" + taskType + "' THEN",
+    "  IF left(NEW.\"ownerUserId\", length(''" + runPrefix + "'')) = ''" + runPrefix + "'' AND NEW.\"taskType\" = ''" + taskType + "'' THEN",
     "    NEW.\"availableAt\" := timezone(''UTC'', clock_timestamp()) - interval ''10 seconds'';",
     '  END IF;',
     '  RETURN NEW;',
