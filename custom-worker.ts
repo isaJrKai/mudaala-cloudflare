@@ -55,6 +55,9 @@ async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv
   // Hourly opportunities are evaluated against each merchant's own timezone.
   await postCronEndpoint('/api/cron/growth-coach', event, env)
 
+  // Process a bounded page of owner-requested, read-only supplier restock reviews.
+  await postCronEndpoint('/api/cron/supplier-restock-reviews', event, env)
+
   // Preserve the existing daily expiry/price-snapshot maintenance at 03:00 UTC.
   if (new Date(event.scheduledTime).getUTCHours() === 3 && new Date(event.scheduledTime).getUTCMinutes() === 0) {
     await postCronEndpoint('/api/cron/sweep', event, env)
