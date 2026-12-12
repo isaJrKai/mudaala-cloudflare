@@ -3860,6 +3860,12 @@ async function main() {
     const enableTrackingAfterUntrackedSale = await call('PATCH', '/api/my/business-products/' + repeatProduct.id, { trackInventory: true }, seller)
     const repeatProductAfterRejectedToggle = await db.businessProduct.findUnique({ where: { id: repeatProduct.id } })
     ok('21a.27 untracked sale also freezes tracking mode to preserve ledger meaning', repeatSaleResponse.status === 201 && enableTrackingAfterUntrackedSale.status === 409 && repeatProductAfterRejectedToggle?.trackInventory === false)
+    const untrackedSaleId = repeatSaleResponse.json?.sale?.id ?? ''
+    const unsafeUntrackedReturn = await call('POST', '/api/my/business-products/' + repeatProduct.id + '/stock', {
+      type: 'RETURN', saleId: untrackedSaleId, quantity: 1, note: 'Untracked historical sale return test',
+    }, seller)
+    const repeatProductAfterUnsafeReturn = await db.businessProduct.findUnique({ where: { id: repeatProduct.id } })
+    ok('21a.27a linked return cannot add stock that the original untracked sale never deducted', unsafeUntrackedReturn.status === 409 && Number(repeatProductAfterUnsafeReturn?.stockOnHand) === 0)
     const repeatSaleId = repeatSaleResponse.json?.sale?.id ?? ''
     const repeatBuyerToken = randomBytes(32).toString('base64url')
     await db.saleConfirmation.create({
