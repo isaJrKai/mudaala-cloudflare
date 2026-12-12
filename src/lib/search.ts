@@ -214,3 +214,39 @@ export function scoreListingSearch(input: {
   }
   return score
 }
+
+/**
+ * Diversify ranked search results without changing relevance within a shop.
+ * The first pass returns each shop's best-ranked result before any shop's
+ * second result. Later passes preserve the original ranking order per shop.
+ * This is intentionally deterministic and requires no buyer profiling.
+ */
+export function diversifySearchResultsBySeller<T>(
+  items: readonly T[],
+  getSellerId: (item: T) => string,
+): T[] {
+  if (items.length < 2) return [...items]
+
+  const bySeller = new Map<string, T[]>()
+  for (const item of items) {
+    const sellerId = getSellerId(item)
+    const sellerItems = bySeller.get(sellerId)
+    if (sellerItems) sellerItems.push(item)
+    else bySeller.set(sellerId, [item])
+  }
+  if (bySeller.size < 2) return [...items]
+
+  const sellerGroups = [...bySeller.values()]
+  const diversified: T[] = []
+  for (let round = 0; diversified.length < items.length; round += 1) {
+    let added = false
+    for (const sellerItems of sellerGroups) {
+      const item = sellerItems[round]
+      if (item === undefined) continue
+      diversified.push(item)
+      added = true
+    }
+    if (!added) break
+  }
+  return diversified
+}
