@@ -8,7 +8,7 @@ import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from 
 import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
-import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent } from '@/lib/search'
+import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, diversifySearchResultsBySeller } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
@@ -431,6 +431,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // Browse request while preserving the existing ranking and Unicode fallback.
     const rankingSelect = {
       id: true,
+      userId: true,
       photos: true,
       refreshedAt: true,
       title: true,
@@ -495,7 +496,11 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       a.band - b.band ||
       (a.hasPhoto === b.hasPhoto ? a.index - b.index : a.hasPhoto ? -1 : 1),
     )
-    let pageIds = ranked.slice(pageStart, pageStart + pageSize).map((entry) => entry.row.id)
+    // Keep relevance ranking as the primary order, but prevent one shop's
+    // catalogue from occupying the first results when other relevant shops
+    // have matching listings. Pagination happens after diversification.
+    const diversified = diversifySearchResultsBySeller(ranked, (entry) => entry.row.userId)
+    let pageIds = diversified.slice(pageStart, pageStart + pageSize).map((entry) => entry.row.id)
 
     // Only the current page needs the seller join and full fields used by cards.
     // Restore the ranker's exact order after the indexed ID lookup.
