@@ -164,10 +164,10 @@ describe('Mudaala image safety moderation', () => {
       providerErrorCode: 'invalid_image_url',
       providerErrorType: 'invalid_request_error',
       providerErrorParam: 'input',
+      providerErrorMessage: 'The supplied image URL could not be processed',
       providerRequestId: 'req_mudaala_test_123',
     })
     expect(JSON.stringify(result)).not.toContain('opaque-short-lived-token')
-    expect(JSON.stringify(result)).not.toContain('could not be processed')
   })
 
   test('blocks images classified as explicit sexual content', async () => {

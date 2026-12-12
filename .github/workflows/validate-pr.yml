@@ -100,6 +100,9 @@ jobs:
       - name: Test upload image metadata sanitization
         run: npm run test:image-metadata
 
+      - name: Test moderation image URL and provider diagnostic redaction
+        run: npm run test:image-moderation
+
       - name: Test wholesale programme and retailer requirement rules
         run: bun test src/lib/wholesale-partnerships.test.mjs
 
