@@ -524,6 +524,107 @@ async function main(): Promise<void> {
     assert.equal(exhaustedRecovery.failed, 1)
     assert.equal((await getTask(ownerA, exhausted.task.id))?.status, 'failed')
 
+    // Filtered recovery accepts the same 100-character task type contract as
+    // task creation and claiming.
+    const longTaskType = 'a'.repeat(65)
+    const longTypeTask = await createTask(ownerA, {
+      taskType: longTaskType,
+      idempotencyKey: fixtureId('long_task_type'),
+      payload: { action: 'recover_long_task_type' },
+      maxAttempts: 1,
+    })
+    const longTypeClaimTime = new Date(Date.now() + 5_000)
+    const longTypeClaim = await claimNextTask({
+      workerRef: 'ci-long-task-type-worker',
+      taskTypes: [longTaskType],
+      leaseMs: 10_000,
+      now: longTypeClaimTime,
+    })
+    assert.ok(longTypeClaim)
+    assert.equal(longTypeClaim.task.id, longTypeTask.task.id)
+    const longTypeRecovery = await recoverExpiredTasks({
+      now: new Date(longTypeClaimTime.getTime() + 11_000),
+      taskTypes: [longTaskType],
+    })
+    assert.equal(longTypeRecovery.failed, 1)
+
+    // The database does not allow recovery to mark work failed while attempts
+    // remain, nor can a worker forge "attempts exhausted" evidence early.
+    const earlyFailureTask = await createTask(ownerA, {
+      taskType: fixtureTaskType('test_early_failure'),
+      idempotencyKey: fixtureId('early_failure'),
+      payload: { action: 'permanent_failure_before_limit' },
+      maxAttempts: 2,
+    })
+    const earlyFailureClock = new Date(Date.now() + 5_000)
+    const earlyFailureLease = await claimNextTask({
+      workerRef: 'ci-early-failure-worker',
+      taskTypes: [fixtureTaskType('test_early_failure')],
+      leaseMs: 10_000,
+      now: earlyFailureClock,
+    })
+    assert.ok(earlyFailureLease)
+    assert.equal(earlyFailureLease.task.id, earlyFailureTask.task.id)
+    const earlyFailureExpiry = new Date(earlyFailureClock.getTime() + 11_000)
+    await assert.rejects(db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL ROLE mudaala_runtime`
+      await tx.$queryRaw`SELECT set_config('mudaala.actor_user_id', '', true)`
+      await tx.$queryRaw`SELECT set_config('mudaala.task_worker', '', true)`
+      await tx.$queryRaw`SELECT set_config('mudaala.task_recovery', 'true', true)`
+      await tx.$queryRaw`SELECT set_config('mudaala.task_lease_token_hash', '', true)`
+      await tx.$queryRaw`SELECT set_config('mudaala.task_now', ${earlyFailureExpiry.toISOString()}, true)`
+      await tx.workflowTask.updateMany({
+        where: { id: earlyFailureTask.task.id, status: 'running', version: 1 },
+        data: {
+          status: 'failed',
+          version: { increment: 1 },
+          leaseTokenHash: null,
+          leaseExpiresAt: null,
+          failureCode: 'forged_early_recovery_failure',
+        },
+      })
+    }), /outcome requires its live lease or expired-lease recovery/)
+
+    const earlyFailureTokenHash = createHash('sha256').update(earlyFailureLease.leaseToken).digest('hex')
+    await assert.rejects(db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL ROLE mudaala_runtime`
+      await tx.$queryRaw`SELECT set_config('mudaala.actor_user_id', '', true)`
+      await tx.$queryRaw`SELECT set_config('mudaala.task_worker', 'true', true)`
+      await tx.$queryRaw`SELECT set_config('mudaala.task_recovery', '', true)`
+      await tx.$queryRaw`SELECT set_config('mudaala.task_lease_token_hash', ${earlyFailureTokenHash}, true)`
+      await tx.$queryRaw`SELECT set_config('mudaala.task_now', ${earlyFailureClock.toISOString()}, true)`
+      await tx.workflowTask.updateMany({
+        where: { id: earlyFailureTask.task.id, status: 'running', version: 1, leaseTokenHash: earlyFailureTokenHash },
+        data: {
+          status: 'failed',
+          version: { increment: 1 },
+          leaseTokenHash: null,
+          leaseExpiresAt: null,
+          failureCode: 'permanent_error',
+        },
+      })
+      await tx.workflowTaskEvent.create({
+        data: {
+          taskId: earlyFailureTask.task.id,
+          ownerUserId: ownerA,
+          version: 2,
+          eventType: 'task_attempts_exhausted',
+          fromStatus: 'running',
+          toStatus: 'failed',
+          actorType: 'worker',
+          actorRef: 'ci-early-failure-worker',
+        },
+      })
+    }), /Attempts-exhausted evidence requires the maximum attempt count/)
+    assert.equal(await settleTask({
+      taskId: earlyFailureTask.task.id,
+      leaseToken: earlyFailureLease.leaseToken,
+      workerRef: 'ci-early-failure-worker',
+      outcome: 'failed',
+      failureCode: 'permanent_error',
+      now: earlyFailureClock,
+    }), true, 'a worker may report a genuine permanent failure before exhausting retries')
+
     // An expired worker cannot hold a cancellation open indefinitely.
     const expiringCancel = await createTask(ownerA, {
       taskType: fixtureTaskType('test_cancel_expiry'),
