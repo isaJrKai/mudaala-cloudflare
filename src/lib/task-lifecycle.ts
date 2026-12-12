@@ -578,7 +578,7 @@ export async function recoverExpiredTasks(input: { limit?: number; now?: Date; t
     return normalized
   })
   if (taskTypes && taskTypes.length === 0) throw new TypeError('Recovery task types cannot be empty')
-  const sweepStart = input.now ?? new Date()
+  const sweepStart = input.now ?? await inWorkerScope(async (_tx, databaseNow) => databaseNow, undefined, true, true)
   const totals = { requeued: 0, cancelled: 0, failed: 0 }
 
   for (let scanned = 0; scanned < limit; scanned += 1) {
