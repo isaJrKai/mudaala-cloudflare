@@ -212,7 +212,6 @@ export class S3Storage implements PhotoStorage {
     const contentLength = result.ContentLength
     if (!result.Body || !Number.isSafeInteger(contentLength) || contentLength! <= 0 ||
         contentLength! > 8 * 1024 * 1024) return null
-    if (result.ContentType && result.ContentType !== contentType) return null
     return {
       body: result.Body.transformToWebStream(),
       contentType,
