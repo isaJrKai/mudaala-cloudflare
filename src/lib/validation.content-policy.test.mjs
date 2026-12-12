@@ -217,6 +217,21 @@ describe('Mudaala image safety moderation', () => {
 
     expect(result.status).toBe('unavailable')
     expect(calls).toBe(1)
+
+    const providerDown = await moderateImageUrlWithFallback(
+      'https://mudaala.store/api/moderation-image/signed-token',
+      sampleImage,
+      'jpg',
+      {
+        apiKey: 'test-moderation-key',
+        fetchImpl: async () => {
+          calls += 1
+          return new Response('temporarily unavailable', { status: 503 })
+        },
+      },
+    )
+    expect(providerDown.status).toBe('unavailable')
+    expect(calls).toBe(2)
   })
 
   test('blocks images classified as explicit sexual content', async () => {
