@@ -102,4 +102,4 @@ After the Priority 1 backup and isolated restore are verified:
 5. Revisit variant-option matching when the first public listings use variants; current public variant count is zero.
 6. Consider typo recovery only with a controlled distance threshold and false-positive evaluation.
 
-Production changes remain blocked until the backup/recovery gate is complete.
+The owner has explicitly authorized this bounded, read-only-search release to precede backup completion. The backup and isolated restore gap remains open; defer further high-risk or data-changing priorities until recovery is proven.
