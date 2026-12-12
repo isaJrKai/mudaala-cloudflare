@@ -3958,13 +3958,20 @@ async function main() {
     ])
     const linkedReturn = linkedReturnAttempts.find((response) => response.status === 201)
     const concurrentReturnRejected = linkedReturnAttempts.find((response) => response.status === 409)
+    const partialReturn = await call('POST', '/api/my/business-products/' + secondLineProductId + '/stock', {
+      type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'One of two units returned sealed',
+    }, seller)
     const excessiveReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
       type: 'RETURN', saleId: originalMultiSaleId, quantity: 0.001, note: 'Attempt to return more than the sold quantity',
     }, seller)
     const afterLinkedReturn = await db.businessProduct.findUnique({ where: { id: productId } })
+    const afterPartialReturn = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
     const salesAfterLinkedReturn = await call('GET', '/api/my/sales?limit=100', undefined, seller)
-    const returnableAfterLinkedReturn = salesAfterLinkedReturn.json?.sales?.find((sale: any) => sale.id === originalMultiSaleId)?.items?.find((item: any) => item.productId === productId)?.returnableQuantity
+    const saleAfterReturns = salesAfterLinkedReturn.json?.sales?.find((sale: any) => sale.id === originalMultiSaleId)
+    const returnableAfterLinkedReturn = saleAfterReturns?.items?.find((item: any) => item.productId === productId)?.returnableQuantity
+    const returnableAfterPartialReturn = saleAfterReturns?.items?.find((item: any) => item.productId === secondLineProductId)?.returnableQuantity
     ok('21a.18a concurrent linked returns allow only one return of the sold quantity', linkedReturnAttempts.length === 2 && Boolean(linkedReturn) && Boolean(concurrentReturnRejected) && linkedReturn?.json?.movement?.saleId === originalMultiSaleId && Number(afterLinkedReturn?.stockOnHand) === 7)
+    ok('21a.18ab a partial linked return adds the returned amount without consuming the remaining sold quantity', partialReturn.status === 201 && Number(afterPartialReturn?.stockOnHand) === 3 && returnableAfterPartialReturn === 1)
     ok('21a.18aa sales history reports the remaining returnable quantity accurately', salesAfterLinkedReturn.status === 200 && returnableAfterLinkedReturn === 0)
     ok('21a.18b a later linked return cannot exceed the remaining original sale quantity', excessiveReturn.status === 409 && Number((await db.businessProduct.findUnique({ where: { id: productId } }))?.stockOnHand) === 7)
 
