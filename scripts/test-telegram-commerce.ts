@@ -433,12 +433,12 @@ async function run() {
     body: JSON.stringify({ consent: true }),
   }, merchant.token)
   assertStatus(foreignConsent.status, 404, 'merchant cannot grant or change shopper follow-up consent')
-  const boundaryShopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+  const secondShopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
     method: 'PATCH',
     body: JSON.stringify({ consent: true }),
   }, shopper.token)
-  assertStatus(boundaryShopperConsent.status, 200, 'only the participating shopper can grant follow-up consent')
-  assert.ok(boundaryShopperConsent.body.followUpConsentAt, 'shopper consent is recorded')
+  assertStatus(secondShopperConsent.status, 200, 'only the participating shopper can grant follow-up consent')
+  assert.ok(secondShopperConsent.body.followUpConsentAt, 'shopper consent is recorded')
   const merchantConsentRevoke = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
     method: 'PATCH',
     body: JSON.stringify({ consent: false }),
