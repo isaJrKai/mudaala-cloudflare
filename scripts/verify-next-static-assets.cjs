@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+
+// Verify every Next.js JavaScript/CSS bundle referenced by the live homepage.
+// Production deployments can briefly serve HTML and assets from different
+// Worker versions while a new deployment propagates. Retry only failed asset
+// requests for a bounded window; persistent failures remain release-blocking.
+
+const base = new URL(process.env.APP_URL || 'http://127.0.0.1:8791');
+const maxAttempts = Number.parseInt(process.env.ASSET_VERIFY_ATTEMPTS || '1', 10);
+const retryDelayMs = Number.parseInt(process.env.ASSET_VERIFY_DELAY_MS || '2000', 10);
+
+if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 30) {
+  throw new Error('ASSET_VERIFY_ATTEMPTS must be an integer between 1 and 30');
+}
+if (!Number.isInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 10000) {
+  throw new Error('ASSET_VERIFY_DELAY_MS must be an integer between 0 and 10000');
+}
+
+const requestHeaders = {
+  accept: 'text/html,application/xhtml+xml',
+  'cache-control': 'no-cache, no-store',
+  pragma: 'no-cache',
+};
+
+async function readHomepage() {
+  const response = await fetch(base, { cache: 'no-store', headers: requestHeaders });
+  const html = await response.text();
+  if (!response.ok || !(response.headers.get('content-type') || '').toLowerCase().includes('text/html')) {
+    throw new Error('Homepage HTML check failed: HTTP ' + response.status);
+  }
+  return html;
+}
+
+function extractAssets(html) {
+  const references = [...new Set(
+    [...html.matchAll(/["']([^"'\\s]*\\/_next\\/static\\/[^"'\\s]+\\.(?:js|css)(?:\\?[^"'\\s]*)?)["']/g)]
+      .map(match => match[1].replace(/&amp;/g, '&')),
+  )];
+
+  const assets = references.map(reference => {
+    const url = new URL(reference, base);
+    if (url.origin !== base.origin) {
+      throw new Error('Next.js asset has an unexpected origin: ' + url.origin);
+    }
+    const pathname = url.pathname.toLowerCase();
+    const type = pathname.endsWith('.css') ? 'css' : pathname.endsWith('.js') ? 'js' : null;
+    if (!type) throw new Error('Unsupported Next.js asset reference: ' + reference);
+    return { reference, url, type };
+  });
+
+  const scripts = assets.filter(asset => asset.type === 'js');
+  const styles = assets.filter(asset => asset.type === 'css');
+  if (scripts.length === 0 || styles.length === 0) {
+    throw new Error('Homepage did not expose both Next.js JS and CSS assets (JS=' + scripts.length + ', CSS=' + styles.length + ')');
+  }
+  return assets;
+}
+
+async function checkAsset(asset) {
+  try {
+    const response = await fetch(asset.url, {
+      cache: 'no-store',
+      headers: {
+        accept: asset.type === 'css' ? 'text/css,*/*;q=0.1' : '*/*',
+        'cache-control': 'no-cache, no-store',
+        pragma: 'no-cache',
+      },
+    });
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    const correctType = asset.type === 'css'
+      ? contentType.includes('text/css')
+      : contentType.includes('javascript');
+    if (!response.ok || !correctType) {
+      return {
+        reference: asset.reference,
+        status: response.status,
+        contentType: contentType || 'missing',
+        expected: asset.type === 'css' ? 'text/css' : 'javascript',
+        cfRay: response.headers.get('cf-ray') || null,
+      };
+    }
+    return null;
+  } catch (error) {
+    return {
+      reference: asset.reference,
+      reason: error instanceof Error ? error.message : String(error),
+      expected: asset.type === 'css' ? 'text/css' : 'javascript',
+    };
+  }
+}
+
+const html = await readHomepage();
+const assets = extractAssets(html);
+let failures = assets;
+let attempt = 0;
+
+while (attempt < maxAttempts) {
+  attempt += 1;
+  const results = await Promise.all(failures.map(checkAsset));
+  failures = results.filter(Boolean);
+  console.log(JSON.stringify({
+    attempt,
+    maxAttempts,
+    checkedAssets: assets.length,
+    passedAssets: assets.length - failures.length,
+    failedAssets: failures.length,
+  }));
+
+  if (failures.length === 0) break;
+  if (attempt < maxAttempts && retryDelayMs > 0) {
+    await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+  }
+}
+
+if (failures.length > 0) {
+  throw new Error('Deployed Next.js assets failed verification after ' + attempt + ' attempts: ' + JSON.stringify(failures));
+}
+
+console.log(JSON.stringify({
+  nextJsAssets: 'pass',
+  javascriptBundles: assets.filter(asset => asset.type === 'js').length,
+  stylesheets: assets.filter(asset => asset.type === 'css').length,
+  checkedAssets: assets.length,
+  attempts: attempt,
+}));
