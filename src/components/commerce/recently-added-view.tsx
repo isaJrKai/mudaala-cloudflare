@@ -48,7 +48,7 @@ export function RecentlyAddedView({ county: initialCounty }: { county?: string }
         type="button"
         variant="ghost"
         size="sm"
-        className="-ml-2 h-8 gap-1.5 px-2 text-muted-foreground"
+        className="-ml-3 h-8 gap-1.5 px-2 text-muted-foreground"
         onClick={() => navigate({ name: 'browse' })}
       >
         <ArrowLeft className="size-4" aria-hidden />
