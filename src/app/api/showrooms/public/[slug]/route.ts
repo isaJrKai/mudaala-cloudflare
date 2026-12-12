@@ -29,6 +29,7 @@ export async function GET(request: Request, { params }: Params) {
             profile: {
               select: {
                 businessName: true, moderationStatus: true, photoUrl: true, coverPhotoUrl: true, category: true,
+                phone: true, whatsapp: true,
                 description: true, county: true, area: true,
                 hours: true, shopCode: true, websiteUrl: true,
               },
@@ -50,11 +51,29 @@ export async function GET(request: Request, { params }: Params) {
         expiresAt: { gt: now },
       },
       select: {
-        id: true, title: true, description: true, category: true, brand: true, model: true,
+        id: true, title: true, description: true, category: true, brand: true, model: true, imageRoles: true,
         price: true, compareAtPrice: true, currency: true, priceNegotiable: true,
-        availabilityStatus: true, photos: true, publishedAt: true,
+        availabilityStatus: true, photos: true, publishedAt: true, unit: true,
+        typedAttributes: {
+          orderBy: { displayOrder: 'asc' },
+          select: { key: true, label: true, valueType: true, textValue: true, numericValue: true, booleanValue: true, unit: true, displayOrder: true },
+        },
+        priceTiers: {
+          orderBy: { sortOrder: 'asc' },
+          select: { minQuantity: true, maxQuantity: true, unitPrice: true, currency: true, sortOrder: true },
+        },
+        variants: {
+          orderBy: { sortOrder: 'asc' },
+          select: { label: true, options: true, stockQuantity: true, trackInventory: true, availabilityStatus: true },
+        },
       },
     }) : []
+
+    const categoryGrammars = await db.showroomCategoryGrammar.findMany({
+      where: { userId: showroom.userId },
+      orderBy: { categoryKey: 'asc' },
+      select: { categoryKey: true, grammarId: true, source: true, confirmedAt: true },
+    })
 
     const byId = new Map(listings.map((listing) => [listing.id, listing]))
     const orderedListings = listingIds.flatMap((id) => {
@@ -63,6 +82,17 @@ export async function GET(request: Request, { params }: Params) {
       return [{
         ...listing,
         photos: readArray(listing.photos).slice(0, 4),
+        imageRoles: listing.imageRoles && typeof listing.imageRoles === 'object' && !Array.isArray(listing.imageRoles) ? listing.imageRoles : {},
+        typedAttributes: listing.typedAttributes.map((attribute) => ({
+          ...attribute,
+          numericValue: attribute.numericValue === null ? null : Number(attribute.numericValue),
+        })),
+        priceTiers: listing.priceTiers.map((tier) => ({
+          minQuantity: Number(tier.minQuantity),
+          maxQuantity: tier.maxQuantity === null ? null : Number(tier.maxQuantity),
+          unitPrice: Number(tier.unitPrice),
+          currency: tier.currency,
+        })),
         publishedAt: listing.publishedAt.toISOString(),
       }]
     })
@@ -96,8 +126,14 @@ export async function GET(request: Request, { params }: Params) {
         hours: profile.hours,
         shopCode: profile.shopCode,
         websiteUrl: profile.websiteUrl,
+        phone: profile.phone,
+        whatsapp: profile.whatsapp,
       },
       products: orderedListings,
+      categoryGrammars: categoryGrammars.map((binding) => ({
+        ...binding,
+        confirmedAt: binding.confirmedAt?.toISOString() ?? null,
+      })),
     })
     if (preview) response.headers.set('Cache-Control', 'private, no-store')
     return response
