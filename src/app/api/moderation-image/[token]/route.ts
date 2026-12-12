@@ -13,10 +13,17 @@ export async function GET(
     if (!(storage instanceof S3Storage)) return new Response('Not found', { status: 404 })
     const object = await storage.readModerationProxyObject(token)
     if (!object) return new Response('Not found', { status: 404 })
+    console.info('[moderation-proxy] served validated private image', {
+      contentType: object.contentType,
+      contentLength: object.contentLength,
+    })
     return new Response(object.body, {
       status: 200,
       headers: {
         'content-type': object.contentType,
+        ...(typeof object.contentLength === 'number' && Number.isSafeInteger(object.contentLength) && object.contentLength > 0
+          ? { 'content-length': String(object.contentLength) }
+          : {}),
         'cache-control': 'private, no-store, max-age=0',
         'x-content-type-options': 'nosniff',
       },
