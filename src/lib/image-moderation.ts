@@ -11,6 +11,7 @@ export type ImageModerationResult =
       providerErrorCode?: string
       providerErrorType?: string
       providerErrorParam?: string | null
+      providerErrorMessage?: string
       providerRequestId?: string
     }
 
@@ -25,6 +26,7 @@ interface ModerationResponse {
     code?: unknown
     type?: unknown
     param?: unknown
+    message?: unknown
   }
   results?: Array<{
     categories?: Record<string, unknown>
@@ -48,6 +50,15 @@ async function moderationUnavailable(response: Response): Promise<ImageModeratio
   const safeString = (value: unknown): string | undefined =>
     typeof value === 'string' && value.length > 0 && value.length <= 120 ? value : undefined
   const requestId = safeString(response.headers.get('x-request-id'))
+  const providerMessage = typeof providerError?.message === 'string'
+    ? providerError.message
+        .replace(/https?:\\/\\/[^\\s"'<>]+/gi, '[redacted URL]')
+        .replace(/data:image\\/[a-z0-9.+-]+;base64,[a-z0-9+/=_-]+/gi, '[redacted image data]')
+        .replace(/[A-Za-z0-9_-]{96,}/g, '[redacted token]')
+        .replace(/[\\r\\n\\t]+/g, ' ')
+        .trim()
+        .slice(0, 240)
+    : undefined
 
   return {
     status: 'unavailable',
@@ -59,6 +70,7 @@ async function moderationUnavailable(response: Response): Promise<ImageModeratio
       : safeString(providerError?.param)
         ? { providerErrorParam: safeString(providerError?.param) }
         : {}),
+    ...(providerMessage ? { providerErrorMessage: providerMessage } : {}),
     ...(requestId ? { providerRequestId: requestId } : {}),
   }
 }
