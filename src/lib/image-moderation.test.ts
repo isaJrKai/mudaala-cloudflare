@@ -8,7 +8,7 @@ test('moderation provider diagnostics redact short-lived image capability URLs',
   )
   assert.ok(message)
   assert.equal(message.includes('secret.payload'), false)
-  assert.match(message, /\\[redacted URL\\]/)
+  assert.ok(message.includes('[redacted URL]'))
 })
 
 test('moderation provider diagnostics redact embedded image data URLs', () => {
@@ -17,7 +17,7 @@ test('moderation provider diagnostics redact embedded image data URLs', () => {
   )
   assert.ok(message)
   assert.equal(message.includes('abcdefghijklmnopqrstuvwxyz'), false)
-  assert.match(message, /\\[redacted image data\\]/)
+  assert.ok(message.includes('[redacted image data]'))
 })
 
 test('moderation provider diagnostics bound provider messages and reject non-strings', () => {
