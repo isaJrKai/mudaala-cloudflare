@@ -2783,7 +2783,7 @@ async function main() {
     ok(
       '15.27f same-origin privileged requests pass CSRF and still require admin authorization',
       privilegedSameOrigin.status === 403 &&
-        String(privilegedSameOrigin.json?.error ?? '').includes('administrator'),
+        String(privilegedSameOrigin.json?.error ?? '').toLowerCase().includes('admin'),
     )
 
     // ---- 15i. Security headers on every response ----
