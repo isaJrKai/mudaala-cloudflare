@@ -2760,11 +2760,16 @@ async function main() {
     })
     ok('15.27d Sec-Fetch-Site cross-site is blocked when Origin is absent', fetchMetadataOnly.status === 403)
 
+    // csrfJar was deliberately logged out above; use a fresh signed-in
+    // non-admin account so this assertion reaches authorization, not authn.
+    const privilegedJar: Jar = { cookie: '' }
+    await register(privilegedJar, uniquePhone(), 'Privileged Route Non Admin', 'quiet-harbor-31')
+
     const privilegedNoOrigin = await call(
       'POST',
       '/api/admin/people/not-a-real-user/restriction',
       undefined,
-      csrfJar,
+      privilegedJar,
       { 'x-test-omit-origin': '1' },
     )
     ok(
@@ -2777,7 +2782,7 @@ async function main() {
       'POST',
       '/api/admin/people/not-a-real-user/restriction',
       undefined,
-      csrfJar,
+      privilegedJar,
       { origin: BASE },
     )
     const privilegedSameOriginError = String(privilegedSameOrigin.json?.error ?? '')
