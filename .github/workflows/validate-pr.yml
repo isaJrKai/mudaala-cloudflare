@@ -272,6 +272,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211180000_workflow_task_lifecycle/migration.sql
           npm run test:task-lifecycle
+          npm run test:supplier-restock-review
           # Exercise the migration-first path independently of Prisma db push.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE workflow_task_migration_test'
           MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/workflow_task_migration_test
@@ -1700,6 +1701,17 @@ jobs:
           APP_ORIGIN: http://localhost:3000
           SETTINGS_ENCRYPTION_KEY: ci-only-settings-encryption-key-32chars
           CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
+
+      - name: Verify supplier restock API ownership and scheduled processing
+        run: npm run test:supplier-restock-api
+        env:
+          DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          CRON_SECRET: ci-only-cron-secret
+          ALLOW_BEARER_AUTH: "1"
+          APP_URL: http://localhost:3000
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          APP_ORIGIN: http://localhost:3000
 
       - name: Verify scheduled maintenance authorization and idempotency under restricted role
         run: npx tsx scripts/test-cron.ts
