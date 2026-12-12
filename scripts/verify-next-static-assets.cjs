@@ -33,7 +33,7 @@ async function readHomepage() {
 
 function extractAssets(html) {
   const references = [...new Set(
-    [...html.matchAll(/["']([^"'\\s]*\\/_next\\/static\\/[^"'\\s]+\\.(?:js|css)(?:\\?[^"'\\s]*)?)["']/g)]
+    [...html.matchAll(/["']([^"'\s]*\/_next\/static\/[^"'\s]+\.(?:js|css)(?:\?[^"'\s]*)?)["']/g)]
       .map(match => match[1].replace(/&amp;/g, '&')),
   )];
 
