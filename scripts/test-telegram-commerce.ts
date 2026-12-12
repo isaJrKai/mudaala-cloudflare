@@ -140,6 +140,14 @@ async function run() {
       shopCode: 'MD-' + String(1000 + Number.parseInt(suffix.slice(0, 3), 16) % 8000).padStart(4, '0'),
     },
   })
+  await db.businessProfile.create({
+    data: {
+      userId: stranger.id,
+      businessName: 'Telegram boundary test second shop ' + suffix,
+      phone: stranger.phone,
+      shopCode: 'MD-' + String(1000 + ((Number.parseInt(suffix.slice(0, 3), 16) % 8000) + 1) % 8000).padStart(4, '0'),
+    },
+  })
   const merchantListing = await createListing(merchant.id, merchant.phone, 0)
   const noPhotoListing = await createListing(merchant.id, merchant.phone, 101, [])
   // Telegram inline photo results are JPEG-only; web uploads can be PNG or WebP.
@@ -320,6 +328,136 @@ async function run() {
     }),
   }, shopper.token)
   assertStatus(crossShopBasket.status, 409, 'one enquiry cannot mix products from different sellers')
+
+  // A second merchant's private enquiry must remain in that merchant's tenant.
+  // Client-supplied participant IDs are deliberately hostile: the API must
+  // derive the shopper from the session and the merchant from the listing.
+  const secondSellerEnquiryResponse = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: crossShopListing.id,
+      merchantId: merchant.id,
+      shopperId: stranger.id,
+      message: 'This enquiry belongs only to the second seller and the signed-in shopper.',
+    }),
+  }, shopper.token)
+  assertStatus(secondSellerEnquiryResponse.status, 201, 'shopper can enquire with the second seller')
+  const secondSellerEnquiryId = secondSellerEnquiryResponse.body.enquiry?.id
+  assert.ok(secondSellerEnquiryId, 'second seller enquiry returns a private conversation id')
+  const secondSellerEnquiry = await db.enquiry.findUnique({
+    where: { id: secondSellerEnquiryId },
+    select: { merchantId: true, shopperId: true, listingId: true },
+  })
+  assert.deepEqual(secondSellerEnquiry, {
+    merchantId: stranger.id,
+    shopperId: shopper.id,
+    listingId: crossShopListing.id,
+  }, 'server-derived participant and tenant IDs cannot be reassigned by request fields')
+
+  const firstSellerInboxAfterSecondShop = await requestJson('/api/enquiries', {}, merchant.token)
+  assertStatus(firstSellerInboxAfterSecondShop.status, 200, 'first seller inbox remains available')
+  assert.equal(
+    firstSellerInboxAfterSecondShop.body.enquiries.some((item: { id: string }) => item.id === secondSellerEnquiryId),
+    false,
+    'first seller cannot see another merchant\'s buyer enquiry',
+  )
+  const secondSellerInbox = await requestJson('/api/enquiries', {}, stranger.token)
+  assertStatus(secondSellerInbox.status, 200, 'second seller can read their own enquiry inbox')
+  assert.ok(
+    secondSellerInbox.body.enquiries.some((item: { id: string }) => item.id === secondSellerEnquiryId),
+    'second seller can see their own buyer enquiry',
+  )
+
+  const foreignThreadRead = await requestJson(
+    '/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/messages',
+    {},
+    merchant.token,
+  )
+  assertStatus(foreignThreadRead.status, 404, 'first seller cannot read another merchant conversation')
+  const foreignMessageCountBefore = await db.enquiryMessage.count({ where: { enquiryId: secondSellerEnquiryId } })
+  const foreignThreadReply = await requestJson(
+    '/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/messages',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        message: 'This write must not cross the merchant boundary.',
+        clientMessageId: randomUUID(),
+      }),
+    },
+    merchant.token,
+  )
+  assertStatus(foreignThreadReply.status, 404, 'first seller cannot send a message to another merchant conversation')
+  assert.equal(
+    await db.enquiryMessage.count({ where: { enquiryId: secondSellerEnquiryId } }),
+    foreignMessageCountBefore,
+    'rejected cross-merchant message write creates no message row',
+  )
+
+  const firstSellerUnifiedInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, merchant.token)
+  assertStatus(firstSellerUnifiedInbox.status, 200, 'first seller unified inbox remains available')
+  assert.equal(
+    firstSellerUnifiedInbox.body.conversations.some((item: { id: string }) => item.id === secondSellerEnquiryId),
+    false,
+    'unified inbox cannot leak a different merchant enquiry',
+  )
+  const secondSellerUnifiedInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, stranger.token)
+  assertStatus(secondSellerUnifiedInbox.status, 200, 'second seller unified inbox is available')
+  assert.ok(
+    secondSellerUnifiedInbox.body.conversations.some((item: { id: string }) => item.id === secondSellerEnquiryId),
+    'unified inbox returns the enquiry to its actual merchant',
+  )
+
+  const foreignInboxState = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'PRODUCT_ENQUIRY', id: secondSellerEnquiryId, action: 'ARCHIVE' }),
+  }, merchant.token)
+  assertStatus(foreignInboxState.status, 404, 'foreign merchant cannot archive another shop enquiry')
+  assert.equal(
+    await db.enquiryInboxState.count({ where: { enquiryId: secondSellerEnquiryId, userId: merchant.id } }),
+    0,
+    'rejected foreign inbox-state mutation creates no state row',
+  )
+  const ownerInboxState = await requestJson('/api/conversations/inbox-state', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'PRODUCT_ENQUIRY', id: secondSellerEnquiryId, action: 'ARCHIVE' }),
+  }, stranger.token)
+  assertStatus(ownerInboxState.status, 200, 'actual merchant can archive their own enquiry')
+  assert.equal(
+    await db.enquiryInboxState.count({ where: { enquiryId: secondSellerEnquiryId, userId: stranger.id } }),
+    1,
+    'inbox state is stored under the acting participant only',
+  )
+
+  const foreignConsent = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+    method: 'PATCH',
+    body: JSON.stringify({ consent: true }),
+  }, merchant.token)
+  assertStatus(foreignConsent.status, 404, 'merchant cannot grant or change shopper follow-up consent')
+  const secondShopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+    method: 'PATCH',
+    body: JSON.stringify({ consent: true }),
+  }, shopper.token)
+  assertStatus(secondShopperConsent.status, 200, 'only the participating shopper can grant follow-up consent')
+  assert.ok(secondShopperConsent.body.followUpConsentAt, 'shopper consent is recorded')
+  const merchantConsentRevoke = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+    method: 'PATCH',
+    body: JSON.stringify({ consent: false }),
+  }, stranger.token)
+  assertStatus(merchantConsentRevoke.status, 404, 'merchant cannot revoke or alter shopper-owned consent')
+  assert.ok(
+    (await db.enquiry.findUnique({ where: { id: secondSellerEnquiryId }, select: { followUpConsentAt: true } }))?.followUpConsentAt,
+    'rejected merchant consent mutation leaves shopper consent unchanged',
+  )
+  const shopperConsentRevoke = await requestJson('/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/follow-up-consent', {
+    method: 'PATCH',
+    body: JSON.stringify({ consent: false }),
+  }, shopper.token)
+  assertStatus(shopperConsentRevoke.status, 200, 'shopper can revoke their own follow-up consent')
+  assert.equal(
+    (await db.enquiry.findUnique({ where: { id: secondSellerEnquiryId }, select: { followUpConsentAt: true } }))?.followUpConsentAt,
+    null,
+    'shopper revocation is persisted',
+  )
 
   const sellerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, merchant.token)
   assertStatus(sellerConversationInbox.status, 200, 'seller conversation inbox returns basket context')
@@ -828,11 +966,11 @@ async function run() {
   assertStatus(shopperWebReply.status, 201, 'shopper web inbox reply')
   assert.ok(telegramRequests.some((item) => item.method === 'sendMessage' && item.body.chat_id === merchantTelegramId && String(item.body.text).includes('shopper reply sent from the Mudaala web inbox')), 'shopper web reply is delivered only to the selected merchant')
 
-  const shopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/follow-up-consent', {
+  const boundaryShopperConsent = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/follow-up-consent', {
     method: 'PATCH', body: JSON.stringify({ consent: true }),
   }, shopper.token)
-  assertStatus(shopperConsent.status, 200, 'shopper web follow-up consent')
-  assert.ok(shopperConsent.body.followUpConsentAt, 'web inbox consent is persisted')
+  assertStatus(boundaryShopperConsent.status, 200, 'shopper web follow-up consent')
+  assert.ok(boundaryShopperConsent.body.followUpConsentAt, 'web inbox consent is persisted')
   const strangerConsent = await requestJson('/api/enquiries/' + encodeURIComponent(enquiry.id) + '/follow-up-consent', {
     method: 'PATCH', body: JSON.stringify({ consent: false }),
   }, stranger.token)

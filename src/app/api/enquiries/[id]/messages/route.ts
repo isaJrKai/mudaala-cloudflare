@@ -98,20 +98,9 @@ export async function POST(request: Request, { params }: Params) {
     }))
     const enquiry = await db.enquiry.findFirst({
       where: { id, status: 'OPEN', OR: [{ merchantId: user.id }, { shopperId: user.id }] },
-      select: {
-        id: true,
-        merchantId: true,
-        shopperId: true,
-        buyerTelegramHash: true,
-        contactChannel: true,
-        listing: { select: { title: true } },
-      },
+      select: { id: true },
     })
     if (!enquiry) throw new ApiError(404, 'Open enquiry not found.')
-    const senderType = enquiry.merchantId === user.id ? 'MERCHANT' : 'SHOPPER'
-    const recipientId = senderType === 'MERCHANT' ? enquiry.shopperId : enquiry.merchantId
-    const inApp = enquiry.contactChannel === 'WEB'
-
     const findPrior = () => body.clientMessageId
       ? db.enquiryMessage.findUnique({
           where: {
@@ -131,27 +120,57 @@ export async function POST(request: Request, { params }: Params) {
       return jsonOk({ message: prior, replayed: true }, 200)
     }
 
-    let created: { id: string; senderType: string; body: string; deliveryStatus: string; createdAt: Date }
+    let created: {
+      message: { id: string; senderType: string; body: string; deliveryStatus: string; createdAt: Date }
+      senderType: string
+      recipientId: string | null
+      inApp: boolean
+      listingTitle: string
+    }
     try {
       created = await db.$transaction(async (tx) => {
+        // Re-check participant membership and OPEN status inside the same
+        // transaction as the message write. The earlier read is only a fast
+        // rejection; it is not the authority for a later mutation.
+        const current = await tx.enquiry.findFirst({
+          where: { id, status: 'OPEN', OR: [{ merchantId: user.id }, { shopperId: user.id }] },
+          select: {
+            id: true,
+            merchantId: true,
+            shopperId: true,
+            contactChannel: true,
+            listing: { select: { title: true } },
+          },
+        })
+        if (!current) throw new ApiError(404, 'Open enquiry not found.')
+        const currentSenderType = current.merchantId === user.id ? 'MERCHANT' : 'SHOPPER'
+        const currentRecipientId = currentSenderType === 'MERCHANT' ? current.shopperId : current.merchantId
+        const currentInApp = current.contactChannel === 'WEB'
+
         const message = await tx.enquiryMessage.create({
           data: {
             enquiryId: id,
-            senderType,
+            senderType: currentSenderType,
             senderUserId: user.id,
             body: body.message,
             ...(body.clientMessageId ? { clientMessageId: body.clientMessageId } : {}),
             // WEB means durably saved in Mudaala; Telegram status tracks transport.
-            deliveryStatus: inApp ? 'SENT' : 'PENDING',
-            ...(!inApp ? { nextDeliveryAt: new Date() } : {}),
+            deliveryStatus: currentInApp ? 'SENT' : 'PENDING',
+            ...(!currentInApp ? { nextDeliveryAt: new Date() } : {}),
           },
           select: { id: true, senderType: true, body: true, deliveryStatus: true, createdAt: true },
         })
         await tx.enquiry.update({ where: { id }, data: { lastMessageAt: message.createdAt } })
-        if (recipientId) {
-          await restoreEnquiryInboxForIncoming(tx, id, recipientId, message.createdAt)
+        if (currentRecipientId) {
+          await restoreEnquiryInboxForIncoming(tx, id, currentRecipientId, message.createdAt)
         }
-        return message
+        return {
+          message,
+          senderType: currentSenderType,
+          recipientId: currentRecipientId,
+          inApp: currentInApp,
+          listingTitle: current.listing.title,
+        }
       })
     } catch (error) {
       if (body.clientMessageId && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
@@ -162,34 +181,34 @@ export async function POST(request: Request, { params }: Params) {
       throw error
     }
 
-    if (recipientId) {
+    if (created.recipientId) {
       const notification = await db.notification.create({
         data: {
-          userId: recipientId,
+          userId: created.recipientId,
           type: 'NEW_ENQUIRY_MESSAGE',
           category: 'SOCIAL',
           priority: 'NORMAL',
-          title: senderType === 'MERCHANT' ? 'New seller reply' : 'New customer message',
-          body: (senderType === 'MERCHANT' ? 'The seller replied about ' : 'A customer sent a message about ') + enquiry.listing.title + '.',
-          actionUrl: senderType === 'MERCHANT' ? '/#/messages' : '/#/enquiries',
+          title: created.senderType === 'MERCHANT' ? 'New seller reply' : 'New customer message',
+          body: (created.senderType === 'MERCHANT' ? 'The seller replied about ' : 'A customer sent a message about ') + created.listingTitle + '.',
+          actionUrl: created.senderType === 'MERCHANT' ? '/#/messages' : '/#/enquiries',
           actionLabel: 'Open messages',
-          dedupeKey: 'enquiry-message:' + created.id,
+          dedupeKey: 'enquiry-message:' + created.message.id,
         },
         select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
       }).catch((error) => {
         console.warn('[notifications] enquiry message notification creation failed', error instanceof Error ? error.message : 'unknown error')
         return null
       })
-      if (notification) await deliverPushNotification(recipientId, notification).catch((error) =>
+      if (notification) await deliverPushNotification(created.recipientId, notification).catch((error) =>
         console.warn('[notifications] enquiry message push delivery failed', error instanceof Error ? error.message : 'unknown error'),
       )
     }
 
-    if (inApp) return jsonOk({ message: created, replayed: false }, 201)
+    if (created.inApp) return jsonOk({ message: created.message, replayed: false }, 201)
 
-    const delivery = await processEnquiryMessageDelivery(created.id)
+    const delivery = await processEnquiryMessageDelivery(created.message.id)
     return jsonOk({
-      message: { ...created, deliveryStatus: delivery.status === 'NOT_CLAIMED' ? 'PENDING' : delivery.status },
+      message: { ...created.message, deliveryStatus: delivery.status === 'NOT_CLAIMED' ? 'PENDING' : delivery.status },
       replayed: false,
     }, 201)
   })
