@@ -5,7 +5,7 @@
 generator client {
   provider        = "prisma-client-js"
   engineType      = "client"
-  previewFeatures = ["driverAdapters"]
+  previewFeatures = ["driverAdapters", "partialIndexes"]
 }
 
 datasource db {
@@ -542,6 +542,7 @@ model WorkflowTask {
   @@unique([ownerUserId, taskType, idempotencyKey], map: "WorkflowTask_owner_type_idempotency_key")
   @@index([status, availableAt, createdAt])
   @@index([ownerUserId, status, createdAt])
+  @@index([leaseExpiresAt, id], where: raw("\"status\" IN ('running', 'cancel_requested')"))
 }
 
 // Event rows are inserted in the same transaction as each task transition.
