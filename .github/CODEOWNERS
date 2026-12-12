@@ -1,0 +1,10 @@
+# Security-sensitive changes should receive explicit maintainer review.
+/.github/workflows/ @isaJrKai
+/.github/dependabot.yml @isaJrKai
+/wrangler.jsonc @isaJrKai
+/custom-worker.ts @isaJrKai
+/src/proxy.ts @isaJrKai
+/src/lib/auth.ts @isaJrKai
+/src/lib/admin.ts @isaJrKai
+/src/lib/admin-security.ts @isaJrKai
+/prisma/ @isaJrKai
