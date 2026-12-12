@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { businessProfileSchema, containsMarketplaceEmoji, feedbackCreateSchema, reportActionSchema, reportCreateSchema } from './validation'
 import { REPORT_REASONS } from './constants'
 import { shouldSendFormalPolicyWarning } from './policy-violations'
-import { moderateImageContent, moderateImageUrl } from './image-moderation'
+import { moderateImageContent, moderateImageUrl, moderateImageUrlWithFallback, MAX_INLINE_MODERATION_BYTES } from './image-moderation'
 
 describe('Mudaala marketplace content policy', () => {
   test('detects common emoji, including cake, flags and keycaps', () => {
@@ -168,6 +168,55 @@ describe('Mudaala image safety moderation', () => {
     })
     expect(JSON.stringify(result)).not.toContain('opaque-short-lived-token')
     expect(JSON.stringify(result)).not.toContain('could not be processed')
+  })
+
+  test('retries a small image inline only when the provider rejects the proxy URL', async () => {
+    const requests = []
+    const fetchImpl = async (url, init) => {
+      const body = JSON.parse(init.body)
+      requests.push(body.input[0].image_url.url)
+      if (requests.length === 1) {
+        return new Response(JSON.stringify({
+          error: { type: 'invalid_request_error', code: 'invalid_image_url', param: 'input' },
+        }), { status: 400, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({
+        results: [{ categories: { sexual: false, 'sexual/minors': false } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+
+    const result = await moderateImageUrlWithFallback(
+      'https://mudaala.store/api/moderation-image/signed-token',
+      sampleImage,
+      'jpg',
+      { apiKey: 'test-moderation-key', fetchImpl },
+    )
+
+    expect(result).toEqual({ status: 'safe' })
+    expect(requests).toHaveLength(2)
+    expect(requests[0]).toBe('https://mudaala.store/api/moderation-image/signed-token')
+    expect(requests[1]).toBe('data:image/jpeg;base64,/9j/AA==')
+  })
+
+  test('does not inline large images or retry unrelated provider errors', async () => {
+    let calls = 0
+    const fetchImpl = async () => {
+      calls += 1
+      return new Response(JSON.stringify({
+        error: { type: 'invalid_request_error', code: 'invalid_image_url', param: 'input' },
+      }), { status: 400, headers: { 'content-type': 'application/json' } })
+    }
+
+    const large = new Uint8Array(MAX_INLINE_MODERATION_BYTES + 1)
+    const result = await moderateImageUrlWithFallback(
+      'https://mudaala.store/api/moderation-image/signed-token',
+      large,
+      'jpg',
+      { apiKey: 'test-moderation-key', fetchImpl },
+    )
+
+    expect(result.status).toBe('unavailable')
+    expect(calls).toBe(1)
   })
 
   test('blocks images classified as explicit sexual content', async () => {
