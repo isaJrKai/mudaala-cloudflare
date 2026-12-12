@@ -1,4 +1,4 @@
-// A quiet footer: one merchant entry point, Telegram contact, and legal links.
+// A quiet footer: contact, Telegram, legal links, and one merchant entry point.
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { TelegramIcon } from '@/components/ui/telegram-icon'
@@ -24,6 +24,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
             <TelegramIcon className="size-4 text-[#229ED9]" />
             Telegram
           </a>
+          <Link href="/contact" className="hover:text-foreground hover:underline">Contact</Link>
           <Link href="/safety" className="hover:text-foreground hover:underline">Safety</Link>
           <Link href="/privacy" className="hover:text-foreground hover:underline">Privacy</Link>
           <Link href="/terms" className="hover:text-foreground hover:underline">Terms</Link>
