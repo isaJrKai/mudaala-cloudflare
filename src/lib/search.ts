@@ -38,7 +38,7 @@ const CONCEPTS: SearchConcept[] = [
   { terms: ['art', 'arts', 'craft', 'crafts', 'handmade', 'handmade gifts', 'handcrafted', 'beadwork', 'beaded', 'crochet', 'knitting', 'woven crafts', 'woven basket', 'woven baskets', 'pottery', 'ceramics', 'sculpture', 'sculptures', 'painting', 'paintings', 'craft supplies', 'artwork', 'artworks'], categories: ['arts-crafts'] },
   { terms: ['cooker', 'cookers', 'saucepan', 'saucepans', 'pot', 'pots', 'pan', 'pans', 'plate', 'plates', 'cup', 'cups', 'kettle', 'kettles', 'gas cylinder', 'gas cylinders'], categories: ['home-kitchen'] },
   { terms: ['matooke', 'matoke', 'banana', 'bananas', 'cassava', 'sweet potato', 'sweet potatoes', 'tomato', 'tomatoes', 'onion', 'onions', 'vegetable', 'vegetables', 'maize', 'beans', 'eggs'], categories: ['farm-produce'] },
-  { terms: ['food essentials', 'grocery essentials', 'rice', 'flour', 'sugar', 'cooking oil', 'salt', 'bread', 'milk', 'posho', 'wheat flour', 'tea', 'coffee', 'spice', 'spices', 'groceries', 'food'], categories: ['food-groceries'] },
+  { terms: ['food essentials', 'grocery essentials', 'rice', 'flour', 'sugar', 'cooking oil', 'salt', 'bread', 'milk', 'posho', 'wheat flour', 'tea', 'coffee', 'spice', 'spices', 'groceries', 'food', 'maize meal', 'maize flour', 'cornmeal', 'ugali', 'fresh milk', 'sour milk', 'yogurt', 'yoghurt', 'juice', 'bottled water', 'water', 'soda', 'soft drinks'], categories: ['food-groceries'] },
   { terms: ['cement', 'timber', 'steel', 'iron sheets', 'roofing', 'nail', 'nails', 'paint', 'tiles', 'brick', 'bricks', 'plumbing'], categories: ['hardware-building'] },
   { terms: ['copper', 'brass', 'aluminium', 'aluminum', 'scrap metal', 'plastic bottles', 'cartons', 'recyclables'], categories: ['scrap-recyclables'] },
   { terms: ['charcoal', 'firewood', 'briquettes', 'cooking fuel'], categories: ['other'] },
@@ -50,8 +50,6 @@ const CONCEPTS: SearchConcept[] = [
   { terms: ['groundnut', 'groundnuts', 'ground nut', 'ground nuts', 'peanut', 'peanuts', 'gnuts', 'g nuts'], categories: ['farm-produce'] },
   { terms: ['simsim', 'sesame', 'sesame seeds'], categories: ['farm-produce'] },
   { terms: ['irish potato', 'irish potatoes', 'potato', 'potatoes'], categories: ['farm-produce'] },
-  { terms: ['posho', 'maize meal', 'maize flour', 'cornmeal', 'ugali'], categories: ['food-groceries'] },
-  { terms: ['milk', 'fresh milk', 'sour milk', 'yogurt', 'yoghurt', 'juice', 'bottled water', 'water', 'soda', 'soft drinks'], categories: ['food-groceries'] },
 ]
 
 const GENDER_TERMS: Record<string, string[]> = {
