@@ -140,6 +140,14 @@ async function run() {
       shopCode: 'MD-' + String(1000 + Number.parseInt(suffix.slice(0, 3), 16) % 8000).padStart(4, '0'),
     },
   })
+  await db.businessProfile.create({
+    data: {
+      userId: stranger.id,
+      businessName: 'Telegram boundary test second shop ' + suffix,
+      phone: stranger.phone,
+      shopCode: 'M2-' + suffix.slice(0, 8),
+    },
+  })
   const merchantListing = await createListing(merchant.id, merchant.phone, 0)
   const noPhotoListing = await createListing(merchant.id, merchant.phone, 101, [])
   // Telegram inline photo results are JPEG-only; web uploads can be PNG or WebP.
@@ -320,6 +328,70 @@ async function run() {
     }),
   }, shopper.token)
   assertStatus(crossShopBasket.status, 409, 'one enquiry cannot mix products from different sellers')
+
+  // A second merchant's private enquiry must remain in that merchant's tenant.
+  // Client-supplied participant IDs are deliberately hostile: the API must
+  // derive the shopper from the session and the merchant from the listing.
+  const secondSellerEnquiryResponse = await requestJson('/api/enquiries', {
+    method: 'POST',
+    body: JSON.stringify({
+      listingId: crossShopListing.id,
+      merchantId: merchant.id,
+      shopperId: stranger.id,
+      message: 'This enquiry belongs only to the second seller and the signed-in shopper.',
+    }),
+  }, shopper.token)
+  assertStatus(secondSellerEnquiryResponse.status, 201, 'shopper can enquire with the second seller')
+  const secondSellerEnquiryId = secondSellerEnquiryResponse.body.enquiry?.id
+  assert.ok(secondSellerEnquiryId, 'second seller enquiry returns a private conversation id')
+  const secondSellerEnquiry = await db.enquiry.findUnique({
+    where: { id: secondSellerEnquiryId },
+    select: { merchantId: true, shopperId: true, listingId: true },
+  })
+  assert.deepEqual(secondSellerEnquiry, {
+    merchantId: stranger.id,
+    shopperId: shopper.id,
+    listingId: crossShopListing.id,
+  }, 'server-derived participant and tenant IDs cannot be reassigned by request fields')
+
+  const firstSellerInboxAfterSecondShop = await requestJson('/api/enquiries', {}, merchant.token)
+  assertStatus(firstSellerInboxAfterSecondShop.status, 200, 'first seller inbox remains available')
+  assert.equal(
+    firstSellerInboxAfterSecondShop.body.enquiries.some((item: { id: string }) => item.id === secondSellerEnquiryId),
+    false,
+    'first seller cannot see another merchant\'s buyer enquiry',
+  )
+  const secondSellerInbox = await requestJson('/api/enquiries', {}, stranger.token)
+  assertStatus(secondSellerInbox.status, 200, 'second seller can read their own enquiry inbox')
+  assert.ok(
+    secondSellerInbox.body.enquiries.some((item: { id: string }) => item.id === secondSellerEnquiryId),
+    'second seller can see their own buyer enquiry',
+  )
+
+  const foreignThreadRead = await requestJson(
+    '/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/messages',
+    {},
+    merchant.token,
+  )
+  assertStatus(foreignThreadRead.status, 404, 'first seller cannot read another merchant conversation')
+  const foreignMessageCountBefore = await db.enquiryMessage.count({ where: { enquiryId: secondSellerEnquiryId } })
+  const foreignThreadReply = await requestJson(
+    '/api/enquiries/' + encodeURIComponent(secondSellerEnquiryId) + '/messages',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        message: 'This write must not cross the merchant boundary.',
+        clientMessageId: randomUUID(),
+      }),
+    },
+    merchant.token,
+  )
+  assertStatus(foreignThreadReply.status, 404, 'first seller cannot send a message to another merchant conversation')
+  assert.equal(
+    await db.enquiryMessage.count({ where: { enquiryId: secondSellerEnquiryId } }),
+    foreignMessageCountBefore,
+    'rejected cross-merchant message write creates no message row',
+  )
 
   const sellerConversationInbox = await requestJson('/api/conversations?limit=40&filter=all', {}, merchant.token)
   assertStatus(sellerConversationInbox.status, 200, 'seller conversation inbox returns basket context')
