@@ -472,11 +472,13 @@ BEGIN
   -- A claim must still have a live lease at commit, not merely when its row
   -- update ran. This rolls back both the claim and its event if the lease
   -- expires while the transaction is finishing.
-  IF TG_OP = 'UPDATE' AND OLD."status" = 'queued' AND NEW."status" = 'running'
-     AND (NEW."leaseExpiresAt" IS NULL
-       OR NEW."leaseExpiresAt" <= timezone('UTC', clock_timestamp())) THEN
-    RAISE EXCEPTION 'workflow_task_claim_lease_expired_at_commit'
-      USING ERRCODE = '55000';
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD."status" = 'queued' AND NEW."status" = 'running'
+       AND (NEW."leaseExpiresAt" IS NULL
+         OR NEW."leaseExpiresAt" <= timezone('UTC', clock_timestamp())) THEN
+      RAISE EXCEPTION 'workflow_task_claim_lease_expired_at_commit'
+        USING ERRCODE = '55000';
+    END IF;
   END IF;
   RETURN NULL;
 END
