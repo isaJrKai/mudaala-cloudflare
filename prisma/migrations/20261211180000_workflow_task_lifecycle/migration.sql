@@ -122,6 +122,9 @@ CREATE INDEX IF NOT EXISTS "WorkflowTask_status_availableAt_createdAt_idx"
   ON public."WorkflowTask" ("status","availableAt","createdAt");
 CREATE INDEX IF NOT EXISTS "WorkflowTask_ownerUserId_status_createdAt_idx"
   ON public."WorkflowTask" ("ownerUserId","status","createdAt");
+CREATE INDEX IF NOT EXISTS "WorkflowTask_leaseExpiresAt_id_idx"
+  ON public."WorkflowTask" ("leaseExpiresAt", "id")
+  WHERE "status" IN ('running', 'cancel_requested');
 CREATE INDEX IF NOT EXISTS "WorkflowTaskEvent_ownerUserId_taskId_createdAt_idx"
   ON public."WorkflowTaskEvent" ("ownerUserId","taskId","createdAt");
 
