@@ -526,11 +526,28 @@ jobs:
             }
             console.log(JSON.stringify({ legacyPath: path, status: response.status, migrationPage: 'pass' }));
           }
+          const assetPaths = ['/logo.svg', '/favicon.svg', '/apple-touch-icon.png', '/manifest.webmanifest', '/sw.js'];
+          for (const path of assetPaths) {
+            const legacyAsset = await fetch(new URL(path, legacyBase), {
+              headers: { accept: '*/*', 'sec-fetch-dest': 'empty' },
+              cache: 'no-store',
+            });
+            if (legacyAsset.status !== 410 || !/no-store/i.test(legacyAsset.headers.get('cache-control') || '')) {
+              console.error(JSON.stringify({ legacyAsset: 'fail', path, status: legacyAsset.status }));
+              process.exit(1);
+            }
+          }
 
-          const legacyLogo = await fetch(new URL('/logo.svg', legacyBase), {
-            headers: { accept: 'image/svg+xml', 'sec-fetch-dest': 'image' },
-            cache: 'no-store',
-          });
+          for (const path of assetPaths) {
+            const canonicalAsset = await fetch(new URL(path, 'https://mudaala.store'), {
+              headers: { accept: '*/*', 'sec-fetch-dest': 'empty' },
+              cache: 'no-store',
+            });
+            if (!canonicalAsset.ok || !(canonicalAsset.headers.get('content-type') || '').length) {
+              console.error(JSON.stringify({ canonicalAsset: 'fail', path, status: canonicalAsset.status }));
+              process.exit(1);
+            }
+          }
           if (legacyLogo.status !== 410 || !/no-store/i.test(legacyLogo.headers.get('cache-control') || '')) {
             console.error(JSON.stringify({ legacyAsset: 'fail', status: legacyLogo.status }));
             process.exit(1);
