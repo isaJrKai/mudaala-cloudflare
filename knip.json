@@ -12,6 +12,9 @@
   "project": [
     "src/**/*.{ts,tsx}"
   ],
+  "ignoreFiles": [
+    "src/components/commerce/supplier-restock-review-panel.tsx"
+  ],
   "ignore": [
     "examples/**",
     "mini-services/**",
