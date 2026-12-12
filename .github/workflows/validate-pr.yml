@@ -255,7 +255,7 @@ jobs:
             echo "No generated Next.js static bundle found under .open-next/assets/_next/static"
             exit 1
           fi
-          next_asset_path="/\${next_asset#.open-next/assets/}"
+          next_asset_path="/${next_asset#.open-next/assets/}"
           next_asset_status="$(curl --silent --show-error --connect-timeout 2 --max-time 10 --dump-header /tmp/mudaala-next-asset.headers --output /tmp/mudaala-next-asset.body --write-out '%{http_code}' "http://127.0.0.1:8791$next_asset_path" || true)"
           if [ "$next_asset_status" != "200" ] || ! grep -Eiq '^content-type:.*(javascript|text/css)' /tmp/mudaala-next-asset.headers; then
             echo "Next.js static bundle failed: $next_asset_path HTTP $next_asset_status"
