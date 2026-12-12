@@ -7,6 +7,7 @@ import {
   normalizeSearchText,
   parseSearchIntent,
   scoreListingSearch,
+  searchTextMatchesGroup,
 } from './search'
 
 describe('customer-friendly search', () => {
@@ -38,6 +39,11 @@ describe('customer-friendly search', () => {
     const structured = scoreListingSearch({ title: 'Smartphone', brand: 'Samsung', model: 'Galaxy S24 Ultra' }, 'Samsung Galaxy S24 Ultra')
     const titleOnly = scoreListingSearch({ title: 'Smartphone' }, 'Samsung Galaxy S24 Ultra')
     expect(structured).toBeGreaterThan(titleOnly)
+  })
+
+  it('matches buyer terms against dedicated brand and model values', () => {
+    const group = getSearchTermGroups('Samsung')[0]!
+    expect(searchTextMatchesGroup(group, ['Smartphone', 'Samsung Galaxy S24 Ultra'])).toBe(true)
   })
 
   it('includes bounded scalar taxonomy attributes in product search text', () => {
