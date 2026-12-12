@@ -6,7 +6,7 @@ const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: 
 
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === "string" ? input : input.url);
-  const bodyLength = init.body == null ? 0 : Buffer.byteLength(init.body);
+  const bodyLength = init.body == null ? 0 : Buffer.from(init.body).length;
   if (url.pathname === "/oauth2/token") {
     state.calls.push("token");
     return ok({ access_token: "mock-access-token" });
