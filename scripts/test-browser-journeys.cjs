@@ -524,6 +524,12 @@ async function verifyListingLifecycle(browser) {
     const photoTwo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
     await galleryInput.setInputFiles({ name: 'listing-photo-one.png', mimeType: 'image/png', buffer: photoOne });
     await page.waitForFunction(() => document.querySelectorAll('img[alt="Listing photo"]').length >= 1, null, { timeout });
+    // The picker intentionally serializes uploads. Wait until the hidden file
+    // control is re-enabled instead of bypassing the busy state via setInputFiles.
+    await page.waitForFunction(() => {
+      const input = document.querySelector('input[type="file"][accept="image/*"]:not([capture])');
+      return input instanceof HTMLInputElement && !input.disabled;
+    }, null, { timeout });
     await galleryInput.setInputFiles({ name: 'listing-photo-two.png', mimeType: 'image/png', buffer: photoTwo });
     await page.waitForFunction(() => document.querySelectorAll('img[alt="Listing photo"]').length >= 2, null, { timeout });
 
