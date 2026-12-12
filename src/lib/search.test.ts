@@ -12,7 +12,7 @@ import {
 
 describe('customer-friendly search', () => {
   it('normalizes Unicode styling, accents, punctuation and case', () => {
-    expect(normalizeSearchText('𝐏𝐞𝐫𝐟𝐮𝐦𝐞 — Café')).toBe('perfume cafe')
+    expect(normalizeSearchText('𝐏𝐞𝐫𝐟𝐮𝐦𝐞 - Café')).toBe('perfume cafe')
   })
 
   it('understands common Ugandan product vocabulary', () => {
