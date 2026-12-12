@@ -28,10 +28,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install pinned Supabase CLI
-        run: |
-          npm install --global supabase@2.122.1
-          supabase --version
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
       - name: Validate required credentials
         shell: bash
         run: |
