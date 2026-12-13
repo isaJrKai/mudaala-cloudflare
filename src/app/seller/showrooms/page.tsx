@@ -311,14 +311,24 @@ export default function SellerShowroomsPage() {
         <section className={step === 1 ? 'mt-10' : 'hidden'}>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div><p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 1</p><h2 className="mt-1 text-2xl font-semibold tracking-tight">Choose a design</h2><p className="mt-1 text-xs text-neutral-500" aria-live="polite">Showing {visibleTemplates.length} of {SHOWROOM_TEMPLATES.length} designs</p></div>
-            <input aria-label="Find a showroom design" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a design or shop type" className="w-full rounded-xl border border-black/10 bg-[#FFFCF5] px-4 py-3 text-sm outline-none focus:border-[#0B2E24] sm:w-72" />
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2" aria-label="Filter showroom designs by shop type">
-            {[{ id: 'all', label: 'All designs' }, { id: 'fashion', label: 'Fashion' }, { id: 'beauty', label: 'Beauty' }, { id: 'electronics', label: 'Electronics' }, { id: 'furniture', label: 'Furniture' }, { id: 'jewellery', label: 'Jewellery' }, { id: 'footwear', label: 'Footwear' }, { id: 'home', label: 'Home' }, { id: 'food', label: 'Food' }, { id: 'craft', label: 'Craft' }, { id: 'general', label: 'General' }].map((item) => (
-              <button key={item.id} type="button" aria-pressed={vertical === item.id} onClick={() => setVertical(item.id)} className={`rounded-full px-3 py-2 text-[10px] font-semibold transition-colors ${vertical === item.id ? 'bg-[#0B2E24] text-white' : 'border border-black/10 bg-[#FFFCF5] text-neutral-600 hover:border-[#0B2E24]'}`}>
-                {item.label}
-              </button>
-            ))}
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <label className="flex items-center gap-2 text-xs font-medium text-neutral-600">
+                <span>Shop type</span>
+                <select aria-label="Filter showroom designs by shop type" value={vertical} onChange={(event) => setVertical(event.target.value)} className="min-h-11 min-w-36 rounded-xl border border-black/10 bg-[#FFFCF5] px-3 text-sm text-[#24251f] outline-none focus:border-[#0B2E24]">
+                  <option value="all">All designs</option>
+                  <option value="fashion">Fashion</option>
+                  <option value="beauty">Beauty</option>
+                  <option value="electronics">Electronics</option>
+                  <option value="furniture">Furniture</option>
+                  <option value="jewellery">Jewellery</option>
+                  <option value="footwear">Footwear</option>
+                  <option value="home">Home</option>
+                  <option value="food">Food</option>
+                  <option value="craft">Craft</option>
+                  <option value="general">General</option>
+                </select>
+              </label>
+            </div>
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {visibleTemplates.length ? visibleTemplates.map((template) => <TemplateCard key={template.id} template={template} selected={selected === template.id} onSelect={() => setSelected(template.id)} previewImages={templatePreviewImages} />) : (
