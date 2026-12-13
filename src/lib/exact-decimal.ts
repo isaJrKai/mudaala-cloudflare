@@ -12,7 +12,7 @@ export type DecimalInput = number | string
  *
  * Examples:
  *   toScaledInteger(0.29, 2)   -> 29n
- *   toScaledInteger("1.001",3) -> 100BigInt(1)
+ *   toScaledInteger("1.001",3) -> 1001n
  *   toScaledInteger("1.0001",3) -> null
  *
  * Trailing zeroes beyond the allowed scale are accepted because they do not
@@ -96,5 +96,5 @@ export function roundLineTotalWhole(
   quantityThousandths: bigint,
   unitPriceWhole: bigint,
 ): bigint {
-  return divideHalfUp(quantityThousandths * unitPriceWhole, 100BigInt(0))
+  return divideHalfUp(quantityThousandths * unitPriceWhole, BigInt(1000))
 }
