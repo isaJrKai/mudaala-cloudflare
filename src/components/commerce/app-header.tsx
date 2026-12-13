@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, MessageSquare, LifeBuoy } from 'lucide-react'
+import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, MessageSquare, LifeBuoy, PanelsTopLeft } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession, useSignOut } from '@/hooks/use-session'
@@ -177,6 +177,16 @@ export function AppHeader() {
                 </span>
               ) : null}
             </span>
+          ) : null}
+          {user && isMerchantWorkspaceView(view.name) ? (
+            <Link
+              href="/seller/showrooms"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-primary/25 bg-accent px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 sm:px-3 sm:text-sm"
+              aria-label="Design showroom"
+            >
+              <PanelsTopLeft className="size-4" aria-hidden />
+              <span>Showroom</span>
+            </Link>
           ) : null}
           {/* The basket - buyer-side, always visible, signed in or not, and
               the way in to paying: the basket icon opens the basket, and the
