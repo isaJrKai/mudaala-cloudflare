@@ -78,7 +78,7 @@ export async function ensureSaleAffiliateConversion(
       data: {
         saleId: sale.id,
         quantity: quantity.toFixed(3),
-        productSubtotal: subtotal.toFixed(2),
+        productSubtotal: subtotal.toFixed(0),
         commissionAmount: commission.toFixed(2),
       },
     })
