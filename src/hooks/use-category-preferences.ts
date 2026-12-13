@@ -77,6 +77,14 @@ export function useCategoryPreferences() {
     })
   }, [activeInterests])
 
+  // Only repeated, recent category choices become an explanation. A single tap
+  // is not enough to label a recommendation as personalized.
+  const preferredCategory = useMemo(() => activeInterests
+    .map((interest) => ({ category: interest.category, score: effectiveScore(interest), lastSelectedAt: interest.lastSelectedAt }))
+    .filter((interest) => interest.score >= 6)
+    .sort((a, b) => b.score - a.score || b.lastSelectedAt.localeCompare(a.lastSelectedAt))[0]?.category ?? null,
+  [activeInterests])
+
   const recordCategorySelection = useCallback(async (category: string) => {
     const selectedAt = new Date().toISOString()
     setInterests((current) => {
@@ -119,6 +127,7 @@ export function useCategoryPreferences() {
 
   return {
     orderedCategories,
+    preferredCategory,
     recordCategorySelection,
     resetCategoryPreferences,
     hasCategoryPreferences: activeInterests.some((interest) => interest.score > 0),
