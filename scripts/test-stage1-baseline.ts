@@ -19,6 +19,7 @@ import { hashSessionToken } from '../src/lib/session-token'
 import { assertDisposableDatabase } from './lib/assert-disposable-database'
 import { businessProductCreateSchema, stockMovementSchema } from '../src/lib/business-records'
 import { getListingPriceSummary } from '../src/lib/listing-pricing'
+import { isQuantityAllowedForUnit } from '../src/lib/quantity-policy'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL is required for Stage 1 baseline tests')
@@ -195,19 +196,35 @@ function reproduceF03(): void {
     type: 'RESTOCK',
     quantity: 1.001,
   })
-  assert.equal(Math.round(0.29 * 100), 29)
-  assert.notEqual(Math.round(0.29 * 100), 0.29 * 100)
-  assert.equal(decimalCost.success, false, 'current two-decimal cost validator should reproduce the floating-point rejection')
-  assert.equal(Math.round(1.001 * 1000), 1_001)
-  assert.notEqual(Math.round(1.001 * 1000), 1.001 * 1000)
-  assert.equal(measuredQuantity.success, false, 'current three-decimal quantity validator should reproduce the floating-point rejection')
-  report('F03_REPRODUCED', {
+  const fractionalPieceStock = businessProductCreateSchema.safeParse({
+    name: 'Stage 1 fractional piece ' + suffix,
+    unit: 'piece',
+    sellingPrice: 1_000,
+    openingStock: 1.5,
+    trackInventory: true,
+  })
+  const measuredKgStock = businessProductCreateSchema.safeParse({
+    name: 'Stage 1 measured kg ' + suffix,
+    unit: 'kg',
+    sellingPrice: 1_000,
+    openingStock: 1.001,
+    costPrice: 0.29,
+    trackInventory: true,
+  })
+  assert.equal(decimalCost.success, true, 'valid two-decimal cost 0.29 is accepted exactly')
+  assert.equal(measuredQuantity.success, true, 'valid measured quantity 1.001 is accepted exactly')
+  assert.equal(fractionalPieceStock.success, false, 'fractional pieces remain invalid')
+  assert.equal(measuredKgStock.success, true, 'measured stock accepts the defined thousandth increment')
+  assert.equal(isQuantityAllowedForUnit(1.5, 'piece'), false)
+  assert.equal(isQuantityAllowedForUnit(1.001, 'kg'), true)
+  assert.equal(isQuantityAllowedForUnit(1.0001, 'kg'), false)
+  report('F03_PASSED', {
     decimalCost: 0.29,
     decimalCostAccepted: decimalCost.success,
-    quantity: 1.001,
+    measuredQuantity: 1.001,
     measuredQuantityAccepted: measuredQuantity.success,
-    scaledCost: 0.29 * 100,
-    scaledQuantity: 1.001 * 1000,
+    fractionalPieceStockAccepted: fractionalPieceStock.success,
+    measuredKgStockAccepted: measuredKgStock.success,
   })
 }
 
@@ -301,7 +318,7 @@ async function main(): Promise<void> {
     reproduceF03()
     await reproduceF01()
     await reproduceF05()
-    console.log('Stage 1 F01/F02 acceptance tests and F03/F05 baseline reproductions completed on the disposable PostgreSQL database.')
+    console.log('Stage 1 F01/F02/F03 acceptance tests and F05 baseline reproduction completed on the disposable PostgreSQL database.')
   } finally {
     if (context) await context.close().catch(() => undefined)
     if (browser) await browser.close().catch(() => undefined)
