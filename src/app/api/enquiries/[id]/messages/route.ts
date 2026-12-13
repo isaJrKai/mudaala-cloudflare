@@ -130,7 +130,7 @@ export async function POST(request: Request, { params }: Params) {
       recipientId: string | null
       inApp: boolean
       replayed: boolean
-      notification: { id: string; userId: string; title: string; body: string; actionUrl: string; actionLabel: string; priority: string } | null
+      notification: { id: string; userId: string; title: string; body: string; actionUrl: string | null; actionLabel: string | null; priority: string } | null
     }
     try {
       created = await db.$transaction(async (tx) => {
@@ -150,7 +150,13 @@ export async function POST(request: Request, { params }: Params) {
               throw new ApiError(409, 'This message reference was already used for different or unverifiable content.')
             }
             return {
-              message: committed,
+              message: {
+                id: committed.id,
+                senderType: committed.senderType,
+                body: committed.body,
+                deliveryStatus: committed.deliveryStatus,
+                createdAt: committed.createdAt,
+              },
               senderType: committed.senderType,
               recipientId: null,
               inApp: true,
