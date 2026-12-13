@@ -108,6 +108,8 @@ async function reproduceF01(): Promise<void> {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   })
+  // The showroom editor is a guided flow: design selection precedes shop story.
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   const titleInput = page.getByPlaceholder('e.g. The new season collection')
   await titleInput.waitFor({ state: 'visible', timeout: 30_000 })
   // The editor renders before its /api/showrooms request resolves. Wait for the
@@ -154,6 +156,7 @@ async function reproduceF01(): Promise<void> {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   })
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByPlaceholder('e.g. The new season collection').waitFor({ state: 'visible', timeout: 30_000 })
   // Shop story sections live inside the intentionally collapsed optional-details disclosure.
   // Open it explicitly before asserting that a section field is visible.
