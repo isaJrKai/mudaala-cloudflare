@@ -108,9 +108,33 @@ async function reproduceF01(): Promise<void> {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   })
+  // Check the existing template filter and the whole guided editor at phone width.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const templateFilter = page.getByLabel('Filter showroom designs by shop type')
+  await templateFilter.selectOption('food')
+  await page.getByText('Showing 1 of 20 designs', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
+  await templateFilter.selectOption('all')
+  const assertMobileLayout = async (stage: string) => {
+    const metrics = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      scroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+    }))
+    assert.ok(metrics.scroll <= metrics.viewport, `showroom ${stage} overflows a 390px viewport: ${JSON.stringify(metrics)}`)
+  }
+  await assertMobileLayout('design selection')
+
   // The showroom editor is a guided flow: design selection precedes shop story.
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   const titleInput = page.getByPlaceholder('e.g. The new season collection')
+  await titleInput.waitFor({ state: 'visible', timeout: 30_000 })
+  await assertMobileLayout('shop story')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await assertMobileLayout('photo selection')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await assertMobileLayout('product selection')
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.setViewportSize({ width: 1365, height: 900 })
   await titleInput.waitFor({ state: 'visible', timeout: 30_000 })
   // The editor renders before its /api/showrooms request resolves. Wait for the
   // fixture's persisted title to hydrate so the test does not race the load effect.
