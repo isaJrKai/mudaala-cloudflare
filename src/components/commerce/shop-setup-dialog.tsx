@@ -66,7 +66,7 @@ export function ShopSetupDialog() {
   const dismissed = useSyncExternalStore(dismissStore.subscribe, dismissStore.getSnapshot, dismissStore.getServerSnapshot)
 
   const { data } = useQuery({
-    queryKey: ['profile'],
+    queryKey: ['profile', user?.id],
     queryFn: () => apiGet<{ profile: { retailStorefrontEnabled?: boolean } | null; checklist: ShopChecklistT; complete: boolean }>('/api/profile'),
     enabled: Boolean(user),
     staleTime: 60_000,
