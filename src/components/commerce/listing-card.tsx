@@ -149,7 +149,7 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
     <p className={cn('mt-1 max-w-full truncate font-semibold leading-none text-foreground tabular-nums', compact ? 'whitespace-nowrap text-[12px] tracking-tight' : 'text-sm')}>
       {listing.price !== null
         ? `${copy.common.budget}: ${formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}`
-        : copy.common.askPrice}
+        : listing.category === 'services' ? 'Request a quote' : copy.common.askPrice}
     </p>
   )
 }
