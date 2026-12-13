@@ -144,11 +144,13 @@ function searchWhereGroups(query: string, includeLocation = true): Prisma.Listin
         { brand: { contains: term, mode: 'insensitive' } },
         { model: { contains: term, mode: 'insensitive' } },
         { category: { contains: term, mode: 'insensitive' } },
-        ...(includeLocation ? [
+      )
+      if (includeLocation) {
+        alternatives.push(
           { area: { contains: term, mode: 'insensitive' } },
           { county: { contains: term, mode: 'insensitive' } },
-        ] : []),
-      )
+        )
+      }
     }
     for (const category of group.categories) {
       alternatives.push({ category: { equals: category, mode: 'insensitive' } })
