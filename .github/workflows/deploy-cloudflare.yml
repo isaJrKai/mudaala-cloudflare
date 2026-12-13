@@ -6,11 +6,12 @@ name: Deploy Mudaala to Cloudflare Workers
 on:
   push:
     branches: [main]
-    # Documentation and API test harness-only commits do not redeploy.
+    # Documentation-only commits do not redeploy. Test-harness changes still run
+    # the production release path so completed security verification is exercised
+    # against the current main build, even when Worker runtime code is unchanged.
     # Migration commits trigger the release workflow so the live-code/schema rollout cannot be silently skipped.
     # Database migrations remain a separately reviewed operation; this workflow does not apply DDL.
     paths-ignore:
-      - 'scripts/test-api.ts'
       - '**/*.md'
   workflow_dispatch:
 
