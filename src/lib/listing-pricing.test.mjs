@@ -10,6 +10,8 @@ describe('getListingPriceSummary', () => {
       discountPercent: 30,
     })
     expect(getListingPriceSummary(100, 130).discountPercent).toBe(23)
+    // This integer ratio is exactly 29%, even though 29 / 100 is not exact in binary floating point.
+    expect(getListingPriceSummary(71, 100).discountPercent).toBe(29)
   })
 
   it('does not show a zero-percent label for a real but tiny markdown', () => {
