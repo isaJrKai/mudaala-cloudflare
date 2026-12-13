@@ -52,6 +52,9 @@ jobs:
       - name: Test session hashing and nonce CSP helpers
         run: npm run test:security-hardening
 
+      - name: Test email password-reset code validation
+        run: npm run test:email-reset-validation
+
       - name: Test destructive fixture database safety guard
         run: npm run test:disposable-db-guard
 
