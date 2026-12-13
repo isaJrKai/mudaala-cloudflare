@@ -584,6 +584,13 @@ async function verifyListingLifecycle(browser) {
     if (createResponse.status() !== 201) {
       throw new Error('Listing creation failed: HTTP ' + createResponse.status() + ' ' + createBody.slice(0, 500));
     }
+    const createdListing = JSON.parse(createBody)?.listing;
+    if (createdListing?.county !== 'Kampala' || createdListing?.area !== 'Ntinda') {
+      throw new Error('New listing did not inherit the saved shop location: ' + JSON.stringify({
+        expected: { county: 'Kampala', area: 'Ntinda' },
+        actual: { county: createdListing?.county ?? null, area: createdListing?.area ?? null },
+      }));
+    }
     await page.waitForFunction(() => window.location.hash.startsWith('#/listing/'), null, { timeout });
     await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });
 
