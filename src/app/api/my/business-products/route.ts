@@ -44,7 +44,7 @@ export async function POST(request: Request) {
             sku: data.sku?.trim() || null,
             unit: data.unit,
             currency: data.currency,
-            sellingPrice: data.sellingPrice.toFixed(2),
+            sellingPrice: data.sellingPrice.toFixed(0),
             costPrice: data.costPrice == null ? null : data.costPrice.toFixed(2),
             stockOnHand: data.openingStock.toFixed(3),
             reorderLevel: data.reorderLevel.toFixed(3),
