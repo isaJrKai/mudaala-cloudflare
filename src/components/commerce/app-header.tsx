@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, MessageSquare, LifeBuoy, PanelsTopLeft } from 'lucide-react'
+import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, MessageSquare, LifeBuoy } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession, useSignOut } from '@/hooks/use-session'
@@ -185,7 +185,11 @@ export function AppHeader() {
               aria-label="Showroom"
               title="Showroom"
             >
-              <PanelsTopLeft className="size-4" aria-hidden />
+              <svg viewBox="0 0 24 24" className="size-[18px]" aria-hidden="true" focusable="false">
+                <rect x="3.5" y="3" width="17" height="7" rx="1.4" fill="#E9B824" />
+                <rect x="3.5" y="12" width="7.5" height="9" rx="1.4" fill="#0B2E24" />
+                <rect x="12.5" y="12" width="8" height="9" rx="1.4" fill="#F6F1E4" stroke="#0B2E24" strokeWidth="1.3" />
+              </svg>
             </Link>
           ) : null}
           {/* The basket - buyer-side, always visible, signed in or not, and
