@@ -1,3 +1,5 @@
+export const GUEST_CATEGORY_INTEREST_KEY = 'mudaala:category-interests:guest'
+
 export type CategoryInterestRecord = {
   category: string
   score: number
