@@ -121,6 +121,6 @@ export function useCategoryPreferences() {
     orderedCategories,
     recordCategorySelection,
     resetCategoryPreferences,
-    hasCategoryPreferences: activeInterests.some((interest) => interest.score > 0),
+    hasCategoryPreferences: activeInterests.some((interest) => effectiveScore(interest) > 0),
   }
 }
