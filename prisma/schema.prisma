@@ -1392,12 +1392,13 @@ model EnquiryMessage {
   deliveredAt DateTime?
   deliveryLastError String?
   telegramUpdateId BigInt? @unique
-  clientMessageId String? @db.Uuid // optional idempotency key for authenticated in-app retries
+  clientMessageId String? @db.Uuid // sender-global idempotency key for authenticated in-app retries
+  requestFingerprint String? // SHA-256 of the canonical logical submission
   createdAt     DateTime @default(now())
   enquiry       Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
   sender        User?    @relation("EnquiryMessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
 
-  @@unique([enquiryId, senderUserId, clientMessageId])
+  @@unique([senderUserId, clientMessageId])
   @@index([enquiryId, createdAt, id])
   @@index([deliveryStatus, nextDeliveryAt, deliveryLeaseUntil], map: "EnquiryMessage_delivery_retry_idx")
   @@index([senderUserId])
