@@ -1,15 +1,17 @@
 import { z } from 'zod'
 import { MVP_PROGRAMME_TERMS_VERSION } from '@/lib/mvp-policy'
+import { toScaledInteger } from './exact-decimal'
 
-const money = z.number().finite().positive().max(100_000_000)
-  .refine((value) => Math.round(value * 100) === value * 100, 'Use no more than two decimal places')
+const commissionMoney = z.number().finite().positive().max(100_000_000)
+  .refine((value) => toScaledInteger(value, 2) !== null, 'Use no more than two decimal places')
+const wholeUGX = z.number().finite().int('Product subtotal must be whole UGX').positive().max(100_000_000)
 const quantity = z.number().finite().positive().max(1_000_000)
-  .refine((value) => Math.round(value * 1000) === value * 1000, 'Use no more than three decimal places')
+  .refine((value) => toScaledInteger(value, 3) !== null, 'Use no more than three decimal places')
 
 export const mvpOfferCreateSchema = z.object({
   listingId: z.string().trim().min(1).max(128),
   commissionType: z.enum(['PERCENT', 'FIXED_PER_UNIT']),
-  commissionValue: money,
+  commissionValue: commissionMoney,
   applicationMode: z.enum(['OPEN', 'APPROVAL']).default('APPROVAL'),
   attributionWindowDays: z.number().int().min(1).max(30).default(14),
   termsText: z.string().trim().min(40, 'Explain the sale, return and reward payment conditions for this offer.').max(1200),
@@ -28,14 +30,14 @@ export const mvpProgrammeTermsAcceptanceSchema = z.object({
 
 export const mvpOfferUpdateSchema = z.object({
   status: z.enum(['ACTIVE', 'PAUSED', 'ENDED']).optional(),
-  commissionValue: money.optional(),
+  commissionValue: commissionMoney.optional(),
   termsText: z.string().trim().min(40, 'Offer conditions must explain qualifying sales, returns and reward payment timing.').max(1200).optional(),
 }).refine((value) => Object.keys(value).length > 0, 'Choose what to update')
 
 export const mvpConversionCreateSchema = z.object({
   referralCode: z.string().trim().min(16).max(128),
   quantity,
-  productSubtotal: money,
+  productSubtotal: wholeUGX,
   enquiryId: z.string().trim().min(1).max(128).optional().nullable(),
   merchantOrderReference: z.string().trim().max(100).optional().nullable(),
   idempotencyKey: z.string().uuid(),
