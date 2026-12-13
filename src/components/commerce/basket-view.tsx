@@ -40,7 +40,7 @@ import { EmptyState } from './empty-state'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
 import { BasketQuantityInput } from './basket-quantity-input'
-import { quantityStepForUnit, stepQuantityForUnit } from '@/lib/quantity-policy'
+import { isQuantityAllowedForUnit, quantityStepForUnit, stepQuantityForUnit } from '@/lib/quantity-policy'
 
 export function BasketView() {
   const { navigate } = useAppStore()
@@ -303,11 +303,17 @@ function BasketShopSection({
                     <p className="text-xs font-medium text-amber-800">
                       {copy.basket.currentDetails(`${current.title} · ${formatPrice(current.price, current.unit, current.currency)}`)}
                     </p>
+                    {!isQuantityAllowedForUnit(line.qty, current.unit) ? (
+                      <p className="text-xs text-amber-800">
+                        Change this quantity to a multiple of {quantityStepForUnit(current.unit)} {current.unit || 'unit'} before accepting the updated details.
+                      </p>
+                    ) : null}
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       className="press h-7 text-xs"
+                      disabled={!isQuantityAllowedForUnit(line.qty, current.unit)}
                       onClick={() => acceptLineSnapshot(shopId, listingId, {
                         title: current.title,
                         price: current.price,
