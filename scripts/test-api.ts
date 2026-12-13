@@ -4057,7 +4057,7 @@ async function main() {
       type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'One of two units returned sealed',
     }, seller)
     const excessiveReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
-      type: 'RETURN', saleId: originalMultiSaleId, quantity: 0.001, note: 'Attempt to return more than the sold quantity',
+      type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'Attempt to return more than the sold quantity',
     }, seller)
     const afterLinkedReturn = await db.businessProduct.findUnique({ where: { id: productId } })
     const afterPartialReturn = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })
