@@ -15,7 +15,8 @@ function digest(value: unknown): string {
 
 /** Fingerprint only client-authored intent, never mutable listing state or referral cookies. */
 export function initialEnquiryFingerprint(input: InitialEnquiryFingerprintInput): string {
-  const items = input.items?.length ? input.items : [{ listingId: input.listingId, qty: 1 }]
+  const isBasketSubmission = Boolean(input.items?.length)
+  const items = isBasketSubmission ? input.items! : [{ listingId: input.listingId, qty: 1 }]
   const canonicalItems = items.map((item) => {
     const scaled = toScaledInteger(item.qty, 3)
     if (scaled === null) throw new Error('Cannot fingerprint an invalid enquiry quantity')
@@ -23,6 +24,7 @@ export function initialEnquiryFingerprint(input: InitialEnquiryFingerprintInput)
   })
   return digest({
     submissionKind: 'INITIAL_WEB_ENQUIRY',
+    submissionShape: isBasketSubmission ? 'BASKET' : 'SINGLE_PRODUCT',
     listingId: input.listingId,
     sourceTagCode: input.sourceTagCode?.trim().toUpperCase() || null,
     variantId: input.variantId ?? null,
