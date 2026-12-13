@@ -266,6 +266,13 @@ async function main(): Promise<void> {
     if (context) await context.close().catch(() => undefined)
     if (browser) await browser.close().catch(() => undefined)
     if (userIds.length) {
+      // Delete dependent WEB enquiries before the users: the buyer-identity
+      // CHECK intentionally prevents an enquiry being left with neither
+      // shopperId nor a retained telephone identity after account deletion.
+      await db.enquiry.deleteMany({
+        where: { OR: [{ shopperId: { in: userIds } }, { merchantId: { in: userIds } }] },
+      }).catch(() => undefined)
+      await db.notification.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined)
       await db.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => undefined)
     }
     await db.$disconnect().catch(() => undefined)
