@@ -119,6 +119,9 @@ async function reproduceF01(): Promise<void> {
     return input instanceof HTMLInputElement && input.value === 'Original showroom title'
   }, { timeout: 30_000 })
   await titleInput.fill('Title-only edit ' + suffix)
+  // Save controls are deliberately reserved for the final step of the guided flow.
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await page.waitForURL(/\/seller\/showrooms\/[^/]+\/preview/, { timeout: 30_000 })
 
@@ -168,6 +171,8 @@ async function reproduceF01(): Promise<void> {
     return input instanceof HTMLInputElement && input.value === 'Second section'
   }, { timeout: 30_000 })
   await secondHeading.fill('Edited second section ' + suffix)
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await page.waitForURL(/\/seller\/showrooms\/[^/]+\/preview/, { timeout: 30_000 })
   const afterSectionEdit = await db.shopShowroom.findUnique({
