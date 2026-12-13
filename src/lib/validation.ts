@@ -221,7 +221,7 @@ export const listingCreateSchema = listingBaseSchema
     path: ['compareAtPrice'],
   })
   .superRefine((value, ctx) => {
-    if (value.quantity !== null && value.unit && !isQuantityAllowedForUnit(value.quantity, value.unit)) {
+    if (value.quantity !== null && !isQuantityAllowedForUnit(value.quantity, value.unit)) {
       ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'Use a whole quantity for ' + value.unit + ' products.' })
     }
   })
@@ -234,7 +234,7 @@ export const listingUpdateSchema = listingBaseSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' })
   .superRefine((value, ctx) => {
-    if (value.quantity !== undefined && value.quantity !== null && value.unit && !isQuantityAllowedForUnit(value.quantity, value.unit)) {
+    if (value.quantity !== undefined && value.quantity !== null && value.unit !== undefined && !isQuantityAllowedForUnit(value.quantity, value.unit)) {
       ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'Use a whole quantity for ' + value.unit + ' products.' })
     }
   })
