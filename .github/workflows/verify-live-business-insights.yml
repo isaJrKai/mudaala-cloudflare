@@ -26,7 +26,7 @@ jobs:
           if (url.protocol !== 'https:') throw new Error('Staging URL must use HTTPS.');
           const hostname = url.hostname.toLowerCase();
           if (hostname === 'mudaala.store' || hostname === 'www.mudaala.store' ||
-              (hostname.endsWith('.mudaala.store') && hostname !== 'staging.mudaala.store')) {
+              hostname.endsWith('.mudaala.store')) {
             throw new Error('Refusing to run staging verification against a production hostname.');
           }
           console.log(JSON.stringify({ stagingHost: hostname, productionHostRejected: true }));
