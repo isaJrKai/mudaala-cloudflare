@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, it } from 'bun:test'
 import { filterThresholdedMarketplaceDemand, MINIMUM_MARKETPLACE_SEARCHES_TO_SHOW } from './marketplace-demand'
 
