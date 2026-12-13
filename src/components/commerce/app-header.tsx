@@ -181,7 +181,7 @@ export function AppHeader() {
           {user && merchantWorkspace ? (
             <Link
               href="/seller/showrooms"
-               className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-primary/25 bg-accent text-primary transition-colors hover:bg-primary/10"
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-primary/25 bg-accent text-primary transition-colors hover:bg-primary/10"
               aria-label="Showroom"
               title="Showroom"
             >
