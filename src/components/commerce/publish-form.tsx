@@ -718,6 +718,8 @@ export function EditListingForm({ id }: { id: string }) {
 
   const unitOptions = useMemo(() => unitOptionsForCategory(form.category, form.taxonomyId), [form.category, form.taxonomyId])
   const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
+  const selectedUnitForQuantity = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() || null : form.unit !== 'none' ? form.unit : null
+  const quantityStep = quantityStepForUnit(selectedUnitForQuantity)
 
   if (loadError) {
     return <ErrorState message={loadError} onRetry={() => window.location.reload()} />
