@@ -2,6 +2,7 @@ import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { wholesaleProgrammeSaveSchema } from '@/lib/wholesale-partnerships'
+import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 
 function serializeProgramme(programme: any) {
   if (!programme) return null
@@ -73,17 +74,28 @@ export async function PUT(request: Request) {
     const [ownedListings, ownedCatalogueItems] = productIds.length ? await Promise.all([
       db.listing.findMany({
         where: { id: { in: productIds }, userId: user.id, type: 'OFFER', status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
-        select: { id: true },
+        select: { id: true, unit: true },
       }),
       db.supplierCatalogueItem.findMany({
         where: { id: { in: productIds }, supplierId: user.id, isActive: true },
-        select: { id: true },
+        select: { id: true, unit: true },
       }),
     ]) : [[], []]
     const listingIds = new Set(ownedListings.map((item) => item.id))
     const catalogueIds = new Set(ownedCatalogueItems.map((item) => item.id))
     if (productIds.some((id) => listingIds.has(id) === catalogueIds.has(id))) {
       throw new ApiError(400, 'Choose only your own active retail products or products you have added to your supplier catalogue.')
+    }
+    const productUnits = new Map<string, string>(
+      [...ownedListings, ...ownedCatalogueItems].map((product) => [product.id, product.unit]),
+    )
+    for (const product of data.products) {
+      const actualUnit = product.unit?.trim() || productUnits.get(product.listingId)
+      if (!actualUnit
+        || !isQuantityAllowedForUnit(product.minimumQuantity, actualUnit)
+        || !isQuantityAllowedForUnit(product.packIncrement, actualUnit)) {
+        throw new ApiError(400, 'Minimum quantity and pack increment must match the product unit.')
+      }
     }
 
     const saved = await db.$transaction(async (tx) => {
