@@ -86,9 +86,10 @@ export async function PUT(request: Request) {
     if (productIds.some((id) => listingIds.has(id) === catalogueIds.has(id))) {
       throw new ApiError(400, 'Choose only your own active retail products or products you have added to your supplier catalogue.')
     }
-    const productUnits = new Map<string, string>(
-      [...ownedListings, ...ownedCatalogueItems].map((product) => [product.id, product.unit]),
-    )
+    const productUnits = new Map<string, string>()
+    for (const product of [...ownedListings, ...ownedCatalogueItems]) {
+      if (product.unit) productUnits.set(product.id, product.unit)
+    }
     for (const product of data.products) {
       const actualUnit = product.unit?.trim() || productUnits.get(product.listingId)
       if (!actualUnit
