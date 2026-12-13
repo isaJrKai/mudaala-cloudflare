@@ -2,6 +2,20 @@
 import { describe, expect, it } from 'bun:test'
 import { hashToView, viewToHash } from './store'
 
+describe('single Messages destination', () => {
+  it('uses one route with the right workspace shell context', () => {
+    expect(viewToHash({ name: 'messages' })).toBe('#/messages')
+    expect(viewToHash({ name: 'messages', id: 'merchant' })).toBe('#/messages/merchant')
+    expect(hashToView('#/messages')).toEqual({ name: 'messages', id: undefined })
+    expect(hashToView('#/messages/merchant')).toEqual({ name: 'messages', id: 'merchant' })
+  })
+
+  it('keeps old enquiry links working as aliases to merchant Messages', () => {
+    expect(hashToView('#/enquiries')).toEqual({ name: 'messages', id: 'merchant' })
+    expect(viewToHash(hashToView('#/enquiries'))).toBe('#/messages/merchant')
+  })
+})
+
 describe('request prefill navigation', () => {
   it('round-trips a request title through an encoded publish hash', () => {
     const view = { name: 'publish' as const, id: 'request:amatooke & sweet potatoes' }

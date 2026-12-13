@@ -11,9 +11,6 @@ import {
   Menu,
   MessageSquare,
   Package,
-  Plus,
-  Settings,
-  Store,
 } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
@@ -35,22 +32,13 @@ const BUSINESS_DESTINATIONS: Array<{
 }> = [
   { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },
   { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
-  { name: 'enquiries', label: 'Conversations', icon: <MessageSquare aria-hidden /> },
+  { name: 'messages', label: 'Messages', icon: <MessageSquare aria-hidden /> },
   { name: 'records', label: 'Sales & stock', icon: <ClipboardList aria-hidden /> },
   { name: 'partnerships', label: 'Sell Wholesale', icon: <Handshake aria-hidden /> },
   { name: 'mvps', label: 'MVP programme', icon: <Megaphone aria-hidden /> },
 ]
 
-const SHOP_DESTINATIONS: Array<{
-  name: ViewName
-  label: string
-  icon: React.ReactNode
-}> = [
-  { name: 'account', label: 'Shop Profile', icon: <Store aria-hidden /> },
-  { name: 'settings', label: 'Settings', icon: <Settings aria-hidden /> },
-]
-
-function isDestinationActive(name: ViewName, current: ViewName): boolean {
+(name: ViewName, current: ViewName): boolean {
   if (name === 'my-listings') return current === 'my-listings' || current === 'edit'
   if (name === 'partnerships') return current === 'partnerships' || current === 'retailer-programme'
   return name === current
@@ -58,10 +46,16 @@ function isDestinationActive(name: ViewName, current: ViewName): boolean {
 
 export function MerchantWorkspaceLinks({
   onNavigate,
+  compactForMobile = false,
 }: {
   onNavigate?: () => void
+  compactForMobile?: boolean
 }) {
   const { view, navigate } = useAppStore()
+  const mobilePrimaryDestinations: ViewName[] = ['business', 'my-listings', 'messages']
+  const destinations = compactForMobile
+    ? BUSINESS_DESTINATIONS.filter((item) => !mobilePrimaryDestinations.includes(item.name))
+    : BUSINESS_DESTINATIONS
 
   function renderDestination(item: (typeof BUSINESS_DESTINATIONS)[number]) {
     const active = isDestinationActive(item.name, view.name)
@@ -70,7 +64,7 @@ export function MerchantWorkspaceLinks({
         key={item.name}
         type="button"
         onClick={() => {
-          navigate({ name: item.name })
+          navigate({ name: item.name, ...(item.name === 'messages' ? { id: 'merchant' } : {}) })
           onNavigate?.()
         }}
         aria-current={active ? 'page' : undefined}
@@ -94,47 +88,16 @@ export function MerchantWorkspaceLinks({
           Business
         </h2>
         <div className="space-y-1">
-          {BUSINESS_DESTINATIONS.map(renderDestination)}
+          {destinations.map(renderDestination)}
         </div>
       </section>
-      <section aria-labelledby="merchant-shop-links">
-        <h2 id="merchant-shop-links" className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-          Shop
-        </h2>
-        <div className="space-y-1">
-          {SHOP_DESTINATIONS.map((item) => {
-            const active = isDestinationActive(item.name, view.name)
-            return (
-              <button
-                key={item.name}
-                type="button"
-                onClick={() => {
-                  navigate({ name: item.name })
-                  onNavigate?.()
-                }}
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                  active
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-foreground/75 hover:bg-secondary hover:text-foreground',
-                )}
-              >
-                <span className="[&_svg]:size-[18px]">{item.icon}</span>
-                <span>{item.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </section>
-    </nav>
+
   )
 }
 
 /**
  * On phones the four most-used actions remain in the bottom bar. This drawer
- * exposes every other merchant destination directly, without a nested More
- * menu or a second set of workflows.
+ * exposes only destinations that are not already in the mobile bottom bar.
  */
 export function MerchantNavigationDrawer() {
   const [open, setOpen] = useState(false)
@@ -164,23 +127,13 @@ export function MerchantNavigationDrawer() {
           <DialogHeader className="shrink-0 border-b border-border/70 px-5 py-5 pr-14 text-left">
             <DialogTitle className="text-base">Business navigation</DialogTitle>
             <DialogDescription id="merchant-navigation-description" className="text-xs">
-              Every part of your shop, in one place.
+              Other business areas in one place.
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <MerchantWorkspaceLinks onNavigate={() => setOpen(false)} />
+            <MerchantWorkspaceLinks onNavigate={() => setOpen(false)} compactForMobile />
           </div>
           <div className="shrink-0 space-y-2 border-t border-border/70 p-3">
-            <Button
-              className="mudaala-money-cta h-11 w-full justify-start gap-2"
-              onClick={() => {
-                navigate({ name: 'add' })
-                setOpen(false)
-              }}
-            >
-              <Plus className="size-4" aria-hidden />
-              Add a product
-            </Button>
             <Button
               type="button"
               variant="outline"

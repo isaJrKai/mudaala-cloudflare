@@ -23,10 +23,10 @@ Mudaala must feel like one connected product, not a collection of overlapping to
 |---|---|---|
 | Mall / Explore | Help buyers discover relevant shops, products and supply | Browse, product detail and public shop experiences |
 | Products | Create and maintain customer-facing offers, product details, media, price, availability and collections | Products / My Products; publish and edit flows; Product Collections Manager |
-| Shop Profile | Maintain business identity, contact details, location and public shop information | Shop profile |
-| Design Showroom | Design the visual presentation of the shop | Shop Profile → Appearance; existing Design Showroom editor at `/seller/showrooms`; Overview shortcut only |
-| Conversations | Exchange messages and maintain the communication history with a customer | One Conversations workspace, implemented by the shared Enquiries view |
-| Enquiries | Represent the customer's business request and its context; not a second inbox | Enquiry records linked to their Conversation and product / wholesale context |
+| Profile / Shop Profile | Maintain account and business identity, contact details, location and public shop information | Profile in the account menu; shop information remains in Profile → Shop Profile |
+| Design Showroom | Design the visual presentation of the shop | One entry under Profile → Shop Profile → Appearance; existing editor at `/seller/showrooms` |
+| Messages | Exchange messages and maintain communication history with customers, shops and suppliers | One account-scoped Messages inbox; product enquiries and wholesale threads keep their business context |
+| Enquiries | Represent a customer's business request and its context; not a second inbox | Enquiry records linked to the relevant message thread and product context |
 | Sales | Record completed transactions, channels, quantities, prices, attribution and confirmation evidence | Sales records within Sales & stock; existing `/api/my/sales` workflow |
 | Stock | Maintain operational stock records, stock movements and low-stock thresholds | Existing stock controls within Sales & stock; linked to business product records |
 | Sell Wholesale | Publish supply offers, review retailer applications, discover suppliers and manage trading relationships | Existing Partnerships view, presented as Sell Wholesale; same business identity and login |
@@ -42,15 +42,15 @@ Mudaala must feel like one connected product, not a collection of overlapping to
 Use these terms consistently:
 
 - **Enquiry:** a customer's business request or expression of buying intent.
-- **Conversation:** the message thread through which the customer and merchant communicate about the enquiry.
+- **Message thread:** the communication history between participants, which may relate to an enquiry or wholesale application.
 - **Sale:** a completed transaction recorded by the merchant or supported by the existing confirmation workflow.
 - **Sales & stock:** the merchant destination for transaction records and the operational stock records used by those transactions.
 
-A conversation may reference an enquiry. A sale may reference the enquiry that led to it. These are relationships between records, not reasons to create duplicate inboxes or sale workflows.
+A message thread may reference an enquiry. A sale may reference the enquiry that led to it. These are relationships between records, not reasons to create duplicate inboxes or sale workflows.
 
 A contact click is not an enquiry. An enquiry is not a sale. A seller-reported sale is not a buyer-confirmed sale, and buyer confirmation is not proof that Mudaala processed payment.
 
-**Do not put “Record a sale” in Conversations.** Record and correct the transaction in Sales & stock, then link it to the relevant enquiry when appropriate.
+**Do not put “Record a sale” in Messages.** Record and correct the transaction in Sales & stock, then link it to the relevant enquiry when appropriate.
 
 ## 4. Product and stock data boundary
 
@@ -72,16 +72,12 @@ The desktop side panel shows the working destinations directly:
 
 1. Overview
 2. Products
-3. Conversations
+3. Messages
 4. Sales & stock
 5. Sell Wholesale
 6. MVP programme
 
-A clearly separated Shop section shows:
-- Shop Profile
-- Settings
-
-The Add a product action remains a prominent, separate action at the bottom of the side panel. Notifications remain available from the header bell. Do not hide business capabilities behind a More menu or secondary dropdown.
+Profile and Settings are account-level destinations in the account menu, not extra merchant-rail destinations. a prominent, separate action at the bottom of the side panel. Notifications remain available from the header bell. Do not hide business capabilities behind a More menu or secondary dropdown.
 
 ### Merchant mobile workspace
 
@@ -90,11 +86,11 @@ Keep the bottom navigation focused on the four most-used actions:
 1. Overview
 2. Products
 3. Add
-4. Conversations
+4. Messages
 
-A menu button in the header opens a left-side navigation drawer with the same six business destinations and the Shop Profile / Settings section. The drawer is a direct list, not a nested menu. The header notification bell remains visible on merchant workspace screens, with its unread count.
+A menu button in the header opens a left-side drawer with only business destinations not already present in the mobile bottom bar. Profile and Settings remain in the account menu. The header notification bell remains visible on merchant workspace screens, with its unread count.
 
-The same destination names and active-state rules must be shared between desktop and mobile. The Conversations position in the bottom navigation must never change according to the current screen.
+The same destination names and active-state rules must be shared between desktop and mobile. Messages is the only inbox destination.
 
 ### Buyer navigation
 
@@ -108,8 +104,8 @@ A concise summary and starting point. It may show urgent signals and shortcuts, 
 ### Products
 Own customer-facing listings and collections. Product collections belong with the listings they organise, not as a separate growth tool or dashboard.
 
-### Conversations
-Own communication, read/unread state, reply status, message history and enquiry context. Do not add transaction-entry forms here. A contextual link may take the merchant to Sales & stock without moving ownership of the sale operation.
+### Messages
+Own communication, read/unread state, reply status, message history and enquiry context. Shopper, merchant and trade-partner threads appear in one account-scoped inbox. Do not add transaction-entry forms here. A contextual link may take the merchant to Sales & stock without moving ownership of the sale operation.
 
 ### Sales & stock
 Own sales entry, sales history, attribution, buyer confirmation status, stock items, stock movements and inventory thresholds. A sale's optional enquiry reference connects this record to the conversation journey without duplicating it.
@@ -128,7 +124,7 @@ Notifications deliver relevant events. Growth guidance identifies a next useful 
 Use one shared, server-derived intelligence layer for facts and prioritisation. Surfaces receive only the information relevant to their responsibility:
 
 - Overview: the most important outstanding business action.
-- Conversations: unread or unanswered customer requests and response timing.
+- Messages: unread or unanswered message threads and response timing.
 - Products: evidence-backed availability or listing-quality issues.
 - Sales & stock: incomplete records, stock exceptions and confirmation state.
 - Notifications: events that require timely attention.

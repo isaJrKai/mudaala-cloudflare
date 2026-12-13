@@ -310,11 +310,7 @@ async function verifyAccountDropdown(browser) {
       await menu.waitFor({ state: 'visible', timeout });
 
       for (const label of [
-        'View personal profile',
-        'My Business',
-        'Messages',
-        'Notifications',
-        'Saved',
+        'Profile',
         'Settings',
         'Help & support',
         'Sign out',
@@ -322,7 +318,7 @@ async function verifyAccountDropdown(browser) {
         await menu.getByRole('menuitem').filter({ hasText: label }).first().waitFor({ state: 'visible', timeout });
       }
 
-      for (const removed of ['My products', 'Partnerships', 'Become an MVP', 'Account & profile', 'Telegram bot']) {
+      for (const removed of ['My Business', 'Messages', 'Notifications', 'Saved', 'View personal profile', 'My products', 'Partnerships', 'Become an MVP', 'Account & profile', 'Telegram bot']) {
         if (await menu.getByText(removed, { exact: true }).count()) {
           throw new Error('Legacy account-dropdown item is still visible: ' + removed);
         }
@@ -344,13 +340,13 @@ async function verifyAccountDropdown(browser) {
     await sessionButton.click();
     const menu = page.getByRole('menu');
     await menu.waitFor({ state: 'visible', timeout });
-    await menu.getByRole('menuitem', { name: 'View personal profile' }).click();
+    await menu.getByRole('menuitem', { name: 'Profile' }).click();
     await page.waitForFunction(() => window.location.hash === '#/account', null, { timeout });
 
     console.log(JSON.stringify({
       accountDropdown: 'pass',
       viewports: 'desktop 1365px, mobile 390px and narrow mobile 320px',
-      contents: 'all seven destinations plus personal-profile shortcut visible; legacy duplicate items absent',
+      contents: 'only Profile, Settings, Help & support and Sign out; primary destinations remain in navigation',
       positioning: 'menu remains fully inside each viewport',
       navigation: 'personal profile shortcut opens the account view',
     }, null, 2));

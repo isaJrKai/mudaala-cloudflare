@@ -23,14 +23,14 @@ export function BottomNav() {
     { name: 'saved', label: 'Saved', icon: <Bookmark aria-hidden /> },
     { name: 'publish', label: 'Post', icon: <Plus aria-hidden /> },
     { name: 'business', label: 'My Business', icon: <Store aria-hidden /> },
-    { name: user ? 'messages' : 'notifications', label: user ? 'Chats' : 'Alerts', icon: user ? <MessageSquare aria-hidden /> : <Bell aria-hidden /> },
+    { name: user ? 'messages' : 'notifications', label: user ? 'Messages' : 'Alerts', icon: user ? <MessageSquare aria-hidden /> : <Bell aria-hidden /> },
   ]
 
   const workspaceItems: NavItem[] = [
     { name: 'business', label: 'Overview', icon: <LayoutDashboard aria-hidden /> },
     { name: 'my-listings', label: 'Products', icon: <Package aria-hidden /> },
     { name: 'add', label: 'Add', icon: <Plus aria-hidden /> },
-    { name: 'enquiries', label: 'Conversations', icon: <MessageSquare aria-hidden /> },
+    { name: 'messages', label: 'Messages', icon: <MessageSquare aria-hidden />, destinationId: 'merchant' },
   ]
 
   const items = workspace ? workspaceItems : publicItems

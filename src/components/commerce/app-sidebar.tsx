@@ -6,10 +6,11 @@ import { useSession } from '@/hooks/use-session'
 import { Button } from '@/components/ui/button'
 import { MerchantWorkspaceLinks } from './merchant-workspace-navigation'
 
-const WORKSPACE_VIEWS: ViewName[] = ['business', 'my-listings', 'edit', 'add', 'records', 'account', 'settings', 'enquiries', 'partnerships', 'mvps', 'retailer-programme']
+const WORKSPACE_VIEWS: ViewName[] = ['business', 'my-listings', 'edit', 'add', 'records', 'partnerships', 'mvps', 'retailer-programme']
 
 export function isMerchantWorkspaceView(name: ViewName, id?: string): boolean {
   if (name === 'notifications' && id === 'merchant') return true
+  if (name === 'messages' && id === 'merchant') return true
   return WORKSPACE_VIEWS.includes(name)
 }
 

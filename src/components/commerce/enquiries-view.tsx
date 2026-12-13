@@ -126,10 +126,10 @@ function timeLabel(value: string): string {
   return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(date)
 }
 
-export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }) {
+export function EnquiriesView() {
   const { user, isLoading } = useSession()
   const userId = user?.id
-  const { navigate, setAuthOpen } = useAppStore()
+  const { view, navigate, setAuthOpen } = useAppStore()
   const [items, setItems] = useState<Enquiry[]>([])
   const [loadedForUserId, setLoadedForUserId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -199,9 +199,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(conversationsUrl(filter, searchTerm))
       .then((result) => {
         if (cancelled || requestId !== requestSequenceRef.current) return
-        const accountItems = shopperOnly
-          ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
-          : result.conversations
+        const accountItems = result.conversations
         itemsRef.current = accountItems
         setItems(accountItems)
         setNextCursor(result.nextCursor)
@@ -221,23 +219,21 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
         itemsRef.current = []
         setSelectedId(null)
         setSelectedSnapshot(null)
-        setError(err instanceof Error ? err.message : 'Could not load enquiries.')
+        setError(err instanceof Error ? err.message : 'Could not load messages.')
         setLoadedForUserId(userId)
       })
       .finally(() => {
         if (!cancelled && requestId === requestSequenceRef.current) setRefreshing(false)
       })
     return () => { cancelled = true }
-  }, [userId, shopperOnly, filter, searchTerm])
+  }, [userId, filter, searchTerm])
 
   const refresh = useCallback(async () => {
     if (!userId) return
     setRefreshing(true)
     try {
       const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(conversationsUrl(filter, searchTerm))
-      const accountItems = shopperOnly
-        ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
-        : result.conversations
+      const accountItems = result.conversations
       const existingItems = loadedForUserId === userId ? itemsRef.current : []
       const merged = mergeInbox(existingItems, accountItems)
       itemsRef.current = merged
@@ -252,11 +248,11 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       if (!loadedOlderRef.current) setNextCursor(result.nextCursor)
       setLoadedForUserId(userId)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load enquiries.')
+      setError(err instanceof Error ? err.message : 'Could not load messages.')
     } finally {
       setRefreshing(false)
     }
-  }, [userId, shopperOnly, filter, searchTerm, loadedForUserId])
+  }, [userId, filter, searchTerm, loadedForUserId])
 
   const loadMore = useCallback(async () => {
     const cursor = loadedForUserId === userId ? nextCursor : null
@@ -266,9 +262,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
       const result = await apiFetch<{ conversations: Enquiry[]; nextCursor: string | null }>(
         conversationsUrl(filter, searchTerm, cursor),
       )
-      const accountItems = shopperOnly
-        ? result.conversations.filter((item) => item.role === 'SHOPPER' || item.contextRole === 'RETAILER')
-        : result.conversations
+      const accountItems = result.conversations
       const merged = mergeInbox(itemsRef.current, accountItems)
       itemsRef.current = merged
       setItems(merged)
@@ -279,7 +273,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     } finally {
       setLoadingMore(false)
     }
-  }, [userId, nextCursor, loadedForUserId, loadingMore, shopperOnly, filter, searchTerm])
+  }, [userId, nextCursor, loadedForUserId, loadingMore, filter, searchTerm])
 
   // The previous account's inbox stays hidden until this account's response
   // arrives. This avoids briefly showing another account's private messages.
@@ -600,16 +594,15 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
     }
   }
 
-  if (isLoading) return <div className="py-12 text-center text-sm text-muted-foreground">Loading your conversations…</div>
-  if (!user) return <div className="rounded-lg border bg-card p-6 text-center"><h1 className="font-semibold">Sign in to view conversations</h1><p className="mt-1 text-sm text-muted-foreground">Messages about your products and enquiries you have sent appear here.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button></div>
+  if (isLoading) return <div className="py-12 text-center text-sm text-muted-foreground">Loading your messages…</div>
+  if (!user) return <div className="rounded-lg border bg-card p-6 text-center"><h1 className="font-semibold">Sign in to view messages</h1><p className="mt-1 text-sm text-muted-foreground">Messages with shops, customers and suppliers appear here.</p><Button className="mt-4" onClick={() => setAuthOpen(true)}>Sign in</Button></div>
 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <button type="button" onClick={() => navigate({ name: shopperOnly ? 'browse' : 'business' })} className="mb-2 text-sm text-muted-foreground hover:text-foreground">{shopperOnly ? 'Back to Explore' : 'Business overview'}</button>
-          <h1 className="text-xl font-semibold tracking-tight">{shopperOnly ? 'Messages' : 'Conversations'}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{shopperOnly ? 'Private conversations with shops and suppliers.' : 'One place for customer enquiries and supplier relationships.'}</p>
+          <h1 className="text-xl font-semibold tracking-tight">Messages</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Messages with shops, customers and suppliers, all in one place.</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>Refresh</Button>
       </div>
@@ -632,11 +625,11 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               setError('')
               setSearchTerm(searchInput.trim())
             }} className="flex gap-2">
-              <Input aria-label="Search conversations" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search conversations…" className="h-9 min-w-0" />
-              <Button type="submit" size="icon" variant="outline" className="size-9 shrink-0" aria-label="Search conversations"><Search className="size-4" aria-hidden /></Button>
+              <Input aria-label="Search messages" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search messages…" className="h-9 min-w-0" />
+              <Button type="submit" size="icon" variant="outline" className="size-9 shrink-0" aria-label="Search messages"><Search className="size-4" aria-hidden /></Button>
             </form>
             <div className="flex flex-wrap gap-1" aria-label="Inbox filters">
-              {(['all', 'unread', 'archived', ...(!shopperOnly ? ['needs_reply' as const] : [])] as InboxFilter[]).map((value) => (
+              {(['all', 'unread', 'archived', ...(view.id === 'merchant' ? ['needs_reply' as const] : [])] as InboxFilter[]).map((value) => (
                 <button key={value} type="button" onClick={() => {
                   setItems([])
                   itemsRef.current = []
@@ -654,8 +647,8 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               ))}
             </div>
           </div>
-          {loading && visibleItems.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Loading enquiries…</p> : null}
-          {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No conversations yet</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'When you contact a shop or supplier, the conversation will appear here.' : 'Customer enquiries and retailer applications will appear here.'}</p></div> : null}
+          {loading && visibleItems.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Loading messages…</p> : null}
+          {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No messages yet</p><p className="mt-1 text-xs text-muted-foreground">'Messages with shops, customers and suppliers will appear here.'</p></div> : null}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {visibleItems.map((item) => {
               const key = conversationKey(item)
@@ -894,7 +887,7 @@ export function EnquiriesView({ shopperOnly = false }: { shopperOnly?: boolean }
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">{selected.kind === 'WHOLESALE_APPLICATION' ? 'Private to this retailer and supplier. Application decisions and agreed terms stay in Partnerships.' : 'Your messages are private to you and this shop.'}</p>
             </form> : <div className="shrink-0 border-t px-4 py-4 text-center text-xs text-muted-foreground">This conversation is read-only. Its history remains available to both parties.</div>}
-          </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select a conversation</p><p className="mt-1 text-xs text-muted-foreground">{shopperOnly ? 'Choose a shop or supplier conversation to read and reply.' : 'Choose a customer or retailer conversation to read and reply.'}</p></div></div>}
+          </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select a conversation</p><p className="mt-1 text-xs text-muted-foreground">'Choose a message thread to read and reply.'</p></div></div>}
         </div>
       </div>
     </section>

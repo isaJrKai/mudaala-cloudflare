@@ -21,7 +21,6 @@ export type ViewName =
   | 'notifications'
   | 'account'
   | 'settings'
-  | 'enquiries'
   | 'messages'
   | 'following'
   | 'business'
@@ -105,10 +104,8 @@ export function viewToHash(view: View): string {
       return '#/account'
     case 'settings':
       return '#/settings'
-    case 'enquiries':
-      return '#/enquiries'
     case 'messages':
-      return '#/messages'
+      return view.id === 'merchant' ? '#/messages/merchant' : '#/messages'
     case 'following':
       return '#/following'
     case 'business':
@@ -126,8 +123,11 @@ export function viewToHash(view: View): string {
 
 export function hashToView(hash: string): View {
   const parts = hash.replace(/^#\/?/, '').split('/')
-  const [name, id] = parts
-  const valid: ViewName[] = ['home', 'browse', 'recently-added', 'listing', 'shop', 'member', 'basket', 'publish', 'add', 'edit', 'my-listings', 'saved', 'notifications', 'account', 'settings', 'enquiries', 'messages', 'following', 'business', 'records', 'mvps', 'partnerships', 'retailer-programme']
+  const [rawName, rawId] = parts
+  // Old #/enquiries links remain valid and open the merchant workspace shell.
+  const name = rawName === 'enquiries' ? 'messages' : rawName
+  const id = rawName === 'enquiries' && !rawId ? 'merchant' : rawId
+  const valid: ViewName[] = ['home', 'browse', 'recently-added', 'listing', 'shop', 'member', 'basket', 'publish', 'add', 'edit', 'my-listings', 'saved', 'notifications', 'account', 'settings', 'messages', 'following', 'business', 'records', 'mvps', 'partnerships', 'retailer-programme']
   if (valid.includes(name as ViewName)) {
     if ((name === 'listing' || name === 'edit' || name === 'shop' || name === 'member' || name === 'retailer-programme') && !id) return { name: 'browse' }
     if ((name === 'recently-added' || name === 'publish') && id) {

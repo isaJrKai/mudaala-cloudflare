@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, Check, Circle, Info, Link2, User, Settings, LogOut, Store, MapPin, LayoutDashboard, PanelsTopLeft, ExternalLink } from 'lucide-react'
+import { BadgeCheck, Check, Circle, Info, Link2, User, Store, MapPin, LayoutDashboard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -17,7 +17,7 @@ import { businessProfileSchema, fieldErrors, MOMO_NETWORKS } from '@/lib/validat
 import { CATEGORIES, countryDef } from '@/lib/constants'
 import { copy } from '@/lib/copy'
 import { useAppStore } from '@/lib/store'
-import { useSession, useSignOut } from '@/hooks/use-session'
+import { useSession } from '@/hooks/use-session'
 import { formatPhonePretty } from '@/lib/format'
 import { PhotoPicker } from './photo-picker'
 import { ListingListSkeleton } from './skeletons'
@@ -143,8 +143,7 @@ function useDebounced<T>(value: T, delayMs: number): T {
 export function AccountView() {
   const router = useRouter()
   const { user, isLoading } = useSession()
-  const { navigate, setAuthOpen } = useAppStore()
-  const signOut = useSignOut()
+  const { setAuthOpen } = useAppStore()
   const { toast } = useToast()
 
   if (isLoading) return <ListingListSkeleton count={2} />
@@ -185,33 +184,11 @@ export function AccountView() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" className="gap-1.5" onClick={() => navigate({ name: 'shop', id: user.id })}>
-          <Store className="size-4" aria-hidden /> View my shop
+      {user.isAdmin ? (
+        <Button variant="outline" className="gap-1.5" onClick={() => router.push('/admin')}>
+          <LayoutDashboard className="size-4" aria-hidden /> Admin dashboard
         </Button>
-        <Button variant="outline" className="gap-1.5" onClick={() => navigate({ name: 'my-listings' })}>
-          <User className="size-4" aria-hidden /> My listings
-        </Button>
-        <Button variant="outline" className="gap-1.5" onClick={() => navigate({ name: 'settings' })}>
-          <Settings className="size-4" aria-hidden /> Settings
-        </Button>
-        {user.isAdmin ? (
-          <Button variant="outline" className="gap-1.5" onClick={() => router.push('/admin')}>
-            <LayoutDashboard className="size-4" aria-hidden /> Admin dashboard
-          </Button>
-        ) : null}
-        <Button
-          variant="ghost"
-          className="gap-1.5 text-muted-foreground"
-          onClick={() =>
-            signOut.mutate(undefined, {
-              onSuccess: () => toast({ title: 'Signed out' }),
-            })
-          }
-        >
-          <LogOut className="size-4" aria-hidden /> Sign out
-        </Button>
-      </div>
+      ) : null}
 
       <Separator />
 
@@ -502,9 +479,12 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
           <h3 id="shop-appearance-heading" className="text-sm font-semibold">Appearance</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">Use a recognisable shop image and a wider cover photo.</p>
           <a href="/seller/showrooms" className="inline-flex min-h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-secondary">
-            <PanelsTopLeft className="size-4 text-primary" aria-hidden />
+            <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true" focusable="false">
+              <rect x="3.5" y="3" width="17" height="7" rx="1.4" fill="#E9B824" />
+              <rect x="3.5" y="12" width="7.5" height="9" rx="1.4" fill="#0B2E24" />
+              <rect x="12.5" y="12" width="8" height="9" rx="1.4" fill="#F6F1E4" stroke="#0B2E24" strokeWidth="1.3" />
+            </svg>
             Design showroom
-            <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden />
           </a>
         </div>
         <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">

@@ -1,19 +1,16 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowRight,
   Camera,
   Eye,
   Package,
-  PlusCircle,
   Settings2,
   ChevronDown,
   Store,
   TrendingUp,
-  Palette,
   MessageSquare,
   Search,
 } from 'lucide-react'
@@ -52,11 +49,10 @@ function MetricCard({
 }
 
 export function BusinessDashboard() {
-  const router = useRouter()
   const { user, isLoading: sessionLoading } = useSession()
   const { navigate, setAuthOpen } = useAppStore()
   const userId = user?.id
-  const [moreToolsOpen, setMoreToolsOpen] = useState(false)
+  const [insightsOpen, setInsightsOpen] = useState(false)
 
   useEffect(() => {
     if (!userId) return
@@ -179,24 +175,8 @@ export function BusinessDashboard() {
 
   return (
     <div className="space-y-7 sm:space-y-8">
-      <header className="flex flex-col gap-4 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">My business</h1>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button variant="outline" className="h-10" onClick={() => router.push('/seller/showrooms')}>
-            <Palette className="mr-2 size-4" aria-hidden /> Design showroom
-          </Button>
-          <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'enquiries' })}>
-            Conversations
-          </Button>
-          <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'shop', id: user.id })}>
-            <Store className="mr-2 size-4" aria-hidden /> View shop
-          </Button>
-          <Button className="mudaala-money-cta h-10" onClick={() => navigate({ name: 'add' })}>
-            <PlusCircle className="mr-2 size-4" aria-hidden /> Add a product
-          </Button>
-        </div>
+      <header className="border-b border-border/70 pb-5">
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">My business</h1>
       </header>
 
       {profileQuery.isError ? (
@@ -233,11 +213,11 @@ export function BusinessDashboard() {
           <p className="mt-1 text-xs text-muted-foreground">What needs your attention right now.</p>
         </div>
         <div className="grid divide-y divide-border/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          <button type="button" onClick={() => navigate({ name: 'enquiries' })} className="flex min-w-0 items-center gap-3 p-4 text-left transition-colors hover:bg-secondary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5">
+          <button type="button" onClick={() => navigate({ name: 'messages', id: 'merchant' })} className="flex min-w-0 items-center gap-3 p-4 text-left transition-colors hover:bg-secondary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><MessageSquare className="size-4" aria-hidden /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">Messages to answer</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{needsReplyQuery.isLoading ? 'Checking your inbox…' : needsReplyQuery.isError ? 'Inbox could not be checked' : needsReplyQuery.data?.nextCursor ? '40+ conversations need a reply' : `${needsReplyQuery.data?.conversations.length ?? 0} conversations need a reply`}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{needsReplyQuery.isLoading ? 'Checking your inbox…' : needsReplyQuery.isError ? 'Inbox could not be checked' : needsReplyQuery.data?.nextCursor ? '40+ message threads need a reply' : `${needsReplyQuery.data?.conversations.length ?? 0} message threads need a reply`}</span>
             </span>
             <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </button>
@@ -359,39 +339,20 @@ export function BusinessDashboard() {
         </aside>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+      <section className="space-y-3">
         <button
           type="button"
-          aria-expanded={moreToolsOpen}
-          onClick={() => setMoreToolsOpen((open) => !open)}
-          className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-secondary/40 sm:px-5"
+          aria-expanded={insightsOpen}
+          onClick={() => setInsightsOpen((open) => !open)}
+          className="flex w-full items-center justify-between gap-4 border-b border-border/70 py-3 text-left transition-colors hover:text-foreground"
         >
           <span>
-            <span className="block text-sm font-semibold">More business tools</span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">Sales records, wholesale tools, partner programmes and deeper insights</span>
+            <span className="block text-sm font-semibold">Business insights</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">Recorded customer interest, sales links and repeat-purchase signals.</span>
           </span>
-          <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${moreToolsOpen ? 'rotate-180' : ''}`} aria-hidden />
+          <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${insightsOpen ? 'rotate-180' : ''}`} aria-hidden />
         </button>
-        {moreToolsOpen ? (
-          <div className="space-y-6 border-t border-border/70 p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3">
-              <div><p className="text-sm font-semibold">Build your retailer network</p><p className="mt-0.5 text-xs text-muted-foreground">Set retailer standards, approve applications and share private wholesale terms.</p></div>
-              <Button size="sm" variant="outline" onClick={() => navigate({ name: 'partnerships' })}>Manage partnerships</Button>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3">
-              <div><p className="text-sm font-semibold">Work with Most Valuable Partners</p><p className="mt-0.5 text-xs text-muted-foreground">Let trusted people recommend your products and earn a reward on completed sales.</p></div>
-              <Button size="sm" variant="outline" onClick={() => navigate({ name: "mvps" })}>Manage MVPs</Button>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3">
-              <div>
-                <p className="text-sm font-semibold">Sales & stock</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Record completed sales, review business records and manage stock.</p>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => navigate({ name: 'records' })}>Open Sales & stock</Button>
-            </div>
-            <BusinessInsightsPanel />
-          </div>
-        ) : null}
+        {insightsOpen ? <BusinessInsightsPanel /> : null}
       </section>
 
       <p className="text-xs leading-relaxed text-muted-foreground">

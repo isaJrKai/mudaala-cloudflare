@@ -130,7 +130,7 @@ export function NotificationsView() {
       return
     }
     if (destination === '/#/messages') navigate({ name: 'messages' })
-    else if (destination === '/#/enquiries') navigate({ name: 'enquiries' })
+    else if (destination === '/#/enquiries') navigate({ name: 'messages', id: 'merchant' })
     else if (destination === '/#/publish') navigate({ name: 'publish' })
     else if (destination === '/#/account') navigate({ name: 'account' })
     else if (destination === '/#/business') navigate({ name: 'business' })

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Settings, LogOut, User, BadgeCheck, Bookmark, Store, Bell, MessageSquare, LifeBuoy } from 'lucide-react'
+import { Settings, LogOut, User, BadgeCheck, Bell, LifeBuoy } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
 import { useSession, useSignOut } from '@/hooks/use-session'
@@ -138,25 +138,19 @@ export function AppHeader() {
           <img src="/logo.svg" alt="Mudaala" width="142" height="44" className="h-9 w-auto object-contain" />
         </button>
 
-        <nav aria-label="Main navigation" className="ml-5 hidden items-center gap-1 md:flex">
-          {merchantWorkspace ? (
-            <button type="button" onClick={() => navigate({ name: "browse" })} className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
-              Explore marketplace
-            </button>
-          ) : (
-            <>
-              <button type="button" onClick={() => navigate({ name: "browse" })} aria-current={view.name === "browse" || view.name === "listing" || view.name === "shop" ? "page" : undefined} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary", view.name === "browse" || view.name === "listing" || view.name === "shop" ? "text-primary" : "text-muted-foreground hover:text-foreground")}>Explore</button>
-              <button type="button" onClick={() => navigate({ name: "saved" })} aria-current={view.name === "saved" ? "page" : undefined} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary", view.name === "saved" ? "text-primary" : "text-muted-foreground hover:text-foreground")}>Saved</button>
-              {user ? <button type="button" onClick={() => navigate({ name: "messages" })} aria-current={view.name === "messages" ? "page" : undefined} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary", view.name === "messages" ? "text-primary" : "text-muted-foreground hover:text-foreground")}>Messages</button> : null}
-              <button type="button" onClick={() => navigate({ name: "business" })} aria-current={view.name === "business" ? "page" : undefined} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary", view.name === "business" ? "text-primary" : "text-muted-foreground hover:text-foreground")}>My Business</button>
-              <Button size="sm" className="mudaala-money-cta ml-2 h-10 px-4" onClick={() => navigate({ name: "publish" })}>Post an ad</Button>
-            </>
-          )}
-        </nav>
+        {!merchantWorkspace ? (
+          <nav aria-label="Main navigation" className="ml-5 hidden items-center gap-1 lg:flex">
+            <button type="button" onClick={() => navigate({ name: "browse" })} aria-current={view.name === "browse" || view.name === "listing" || view.name === "shop" ? "page" : undefined} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary", view.name === "browse" || view.name === "listing" || view.name === "shop" ? "text-primary" : "text-muted-foreground hover:text-foreground")}>Explore</button>
+            <button type="button" onClick={() => navigate({ name: "saved" })} aria-current={view.name === "saved" ? "page" : undefined} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary", view.name === "saved" ? "text-primary" : "text-muted-foreground hover:text-foreground")}>Saved</button>
+            {user ? <button type="button" onClick={() => navigate({ name: "messages" })} aria-current={view.name === "messages" && !merchantWorkspace ? "page" : undefined} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary", view.name === "messages" ? "text-primary" : "text-muted-foreground hover:text-foreground")}>Messages</button> : null}
+            <button type="button" onClick={() => navigate({ name: "business" })} aria-current={view.name === "business" ? "page" : undefined} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary", view.name === "business" ? "text-primary" : "text-muted-foreground hover:text-foreground")}>My Business</button>
+            <Button size="sm" className="mudaala-money-cta ml-2 h-10 px-4" onClick={() => navigate({ name: "publish" })}>Post an ad</Button>
+          </nav>
+        ) : null}
 
         <div className="ml-auto flex items-center gap-2">
           {user ? (
-            <span className={cn("relative shrink-0", "inline-flex md:hidden lg:inline-flex")}>
+            <span className="relative inline-flex shrink-0">
               <button
                 type="button"
                 onClick={() => navigate({ name: 'notifications', ...(merchantWorkspace ? { id: 'merchant' } : {}) })}
@@ -177,20 +171,6 @@ export function AppHeader() {
                 </span>
               ) : null}
             </span>
-          ) : null}
-          {user && merchantWorkspace ? (
-            <Link
-              href="/seller/showrooms"
-              className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-primary/25 bg-accent text-primary transition-colors hover:bg-primary/10"
-              aria-label="Showroom"
-              title="Showroom"
-            >
-              <svg viewBox="0 0 24 24" className="size-[18px]" aria-hidden="true" focusable="false">
-                <rect x="3.5" y="3" width="17" height="7" rx="1.4" fill="#E9B824" />
-                <rect x="3.5" y="12" width="7.5" height="9" rx="1.4" fill="#0B2E24" />
-                <rect x="12.5" y="12" width="8" height="9" rx="1.4" fill="#F6F1E4" stroke="#0B2E24" strokeWidth="1.3" />
-              </svg>
-            </Link>
           ) : null}
           {/* The basket - buyer-side, always visible, signed in or not, and
               the way in to paying: the basket icon opens the basket, and the
@@ -250,13 +230,9 @@ export function AppHeader() {
                   </span>
                 </DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => navigate({ name: "account" })} className="text-xs text-primary">
-                  <User className="size-4" aria-hidden /> View personal profile
+                  <User className="size-4" aria-hidden /> Profile
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate({ name: "business" })}><Store className="size-4" aria-hidden /> My Business</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "messages" })}><MessageSquare className="size-4" aria-hidden /> Messages</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "notifications" })}><Bell className="size-4" aria-hidden /> Notifications</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ name: "saved" })}><Bookmark className="size-4" aria-hidden /> Saved</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate({ name: 'settings' })}><Settings className="size-4" aria-hidden /> Settings</DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/contact">
