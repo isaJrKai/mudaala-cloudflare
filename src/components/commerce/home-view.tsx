@@ -195,9 +195,6 @@ function SignedInHome() {
       >
         <div className="min-w-0">
           <h2 className="text-lg font-bold tracking-tight">Have something to sell?</h2>
-          <p className="mt-1 max-w-lg text-sm text-muted-foreground">
-            Reach customers by posting your product or service on Mudaala.
-          </p>
         </div>
         <Button
           className="h-11 w-full gap-2 sm:w-auto"

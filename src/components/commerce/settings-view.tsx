@@ -190,11 +190,11 @@ export function SettingsView() {
           <AccountDataSection user={signedInUser} />
         </div>
       </Section>}
-      {matches('help support contact customer service technical problem report') && <Section icon={<LifeBuoy className="size-4" aria-hidden />} title="Help & support" description="Find the right way to get help with your account, shop or a problem on Mudaala.">
+      {matches('help support contact customer service technical problem report') && <Section icon={<LifeBuoy className="size-4" aria-hidden />} title="Support" description="Contact Mudaala about your account or shop.">
         <a href="/contact" className="flex items-center justify-between gap-3 rounded-lg border bg-card p-4 transition-colors hover:bg-accent/45">
           <span className="min-w-0">
-            <span className="block text-sm font-medium">Contact & Help</span>
-            <span className="mt-0.5 block text-sm text-muted-foreground">Customer support, quick answers and other contact details.</span>
+            <span className="block text-sm font-medium">Contact</span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">Email support or reach the team.</span>
           </span>
           <ExternalLink className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </a>
