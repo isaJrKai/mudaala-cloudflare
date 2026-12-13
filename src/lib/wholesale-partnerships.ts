@@ -38,10 +38,12 @@ export const wholesaleProgrammeSaveSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['products'], message: 'Add at least one product before publishing.' })
   }
   value.products.forEach((product, index) => {
-    if (!isQuantityAllowedForUnit(product.minimumQuantity, product.unit)) {
+    // When the client omits unit, the API resolves it from the owner-scoped
+    // Listing or supplier catalogue item before applying the same policy.
+    if (product.unit && !isQuantityAllowedForUnit(product.minimumQuantity, product.unit)) {
       ctx.addIssue({ code: 'custom', path: ['products', index, 'minimumQuantity'], message: 'Minimum quantity must match the product unit.' })
     }
-    if (!isQuantityAllowedForUnit(product.packIncrement, product.unit)) {
+    if (product.unit && !isQuantityAllowedForUnit(product.packIncrement, product.unit)) {
       ctx.addIssue({ code: 'custom', path: ['products', index, 'packIncrement'], message: 'Pack increment must match the product unit.' })
     }
   })
