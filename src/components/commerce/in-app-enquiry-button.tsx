@@ -51,6 +51,14 @@ type BasketEnquiryItem = {
   unit: string | null
 }
 
+type InitialEnquiryPayload = {
+  listingId: string
+  sourceTagCode?: string
+  variantId?: string
+  items?: Array<{ listingId: string; qty: number }>
+  message: string
+}
+
 type Props = {
   listingId: string
   variantId?: string
@@ -79,7 +87,7 @@ export function InAppEnquiryButton({
   const [draft, setDraft] = useState(initialMessage.slice(0, 1200))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const pendingRequest = useRef<{ key: string; body: string } | null>(null)
+  const pendingRequest = useRef<{ key: string; intentBody: string; payload: InitialEnquiryPayload } | null>(null)
 
   function startEnquiry() {
     if (isLoading) return
@@ -98,23 +106,27 @@ export function InAppEnquiryButton({
     setSending(true)
     setError('')
     try {
-      const sourceTagCode = readSourceTagCode()
-      const logicalPayload = {
+      const intentPayload: InitialEnquiryPayload = {
         listingId,
-        ...(sourceTagCode ? { sourceTagCode } : {}),
         ...(variantId ? { variantId } : {}),
         ...(basketItems?.length ? { items: basketItems.map((item) => ({ listingId: item.listingId, qty: item.qty })) } : {}),
         message,
       }
-      const canonicalBody = JSON.stringify(logicalPayload)
-      // Keep one UUID and one exact payload across network retries. Editing the
-      // message/basket creates a new logical submission with a new key.
-      if (!pendingRequest.current || pendingRequest.current.body !== canonicalBody) {
-        pendingRequest.current = { key: crypto.randomUUID(), body: canonicalBody }
+      const intentBody = JSON.stringify(intentPayload)
+      // Pin the complete first-attempt payload, including its tag attribution,
+      // with the UUID. A tag expiring from sessionStorage must not turn a retry
+      // after an uncertain response into a different logical submission.
+      if (!pendingRequest.current || pendingRequest.current.intentBody !== intentBody) {
+        const sourceTagCode = readSourceTagCode()
+        pendingRequest.current = {
+          key: crypto.randomUUID(),
+          intentBody,
+          payload: { ...intentPayload, ...(sourceTagCode ? { sourceTagCode } : {}) },
+        }
       }
       await apiFetch('/api/enquiries', {
         method: 'POST',
-        body: JSON.stringify({ ...logicalPayload, clientMessageId: pendingRequest.current.key }),
+        body: JSON.stringify({ ...pendingRequest.current.payload, clientMessageId: pendingRequest.current.key }),
       })
       pendingRequest.current = null
       clearSourceTagCode()
