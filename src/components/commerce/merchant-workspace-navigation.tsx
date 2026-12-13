@@ -91,7 +91,7 @@ export function MerchantWorkspaceLinks({
           {destinations.map(renderDestination)}
         </div>
       </section>
-
+    </nav>
   )
 }
 
