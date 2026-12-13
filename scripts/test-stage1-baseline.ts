@@ -397,7 +397,7 @@ async function reproduceF05(): Promise<void> {
   const publicHtml = await publicPage.text()
   // React may serialize adjacent text nodes with comment separators. Compare
   // the rendered text representation after removing those SSR-only markers.
-  const normalizedPublicHtml = publicHtml.replace(/<!--\\s*-->?/g, '')
+  const normalizedPublicHtml = publicHtml.replaceAll('<!-- -->', '')
   const sharedSummary = getListingPriceSummary(14_900, 20_000)
   assert.equal(sharedSummary.discountPercent, 25)
   assert.ok(normalizedPublicHtml.includes('−25%'), 'public product page shows the shared floor discount percentage')
