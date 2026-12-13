@@ -1357,10 +1357,14 @@ async function main() {
     ok('the owning account can turn off its device subscription', ownerPushRemove.status === 200 && ownerPushRemove.json?.unsubscribed === true && removedOwnerPush === null)
 
 
+    // Alice's shop profile is deliberately changed to Gulu in the location
+    // preservation test above. New listings inherit that saved shop location,
+    // so the matching saved search must target Gulu rather than the ignored
+    // legacy county supplied in validListing.
     const create = await call(
       'POST',
       '/api/saved-searches',
-      { name: 'Copper in Kampala', query: { q: 'copper', county: 'Kampala' } },
+      { name: 'Copper in Gulu', query: { q: 'copper', county: 'Gulu' } },
       ss,
     )
     ok('saved search created with computed match count', create.status === 201 && create.json?.search?.lastMatchCount >= 1)
