@@ -1709,6 +1709,26 @@ async function main() {
         !('accounts' in (adminAnalytics.json ?? {})),
     )
 
+    const staleAdminToken = randomBytes(32).toString('hex')
+    const staleAdminSessionId = hashSessionToken(staleAdminToken)
+    await db.session.create({
+      data: {
+        id: staleAdminSessionId,
+        userId: admin.user.id,
+        authMethod: 'PASSWORD',
+        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    })
+    const staleAdminAnalytics = await call(
+      'GET',
+      '/api/admin/analytics',
+      undefined,
+      { cookie: 'mudaala_session=' + staleAdminToken },
+    )
+    await db.session.delete({ where: { id: staleAdminSessionId } })
+    ok('admin analytics rejects a stale password-authenticated session', staleAdminAnalytics.status === 403)
+
     const adminPage = await fetch(`${BASE}/admin`, { headers: { cookie: admin.cookie } })
     const adminPageHtml = await adminPage.text()
     ok(
