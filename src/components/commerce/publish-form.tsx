@@ -92,7 +92,7 @@ function scrollToPublishSection(event: React.MouseEvent<HTMLAnchorElement>, sect
 // Publish (and edit) a listing. Required fields are validated with the SAME
 // shared schema the API uses; failed submissions preserve everything typed.
 export function PublishForm() {
-  const { navigate, setAuthOpen } = useAppStore()
+  const { navigate, setAuthOpen, view } = useAppStore()
   const { user, isLoading: sessionLoading } = useSession()
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -122,6 +122,17 @@ export function PublishForm() {
     }, 0)
     return () => window.clearTimeout(timer)
   }, [user])
+
+  // The no-results “Ask for it” action opens this existing REQUEST flow with
+  // only the buyer's search phrase prefilled. Normal validation and publishing
+  // still run through the existing listing API.
+  const requestPrefill = view.name === 'publish' && view.id?.startsWith('request:')
+    ? view.id.slice('request:'.length).trim().slice(0, 120)
+    : ''
+  useEffect(() => {
+    if (!requestPrefill) return
+    setForm((current) => ({ ...current, type: 'REQUEST', title: requestPrefill, compareAtPrice: '' }))
+  }, [requestPrefill])
 
   if (sessionLoading) {
     return <ListingListSkeleton count={3} />
@@ -260,7 +271,7 @@ export function PublishForm() {
       </div>
 
       <Field
-        label={form.category === 'other' ? 'What are you selling?' : 'What exactly?'}
+        label={form.type === 'REQUEST' ? 'What are you looking for?' : form.category === 'other' ? 'What are you selling?' : 'What exactly?'}
         htmlFor="p-title"
         error={errors.title}
         hint={`${form.title.length}/120`}
