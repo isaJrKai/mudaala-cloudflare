@@ -78,26 +78,24 @@ All 70 public tables currently have RLS enabled, none has FORCE RLS. The `mudaal
 - Compute exact line extensions, round each line to whole UGX, then sum the rounded line amounts.
 - Unknown prices stay unknown; currencies must never be mixed.
 
-### Unit granularity — explicit proposed matrix, not yet approved
+### Unit granularity — implemented defaults and unresolved increments
 
-The current catalogue in `src/lib/constants.ts` contains 48 units. Proposed defaults:
+The current catalogue in `src/lib/constants.ts` contains 48 units. The code now applies only the confirmed, conservative increments:
 
-| Unit class | Units | Minimum | Increment |
-|---|---|---:|---:|
-| Countable / packaged | piece, pair, set, pack, box, carton, dozen, bag, sack, crate, tray, bale, bunch, bundle, jerrycan, bottle, tin, can, jar, tube, sachet, cup, glass, slice, plate, egg, head, sheet, bar, plank, roll, ream, pallet, batch, trip, load | 1 | 1 |
-| Weight | kg | 0.001 kg | 0.001 kg |
-| Weight | gram | 1 g | 1 g |
-| Weight | tonne | 0.001 t | 0.001 t |
-| Volume | litre | 0.001 L | 0.001 L |
-| Volume | ml | 1 ml | 1 ml |
-| Volume | gallon | 0.01 gal | 0.01 gal |
-| Length | metre, yard, foot, inch | 0.01 of the named unit | 0.01 |
-| Area | square-metre | 0.01 m² | 0.01 m² |
-| Volume geometry | cubic-metre | 0.001 m³ | 0.001 m³ |
+| Unit class | Units | Implemented increment |
+|---|---|---:|
+| Weight | kg, tonne | 0.001 of the named unit |
+| Volume | litre | 0.001 L |
+| Length | metre | 0.001 m |
+| Base measured units | gram, ml | 1 g / 1 ml |
+| Countable / packaged | piece, pair, set, pack, box, carton, dozen, bag, sack, crate, tray, bale, bunch, bundle, jerrycan, bottle, tin, can, jar, tube, sachet, cup, glass, slice, plate, egg, head, sheet, bar, plank, roll, ream, pallet, batch, trip, load | 1 |
+| Increments not yet confirmed | gallon, yard, foot, inch, square-metre, cubic-metre, custom/unknown units | 1 |
 
-This makes a countable item indivisible by default: a listing for 1 piece cannot be sold as 0.5 pieces. Measured units accept only their stated scale. All unknown/custom units default to a whole quantity (minimum 1, increment 1) until explicitly classified. A pack multiple such as 6 remains a separate commercial pack rule, not a precision setting.
+This means 0.5 kg is allowed, but 0.5 pieces, 0.5 gallons and 0.5 square metres are rejected until their practical minimum increments are explicitly confirmed. The three-decimal storage scale is not blanket permission to fractionalise every unit. Pack multiples (for example 6 pieces) remain separate commercial rules from base quantity precision.
 
-These per-unit increments are a product-policy proposal, not silently inferred permission to fractionalise existing inventory. Before implementation, validate them against current seller data, UI labels and actual stock semantics. The three-decimal maximum alone is not sufficient.
+The policy is enforced at listing creation/edit, variant stock, basket restoration/steppers, enquiry basket submission, business stock, sale recording, affiliate conversions and wholesale programme quantities. UI steps follow the same unit policy; the API remains authoritative.
+
+The unresolved increments are deliberately not inferred from the DB's Decimal(14,3) columns. Any future change should include seller-facing unit labels, UI steps, API validation and tests together.
 
 Context-specific maximums remain separate (for example current business quantities up to 10,000,000 and buyer basket/enquiry quantities up to 99). A single global max must not replace route-specific safety limits.
 
