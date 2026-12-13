@@ -1,10 +1,11 @@
 name: Deploy Mudaala to Cloudflare Workers
 
-# Production releases require a separate manual dispatch from the protected main branch.
-
+# Production remains opt-in. A main-branch release must carry the explicit
+# [deploy-production] marker; ordinary merges never publish the live Worker.
 on:
-  # Production releases are intentionally explicit. Merging code to main must
-  # never deploy to the live Worker without a separate release action.
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-production]'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
