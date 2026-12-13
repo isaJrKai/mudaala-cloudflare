@@ -176,6 +176,7 @@ export function BusinessDashboard() {
 
   return (
     <div className="space-y-7 sm:space-y-8">
+      {/* Keep the two primary merchant actions directly on the business overview. */}
       <header className="flex flex-col gap-4 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">My business</h1>
