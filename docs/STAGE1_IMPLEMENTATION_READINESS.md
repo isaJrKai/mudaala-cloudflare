@@ -80,7 +80,7 @@ All 70 public tables currently have RLS enabled, none has FORCE RLS. The `mudaal
 
 ### Unit granularity — explicit proposed matrix, not yet approved
 
-The current catalogue in `src/lib/constants.ts` contains 47 units. Proposed defaults:
+The current catalogue in `src/lib/constants.ts` contains 48 units. Proposed defaults:
 
 | Unit class | Units | Minimum | Increment |
 |---|---|---:|---:|
