@@ -120,10 +120,14 @@ Current source revalidation:
 - The API schema accepts up to 8 sections.
 
 Candidate correction:
-- Preserve the full section array in the editor.
-- Title/colour/logo/photo/product-only edits must omit `sections` when no section edit occurred.
-- Intentional section edits must send the complete intended array.
-- Add stale-edit protection using the version/updatedAt observed when editing; stale writes should return 409 and never silently overwrite a newer seller save.
+- Change the editor model from one heading/body pair to an ordered array of up to 8 section editor records; include `photoUrl` in the client type and state.
+- Initialize every existing section, including its original photo URL. Do not infer that an omitted photo means removal.
+- Each editor record gets a stable client-only key for React rendering; do not add a database field or change the public section JSON shape for this fix.
+- Provide minimal controls to edit each section's heading/body/photo, add a section up to 8, explicitly remove a chosen section, and move sections up/down. An intentional photo removal sets `photoUrl: null`; an untouched section retains the exact original URL.
+- Track whether sections actually changed. Title/colour/logo/cover/gallery/product-only edits omit `sections` from PATCH entirely. Section changes submit the complete ordered array, retaining untouched photo URLs.
+- Include the original showroom `updatedAt` as `expectedUpdatedAt` in PATCH. The server performs a compare-and-swap update on id + owner + expected timestamp; zero updated rows returns HTTP 409 with a reload/review message. Do not use read-then-unconditional-write as stale protection.
+- Return the newly saved `updatedAt` and keep it as the next expected version. The current page navigates after save, but keep the response contract suitable for a retry/resume flow.
+- For older existing showrooms with 0 sections, do not synthesize an empty section until the seller adds one. Draft/published status remains independent.
 
 Required staging cases:
 - 0, 1, 3 and 8 sections; multiple section photo URLs; title-only edit; brand colour-only edit; cover/logo-only edit; product-link-only edit; explicit section removal; reorder; DRAFT and PUBLISHED; concurrent stale save.
@@ -214,13 +218,31 @@ Candidate contract:
 - Notification/push delivery occurs only for the newly created message, not an idempotent replay.
 - Lookup for a retry must work even if the first attempt created a new thread and the client never received the enquiry ID.
 
-Candidate storage approach:
-- Consider a sender-global unique key (`senderUserId, clientMessageId`) so retries cannot fork across threads.
-- Store a canonical request fingerprint with the message so key reuse with different content is detectable.
-- Review migration ordering and unique-key semantics before writing SQL. Do not assume a key scoped by enquiry solves the initial new-thread retry race.
+Selected technical direction:
+- Use one sender-global unique idempotency key (`senderUserId, clientMessageId`) across initial WEB enquiries and follow-up messages. A UUID represents one logical submission, not one thread-local message.
+- Add nullable `requestFingerprint` to `EnquiryMessage`. Compute SHA-256 over canonical client-supplied fields (listing ID, normalized items/quantities, variant ID, source tag code, message text, and endpoint/submission kind). Do not fingerprint mutable server-derived listing prices/titles or a referral cookie that may change between attempts.
+- Replace the current composite unique index with a global unique index on sender + client message ID (NULL keys remain valid for Telegram/legacy rows). Keep one source of truth for the retry lookup; update both initial and follow-up routes together.
+- Existing keyed follow-up rows without a fingerprint are legacy records. A collision with one must fail closed (409 unless the old route can prove exact same-thread/body replay); never claim an initial request was the prior message merely because the text matches.
+- The initial endpoint authenticates and parses the request, then looks up the sender-global key **before** rate-limit, listing-availability or thread creation work. This lets a retry replay a committed enquiry even if the listing is subsequently fulfilled/expired or the first response was lost.
+- Same key + same fingerprint returns the original enquiry, message and first-saved basket/variant snapshot with HTTP 200 and `replayed: true`. Same key + different fingerprint returns HTTP 409.
+- A new key creates a distinct message, even with identical text. New thread creation, message insertion, thread context, inbox state and in-app notification are one serializable database transaction.
+- The unique-key insert arbitrates concurrent retries. A losing transaction rolls back any thread it attempted to create, reads the winning message by sender-global key, compares fingerprint and returns replay/conflict. Only the winning transaction initiates push delivery; a replay does not create another notification or send another push.
+- If the browser loses the response after commit, it retains and retries the same UUID. It must not generate a new UUID on network retry. The UI generates a fresh key only for an intentional new send.
+
+Migration compatibility:
+- Read-only inspection found one existing non-null `clientMessageId` row in `EnquiryMessage` and no duplicate sender/key pair in the inspected database. Still perform a duplicate-key preflight query in the target disposable database and immediately before any separately approved production migration.
+- The migration must preserve all existing message IDs, enquiry IDs, body, sender, timestamps, delivery state and notification history. Do not backfill unknown fingerprints or rewrite legacy conversation context. Existing null-key messages remain unchanged.
 
 Required tests:
-- Response lost after commit, same-key retry, concurrent same-key retry, key reused with changed listing/message/variant/basket, intentional new key with identical text, rate-limit exhausted then retry, notification deduplication and thread already exists versus first-time thread.
+- First-time thread: accept a request, discard the HTTP response after commit, retry with same UUID; assert same enquiry/message ID, one message, one notification and replay status.
+- Existing thread: the same retry behavior without a second message/notification.
+- Concurrent requests with the same UUID and same fingerprint: exactly one commit, one message and one notification; all successful callers receive the winning result.
+- Same UUID with changed listing, message, variant, basket item, quantity or source tag: 409; original record remains unchanged.
+- New UUID with identical text: creates a distinct intentional message.
+- Retry after listing is fulfilled/expired and after the rate budget is exhausted: committed request still returns prior result and does not create extra state.
+- Initial enquiry retry after first transaction created a thread but client did not receive its ID.
+- Follow-up message retry using the sender-global key; cross-thread reuse of the same key is rejected.
+- Notification deduplication and push-delivery attempt accounting; replay does not initiate a second push.
 
 Acceptance: one logical initial request creates one durable message/notification; intentional distinct submissions remain distinct.
 
