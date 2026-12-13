@@ -2,7 +2,7 @@
 
 Prepared: 13 December 2026
 
-Status: preparation only. This document does not authorize product implementation, database migrations, production changes, or deployment.
+Status: implementation is present in draft PR #556. It does not authorize merge, production database migrations, production changes, or deployment.
 
 ## Baseline and provenance
 
@@ -23,7 +23,7 @@ The previous production release path was not safe for a programme that prohibits
 
 PR #556 changes the release trigger to manual-only, removes production account/upload/delete and stateful probes, and leaves only bounded GET release checks. Full customer-facing search, account, photo and mobile checks are moved to manual staging-only workflows. Each requires a GitHub `staging` environment and `STAGING_APP_URL`; production hostnames are rejected before testing. The staging API/photo suite additionally requires `STAGING_ADMIN_SHOP_ID`.
 
-These changes do not change application behavior. They are not merged and have not been deployed.
+These release-safety changes are in the draft PR and have not been merged or deployed.
 
 ## Staging topology and separation requirements
 
@@ -58,7 +58,7 @@ Only when there is a funded need for deployed Worker verification, provision ind
 
 ### Cost decision
 
-Persistent Supabase staging is not approved and will not be created. The quoted development-branch compute estimate was $0.01344/hour (approximately $9.81 for 30 days of continuous runtime). No branch was created and no charge was incurred. The first test and implementation-readiness work will use the disposable GitHub Actions PostgreSQL service instead.
+Persistent Supabase staging was declined and will not be created as part of this work. The quoted development-branch compute estimate was $0.01344/hour (approximately $9.81 for 30 days of continuous runtime). No branch was created and no charge was incurred. Implementation and first-line regression verification use the disposable GitHub Actions PostgreSQL service instead.
 
 ## Database compatibility observations
 
@@ -95,15 +95,15 @@ This means 0.5 kg is allowed, but 0.5 pieces, 0.5 gallons and 0.5 square metres 
 
 The policy is enforced at listing creation/edit, variant stock, basket restoration/steppers, enquiry basket submission, business stock, sale recording, affiliate conversions and wholesale programme quantities. UI steps follow the same unit policy; the API remains authoritative.
 
-The unresolved increments are deliberately not inferred from the DB's Decimal(14,3) columns. Any future change should include seller-facing unit labels, UI steps, API validation and tests together.
+The unresolved increments are deliberately not inferred from the DB's Decimal(14,3) columns. Any future change should include seller-facing unit labels, UI steps, API validation and tests together. The currently implemented table is intentionally conservative, not a claim that every real-world trade unit has been fully classified.
 
 Context-specific maximums remain separate (for example current business quantities up to 10,000,000 and buyer basket/enquiry quantities up to 99). A single global max must not replace route-specific safety limits.
 
-### Rounding tie rule — proposed
+### Rounding tie rule — approved and implemented
 
-For non-negative monetary values, use exact decimal arithmetic and **round half up** when a final whole-UGX line amount is required. Do not use binary floating-point to determine whether a value has permitted decimal places. Example: 12.345 UGX rounds to 12 UGX under half-up only if the agreed source value is truly in three decimals; in public sale pricing the unit price remains whole UGX, and fractional products arise through quantity, not a fractional unit price.
+For non-negative monetary values, use exact decimal arithmetic and **round half up** when a final whole-UGX line amount is required. This is the chosen tie rule for line extensions. Do not use binary floating-point to determine whether a value has permitted decimal places. Example: 12.345 UGX rounds to 12 UGX under half-up only if the agreed source value is truly in three decimals; in public sale pricing the unit price remains whole UGX, and fractional products arise through quantity, not a fractional unit price.
 
-Internal operational costs remain a separate two-decimal domain. Do not round a public price, a quantity, a cost and a report total with one shared helper. The treatment of estimated cost-line extensions and gross-profit presentation must be specified alongside the business-records UI before changing those summaries.
+Internal operational costs remain a separate two-decimal domain. Public prices, quantities, costs and report totals use separate helpers. Gross profit is calculated from whole-UGX line revenue less exact two-decimal unit cost multiplied by exact quantity, then rounded half up to two decimal places.
 
 ### Field-to-domain mapping for implementation
 
@@ -132,13 +132,13 @@ Apply the unit policy where the product's unit is known:
 - Business opening stock, reorder level and stock movements: validate against the BusinessProduct unit. Zero is valid for stock balance/reorder threshold; movement quantity must be positive.
 - Sale recording and returns: validate against the stored BusinessProduct/SaleItem unit; return quantity must also be no greater than the remaining sold quantity.
 - MVP conversion quantity: resolve the referred listing's unit and apply the same increment.
-- Wholesale minimum quantity and pack increment: both conform to the product unit; actual order quantity must be at least the minimum and an exact multiple of the programme's pack increment. The pack increment is a commercial multiple (for example 6 pieces), not the base precision step.
+- Wholesale minimum quantity and pack increment: both conform to the product unit when a programme is saved. The exact minimum/multiple enforcement must also be applied at any future order-quantity boundary; a pack increment is a commercial multiple (for example 6 pieces), not the base precision step.
 
 The unit policy should live in one dependency-free module imported by validators and calculations. UI controls may guide users, but API and database transaction boundaries remain authoritative.
 
 ## First implementation slice: implementation status
 
-No product fixes are implemented in this preparation PR. The proposed first slice remains F01, F02, F03 and F05 only.
+The F01, F02, F03 and F05 code changes are implemented in draft PR #556. The remaining gates are latest-head acceptance verification, independent review, and any separately approved deployed-environment qualification. These changes are not merged or deployed.
 
 ### F01 — preserve showroom sections and photos
 
@@ -148,7 +148,7 @@ Implementation is present on this branch:
 - PATCH requires `expectedUpdatedAt` and uses owner-scoped compare-and-swap. A stale editor receives HTTP 409 and keeps its local draft for review.
 - The disposable acceptance harness checks a title-only edit across three sections/photos, a stale-save conflict, and a section-body edit with order/photo preservation.
 
-**Verification status:** implementation and executable acceptance assertions are present; latest-head CI evidence is pending.
+**Verification status:** implementation and executable acceptance assertions are present. The target acceptance job and independent review remain outstanding.
 
 ### F02 — unify public discount presentation
 
@@ -157,7 +157,7 @@ Implementation is present on this branch:
 - Discount percentages floor to whole percentages; a calculated 0% discount is not shown.
 - The disposable acceptance harness renders a synthetic listing priced at UGX 14,900 against UGX 20,000 and asserts the public HTML contains 25%, never 26%.
 
-**Verification status:** implementation and public-page acceptance assertion are present; latest-head CI evidence is pending.
+**Verification status:** implementation and public-page acceptance assertion are present. Latest-head acceptance and independent review remain outstanding.
 
 ### F03 — exact decimal parsing and arithmetic
 
@@ -171,7 +171,7 @@ Implementation is present on this branch:
 
 **Policy caveat:** the code deliberately leaves unconfirmed unit increments conservative. The exact unit matrix still requires final review; no broader fractional-unit permission should be inferred.
 
-**Verification status:** source integration and executable assertions are present; latest-head CI evidence and independent review are pending.
+**Verification status:** source integration and executable assertions are present; latest-head full acceptance evidence and independent review are pending.
 
 ### F05 — retry-safe initial enquiries
 
@@ -192,7 +192,7 @@ Do not expand variant basket support or add per-message immutable variant snapsh
 
 ## Verification gates
 
-- F01/F02/F03/F05 tests run first against disposable PostgreSQL and isolated staging fixtures.
+- F01/F02/F03/F05 first run against disposable PostgreSQL and the local CI application. Persistent/deployed staging is a separate, deferred qualification step.
 - Independent review for all four critical fixes.
 - F14 cross-tenant checks use two staging merchants, a shopper and admin; no production identities.
 - F15 manual/automated accessibility tests.
@@ -213,9 +213,10 @@ Do not expand variant basket support or add per-message immutable variant snapsh
 - [ ] Latest-head CI run confirms all four acceptance suites and emits evidence values
 - [ ] F01/F02/F03/F05 reproductions and target assertions captured as independent test evidence
 - [x] Paid persistent staging not provisioned; no-cost GitHub Actions disposable PostgreSQL is the selected implementation verification path
-- [ ] F12 measured-unit increments and rounding tie rule finalized
-- [ ] Staging reproductions for F01/F02/F03/F05
+- [x] Non-negative line-extension tie rule fixed as exact round-half-up
+- [ ] Remaining measured-unit increments reviewed and finalized
+- [ ] Deployed staging reproductions for F01/F02/F03/F05 (deferred; no isolated staging environment is provisioned)
 - [ ] F11/F13/F14/F15 verification evidence
 - [ ] PR #556 fully green and independently reviewed
 
-No item marked complete here authorizes production changes. The implementation slice begins only when staging is isolated, the contracts are fixed, and the required regressions are executable.
+No item marked complete here authorizes merge, production migration or deployment. The implementation slice is present in draft PR #556; the next gate is a passing latest-head acceptance run plus independent review. Deployed staging and production release remain separate decisions.
