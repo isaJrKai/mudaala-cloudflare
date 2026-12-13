@@ -515,7 +515,7 @@ function RailShop({
                       const next = stepQuantityForUnit(line.qty, line.unit, -1)
                       if (next !== null) setLineQty(shopId, listingId, next)
                     }}
-                    aria-label={copy.basket.oneLessAria(line.title)}
+                    aria-label={`Decrease ${line.title} by ${quantityStepForUnit(line.unit)} ${line.unit || 'unit'}`}
                   >
                     <span className="text-sm leading-none">&minus;</span>
                   </Button>
@@ -536,7 +536,7 @@ function RailShop({
                       const next = stepQuantityForUnit(line.qty, line.unit, 1)
                       if (next !== null) setLineQty(shopId, listingId, next)
                     }}
-                    aria-label={copy.basket.oneMoreAria(line.title)}
+                    aria-label={`Increase ${line.title} by ${quantityStepForUnit(line.unit)} ${line.unit || 'unit'}`}
                   >
                     <span className="text-sm leading-none">+</span>
                   </Button>
