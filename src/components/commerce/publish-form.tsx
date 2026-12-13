@@ -92,12 +92,17 @@ function scrollToPublishSection(event: React.MouseEvent<HTMLAnchorElement>, sect
 // Publish (and edit) a listing. Required fields are validated with the SAME
 // shared schema the API uses; failed submissions preserve everything typed.
 export function PublishForm() {
-  const { navigate, setAuthOpen } = useAppStore()
+  const { navigate, setAuthOpen, view } = useAppStore()
+  const requestPrefill = view.name === 'publish' && view.id?.startsWith('request:')
+    ? view.id.slice('request:'.length).trim().slice(0, 120)
+    : ''
   const { user, isLoading: sessionLoading } = useSession()
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
-  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [form, setForm] = useState<FormState>(() => requestPrefill
+    ? { ...EMPTY_FORM, type: 'REQUEST', title: requestPrefill }
+    : EMPTY_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
   const [busy, setBusy] = useState(false)
@@ -260,7 +265,7 @@ export function PublishForm() {
       </div>
 
       <Field
-        label={form.category === 'other' ? 'What are you selling?' : 'What exactly?'}
+        label={form.type === 'REQUEST' ? 'What are you looking for?' : form.category === 'other' ? 'What are you selling?' : 'What exactly?'}
         htmlFor="p-title"
         error={errors.title}
         hint={`${form.title.length}/120`}

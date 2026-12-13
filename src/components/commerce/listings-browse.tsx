@@ -574,12 +574,19 @@ export function ListingsBrowse() {
           {showDiscoverySections ? <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} /> : null}
           <div data-testid="browse-empty-state">
             <EmptyState
-              title={activeFilterCount > 0 || filters.q ? copy.browse.emptyFilteredTitle : copy.browse.emptyTitle}
+              title={searchIntent.text && filters.type !== 'REQUEST' ? 'Nobody’s selling this yet.' : activeFilterCount > 0 || filters.q ? copy.browse.emptyFilteredTitle : copy.browse.emptyTitle}
               description={
-                activeFilterCount > 0 || filters.q ? copy.browse.emptyFilteredSub : copy.browse.emptySub
+                searchIntent.text && filters.type !== 'REQUEST'
+                  ? 'Tell Mudaala sellers what you need. Post a request so they can find you.'
+                  : activeFilterCount > 0 || filters.q ? copy.browse.emptyFilteredSub : copy.browse.emptySub
               }
               action={
-                activeFilterCount > 0 || filters.q ? (
+                searchIntent.text && filters.type !== 'REQUEST' ? (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button onClick={() => navigate({ name: 'publish', id: `request:${searchIntent.text.slice(0, 120)}` })}>Ask for it</Button>
+                    {activeFilterCount > 0 ? <Button variant="outline" onClick={resetFilters}>{copy.browse.clearSearchFilters}</Button> : null}
+                  </div>
+                ) : activeFilterCount > 0 || filters.q ? (
                   <Button variant="outline" onClick={resetFilters}>
                     {copy.browse.clearSearchFilters}
                   </Button>

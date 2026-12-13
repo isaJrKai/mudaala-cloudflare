@@ -3,6 +3,7 @@
 import { Bookmark, Compass, Bell, LayoutDashboard, MessageSquare, Package, Plus, Store } from 'lucide-react'
 import { useAppStore, type ViewName } from '@/lib/store'
 import { isMerchantWorkspaceView } from '@/components/commerce/app-sidebar'
+import { useSession } from '@/hooks/use-session'
 import { cn } from '@/lib/utils'
 
 interface NavItem {
@@ -14,6 +15,7 @@ interface NavItem {
 
 export function BottomNav() {
   const { view, navigate } = useAppStore()
+  const { user } = useSession()
   const workspace = isMerchantWorkspaceView(view.name, view.id)
 
   const publicItems: NavItem[] = [
@@ -21,7 +23,7 @@ export function BottomNav() {
     { name: 'saved', label: 'Saved', icon: <Bookmark aria-hidden /> },
     { name: 'publish', label: 'Post', icon: <Plus aria-hidden /> },
     { name: 'business', label: 'My Business', icon: <Store aria-hidden /> },
-    { name: 'notifications', label: 'Alerts', icon: <Bell aria-hidden /> },
+    { name: user ? 'messages' : 'notifications', label: user ? 'Chats' : 'Alerts', icon: user ? <MessageSquare aria-hidden /> : <Bell aria-hidden /> },
   ]
 
   const workspaceItems: NavItem[] = [

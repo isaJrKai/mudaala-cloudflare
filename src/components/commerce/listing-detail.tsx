@@ -256,7 +256,7 @@ export function ListingDetail({ id }: { id: string }) {
 
           <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <p className="text-2xl font-bold text-primary tabular-nums">
-              {formatPrice(displayedPrice, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
+              {displayedPrice === null && listing.category === 'services' ? 'Request a quote' : formatPrice(displayedPrice, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
             </p>
             {/* The reference price is seller-entered; validation checks the
                 arithmetic but does not independently verify historical pricing. */}
@@ -341,7 +341,7 @@ export function ListingDetail({ id }: { id: string }) {
                 initialMessage={selectedVariant
                   ? `Hello, I'm interested in ${listing.title} · ${selectedVariant.label}. Is this option available?`
                   : `Hello, I'm interested in ${listing.title}. Is it available?`}
-                label="Ask the shop"
+                label={listing.category === 'services' ? 'Ask for a quote' : 'Ask the shop'}
                 variant="default"
                 className="press h-11 w-full gap-1.5 text-[15px]"
               />

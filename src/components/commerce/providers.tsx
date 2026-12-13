@@ -87,7 +87,7 @@ function CurrentViewContent() {
       return <Suspense fallback={<ViewLoading label="Loading basket..." />}><BasketView /></Suspense>
     case 'publish':
     case 'add':
-      return <Suspense fallback={<ViewLoading label="Opening post form..." />}><PublishForm /></Suspense>
+      return <Suspense fallback={<ViewLoading label="Opening post form..." />}><PublishForm key={`${view.name}:${view.id ?? ''}`} /></Suspense>
     case 'edit':
       return view.id ? <Suspense fallback={<ViewLoading label="Loading editor..." />}><EditListingForm id={view.id} /></Suspense> : <Suspense fallback={<ViewLoading />}><MyListings /></Suspense>
     case 'my-listings':

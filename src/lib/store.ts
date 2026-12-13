@@ -90,7 +90,7 @@ export function viewToHash(view: View): string {
     case 'basket':
       return '#/basket'
     case 'publish':
-      return '#/publish'
+      return view.id ? `#/publish/${encodeURIComponent(view.id)}` : '#/publish'
     case 'add':
       return '#/add'
     case 'edit':
@@ -130,9 +130,9 @@ export function hashToView(hash: string): View {
   const valid: ViewName[] = ['home', 'browse', 'recently-added', 'listing', 'shop', 'member', 'basket', 'publish', 'add', 'edit', 'my-listings', 'saved', 'notifications', 'account', 'settings', 'enquiries', 'messages', 'following', 'business', 'records', 'mvps', 'partnerships', 'retailer-programme']
   if (valid.includes(name as ViewName)) {
     if ((name === 'listing' || name === 'edit' || name === 'shop' || name === 'member' || name === 'retailer-programme') && !id) return { name: 'browse' }
-    if (name === 'recently-added' && id) {
+    if ((name === 'recently-added' || name === 'publish') && id) {
       try {
-        return { name: 'recently-added', id: decodeURIComponent(id) }
+        return { name: name as ViewName, id: decodeURIComponent(id) }
       } catch {
         return { name: 'browse' }
       }

@@ -33,6 +33,20 @@ describe('customer-friendly search', () => {
     expect(posho[0]?.categories).toContain('food-groceries')
   })
 
+  it('understands common Luganda product terms and a common charcoal typo', () => {
+    const examples = [
+      { query: 'amatooke', synonym: 'matooke', category: 'farm-produce' },
+      { query: 'engatto', synonym: 'shoe', category: 'textiles-clothing' },
+      { query: 'essimu', synonym: 'phone', category: 'electronics' },
+      { query: 'charcol', synonym: 'charcoal', category: 'other' },
+    ]
+    for (const example of examples) {
+      const groups = getSearchTermGroups(example.query)
+      expect(groups.some((group) => group.terms.includes(example.synonym))).toBe(true)
+      expect(groups.some((group) => group.categories.includes(example.category))).toBe(true)
+    }
+  })
+
   it('extracts UGX-style shorthand price intent without searching the number as a word', () => {
     expect(parseSearchIntent('perfume under 50k')).toEqual({ text: 'perfume', maxPrice: 50000 })
     expect(parseSearchIntent('rice between UGX 2,000 and 5,000')).toEqual({
