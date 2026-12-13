@@ -12,6 +12,7 @@
  */
 import assert from 'node:assert/strict'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { hashSessionToken } from '../src/lib/session-token'
@@ -98,7 +99,8 @@ async function reproduceF01(): Promise<void> {
     select: { id: true },
   })
 
-  const { chromium } = require('/tmp/mudaala-browser-test/node_modules/playwright')
+  const testRequire = createRequire(import.meta.url)
+  const { chromium } = testRequire('/tmp/mudaala-browser-test/node_modules/playwright')
   browser = await chromium.launch({ headless: true })
   context = await browser.newContext({ viewport: { width: 1365, height: 900 } })
   await context.addCookies([{ name: 'mudaala_session', value: sessions.find((item) => item.userId === owner.id)!.rawToken, url: BASE }])
