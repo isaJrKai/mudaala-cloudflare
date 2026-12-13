@@ -136,112 +136,42 @@ Apply the unit policy where the product's unit is known:
 
 The unit policy should live in one dependency-free module imported by validators and calculations. UI controls may guide users, but API and database transaction boundaries remain authoritative.
 
-## First implementation slice: approved scope candidates
+## First implementation slice: implementation status
 
 No product fixes are implemented in this preparation PR. The proposed first slice remains F01, F02, F03 and F05 only.
 
 ### F01 — preserve showroom sections and photos
 
-Current source revalidation:
-- Edit page initializes only the first section.
-- Save payload always sends an empty or one-section array.
-- Backend PATCH replaces section content when `sections` is present; omitted sections are preserved.
-- The API schema accepts up to 8 sections.
+Implementation is present on this branch:
+- The editor models the complete ordered section array, retains every existing section photo URL, and supports explicit add/remove/reorder/edit actions.
+- Title, theme, gallery and product-only changes omit `sections`; only an intentional section edit sends the full ordered collection.
+- PATCH requires `expectedUpdatedAt` and uses owner-scoped compare-and-swap. A stale editor receives HTTP 409 and keeps its local draft for review.
+- The disposable acceptance harness checks a title-only edit across three sections/photos, a stale-save conflict, and a section-body edit with order/photo preservation.
 
-Candidate correction:
-- Change the editor model from one heading/body pair to an ordered array of up to 8 section editor records; include `photoUrl` in the client type and state.
-- Initialize every existing section, including its original photo URL. Do not infer that an omitted photo means removal.
-- Each editor record gets a stable client-only key for React rendering; do not add a database field or change the public section JSON shape for this fix.
-- Provide minimal controls to edit each section's heading/body/photo, add a section up to 8, explicitly remove a chosen section, and move sections up/down. An intentional photo removal sets `photoUrl: null`; an untouched section retains the exact original URL.
-- Track whether sections actually changed. Title/colour/logo/cover/gallery/product-only edits omit `sections` from PATCH entirely. Section changes submit the complete ordered array, retaining untouched photo URLs.
-- Include the original showroom `updatedAt` as `expectedUpdatedAt` in PATCH. The server performs a compare-and-swap update on id + owner + expected timestamp; zero updated rows returns HTTP 409 with a reload/review message. Do not use read-then-unconditional-write as stale protection.
-- Return the newly saved `updatedAt` and keep it as the next expected version. The current page navigates after save, but keep the response contract suitable for a retry/resume flow.
-- A 409 must keep the seller's local draft intact and offer a reload/review action; never automatically overwrite the newer server version.
-- For older existing showrooms with 0 sections, do not synthesize an empty section until the seller adds one. Draft/published status remains independent.
-- Existing sections with photos must be visible as existing assets in the editor; the form should not convert an unedited section photo to null. The editor can upload through the existing moderated upload endpoint and bind the returned URL to that section.
-
-Required staging cases:
-- 0, 1, 3 and 8 sections; multiple section photo URLs; title-only edit; brand colour-only edit; cover/logo-only edit; product-link-only edit; explicit section removal; reorder; DRAFT and PUBLISHED; concurrent stale save.
-- Compare full persisted section count, order, heading, body and photo URL before and after each edit.
-
-Acceptance:
-- Untouched sections and their photo references survive exactly.
-- Deletion only occurs from an explicit user action.
-- A stale save returns a conflict and retains the newer seller version.
+**Verification status:** implementation and executable acceptance assertions are present; latest-head CI evidence is pending.
 
 ### F02 — unify public discount presentation
 
-Current source revalidation:
-- Shared `src/lib/listing-pricing.ts#getListingPriceSummary` floors discounts and suppresses misleading 0% badges; the client commerce detail imports it.
-- Server-rendered public share page `src/app/l/[id]/page.tsx` still calculates the percentage with `Math.round`.
-- The baseline arithmetic is 14,900 / 20,000: helper returns 25%; public share page returns 26%.
+Implementation is present on this branch:
+- The server-rendered public listing page uses `getListingPriceSummary`, the same shared policy used by the commerce listing/detail UI.
+- Discount percentages floor to whole percentages; a calculated 0% discount is not shown.
+- The disposable acceptance harness renders a synthetic listing priced at UGX 14,900 against UGX 20,000 and asserts the public HTML contains 25%, never 26%.
 
-Candidate correction: make every public surface use the shared pricing helper.
-
-Regression cases:
-- 14,900 / 20,000 => 25%; 100 / 130 => 23%; 999 / 1,000 => no percentage badge; 1 / 1,000,000 => 99%; 0 / 1,000 => 100%; equal, reversed, null or invalid reference prices => no discount.
-- Assert the same output on listing cards, product detail and any shared product presentation.
-
-Acceptance: one arithmetic policy across all buyer-visible surfaces; no misleading 0% badge.
+**Verification status:** implementation and public-page acceptance assertion are present; latest-head CI evidence is pending.
 
 ### F03 — exact decimal parsing and arithmetic
 
-Current source revalidation:
-- Exact-scale checks using `Math.round(value * 100) === value * 100` exist in `src/lib/business-records.ts`, `src/lib/mvp-affiliates.ts` and `src/lib/wholesale-partnerships.ts`.
-- Exact-scale checks using `Math.round(value * 1000) === value * 1000` also exist in `src/lib/basket.ts` and `src/app/api/enquiries/route.ts`, in addition to the business-records, MVP and wholesale schemas.
-- The same decimal multiplication pattern rejects some mathematically valid values (for example 0.29 at two places and 1.001 at three places). The baseline harness exercises the live schemas, not only a standalone floating-point example.
+Implementation is present on this branch:
+- `src/lib/exact-decimal.ts` parses decimal values into scaled integers without binary-float equality checks. It provides canonical formatting, half-up division and whole-UGX line extension.
+- Public UGX selling prices, sale unit prices, product subtotals and wholesale prices are whole shillings. Internal costs and partner commission values retain their separate two-decimal domain.
+- The current conservative quantity defaults permit three decimal places for kg, tonne, litre and metre; gram and ml are whole base units; counted, packaged, unknown and not-yet-approved units remain whole. A three-place numeric scale is not treated as blanket permission for fractional pieces.
+- The policy is wired through listing create/edit, variant stock, seller business-product create/update, stock movements, recorded sales/returns, basket restoration and totals, initial basket enquiries, wholesale minimums/pack increments and affiliate conversions. Seller controls display the selected unit's increment.
+- Sale line totals round once to whole UGX using exact quantity × whole unit price; revenue sums stored whole-UGX lines. Internal unit cost remains two decimals and gross profit is calculated separately.
+- The disposable acceptance harness checks 0.29 internal cost, 1.001 kg, rejection of fractional pieces, a measured-quantity sale, stock deduction, whole-UGX line rounding, revenue and gross profit. Unit-policy tests cover excess precision and unknown-unit defaults.
 
-Affected path inventory:
-- `src/lib/validation.ts`: public Listing prices and compare-at prices are already integer-validated; listing quantity currently has no exact three-place scale guard.
-- `src/app/api/listings/[id]/variants/route.ts`: variant selling price is whole-UGX validated, but variant stock quantity has only finite/nonnegative checks; it is not checked against the parent Listing unit.
-- `src/app/api/listings/[id]/route.ts`: edits merge Listing `unit` and `quantity`; when the unit changes, existing variant stock quantities must also remain compatible or the unit edit must be rejected. Preserve existing unit immutability rules in business stock records.
-- `src/lib/business-records.ts`: one two-decimal `money` schema is shared by `sellingPrice`, internal `costPrice`, and explicit sale `unitPrice`. Reorder threshold, opening stock, stock movement and sale quantity use the floating-point three-place check. Sale request fingerprints also serialize unit price to two decimals.
-- `src/app/api/my/business-products/route.ts`: persists `sellingPrice` with `toFixed(2)`; opening stock/reorder level with `toFixed(3)`. The DB Decimal(14,2) can hold whole UGX without a type change; validator and string formatting should enforce that domain.
-- `src/lib/basket.ts`: restored customer price is allowed two decimal places although public UGX price is whole; restored quantity has a generic three-place check without validating the snapshotted unit.
-- `src/app/api/enquiries/route.ts`: basket enquiry quantity is checked at three places, independent of each fetched Listing unit.
-- `src/lib/mvp-affiliates.ts`: the same two-decimal `money` schema is used for commission rates and product subtotal. Commission value/amount are a two-decimal financial domain; product subtotal is a whole-UGX merchandise value. Conversion quantity has a generic three-place check.
-- `src/lib/sale-affiliates.ts`: Prisma Decimal arithmetic is already used for quantity/subtotal/commission calculation and half-up two-decimal commission rounding. Preserve this exact-decimal behavior; align productSubtotal with whole-UGX line totals and quantity scale with the sale.
-- `src/lib/wholesale-partnerships.ts`: wholesale prices and order minimum thresholds permit two decimal places; minimum quantity and pack increment permit three places. Price and pack/multiple rules need separate treatment.
-- `src/lib/merchant-operations.ts`: sale line extension currently uses binary floating-point and rounds to two decimals; persist whole-UGX rounded line amount instead. Quantity and stock movement values serialize to three decimals. Return remaining-quantity and stock arithmetic also use JS Number/epsilon.
-- `src/lib/basket.ts#basketSubtotal`: the buyer's basket estimate sums `price * qty` with JS Number and does not round each line before the sum. Both `basket-view.tsx` and `cart-dock.tsx` render this amount; it must use the same exact line-rounding helper as the enquiry basket.
-- `src/components/commerce/business-records-panel.tsx`: sale estimate and each preview line use raw JS `quantity * price`; selling-price input offers step 0.01 and sale quantity step 0.001 regardless of unit. The UI controls and preview must match server domain rules.
-- `src/app/api/my/business-analytics/route.ts`: PostgreSQL sums stored line totals and calculates gross profit by subtracting `quantity * unitCost`, rounded to two decimals. This is appropriate only after line totals are whole UGX and unit cost remains two-decimal; preserve the existing exact PostgreSQL numeric arithmetic.
-- `src/app/api/my/sales/route.ts`: response revenue and gross profit are summed with JS floating-point and `toFixed(2)`; returnable quantity uses floating-point subtraction/rounding.
-- `src/app/api/sale-confirmations/[token]/route.ts`: confirmation totals are summed through JS Number before `toFixed(2)`; return an exact whole-UGX total.
-- `src/lib/sale-affiliates.ts` and `src/app/api/my/affiliate-conversions/route.ts`: affiliate calculations already use Prisma Decimal for commission and half-up rounding; preserve this exact calculation path while making product subtotals whole UGX.
-- Database schema: `Listing.price`, `Listing.compareAtPrice`, and `ListingVariant.price` are Float; `BusinessProduct.sellingPrice`, `SaleItem.unitPrice`, `SaleItem.lineTotal`, `WholesaleProgrammeProduct.wholesalePrice`, and affiliate subtotal/commission fields are Decimal(14,2); `BusinessProduct.costPrice` and `SaleItem.unitCost` are also Decimal(14,2); inventory and sale quantities are Decimal(14,3). Storage types do not enforce the approved domain policy by themselves.
+**Policy caveat:** the code deliberately leaves unconfirmed unit increments conservative. The exact unit matrix still requires final review; no broader fractional-unit permission should be inferred.
 
-Candidate correction:
-- Introduce one dependency-free exact decimal parser/scale utility, then use it consistently in the listed validators and arithmetic paths.
-- Parse the canonical decimal input string into scaled integers (BigInt), with explicit scale and range checks. Avoid accepting a JS float then attempting to infer the user's original decimal text.
-- Separate whole-UGX sale-price validation from two-decimal internal-cost and commission/payout validation. Do not share one generic `money` schema across these domains.
-- Use the unit's approved increment/scale at each quantity boundary; a 0.001 representational scale is not the same as permission to sell 0.001 pieces.
-- Apply the approved per-line rule in one exact arithmetic function: compute each line from exact quantity and whole-unit selling price, round the line once to whole UGX under the agreed tie rule, then sum those rounded line values. Reconcile gross-profit computation with separately stored two-decimal unit costs.
-- Distinguish selling prices (whole UGX) from internal costs (up to two decimal places); do not apply one generic `money` schema to both.
-- Do not silently round excess precision. Reject it.
-- Keep public UGX prices whole; keep operational cost precision distinct from selling price precision.
-- Keep quantity validation and calculations consistent through UI, API, database conversion, basket restore and sale snapshots.
-
-Required cases:
-- Accept 0.29 at two-decimal cost precision.
-- Accept 1.001 where a three-decimal measured unit is approved.
-- Reject 1.0001 when three places are the limit.
-- Reject NaN, infinities, negative values and out-of-range values.
-- Verify line rounding and totals with values that expose binary-float and tie-rule differences.
-
-Acceptance: the same canonical decimal is preserved through form, API, persistence and display; no silent precision changes.
-
-### Read-only production compatibility snapshot (13 December 2026)
-
-Aggregate-only SQL inspection returned no customer identifiers or row-level values. It found:
-- 14 `BusinessProduct` rows: no fractional whole-UGX selling prices.
-- 18 `SaleItem` rows: no fractional whole-UGX unit prices or line totals.
-- 41 `Listing` rows: no fractional public prices or compare-at prices.
-- 0 `ListingVariant`, 0 `WholesaleProgrammeProduct`, and 0 `AffiliateConversion` rows at inspection time.
-- Existing Listing quantities grouped as piece (29), litre (6), kg (3), bag (1), and no unit (2); all stored values were whole numbers at that snapshot.
-- Business product inventory was 13 kg products and 1 piece product; SaleItem quantities were 18 kg rows; values were whole at that snapshot.
-
-This is a compatibility observation, not a promise that no merchant will enter fractional measured quantities or internal costs. It does show no currently observed whole-UGX merchandise-price rows require rounding/backfill. Re-run aggregate compatibility checks against the exact pre-migration backup immediately before any future migration.
+**Verification status:** source integration and executable assertions are present; latest-head CI evidence and independent review are pending.
 
 ### F05 — retry-safe initial enquiries
 
@@ -278,11 +208,11 @@ Do not expand variant basket support or add per-message immutable variant snapsh
 - [x] Release-safety changes prepared in PR #556
 - [x] Staging-only verification workflows with production-host rejection
 - [x] No-cost verification route selected: GitHub Actions disposable PostgreSQL 17
-- [ ] Local API/browser repro scripts added for F01/F02/F03/F05 and run against the disposable database
-- [x] Baseline diagnostic harness added at `scripts/test-stage1-baseline.ts` and wired into `validate-pr.yml`; it runs only against the local CI server and guarded disposable PostgreSQL database
-- [ ] Latest-head CI run confirms all four baseline reproductions and emits evidence values
+- [x] Local API/browser acceptance harness added for F01/F02/F03/F05; latest-head run is still required to confirm passing evidence
+- [x] Acceptance harness added at `scripts/test-stage1-baseline.ts` and wired into `validate-pr.yml`; it runs only against the local CI server and guarded disposable PostgreSQL database
+- [ ] Latest-head CI run confirms all four acceptance suites and emits evidence values
 - [ ] F01/F02/F03/F05 reproductions and target assertions captured as independent test evidence
-- [ ] Persistent Supabase/Worker staging deferred; not a prerequisite for beginning local/CI implementation work
+- [x] Paid persistent staging not provisioned; no-cost GitHub Actions disposable PostgreSQL is the selected implementation verification path
 - [ ] F12 measured-unit increments and rounding tie rule finalized
 - [ ] Staging reproductions for F01/F02/F03/F05
 - [ ] F11/F13/F14/F15 verification evidence
