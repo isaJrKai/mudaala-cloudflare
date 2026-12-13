@@ -129,6 +129,7 @@ export async function POST(request: Request, { params }: Params) {
       senderType: string
       recipientId: string | null
       inApp: boolean
+      replayed: boolean
       notification: { id: string; userId: string; title: string; body: string; actionUrl: string; actionLabel: string; priority: string } | null
     }
     try {
@@ -153,6 +154,7 @@ export async function POST(request: Request, { params }: Params) {
               senderType: committed.senderType,
               recipientId: null,
               inApp: true,
+              replayed: true,
               notification: null,
             }
           }
@@ -211,6 +213,7 @@ export async function POST(request: Request, { params }: Params) {
           senderType: currentSenderType,
           recipientId: currentRecipientId,
           inApp: currentInApp,
+          replayed: false,
           notification,
         }
       }, { isolationLevel: 'Serializable' })
@@ -222,6 +225,8 @@ export async function POST(request: Request, { params }: Params) {
       }
       throw error
     }
+
+    if (created.replayed) return jsonOk({ message: created.message, replayed: true }, 200)
 
     if (created.recipientId && created.notification) {
       await deliverPushNotification(created.recipientId, created.notification).catch((error) =>
