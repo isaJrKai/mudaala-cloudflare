@@ -172,6 +172,20 @@ export function AppHeader() {
               ) : null}
             </span>
           ) : null}
+          {user && (merchantWorkspace || view.name === 'account') ? (
+            <Link
+              href="/seller/showrooms"
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-primary/25 bg-accent text-primary transition-colors hover:bg-primary/10"
+              aria-label="Showroom"
+              title="Showroom"
+            >
+              <svg viewBox="0 0 24 24" className="size-[18px]" aria-hidden="true" focusable="false">
+                <rect x="3.5" y="3" width="17" height="7" rx="1.4" fill="#E9B824" />
+                <rect x="3.5" y="12" width="7.5" height="9" rx="1.4" fill="#0B2E24" />
+                <rect x="12.5" y="12" width="8" height="9" rx="1.4" fill="#F6F1E4" stroke="#0B2E24" strokeWidth="1.3" />
+              </svg>
+            </Link>
+          ) : null}
           {/* The basket - buyer-side, always visible, signed in or not, and
               the way in to paying: the basket icon opens the basket, and the
               basket is where a seller gets paid. Green badge: items waiting,

@@ -477,14 +477,6 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         <div>
           <h3 id="shop-appearance-heading" className="text-sm font-semibold">Appearance</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">Use a recognisable shop image and a wider cover photo.</p>
-          <a href="/seller/showrooms" className="inline-flex min-h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-secondary">
-            <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true" focusable="false">
-              <rect x="3.5" y="3" width="17" height="7" rx="1.4" fill="#E9B824" />
-              <rect x="3.5" y="12" width="7.5" height="9" rx="1.4" fill="#0B2E24" />
-              <rect x="12.5" y="12" width="8" height="9" rx="1.4" fill="#F6F1E4" stroke="#0B2E24" strokeWidth="1.3" />
-            </svg>
-            Design showroom
-          </a>
         </div>
         <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <div className="min-w-0 rounded-lg border bg-secondary/30 p-3">

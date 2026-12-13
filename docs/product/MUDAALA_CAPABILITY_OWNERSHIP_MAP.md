@@ -24,7 +24,7 @@ Mudaala must feel like one connected product, not a collection of overlapping to
 | Mall / Explore | Help buyers discover relevant shops, products and supply | Browse, product detail and public shop experiences |
 | Products | Create and maintain customer-facing offers, product details, media, price, availability and collections | Products / My Products; publish and edit flows; Product Collections Manager |
 | Profile / Shop Profile | Maintain account and business identity, contact details, location and public shop information | Profile in the account menu; shop information remains in Profile → Shop Profile |
-| Design Showroom | Design the visual presentation of the shop | One entry under Profile → Shop Profile → Appearance; existing editor at `/seller/showrooms` |
+| Design Showroom | Design the visual presentation of the shop | One coloured mark in the shared header opens `/seller/showrooms`; no duplicate page-level CTA |
 | Messages | Exchange messages and maintain communication history with customers, shops and suppliers | One account-scoped Messages inbox; product enquiries and wholesale threads keep their business context |
 | Enquiries | Represent a customer's business request and its context; not a second inbox | Enquiry records linked to the relevant message thread and product context |
 | Sales | Record completed transactions, channels, quantities, prices, attribution and confirmation evidence | Sales records within Sales & stock; existing `/api/my/sales` workflow |
@@ -113,7 +113,7 @@ Own communication, read/unread state, reply status, message history and enquiry 
 Own sales entry, sales history, attribution, buyer confirmation status, stock items, stock movements and inventory thresholds. A sale's optional enquiry reference connects this record to the conversation journey without duplicating it.
 
 ### Shop Profile and Design Showroom
-Own business identity and public presentation. The Overview shortcut is a shortcut to the existing Design Showroom editor, not another place to configure appearance.
+Own business identity and public presentation. The coloured header mark is the single Showroom entry; profile photo and cover-photo fields remain in Shop Profile.
 
 ### Sell Wholesale
 Own wholesale supply offers and retailer/supplier relationships. Supplier and retailer are roles in a trade relationship, not separate Mudaala accounts or parallel identities.
