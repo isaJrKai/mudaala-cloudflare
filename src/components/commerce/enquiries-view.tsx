@@ -129,7 +129,7 @@ function timeLabel(value: string): string {
 export function EnquiriesView() {
   const { user, isLoading } = useSession()
   const userId = user?.id
-  const { view, setAuthOpen } = useAppStore()
+  const { view, navigate, setAuthOpen } = useAppStore()
   const [items, setItems] = useState<Enquiry[]>([])
   const [loadedForUserId, setLoadedForUserId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
