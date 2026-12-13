@@ -7,7 +7,8 @@ import { apiFetch } from '@/lib/client'
 import { SHOWROOM_TEMPLATES, type ShowroomTemplate } from '@/lib/showroom/templates'
 
 type Product = { id: string; title: string; category: string; price: number | null; currency: string; photos: string[] }
-type Existing = { id: string; slug: string; title: string; templateId: string; status: string; updatedAt: string; headline?: string | null; introduction?: string | null; story?: string | null; logoUrl?: string | null; primaryColor?: string | null; accentColor?: string | null; coverPhotoUrl?: string | null; photos?: string[]; sections?: Array<{ heading?: string; body?: string }>; listingIds?: string[] }
+type Existing = { id: string; slug: string; title: string; templateId: string; status: string; updatedAt: string; headline?: string | null; introduction?: string | null; story?: string | null; logoUrl?: string | null; primaryColor?: string | null; accentColor?: string | null; coverPhotoUrl?: string | null; photos?: string[]; sections?: Array<{ heading?: string; body?: string; photoUrl?: string | null }>; listingIds?: string[] }
+type SectionDraft = { key: string; heading: string; body: string; photoUrl: string | null }
 type Upload = { url: string }
 type ApiResponse = { showrooms: Existing[] }
 type ProductResponse = { products: Product[] }
@@ -76,8 +77,10 @@ export default function SellerShowroomsPage() {
   const [headline, setHeadline] = useState('')
   const [introduction, setIntroduction] = useState('')
   const [story, setStory] = useState('')
-  const [sectionHeading, setSectionHeading] = useState('')
-  const [sectionBody, setSectionBody] = useState('')
+  const [sections, setSections] = useState<SectionDraft[]>([])
+  const [sectionsDirty, setSectionsDirty] = useState(false)
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState<string | null>(null)
+  const [conflict, setConflict] = useState(false)
   const [coverPhotoUrl, setCoverPhotoUrl] = useState('')
   const [logoUrl, setLogoUrl] = useState('')
   const [primaryColor, setPrimaryColor] = useState('#47734d')
@@ -125,8 +128,15 @@ export default function SellerShowroomsPage() {
         setCoverPhotoUrl(existing.coverPhotoUrl || '')
         setPhotos(existing.photos || [])
         setListingIds(existing.listingIds || [])
-        setSectionHeading(existing.sections?.[0]?.heading || '')
-        setSectionBody(existing.sections?.[0]?.body || '')
+        setExpectedUpdatedAt(existing.updatedAt)
+        setSections((existing.sections || []).map((section, index) => ({
+          key: 'existing-' + index + '-' + crypto.randomUUID(),
+          heading: section.heading || '',
+          body: section.body || '',
+          photoUrl: section.photoUrl ?? null,
+        })))
+        setSectionsDirty(false)
+        setConflict(false)
       }
     }).catch((err) => {
       if (active) setError(err instanceof Error ? err.message : 'Could not load your shop data. Sign in and try again.')
@@ -173,6 +183,53 @@ export default function SellerShowroomsPage() {
     }
   }
 
+  function updateSection(index: number, patch: Partial<Omit<SectionDraft, 'key'>>) {
+    setSections((current) => current.map((section, itemIndex) => itemIndex === index ? { ...section, ...patch } : section))
+    setSectionsDirty(true)
+  }
+
+  function addSection() {
+    setSections((current) => {
+      if (current.length >= 8) return current
+      return [...current, { key: crypto.randomUUID(), heading: '', body: '', photoUrl: null }]
+    })
+    setSectionsDirty(true)
+  }
+
+  function removeSection(index: number) {
+    setSections((current) => current.filter((_, itemIndex) => itemIndex !== index))
+    setSectionsDirty(true)
+  }
+
+  function moveSection(index: number, direction: -1 | 1) {
+    setSections((current) => {
+      const target = index + direction
+      if (target < 0 || target >= current.length) return current
+      const next = [...current]
+      const selected = next[index]
+      next[index] = next[target]
+      next[target] = selected
+      return next
+    })
+    setSectionsDirty(true)
+  }
+
+  async function uploadSectionPhoto(index: number, file?: File) {
+    if (!file) return
+    setUploading(true)
+    setError('')
+    try {
+      const form = new FormData()
+      form.append('file', file, file.name)
+      const result = await apiFetch<Upload>('/api/upload/local', { method: 'POST', body: form })
+      updateSection(index, { photoUrl: result.url })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Section photo upload failed. Please try again.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
   async function uploadLogo(file?: File) {
     if (!file) return
     setUploading(true)
@@ -194,13 +251,19 @@ export default function SellerShowroomsPage() {
     setError('')
     try {
       const nextStatus = editingId && editingStatus === 'PUBLISHED' ? 'PUBLISHED' : status
+      const sectionPayload = sections.map((section) => ({
+        heading: section.heading.trim() || undefined,
+        body: section.body.trim() || undefined,
+        photoUrl: section.photoUrl,
+      }))
       const payload = {
         templateId: selected,
         title: title.trim() || chosen.name,
         headline: headline.trim() || null,
         introduction: introduction.trim() || null,
         story: story.trim() || null,
-        sections: sectionHeading.trim() || sectionBody.trim() ? [{ heading: sectionHeading.trim() || undefined, body: sectionBody.trim() || undefined }] : [],
+        ...(!editingId || sectionsDirty ? { sections: sectionPayload } : {}),
+        ...(editingId && expectedUpdatedAt ? { expectedUpdatedAt } : {}),
         coverPhotoUrl: coverPhotoUrl || null,
         logoUrl: logoUrl || null,
         primaryColor,
@@ -215,7 +278,9 @@ export default function SellerShowroomsPage() {
       if (nextStatus === 'PUBLISHED') router.push(`/showroom/${result.showroom.slug}`)
       else router.push(`/seller/showrooms/${result.showroom.slug}/preview`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Your showroom could not be saved.')
+      const message = err instanceof Error ? err.message : 'Your showroom could not be saved.'
+      if (message.includes('This showroom changed after you opened it')) setConflict(true)
+      setError(message)
     } finally {
       setBusy(false)
     }
@@ -263,7 +328,41 @@ export default function SellerShowroomsPage() {
                 <label className="block text-xs font-medium">Main heading <span className="font-normal text-neutral-400">(optional)</span></label><input value={headline} onChange={(event) => setHeadline(event.target.value)} placeholder="A line customers should remember" maxLength={140} className="mt-2 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
                 <label className="mt-4 block text-xs font-medium">Welcome message <span className="font-normal text-neutral-400">(optional)</span></label><textarea value={introduction} onChange={(event) => setIntroduction(event.target.value)} placeholder="What should people know when they arrive?" maxLength={1000} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
                 <label className="mt-4 block text-xs font-medium">About your shop <span className="font-normal text-neutral-400">(optional)</span></label><textarea value={story} onChange={(event) => setStory(event.target.value)} placeholder="Your story, what you make or what makes your shop different" maxLength={5000} rows={4} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
-                <div className="mt-5 border-t border-black/10 pt-4"><p className="text-xs font-semibold">Featured section <span className="font-normal text-neutral-400">(optional)</span></p><label className="mt-3 block text-xs font-medium">Section heading</label><input value={sectionHeading} onChange={(event) => setSectionHeading(event.target.value)} placeholder="e.g. Made for everyday living" maxLength={100} className="mt-2 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d]" /><label className="mt-3 block text-xs font-medium">Section text</label><textarea value={sectionBody} onChange={(event) => setSectionBody(event.target.value)} placeholder="A little more about this collection, product or offer" maxLength={1200} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d]" /></div>
+                <div className="mt-5 border-t border-black/10 pt-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-semibold">Shop story sections <span className="font-normal text-neutral-400">({sections.length}/8)</span></p>
+                    <button type="button" disabled={sections.length >= 8} onClick={addSection} className="rounded-full border border-black/15 px-3 py-2 text-[10px] font-semibold disabled:opacity-40">Add section</button>
+                  </div>
+                  {sections.length === 0 ? <p className="mt-3 text-xs text-neutral-500">No sections yet. Add one only when you have more to tell customers.</p> : (
+                    <div className="mt-3 space-y-4">
+                      {sections.map((section, index) => (
+                        <div key={section.key} className="rounded-xl border border-black/10 bg-white p-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Section {index + 1}</p>
+                            <div className="flex items-center gap-3 text-[10px]">
+                              <button type="button" disabled={index === 0} onClick={() => moveSection(index, -1)} className="font-medium disabled:opacity-30">Move up</button>
+                              <button type="button" disabled={index === sections.length - 1} onClick={() => moveSection(index, 1)} className="font-medium disabled:opacity-30">Move down</button>
+                              <button type="button" onClick={() => removeSection(index)} className="font-medium text-red-700">Remove</button>
+                            </div>
+                          </div>
+                          <label className="mt-3 block text-xs font-medium">Section heading</label>
+                          <input value={section.heading} onChange={(event) => updateSection(index, { heading: event.target.value })} placeholder="e.g. Made for everyday living" maxLength={100} className="mt-2 w-full rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
+                          <label className="mt-3 block text-xs font-medium">Section text</label>
+                          <textarea value={section.body} onChange={(event) => updateSection(index, { body: event.target.value })} placeholder="A little more about this collection, product or offer" maxLength={1200} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
+                          <div className="mt-3 flex flex-wrap items-center gap-3">
+                            {section.photoUrl ? (
+                              <>
+                                <span className="relative h-14 w-14 overflow-hidden rounded-lg"><Image src={section.photoUrl} alt={'Section ' + (index + 1) + ' photo'} fill unoptimized sizes="56px" className="object-cover" /></span>
+                                <button type="button" onClick={() => updateSection(index, { photoUrl: null })} className="text-[10px] font-medium text-red-700">Remove section photo</button>
+                              </>
+                            ) : null}
+                            <label className="cursor-pointer rounded-full border border-black/15 px-3 py-2 text-[10px] font-semibold hover:border-[#47734d]">{uploading ? 'Uploading…' : section.photoUrl ? 'Replace photo' : 'Add section photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void uploadSectionPhoto(index, event.target.files?.[0]); event.currentTarget.value = '' }} /></label>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </details>
           </div>
@@ -296,7 +395,7 @@ export default function SellerShowroomsPage() {
           <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || loading} onClick={() => void create('DRAFT')} className="rounded-full border border-black/15 px-5 py-3 text-xs font-semibold disabled:opacity-40">{busy ? 'Saving…' : editingId ? 'Save changes' : 'Save draft'}</button><button type="button" disabled={busy || uploading || loading || (!coverPhotoUrl && photos.length === 0)} onClick={() => void create('PUBLISHED')} className="rounded-full bg-[#47734d] px-6 py-3 text-xs font-semibold text-white disabled:opacity-40">{busy ? 'Publishing…' : editingId ? 'Save and publish' : 'Publish showroom'}</button></div>
           {!coverPhotoUrl && photos.length === 0 ? <p role="status" className="mt-3 text-xs text-neutral-500">Add at least one showroom photo to publish. You can save a draft now and finish it later.</p> : null}
         </div>
-        {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+        {error && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p>{error}</p>{conflict ? <button type="button" onClick={() => window.location.reload()} className="mt-2 font-semibold underline underline-offset-2">Reload the latest version</button> : null}</div>}
         {loading && <p className="mt-4 text-xs text-neutral-500">Loading your shop and active products…</p>}
       </div>
     </main>
