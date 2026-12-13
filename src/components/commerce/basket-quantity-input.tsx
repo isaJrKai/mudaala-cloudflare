@@ -15,11 +15,11 @@ type Props = {
 export function BasketQuantityInput({ value, title, unit, onCommit, compact = false }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const previousValue = useRef<number | null>(null)
-  const [draft, setDraft] = useState(String(value))
+  const [draft, setDraft] = useState<{ baseValue: number; text: string }>({ baseValue: value, text: String(value) })
   const step = quantityStepForUnit(unit)
+  const displayedDraft = draft.baseValue === value ? draft.text : String(value)
 
   useEffect(() => {
-    setDraft(String(value))
     const previous = previousValue.current
     previousValue.current = value
     if (previous === null || previous === value) return
@@ -31,12 +31,12 @@ export function BasketQuantityInput({ value, title, unit, onCommit, compact = fa
   }, [value])
 
   function commit() {
-    const next = Number(draft)
+    const next = Number(displayedDraft)
     if (Number.isFinite(next) && next > 0 && next <= 99 && isQuantityAllowedForUnit(next, unit)) {
       onCommit(next)
       return
     }
-    setDraft(String(value))
+    setDraft({ baseValue: value, text: String(value) })
   }
 
   return (
@@ -47,15 +47,15 @@ export function BasketQuantityInput({ value, title, unit, onCommit, compact = fa
       max={99}
       step={step}
       inputMode="decimal"
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
+      value={displayedDraft}
+      onChange={(event) => setDraft({ baseValue: value, text: event.target.value })}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault()
           event.currentTarget.blur()
         }
-        if (event.key === 'Escape') setDraft(String(value))
+        if (event.key === 'Escape') setDraft({ baseValue: value, text: String(value) })
       }}
       aria-label={`Quantity of ${title}`}
       title={unit ? `Quantity in ${unit}` : 'Whole quantity'}
