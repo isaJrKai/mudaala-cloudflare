@@ -18,7 +18,7 @@ const surface: Record<string, string> = {
   ink: 'bg-[#1c1d19] text-white', clay: 'bg-[#eee0d5]', stone: 'bg-[#e5e4dd]',
 }
 const accent: Record<string, string> = {
-  leaf: '#47734d', mango: '#dfa02c', copper: '#a66c4c',
+  leaf: '#0B2E24', mango: '#E9B824', copper: '#a66c4c',
   cobalt: '#345d9b', terracotta: '#b76d51', mono: '#77766f',
 }
 
@@ -47,7 +47,7 @@ const previewLayouts: Record<string, string[]> = {
 
 function TemplateCard({ template, selected, onSelect, previewImages }: { template: ShowroomTemplate; selected: boolean; onSelect: () => void; previewImages: string[] }) {
   return (
-    <button type="button" onClick={onSelect} aria-pressed={selected} className={`group overflow-hidden rounded-2xl border text-left transition-all ${selected ? 'border-[#47734d] ring-2 ring-[#47734d]/20' : 'border-black/10 hover:border-black/30'}`}>
+    <button type="button" onClick={onSelect} aria-pressed={selected} className={`group overflow-hidden rounded-2xl border text-left transition-all ${selected ? 'border-[#0B2E24] ring-2 ring-[#0B2E24]/20' : 'border-black/10 hover:border-black/30'}`}>
       <div className={`relative flex aspect-[1.35/1] flex-col justify-between overflow-hidden p-4 sm:p-5 ${surface[template.surface] || 'bg-stone-100'}`}>
         <div className="flex items-center justify-between gap-2"><span className="text-[8px] uppercase tracking-[.2em] opacity-60">{template.name}</span><span className="h-2 w-2 rounded-full" style={{ backgroundColor: accent[template.accent] }} /></div>
         <div className={`max-w-[90%] ${template.hero === 'type-led' || template.hero === 'manifesto' ? 'font-serif text-2xl leading-[.95]' : template.hero === 'campaign' ? 'text-2xl font-black uppercase leading-[.85]' : 'text-xl font-semibold leading-[.95]'}`}>{template.name}</div>
@@ -58,9 +58,9 @@ function TemplateCard({ template, selected, onSelect, previewImages }: { templat
             </span>
           ))}
         </div>
-        {selected && <span className="absolute right-3 top-3 rounded-full bg-[#47734d] px-2.5 py-1 text-[9px] font-semibold text-white">Selected</span>}
+        {selected && <span className="absolute right-3 top-3 rounded-full bg-[#0B2E24] px-2.5 py-1 text-[9px] font-semibold text-white">Selected</span>}
       </div>
-      <div className="bg-white px-4 py-3 sm:px-5">
+      <div className="bg-[#FFFCF5] px-4 py-3 sm:px-5">
         <p className="text-xs font-semibold">{template.name}</p>
         <p className="mt-1 text-[11px] leading-5 text-neutral-600">{template.promise}</p>
         <p className="mt-2 line-clamp-2 text-[10px] leading-4 text-neutral-500">{template.artDirection}</p>
@@ -73,6 +73,8 @@ function TemplateCard({ template, selected, onSelect, previewImages }: { templat
 export default function SellerShowroomsPage() {
   const router = useRouter()
   const [selected, setSelected] = useState(SHOWROOM_TEMPLATES[0].id)
+  const [step, setStep] = useState(1)
+  const [vertical, setVertical] = useState('all')
   const [title, setTitle] = useState('')
   const [headline, setHeadline] = useState('')
   const [introduction, setIntroduction] = useState('')
@@ -83,8 +85,8 @@ export default function SellerShowroomsPage() {
   const [conflict, setConflict] = useState(false)
   const [coverPhotoUrl, setCoverPhotoUrl] = useState('')
   const [logoUrl, setLogoUrl] = useState('')
-  const [primaryColor, setPrimaryColor] = useState('#47734d')
-  const [accentColor, setAccentColor] = useState('#dfa02c')
+  const [primaryColor, setPrimaryColor] = useState('#0B2E24')
+  const [accentColor, setAccentColor] = useState('#E9B824')
   const [photos, setPhotos] = useState<string[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [listingIds, setListingIds] = useState<string[]>([])
@@ -97,7 +99,10 @@ export default function SellerShowroomsPage() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const chosen = useMemo(() => SHOWROOM_TEMPLATES.find((item) => item.id === selected) || SHOWROOM_TEMPLATES[0], [selected])
-  const visibleTemplates = useMemo(() => SHOWROOM_TEMPLATES.filter((item) => `${item.name} ${item.bestFor} ${item.vertical}`.toLowerCase().includes(search.trim().toLowerCase())), [search])
+  const visibleTemplates = useMemo(() => SHOWROOM_TEMPLATES.filter((item) =>
+    (vertical === 'all' || item.vertical === vertical) &&
+    `${item.name} ${item.bestFor} ${item.vertical}`.toLowerCase().includes(search.trim().toLowerCase())
+  ), [search, vertical])
   const templatePreviewImages = useMemo(
     () => [...new Set([coverPhotoUrl, ...photos, ...products.flatMap((product) => product.photos)].filter((url): url is string => Boolean(url)))].slice(0, 4),
     [coverPhotoUrl, photos, products],
@@ -123,8 +128,8 @@ export default function SellerShowroomsPage() {
         setIntroduction(existing.introduction || '')
         setStory(existing.story || '')
         setLogoUrl(existing.logoUrl || '')
-        setPrimaryColor(existing.primaryColor || '#47734d')
-        setAccentColor(existing.accentColor || '#dfa02c')
+        setPrimaryColor(existing.primaryColor || '#0B2E24')
+        setAccentColor(existing.accentColor || '#E9B824')
         setCoverPhotoUrl(existing.coverPhotoUrl || '')
         setPhotos(existing.photos || [])
         setListingIds(existing.listingIds || [])
@@ -291,43 +296,50 @@ export default function SellerShowroomsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f5f3ed] text-[#24251f]">
+    <main className="min-h-screen bg-[#F6F1E4] text-[#24251f]">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-10">
         <div className="flex items-center justify-between gap-4">
-          <a href="/" className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#47734d]">Mudaala <span className="px-1 text-neutral-400">/</span> Your shop</a>
-          <div className="flex items-center gap-2"><a href="/#/business" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-black/15 bg-white px-4 text-xs font-semibold text-[#34362f] transition hover:border-[#47734d] hover:text-[#47734d]" aria-label="Back to seller dashboard"><span aria-hidden="true">←</span> Back to dashboard</a></div>
+          <a href="/" className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#0B2E24]">Mudaala <span className="px-1 text-neutral-400">/</span> Your shop</a>
+          <div className="flex items-center gap-2"><a href="/#/business" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-black/15 bg-[#FFFCF5] px-4 text-xs font-semibold text-[#34362f] transition hover:border-[#0B2E24] hover:text-[#0B2E24]" aria-label="Back to seller dashboard"><span aria-hidden="true">←</span> Back to dashboard</a></div>
         </div>
         <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-          <div><p className="text-[10px] uppercase tracking-[.2em] text-neutral-500">Your shop, presented your way</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{editingId ? 'Edit your showroom' : 'Create your showroom'}</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-neutral-600">Choose a design, add the photos and words you want customers to see, then publish a shop website you can share anywhere.</p></div>
+          <div><p className="text-[10px] uppercase tracking-[.2em] text-neutral-500">Your shop, presented your way</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{editingId ? 'Edit your showroom' : 'Create your showroom'}</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-neutral-600">Choose a design, add the photos and words you want customers to see, then share your showroom on Mudaala. Your products and customer enquiries stay on Mudaala.</p></div>
         </div>
 
-        {showrooms.length > 0 && <section className="mt-9 rounded-2xl border border-black/10 bg-white p-5 sm:p-6"><div className="flex items-center justify-between"><h2 className="text-sm font-semibold">Your showrooms</h2><span className="text-xs text-neutral-400">{showrooms.length}</span></div><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{showrooms.map((item) => { const destination = item.status === 'PUBLISHED' ? '/showroom/' + item.slug : '/seller/showrooms/' + item.slug + '/preview'; return <article key={item.id} className="group flex items-stretch overflow-hidden rounded-xl border border-black/10 transition hover:border-[#47734d]/50 hover:bg-[#faf9f6]"><a href={destination} target={item.status === 'PUBLISHED' ? '_blank' : undefined} rel={item.status === 'PUBLISHED' ? 'noreferrer' : undefined} aria-label={`Open ${item.title} showroom`} className="flex min-w-0 flex-1 items-center justify-between gap-3 p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#47734d]"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.title}</p><p className="mt-1 text-[10px] uppercase tracking-wider text-neutral-400">{item.status}</p></div><span aria-hidden="true" className="shrink-0 text-sm text-[#47734d] transition-transform group-hover:translate-x-0.5">↗</span></a><div className="flex shrink-0 items-center border-l border-black/10 px-3"><a className="text-xs font-semibold text-[#47734d] hover:underline" href={'/seller/showrooms?edit=' + item.id}>Edit</a></div></article> })}</div></section>}
+        {showrooms.length > 0 && <section className="mt-9 rounded-2xl border border-black/10 bg-[#FFFCF5] p-5 sm:p-6"><div className="flex items-center justify-between"><h2 className="text-sm font-semibold">Your showrooms</h2><span className="text-xs text-neutral-400">{showrooms.length}</span></div><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{showrooms.map((item) => { const destination = item.status === 'PUBLISHED' ? '/showroom/' + item.slug : '/seller/showrooms/' + item.slug + '/preview'; return <article key={item.id} className="group flex items-stretch overflow-hidden rounded-xl border border-black/10 transition hover:border-[#0B2E24]/50 hover:bg-[#faf9f6]"><a href={destination} target={item.status === 'PUBLISHED' ? '_blank' : undefined} rel={item.status === 'PUBLISHED' ? 'noreferrer' : undefined} aria-label={`Open ${item.title} showroom`} className="flex min-w-0 flex-1 items-center justify-between gap-3 p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0B2E24]"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.title}</p><p className="mt-1 text-[10px] uppercase tracking-wider text-neutral-400">{item.status}</p></div><span aria-hidden="true" className="shrink-0 text-sm text-[#0B2E24] transition-transform group-hover:translate-x-0.5">↗</span></a><div className="flex shrink-0 items-center border-l border-black/10 px-3"><a className="text-xs font-semibold text-[#0B2E24] hover:underline" href={'/seller/showrooms?edit=' + item.id}>Edit</a></div></article> })}</div></section>}
 
-        <section className="mt-10">
+        <section className={step === 1 ? 'mt-10' : 'hidden'}>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div><p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 1</p><h2 className="mt-1 text-2xl font-semibold tracking-tight">Choose a design</h2><p className="mt-1 text-xs text-neutral-500" aria-live="polite">Showing {visibleTemplates.length} of {SHOWROOM_TEMPLATES.length} designs</p></div>
-            <input aria-label="Find a showroom design" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a design or shop type" className="w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d] sm:w-72" />
+            <input aria-label="Find a showroom design" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a design or shop type" className="w-full rounded-xl border border-black/10 bg-[#FFFCF5] px-4 py-3 text-sm outline-none focus:border-[#0B2E24] sm:w-72" />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2" aria-label="Filter showroom designs by shop type">
+            {[{ id: 'all', label: 'All designs' }, { id: 'fashion', label: 'Fashion' }, { id: 'beauty', label: 'Beauty' }, { id: 'electronics', label: 'Electronics' }, { id: 'furniture', label: 'Furniture' }, { id: 'jewellery', label: 'Jewellery' }, { id: 'footwear', label: 'Footwear' }, { id: 'home', label: 'Home' }, { id: 'food', label: 'Food' }, { id: 'craft', label: 'Craft' }, { id: 'general', label: 'General' }].map((item) => (
+              <button key={item.id} type="button" aria-pressed={vertical === item.id} onClick={() => setVertical(item.id)} className={`rounded-full px-3 py-2 text-[10px] font-semibold transition-colors ${vertical === item.id ? 'bg-[#0B2E24] text-white' : 'border border-black/10 bg-[#FFFCF5] text-neutral-600 hover:border-[#0B2E24]'}`}>
+                {item.label}
+              </button>
+            ))}
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {visibleTemplates.length ? visibleTemplates.map((template) => <TemplateCard key={template.id} template={template} selected={selected === template.id} onSelect={() => setSelected(template.id)} previewImages={templatePreviewImages} />) : (
-              <div role="status" className="col-span-full rounded-2xl border border-dashed border-black/15 bg-white px-5 py-8 text-center">
-                <p className="text-sm font-medium">No designs match “{search.trim()}”.</p>
-                <button type="button" onClick={() => setSearch('')} className="mt-3 text-xs font-semibold text-[#47734d] underline underline-offset-4">Clear search</button>
+              <div role="status" className="col-span-full rounded-2xl border border-dashed border-black/15 bg-[#FFFCF5] px-5 py-8 text-center">
+                <p className="text-sm font-medium">No designs match your search and category.</p>
+                <button type="button" onClick={() => setSearch('')} className="mt-3 text-xs font-semibold text-[#0B2E24] underline underline-offset-4">Clear search</button>
               </div>
             )}
           </div>
         </section>
 
-        <section className="mt-12 grid gap-8 lg:grid-cols-[.9fr_1.1fr]">
-          <div className="min-w-0 rounded-2xl border border-black/10 bg-white p-5 sm:p-7">
+        <section className="mx-auto mt-8 grid w-full max-w-3xl grid-cols-1 gap-6">
+          <div className={step === 2 ? 'rounded-2xl border border-black/10 bg-[#FFFCF5] p-5 sm:p-7' : 'hidden'}>
             <p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 2</p><h2 className="mt-1 text-2xl font-semibold">Your shop story</h2><p className="mt-2 text-xs leading-5 text-neutral-500">Your shop name and shop code come from your Mudaala profile. Add only the words you want customers to see.</p>
-            <label className="mt-6 block text-xs font-medium">Showroom title</label><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. The new season collection" maxLength={100} className="mt-2 w-full rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
+            <label className="mt-6 block text-xs font-medium">Showroom title</label><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. The new season collection" maxLength={100} className="mt-2 w-full rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#0B2E24]" />
             <details className="mt-5 rounded-xl border border-black/10 bg-[#faf9f6]">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-semibold">Add more shop details <span className="text-[10px] font-normal text-neutral-400">Optional</span></summary>
               <div className="border-t border-black/10 p-4">
-                <label className="block text-xs font-medium">Main heading <span className="font-normal text-neutral-400">(optional)</span></label><input value={headline} onChange={(event) => setHeadline(event.target.value)} placeholder="A line customers should remember" maxLength={140} className="mt-2 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
-                <label className="mt-4 block text-xs font-medium">Welcome message <span className="font-normal text-neutral-400">(optional)</span></label><textarea value={introduction} onChange={(event) => setIntroduction(event.target.value)} placeholder="What should people know when they arrive?" maxLength={1000} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
-                <label className="mt-4 block text-xs font-medium">About your shop <span className="font-normal text-neutral-400">(optional)</span></label><textarea value={story} onChange={(event) => setStory(event.target.value)} placeholder="Your story, what you make or what makes your shop different" maxLength={5000} rows={4} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
+                <label className="block text-xs font-medium">Main heading <span className="font-normal text-neutral-400">(optional)</span></label><input value={headline} onChange={(event) => setHeadline(event.target.value)} placeholder="A line customers should remember" maxLength={140} className="mt-2 w-full rounded-xl border border-black/10 bg-[#FFFCF5] px-4 py-3 text-sm outline-none focus:border-[#0B2E24]" />
+                <label className="mt-4 block text-xs font-medium">Welcome message <span className="font-normal text-neutral-400">(optional)</span></label><textarea value={introduction} onChange={(event) => setIntroduction(event.target.value)} placeholder="What should people know when they arrive?" maxLength={1000} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-[#FFFCF5] px-4 py-3 text-sm outline-none focus:border-[#0B2E24]" />
+                <label className="mt-4 block text-xs font-medium">About your shop <span className="font-normal text-neutral-400">(optional)</span></label><textarea value={story} onChange={(event) => setStory(event.target.value)} placeholder="Your story, what you make or what makes your shop different" maxLength={5000} rows={4} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-[#FFFCF5] px-4 py-3 text-sm outline-none focus:border-[#0B2E24]" />
                 <div className="mt-5 border-t border-black/10 pt-4">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-xs font-semibold">Shop story sections <span className="font-normal text-neutral-400">({sections.length}/8)</span></p>
@@ -336,7 +348,7 @@ export default function SellerShowroomsPage() {
                   {sections.length === 0 ? <p className="mt-3 text-xs text-neutral-500">No sections yet. Add one only when you have more to tell customers.</p> : (
                     <div className="mt-3 space-y-4">
                       {sections.map((section, index) => (
-                        <div key={section.key} className="rounded-xl border border-black/10 bg-white p-3">
+                        <div key={section.key} className="rounded-xl border border-black/10 bg-[#FFFCF5] p-3">
                           <div className="flex items-center justify-between gap-3">
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Section {index + 1}</p>
                             <div className="flex items-center gap-3 text-[10px]">
@@ -346,9 +358,9 @@ export default function SellerShowroomsPage() {
                             </div>
                           </div>
                           <label className="mt-3 block text-xs font-medium">Section heading</label>
-                          <input aria-label={'Section ' + (index + 1) + ' heading'} value={section.heading} onChange={(event) => updateSection(index, { heading: event.target.value })} placeholder="e.g. Made for everyday living" maxLength={100} className="mt-2 w-full rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
+                          <input aria-label={'Section ' + (index + 1) + ' heading'} value={section.heading} onChange={(event) => updateSection(index, { heading: event.target.value })} placeholder="e.g. Made for everyday living" maxLength={100} className="mt-2 w-full rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#0B2E24]" />
                           <label className="mt-3 block text-xs font-medium">Section text</label>
-                          <textarea aria-label={'Section ' + (index + 1) + ' text'} value={section.body} onChange={(event) => updateSection(index, { body: event.target.value })} placeholder="A little more about this collection, product or offer" maxLength={1200} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
+                          <textarea aria-label={'Section ' + (index + 1) + ' text'} value={section.body} onChange={(event) => updateSection(index, { body: event.target.value })} placeholder="A little more about this collection, product or offer" maxLength={1200} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#0B2E24]" />
                           <div className="mt-3 flex flex-wrap items-center gap-3">
                             {section.photoUrl ? (
                               <>
@@ -356,7 +368,7 @@ export default function SellerShowroomsPage() {
                                 <button type="button" onClick={() => updateSection(index, { photoUrl: null })} className="text-[10px] font-medium text-red-700">Remove section photo</button>
                               </>
                             ) : null}
-                            <label className="cursor-pointer rounded-full border border-black/15 px-3 py-2 text-[10px] font-semibold hover:border-[#47734d]">{uploading ? 'Uploading…' : section.photoUrl ? 'Replace photo' : 'Add section photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void uploadSectionPhoto(index, event.target.files?.[0]); event.currentTarget.value = '' }} /></label>
+                            <label className="cursor-pointer rounded-full border border-black/15 px-3 py-2 text-[10px] font-semibold hover:border-[#0B2E24]">{uploading ? 'Uploading…' : section.photoUrl ? 'Replace photo' : 'Add section photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void uploadSectionPhoto(index, event.target.files?.[0]); event.currentTarget.value = '' }} /></label>
                           </div>
                         </div>
                       ))}
@@ -368,32 +380,44 @@ export default function SellerShowroomsPage() {
           </div>
 
           <div className="space-y-6">
-            <div className="rounded-2xl border border-black/10 bg-white p-5 sm:p-7">
-              <p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 3</p><h2 className="mt-1 text-2xl font-semibold">Choose your photos</h2><p className="mt-2 text-xs leading-5 text-neutral-500">Only photos you upload here are used in the showroom. Mudaala will not pick photos from your existing product listings.</p>
+            <div className={step === 3 ? 'rounded-2xl border border-black/10 bg-[#FFFCF5] p-5 sm:p-7' : 'hidden'}>
+              <p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 3</p><h2 className="mt-1 text-2xl font-semibold">Choose your photos</h2><p className="mt-2 text-xs leading-5 text-neutral-500">Choose the cover and story photos shown around your shop. Linked products keep the photos already on their Mudaala listings.</p>
               <div className="mt-5 grid gap-4 sm:grid-cols-[1fr_1fr]">
-                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-black/20 bg-[#faf9f6] p-4 text-xs hover:border-[#47734d]">{logoUrl ? <span className="relative h-10 w-10 overflow-hidden rounded-full"><Image src={logoUrl} alt="Shop logo" fill unoptimized sizes="40px" className="object-cover" /></span> : <span className="grid h-10 w-10 place-items-center rounded-full bg-black/5 text-lg">＋</span>}<span>{uploading ? 'Uploading…' : 'Add your shop logo'}<span className="mt-1 block text-[10px] text-neutral-400">Optional</span></span><input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void uploadLogo(event.target.files?.[0]); event.currentTarget.value = '' }} /></label>
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-black/20 bg-[#faf9f6] p-4 text-xs hover:border-[#0B2E24]">{logoUrl ? <span className="relative h-10 w-10 overflow-hidden rounded-full"><Image src={logoUrl} alt="Shop logo" fill unoptimized sizes="40px" className="object-cover" /></span> : <span className="grid h-10 w-10 place-items-center rounded-full bg-black/5 text-lg">＋</span>}<span>{uploading ? 'Uploading…' : 'Add your shop logo'}<span className="mt-1 block text-[10px] text-neutral-400">Optional</span></span><input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void uploadLogo(event.target.files?.[0]); event.currentTarget.value = '' }} /></label>
                 <div className="rounded-xl border border-black/10 bg-[#faf9f6] p-4"><p className="text-xs font-medium">Your brand colours</p><div className="mt-3 flex gap-4"><label className="flex items-center gap-2 text-[10px] text-neutral-500">Main<input type="color" value={primaryColor} onChange={(event) => setPrimaryColor(event.target.value)} className="h-8 w-8 cursor-pointer rounded border-0 bg-transparent" /></label><label className="flex items-center gap-2 text-[10px] text-neutral-500">Accent<input type="color" value={accentColor} onChange={(event) => setAccentColor(event.target.value)} className="h-8 w-8 cursor-pointer rounded border-0 bg-transparent" /></label></div></div>
               </div>
-              <label className="mt-4 flex cursor-pointer items-center justify-center gap-3 rounded-xl border border-dashed border-black/20 bg-[#faf9f6] px-4 py-6 text-sm hover:border-[#47734d]">{uploading ? 'Uploading photo…' : '＋ Add a showroom photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void uploadPhoto(event.target.files?.[0]); event.currentTarget.value = '' }} /></label>
+              <label className="mt-4 flex cursor-pointer items-center justify-center gap-3 rounded-xl border border-dashed border-black/20 bg-[#faf9f6] px-4 py-6 text-sm hover:border-[#0B2E24]">{uploading ? 'Uploading photo…' : '＋ Add a showroom photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void uploadPhoto(event.target.files?.[0]); event.currentTarget.value = '' }} /></label>
               {(coverPhotoUrl || photos.length > 0) && <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {coverPhotoUrl && <div className="min-w-0"><div className="relative aspect-square overflow-hidden rounded-lg"><Image src={coverPhotoUrl} alt="Selected showroom cover" fill unoptimized sizes="120px" className="object-cover" /><span className="absolute bottom-1 left-1 rounded bg-black/65 px-2 py-1 text-[9px] text-white">Cover image</span></div><button type="button" onClick={() => { const next = photos[0] || ''; setPhotos((current) => current.slice(1)); setCoverPhotoUrl(next) }} className="mt-2 text-[10px] font-medium text-red-700">Remove cover</button></div>}
-                {photos.map((photo, index) => <div key={photo} className="min-w-0"><div className="relative aspect-square overflow-hidden rounded-lg"><Image src={photo} alt={`Showroom photo ${index + 2}`} fill unoptimized sizes="120px" className="object-cover" /></div><div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]"><button type="button" onClick={() => chooseCover(photo)} className="font-semibold text-[#47734d]">Use as cover</button><button type="button" disabled={index === 0} onClick={() => movePhoto(index, -1)} className="disabled:opacity-30">Move left</button><button type="button" disabled={index === photos.length - 1} onClick={() => movePhoto(index, 1)} className="disabled:opacity-30">Move right</button><button type="button" onClick={() => removePhoto(photo)} className="text-red-700">Remove</button></div></div>)}
+                {photos.map((photo, index) => <div key={photo} className="min-w-0"><div className="relative aspect-square overflow-hidden rounded-lg"><Image src={photo} alt={`Showroom photo ${index + 2}`} fill unoptimized sizes="120px" className="object-cover" /></div><div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]"><button type="button" onClick={() => chooseCover(photo)} className="font-semibold text-[#0B2E24]">Use as cover</button><button type="button" disabled={index === 0} onClick={() => movePhoto(index, -1)} className="disabled:opacity-30">Move left</button><button type="button" disabled={index === photos.length - 1} onClick={() => movePhoto(index, 1)} className="disabled:opacity-30">Move right</button><button type="button" onClick={() => removePhoto(photo)} className="text-red-700">Remove</button></div></div>)}
               </div>}
               <p className="mt-3 text-[10px] text-neutral-400">JPEG, PNG or WebP · up to 8 MB each</p>
             </div>
 
-            <div className="rounded-2xl border border-black/10 bg-white p-5 sm:p-7">
+            <div className={step === 4 ? 'rounded-2xl border border-black/10 bg-[#FFFCF5] p-5 sm:p-7' : 'hidden'}>
               <p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 4</p><h2 className="mt-1 text-2xl font-semibold">Link your products</h2><p className="mt-2 text-xs leading-5 text-neutral-500">Choose which existing Mudaala products belong in this showroom. Nothing is added automatically.</p>
-              <div className="mt-4 max-h-72 space-y-2 overflow-y-auto">{products.length ? products.map((product) => <label key={product.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-black/10 p-3"><input type="checkbox" checked={listingIds.includes(product.id)} onChange={() => toggleProduct(product.id)} className="h-4 w-4 accent-[#47734d]" />{product.photos[0] && <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg"><Image src={product.photos[0]} alt="" fill unoptimized sizes="44px" className="object-cover" /></span>}<span className="min-w-0"><span className="block truncate text-xs font-medium">{product.title}</span><span className="mt-1 block text-[10px] text-neutral-400">{product.category} · {product.price === null ? 'Ask seller' : `${new Intl.NumberFormat('en-UG').format(product.price)} ${product.currency}`}</span></span></label>) : <p className="rounded-xl bg-[#faf9f6] p-4 text-xs text-neutral-500">No active products yet. You can still save your showroom and link products later.</p>}</div>
+              <div className="mt-4 max-h-72 space-y-2 overflow-y-auto">{products.length ? products.map((product) => <label key={product.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-black/10 p-3"><input type="checkbox" checked={listingIds.includes(product.id)} onChange={() => toggleProduct(product.id)} className="h-4 w-4 accent-[#0B2E24]" />{product.photos[0] && <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg"><Image src={product.photos[0]} alt="" fill unoptimized sizes="44px" className="object-cover" /></span>}<span className="min-w-0"><span className="block truncate text-xs font-medium">{product.title}</span><span className="mt-1 block text-[10px] text-neutral-400">{product.category} · {product.price === null ? 'Ask seller' : `${new Intl.NumberFormat('en-UG').format(product.price)} ${product.currency}`}</span></span></label>) : <p className="rounded-xl bg-[#faf9f6] p-4 text-xs text-neutral-500">No active products yet. You can still save your showroom and link products later.</p>}</div>
               <p className="mt-3 text-[10px] text-neutral-400">{listingIds.length} selected · Customers open each product's existing Mudaala listing.</p>
             </div>
           </div>
         </section>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-white p-5 sm:p-7">
-          <div className="min-w-0"><p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Selected design</p><p className="mt-1 text-sm font-semibold">{chosen.name}</p><p className="mt-1 text-xs text-neutral-500">{chosen.promise}</p></div>
-          <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || loading} onClick={() => void create('DRAFT')} className="rounded-full border border-black/15 px-5 py-3 text-xs font-semibold disabled:opacity-40">{busy ? 'Saving…' : editingId ? 'Save changes' : 'Save draft'}</button><button type="button" disabled={busy || uploading || loading || (!coverPhotoUrl && photos.length === 0)} onClick={() => void create('PUBLISHED')} className="rounded-full bg-[#47734d] px-6 py-3 text-xs font-semibold text-white disabled:opacity-40">{busy ? 'Publishing…' : editingId ? 'Save and publish' : 'Publish showroom'}</button></div>
-          {!coverPhotoUrl && photos.length === 0 ? <p role="status" className="mt-3 text-xs text-neutral-500">Add at least one showroom photo to publish. You can save a draft now and finish it later.</p> : null}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-[#FFFCF5] p-5 sm:p-7">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step {step} of 4</p>
+            <p className="mt-1 text-sm font-semibold">{chosen.name}</p>
+            <p className="mt-1 text-xs text-neutral-500">{chosen.promise}</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {step > 1 ? <button type="button" onClick={() => setStep((current) => Math.max(1, current - 1))} className="rounded-full border border-black/15 px-5 py-3 text-xs font-semibold">Back</button> : null}
+            {step < 4 ? <button type="button" onClick={() => setStep((current) => Math.min(4, current + 1))} className="rounded-full bg-[#0B2E24] px-6 py-3 text-xs font-semibold text-white">Continue</button> : (
+              <>
+                <button type="button" disabled={busy || loading} onClick={() => void create('DRAFT')} className="rounded-full border border-black/15 px-5 py-3 text-xs font-semibold disabled:opacity-40">{busy ? 'Saving…' : editingId ? 'Save changes' : 'Save draft'}</button>
+                <button type="button" disabled={busy || uploading || loading || (!coverPhotoUrl && photos.length === 0)} onClick={() => void create('PUBLISHED')} className="rounded-full bg-[#0B2E24] px-6 py-3 text-xs font-semibold text-white disabled:opacity-40">{busy ? 'Saving…' : editingId ? 'Save and publish' : 'Publish showroom'}</button>
+              </>
+            )}
+          </div>
+          {step === 4 && !coverPhotoUrl && photos.length === 0 ? <p role="status" className="w-full text-xs text-neutral-500">Add at least one showroom photo to publish. You can save a draft now and finish it later.</p> : null}
         </div>
         {error && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p>{error}</p>{conflict ? <button type="button" onClick={() => window.location.reload()} className="mt-2 font-semibold underline underline-offset-2">Reload the latest version</button> : null}</div>}
         {loading && <p className="mt-4 text-xs text-neutral-500">Loading your shop and active products…</p>}
