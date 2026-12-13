@@ -8,7 +8,7 @@ import { Banknote, SearchCheck, Users } from 'lucide-react'
 const TIPS = [
   { icon: Users, text: 'Meet in a public place: a market, a shop, somewhere with people around.' },
   { icon: SearchCheck, text: 'Check the goods carefully before you pay.' },
-  { icon: Banknote, text: 'Never pay in advance for a delivery you have not seen.' },
+  { icon: Banknote, text: 'Ask whether inspection at pickup or payment on delivery is possible. Agree directly with the seller before ordering.' },
 ] as const
 
 export function SafetyCard() {
