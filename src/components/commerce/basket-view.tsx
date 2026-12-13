@@ -331,7 +331,7 @@ function BasketShopSection({
                     const next = stepQuantityForUnit(line.qty, line.unit, -1)
                     if (next !== null) setLineQty(shopId, listingId, next)
                   }}
-                  aria-label={copy.basket.oneLessAria(line.title)}
+                  aria-label={`Decrease ${line.title} by ${quantityStepForUnit(line.unit)} ${line.unit || 'unit'}`}
                 >
                   <Minus className="size-3.5" aria-hidden />
                 </Button>
@@ -351,7 +351,7 @@ function BasketShopSection({
                     const next = stepQuantityForUnit(line.qty, line.unit, 1)
                     if (next !== null) setLineQty(shopId, listingId, next)
                   }}
-                  aria-label={copy.basket.oneMoreAria(line.title)}
+                  aria-label={`Increase ${line.title} by ${quantityStepForUnit(line.unit)} ${line.unit || 'unit'}`}
                 >
                   <Plus className="size-3.5" aria-hidden />
                 </Button>
