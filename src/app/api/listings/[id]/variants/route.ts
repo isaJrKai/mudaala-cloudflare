@@ -52,6 +52,23 @@ export async function PUT(_request: Request, { params }: Params) {
     }
 
     await db.$transaction(async (tx) => {
+      // Serialize variant replacement with parent listing unit changes. A
+      // stale pre-transaction listing read must never authorize stock in the
+      // wrong unit after another seller request has changed the parent.
+      await tx.$queryRaw`SELECT "id" FROM "Listing" WHERE "id" = ${id} AND "userId" = ${seller.id} FOR UPDATE`
+      const currentListing = await tx.listing.findFirst({
+        where: { id, userId: seller.id },
+        select: { type: true, status: true, unit: true },
+      })
+      if (!currentListing || currentListing.type !== 'OFFER' || currentListing.status !== 'ACTIVE') {
+        throw new ApiError(409, 'Only active offers can have purchasable variants.')
+      }
+      for (const variant of body.variants) {
+        if (variant.stockQuantity !== undefined && variant.stockQuantity !== null
+          && !isQuantityAllowedForUnit(variant.stockQuantity, currentListing.unit)) {
+          throw new ApiError(400, 'Use a whole stock quantity for ' + currentListing.unit + ' variants.')
+        }
+      }
       await tx.listingVariant.deleteMany({ where: { listingId: id, listing: { is: { userId: seller.id } } } })
       if (body.variants.length) {
         await tx.listingVariant.createMany({
@@ -69,7 +86,7 @@ export async function PUT(_request: Request, { params }: Params) {
           })),
         })
       }
-    }, { isolationLevel: 'Serializable' })
+    })
 
     const variants = await db.listingVariant.findMany({
       where: { listingId: id },
