@@ -93,11 +93,16 @@ function scrollToPublishSection(event: React.MouseEvent<HTMLAnchorElement>, sect
 // shared schema the API uses; failed submissions preserve everything typed.
 export function PublishForm() {
   const { navigate, setAuthOpen, view } = useAppStore()
+  const requestPrefill = view.name === 'publish' && view.id?.startsWith('request:')
+    ? view.id.slice('request:'.length).trim().slice(0, 120)
+    : ''
   const { user, isLoading: sessionLoading } = useSession()
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
-  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [form, setForm] = useState<FormState>(() => requestPrefill
+    ? { ...EMPTY_FORM, type: 'REQUEST', title: requestPrefill }
+    : EMPTY_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
   const [busy, setBusy] = useState(false)
@@ -123,18 +128,7 @@ export function PublishForm() {
     return () => window.clearTimeout(timer)
   }, [user])
 
-  // The no-results “Ask for it” action opens this existing REQUEST flow with
-  // only the buyer's search phrase prefilled. Normal validation and publishing
-  // still run through the existing listing API.
-  const requestPrefill = view.name === 'publish' && view.id?.startsWith('request:')
-    ? view.id.slice('request:'.length).trim().slice(0, 120)
-    : ''
-  useEffect(() => {
-    if (!requestPrefill) return
-    setForm((current) => ({ ...current, type: 'REQUEST', title: requestPrefill, compareAtPrice: '' }))
-  }, [requestPrefill])
-
-  if (sessionLoading) {
+remove prefill effect  if (sessionLoading) {
     return <ListingListSkeleton count={3} />
   }
 
