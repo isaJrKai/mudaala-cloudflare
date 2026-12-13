@@ -284,19 +284,45 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     }
     const photosAdded = nextPhotos !== null && nextPhotos.some((photo) => !previousPhotos.includes(photo))
 
-    const changed = await db.listing.updateMany({
-      where: { id, userId: user.id, status: 'ACTIVE', updatedAt: listing.updatedAt },
-      data: { ...merged, ...(data.attributes !== undefined ? { attributes: data.attributes } : {}) },
-    })
-    if (changed.count === 0) {
-      const current = await getOwnedListingOr404(id, user.id)
+    const updated = await db.$transaction(async (tx) => {
+      // Variant stock is denominated in the parent listing's unit. Lock the
+      // parent row so unit changes serialize with the variant replacement API.
+      await tx.$queryRaw`SELECT "id" FROM "Listing" WHERE "id" = ${id} AND "userId" = ${user.id} FOR UPDATE`
+      const current = await tx.listing.findFirst({
+        where: { id, userId: user.id },
+        select: { updatedAt: true, status: true, unit: true },
+      })
+      if (!current) throw new ApiError(404, 'Listing not found')
       if (current.status !== 'ACTIVE') {
         throw new ApiError(409, `This listing is ${current.status.toLowerCase()}. Reactivate it before editing.`)
       }
-      throw new ApiError(409, 'This listing changed while you were editing. Reload and try again.')
-    }
-    const updated = await db.listing.findFirst({ where: { id, userId: user.id } })
-    if (!updated) throw new ApiError(404, 'Listing not found')
+      if (current.updatedAt.getTime() !== listing.updatedAt.getTime()) {
+        throw new ApiError(409, 'This listing changed while you were editing. Reload and try again.')
+      }
+      if (merged.unit !== current.unit) {
+        const variants = await tx.listingVariant.findMany({
+          where: { listingId: id },
+          select: { stockQuantity: true },
+        })
+        const hasIncompatibleVariantStock = variants.some((variant) =>
+          variant.stockQuantity !== null
+          && !isQuantityAllowedForUnit(variant.stockQuantity.toString(), merged.unit),
+        )
+        if (hasIncompatibleVariantStock) {
+          throw new ApiError(409, 'Update variant stock quantities to match the new unit before changing this listing unit.')
+        }
+      }
+      const changed = await tx.listing.updateMany({
+        where: { id, userId: user.id, status: 'ACTIVE', updatedAt: listing.updatedAt },
+        data: { ...merged, ...(data.attributes !== undefined ? { attributes: data.attributes } : {}) },
+      })
+      if (changed.count === 0) {
+        throw new ApiError(409, 'This listing changed while you were editing. Reload and try again.')
+      }
+      const saved = await tx.listing.findFirst({ where: { id, userId: user.id } })
+      if (!saved) throw new ApiError(404, 'Listing not found')
+      return saved
+    })
     if (photosAdded) {
       await db.merchantGrowthEvent.create({
         data: {
