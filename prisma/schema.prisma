@@ -334,6 +334,20 @@ model ShopSearchTermDaily {
   @@index([ownerId, term, day])
 }
 
+model MarketplaceSearchTermDaily {
+  id                 String   @id @default(cuid())
+  day                String   // Kampala calendar date: YYYY-MM-DD
+  term               String   @db.VarChar(32)
+  searches           Int      @default(0)
+  zeroResultSearches Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([day, term])
+  @@index([day])
+  @@index([term, day])
+}
+
 model ShopDailyAnalytics {
   id             String   @id @default(cuid())
   ownerId        String
