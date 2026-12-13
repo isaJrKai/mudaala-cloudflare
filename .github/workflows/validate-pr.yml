@@ -67,6 +67,9 @@ jobs:
       - name: Test exact decimal and unit quantity arithmetic
         run: npm run test:exact-decimal
 
+      - name: Test sender-global enquiry request fingerprints
+        run: npm run test:enquiry-idempotency
+
       - name: Test API error logging redaction
         run: npm run test:api-error-logging
 
