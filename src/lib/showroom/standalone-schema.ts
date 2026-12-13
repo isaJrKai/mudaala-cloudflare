@@ -46,7 +46,10 @@ export const standaloneShowroomSchema = standaloneShowroomBaseSchema
   })
 
 export const standaloneShowroomPatchSchema = standaloneShowroomBaseSchema.partial()
-  .refine((value) => Object.keys(value).length > 0, 'Provide at least one field to update.')
+  .extend({
+    expectedUpdatedAt: z.string().datetime(),
+  })
+  .refine((value) => Object.keys(value).some((key) => key !== 'expectedUpdatedAt'), 'Provide at least one field to update.')
   .refine((value) => !value.photos || new Set(value.photos).size === value.photos.length, {
     message: 'Remove duplicate photos.',
     path: ['photos'],
