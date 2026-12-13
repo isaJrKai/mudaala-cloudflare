@@ -203,7 +203,7 @@ async function main() {
     ok('register response never contains passwordHash', !JSON.stringify(res.json).includes('passwordHash'))
     ok(
       'session cookie is HttpOnly, path-scoped and SameSite=Lax',
-      /httponly/i.test(res.setCookie ?? '') && /path=\\//i.test(res.setCookie ?? '') && /samesite=lax/i.test(res.setCookie ?? ''),
+      /httponly/i.test(res.setCookie ?? '') && /path=\//i.test(res.setCookie ?? '') && /samesite=lax/i.test(res.setCookie ?? ''),
     )
 
     const registeredUserId = res.json?.user?.id as string | undefined
