@@ -1,6 +1,8 @@
 import { ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { saleCreateSchema, saleRequestFingerprint, stockMovementSchema } from '@/lib/business-records'
+import { roundLineTotalWhole, toScaledInteger } from '@/lib/exact-decimal'
+import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 import { z } from 'zod'
 
 type StockInput = z.infer<typeof stockMovementSchema>
@@ -103,9 +105,12 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
 
       const product = await tx.businessProduct.findFirst({
         where: { id: productId, userId: merchantId, archived: false },
-        select: { id: true },
+        select: { id: true, unit: true },
       })
       if (!product) throw new ApiError(404, 'Active product not found')
+      if (!isQuantityAllowedForUnit(data.quantity, product.unit)) {
+        throw new ApiError(400, 'Use a whole quantity for ' + product.unit + ' stock.')
+      }
 
       const changed = await tx.businessProduct.updateMany({
         where: {
@@ -195,6 +200,12 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
         throw new ApiError(400, 'One or more products are unavailable in your business catalogue')
       }
       const byId = new Map(products.map((product) => [product.id, product]))
+      for (const item of data.items) {
+        const product = byId.get(item.productId)!
+        if (!isQuantityAllowedForUnit(item.quantity, product.unit)) {
+          throw new ApiError(400, 'Use a whole sale quantity for ' + product.unit + ' products.')
+        }
+      }
       const currencies = new Set(products.map((product) => product.currency))
       if (currencies.size !== 1) throw new ApiError(400, 'Record separate sales for products in different currencies')
 
@@ -229,7 +240,12 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
         const product = byId.get(item.productId)!
         const quantity = item.quantity
         const unitPrice = item.unitPrice ?? Number(product.sellingPrice)
-        const lineTotal = (Math.round(quantity * unitPrice * 100) / 100).toFixed(2)
+        const quantityScaled = toScaledInteger(quantity, 3)
+        const unitPriceScaled = toScaledInteger(unitPrice, 0)
+        if (quantityScaled === null || unitPriceScaled === null) {
+          throw new ApiError(409, 'This product price or sale quantity needs review before the sale can be recorded.')
+        }
+        const lineTotal = roundLineTotalWhole(quantityScaled, unitPriceScaled).toString()
         if (product.trackInventory) {
           const changed = await tx.businessProduct.updateMany({
             where: {
@@ -251,7 +267,7 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
             productName: product.name,
             unit: product.unit,
             quantity: quantity.toFixed(3),
-            unitPrice: unitPrice.toFixed(2),
+            unitPrice: unitPrice.toFixed(0),
             unitCost: product.costPrice === null ? null : Number(product.costPrice).toFixed(2),
             lineTotal,
           },
