@@ -160,6 +160,10 @@ async function reproduceF01(): Promise<void> {
   await page.getByText('Add more shop details', { exact: false }).click()
   const secondHeading = page.getByLabel('Section 2 heading')
   await secondHeading.waitFor({ state: 'visible', timeout: 30_000 })
+  await page.waitForFunction(() => {
+    const input = document.querySelector('input[aria-label="Section 2 heading"]')
+    return input instanceof HTMLInputElement && input.value === 'Second section'
+  }, { timeout: 30_000 })
   await secondHeading.fill('Edited second section ' + suffix)
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await page.waitForURL(/\/seller\/showrooms\/[^/]+\/preview/, { timeout: 30_000 })
