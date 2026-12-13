@@ -3092,6 +3092,24 @@ async function main() {
       const unavailableResponse = await route(async () => { throw new RateLimitUnavailableError() })
       ok('15.60 API wrapper maps shared-limiter outage to controlled 503',
         unavailableResponse.status === 503)
+      // Exercise the actual Next.js proxy boundary, not only the policy helper.
+      // A stable edge IP makes every request share the same per-route bucket.
+      const proxyLimitIp = `203.0.117.${(Date.now() % 250) + 1}`
+      let proxyAllowed = 0
+      let proxyBlocked = 0
+      for (let i = 0; i < 301; i++) {
+        const response = await call('GET', '/api/auth/me', undefined, undefined, {
+          'cf-connecting-ip': proxyLimitIp,
+        })
+        if (response.status === 200) proxyAllowed++
+        else if (response.status === 429) proxyBlocked++
+      }
+      ok(
+        '15.60a proxy applies the shared per-route API ceiling before the handler (300 allowed, next blocked)',
+        proxyAllowed === 300 && proxyBlocked === 1,
+        `allowed=${proxyAllowed}, blocked=${proxyBlocked}`,
+      )
+
       const originalAllowBearer = process.env.ALLOW_BEARER_AUTH
       const originalLegacyBearer = process.env.AUTH_BEARER_FALLBACK
       try {
