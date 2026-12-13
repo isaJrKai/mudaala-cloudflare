@@ -111,6 +111,12 @@ async function reproduceF01(): Promise<void> {
   })
   const titleInput = page.getByPlaceholder('e.g. The new season collection')
   await titleInput.waitFor({ state: 'visible', timeout: 30_000 })
+  // The editor renders before its /api/showrooms request resolves. Wait for the
+  // fixture's persisted title to hydrate so the test does not race the load effect.
+  await page.waitForFunction(() => {
+    const input = document.querySelector('input[placeholder="e.g. The new season collection"]')
+    return input instanceof HTMLInputElement && input.value === 'Original showroom title'
+  }, { timeout: 30_000 })
   await titleInput.fill('Title-only edit ' + suffix)
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await page.waitForURL(/\/seller\/showrooms\/[^/]+\/preview/, { timeout: 30_000 })
