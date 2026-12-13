@@ -7,21 +7,20 @@
 
 import { toScaledInteger, type DecimalInput } from './exact-decimal'
 
+// These units have an explicitly defined 0.001 increment in the current
+// commerce policy. Other units default to whole quantities until their
+// smallest practical increment is confirmed.
 const MEASURED_THREE_DECIMAL_UNITS = new Set([
   'kg',
   'tonne',
   'litre',
-  'gallon',
   'metre',
-  'yard',
-  'foot',
-  'inch',
-  'square-metre',
-  'cubic-metre',
 ])
 
 // Gram and ml are already the base counted measure in this unit catalogue;
 // allow whole grams/millilitres, not fractions of the smallest stated unit.
+// Gallon, yard, foot, inch, square-metre and cubic-metre remain whole until
+// the seller-facing minimum increments for those units are formally confirmed.
 const MEASURED_WHOLE_UNITS = new Set(['gram', 'ml'])
 
 export function quantityScaleForUnit(unit: string | null | undefined): 0 | 3 {
