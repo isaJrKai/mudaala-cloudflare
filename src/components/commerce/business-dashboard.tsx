@@ -263,6 +263,8 @@ export function BusinessDashboard() {
                   <p className="mt-2 text-xs text-muted-foreground">Checking market searches…</p>
                 ) : marketDemandQuery.isError ? (
                   <p className="mt-2 text-xs text-muted-foreground">Market demand is temporarily unavailable.</p>
+                ) : !profileQuery.data?.profile ? (
+                  <p className="mt-2 text-xs text-muted-foreground">Set up your shop to see aggregated market demand.</p>
                 ) : (marketDemandQuery.data?.terms.length ?? 0) === 0 ? (
                   <p className="mt-2 text-xs text-muted-foreground">No search term has reached {marketDemandQuery.data?.minimumSearches ?? 5} searches this week yet.</p>
                 ) : (
