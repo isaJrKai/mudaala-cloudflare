@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, Bookmark, X, ChevronLeft, ChevronRight, Hash, Heart, MapPin, Play, Info, Store } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -76,7 +76,7 @@ const NEARME_IDLE: NearMeState = { status: 'idle', lat: null, lng: null }
 // Browse - the primary user task: find who buys/sells what, nearby.
 export function ListingsBrowse() {
   const { filters, setFilters, resetFilters, navigate } = useAppStore()
-  const { orderedCategories } = useCategoryPreferences()
+  const { orderedCategories, recordCategorySelection } = useCategoryPreferences()
   const addToBasket = useAddToBasket()
   const lovedIds = useLovedIds()
   const [lovedOnly, setLovedOnly] = useState(false)
@@ -97,6 +97,20 @@ export function ListingsBrowse() {
     }, 350)
     return () => clearTimeout(t)
   }, [searchInput, filters.q, setFilters])
+
+  // Count one marketplace search event after the debounced query settles.
+  // The API keeps only bounded word aggregates, never the full phrase or buyer.
+  const lastTrackedSearch = useRef('')
+  useEffect(() => {
+    const query = filters.q.trim()
+    if (query.length < 2) {
+      lastTrackedSearch.current = ''
+      return
+    }
+    if (lastTrackedSearch.current === query) return
+    lastTrackedSearch.current = query
+    void apiPost('/api/marketplace-search-analytics', { query }).catch(() => undefined)
+  }, [filters.q])
 
   // Location is requested ONLY on this tap - never on app open, so nobody is
   // greeted by a permission wall. Denial keeps the whole feed usable.
@@ -356,7 +370,10 @@ export function ListingsBrowse() {
             variant="ghost"
             size="sm"
             className="h-8 shrink-0 px-2 text-xs"
-            onClick={() => setFilters({ category: group.key, q: '', page: 1 })}
+            onClick={() => {
+              void recordCategorySelection(group.key)
+              setFilters({ category: group.key, q: '', page: 1 })
+            }}
           >
             View products
           </Button>
@@ -519,7 +536,11 @@ export function ListingsBrowse() {
         </p>
       ) : null}
 
-      <FilterDialog open={showFilters} onOpenChange={setShowFilters} />
+      <FilterDialog
+        open={showFilters}
+        onOpenChange={setShowFilters}
+        onCategorySelected={(category) => { void recordCategorySelection(category) }}
+      />
 
       {!lovedOnly && codeQuery === '' ? (
         <ShopNameSearchResults query={filters.q} onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })} />
@@ -1168,7 +1189,15 @@ function Pagination({ page, pageCount, onPage }: { page: number; pageCount: numb
   )
 }
 
-function FilterDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function FilterDialog({
+  open,
+  onOpenChange,
+  onCategorySelected,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCategorySelected: (category: string) => void
+}) {
   const { filters, setFilters } = useAppStore()
 
   return (
@@ -1199,7 +1228,10 @@ function FilterDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (op
 
           <div className="space-y-1.5">
             <Label htmlFor="f-category">{copy.browse.category}</Label>
-            <Select value={filters.category} onValueChange={(v) => setFilters({ category: v })}>
+            <Select value={filters.category} onValueChange={(v) => {
+              setFilters({ category: v })
+              if (v !== 'any') onCategorySelected(v)
+            }}>
               <SelectTrigger id="f-category">
                 <SelectValue />
               </SelectTrigger>
