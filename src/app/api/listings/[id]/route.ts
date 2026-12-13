@@ -250,7 +250,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     if (listingNeedsUnit(merged.category, merged.price) && merged.unit === null) {
       throw new ApiError(400, 'Choose the unit the price refers to', { unit: 'Choose the unit the price refers to' })
     }
-    if (merged.quantity !== null && !isQuantityAllowedForUnit(merged.quantity, merged.unit)) {
+    if (merged.quantity != null && !isQuantityAllowedForUnit(merged.quantity, merged.unit)) {
       throw new ApiError(400, 'Use a whole quantity for ' + merged.unit + ' products.', {
         quantity: 'Use a whole quantity for ' + merged.unit + ' products.',
       })
