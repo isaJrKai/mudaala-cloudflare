@@ -107,6 +107,37 @@ For non-negative monetary values, use exact decimal arithmetic and **round half 
 
 Internal operational costs remain a separate two-decimal domain. Do not round a public price, a quantity, a cost and a report total with one shared helper. The treatment of estimated cost-line extensions and gross-profit presentation must be specified alongside the business-records UI before changing those summaries.
 
+### Field-to-domain mapping for implementation
+
+| Data field / surface | Domain | Precision/rule |
+|---|---|---|
+| `Listing.price`, `compareAtPrice`, `ListingVariant.price` | Customer-facing selling price | Whole UGX |
+| `BusinessProduct.sellingPrice`, `SaleItem.unitPrice` | Merchant selling price / recorded sale unit price | Whole UGX |
+| `WholesaleProgrammeProduct.wholesalePrice` | Supplier-to-retailer selling price (UGX launch flow) | Whole UGX, subject to validating product-unit contract |
+| Basket line price snapshot | Snapshot of customer-facing listing price | Whole UGX; unknown remains null |
+| `SaleItem.lineTotal` | Recorded sale line extension | Round each line to whole UGX, then sum |
+| `BusinessProduct.costPrice`, `SaleItem.unitCost` | Internal operational cost | Up to 2 decimals |
+| `AffiliateOffer.commissionValue`, `AffiliateConversion.commissionValueSnapshot` | Contractual commission parameter | 2 decimals (percentage or fixed reward); do not classify as retail selling price |
+| `AffiliateConversion.commissionAmount` | Calculated commission payable | 2 decimals, exact half-up after approved commission calculation |
+| `AffiliateConversion.productSubtotal` | Referred merchandise value | Must be derived from approved whole-UGX sale lines; do not accept a conflicting independently rounded total |
+| Wholesale opening/reorder order minimums | Commercial order threshold (UGX) | Whole UGX unless a separately approved accounting term requires cents |
+
+The existing `BusinessProduct` and `SaleItem` Decimal(14,2) columns can store whole prices without a type change, but the API validators and calculation paths must enforce the whole-UGX domain. A separate migration decision is required before changing database types or adding CHECK constraints. Listing and variant prices are Float in the Prisma model; do not use binary floating arithmetic to decide their precision.
+
+### Quantity boundary map
+
+Apply the unit policy where the product's unit is known:
+- Listing creation/edit: validate `quantity` against `unit`; if unit is countable, whole quantities only; measured units use their approved increments.
+- Variant creation/edit: `stockQuantity` uses the parent listing's unit; variant price is whole UGX.
+- Buyer basket restore and quantity steppers: validate each line using the snapshotted unit. A legacy basket line with an unknown unit defaults to discrete whole quantity; invalid lines are discarded safely.
+- Initial enquiry basket: fetch/resolve the product unit, then validate each requested quantity against that unit, not only a generic 3-decimal cap.
+- Business opening stock, reorder level and stock movements: validate against the BusinessProduct unit. Zero is valid for stock balance/reorder threshold; movement quantity must be positive.
+- Sale recording and returns: validate against the stored BusinessProduct/SaleItem unit; return quantity must also be no greater than the remaining sold quantity.
+- MVP conversion quantity: resolve the referred listing's unit and apply the same increment.
+- Wholesale minimum quantity and pack increment: both conform to the product unit; actual order quantity must be at least the minimum and an exact multiple of the programme's pack increment. The pack increment is a commercial multiple (for example 6 pieces), not the base precision step.
+
+The unit policy should live in one dependency-free module imported by validators and calculations. UI controls may guide users, but API and database transaction boundaries remain authoritative.
+
 ## First implementation slice: approved scope candidates
 
 No product fixes are implemented in this preparation PR. The proposed first slice remains F01, F02, F03 and F05 only.
