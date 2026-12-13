@@ -1,14 +1,12 @@
 /**
- * Stage 1 baseline reproductions.
+ * Stage 1 acceptance verification.
  *
- * This is a temporary, intentionally baseline-aware diagnostic. It proves the
- * four known defects on the disposable CI database before fixes are attempted.
- * Each assertion expects the current defect to be observable; after the fix is
- * implemented, replace the matching baseline assertion with the acceptance test
- * from docs/STAGE1_IMPLEMENTATION_READINESS.md.
+ * This diagnostic exercises the corrected F01/F02/F03/F05 paths against the
+ * disposable PostgreSQL database and local CI app. It creates only synthetic
+ * users, listings, showrooms, enquiries and notifications, then deletes those
+ * fixtures. It is intentionally guarded against every non-local database/app.
  *
- * Never point this script at a remote database. It creates users, listings,
- * showrooms, enquiries and notifications, then deletes its synthetic users.
+ * Never point this script at a remote database.
  */
 import assert from 'node:assert/strict'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
@@ -75,7 +73,7 @@ async function createActor(label: string, withProfile = false): Promise<Actor> {
 }
 
 function report(name: string, detail: Record<string, unknown>): void {
-  console.log('[STAGE1 BASELINE] ' + name + ' ' + JSON.stringify(detail))
+  console.log('[STAGE1 ACCEPTANCE] ' + name + ' ' + JSON.stringify(detail))
 }
 
 async function reproduceF01(): Promise<void> {
@@ -428,7 +426,7 @@ async function main(): Promise<void> {
     await reproduceF03()
     await reproduceF01()
     await reproduceF05()
-    console.log('Stage 1 F01/F02/F03/F05 acceptance tests completed on the disposable PostgreSQL database.')
+    console.log('Stage 1 F01/F02/F03/F05 acceptance tests passed on the disposable PostgreSQL database.')
   } finally {
     if (context) await context.close().catch(() => undefined)
     if (browser) await browser.close().catch(() => undefined)
