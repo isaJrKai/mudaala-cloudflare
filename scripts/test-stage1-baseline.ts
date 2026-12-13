@@ -395,17 +395,19 @@ async function reproduceF05(): Promise<void> {
   const publicPage = await fetch(BASE + '/l/' + listing.id)
   assert.equal(publicPage.status, 200, 'public product page renders for the synthetic discount fixture')
   const publicHtml = await publicPage.text()
+  // React may serialize adjacent text nodes with comment separators. Compare
+  // the rendered text representation after removing those SSR-only markers.
+  const normalizedPublicHtml = publicHtml.replace(/<!--\\s*-->?/g, '')
   const sharedSummary = getListingPriceSummary(14_900, 20_000)
   assert.equal(sharedSummary.discountPercent, 25)
-  console.log('[STAGE1 ACCEPTANCE] F02_PUBLIC_PRICE_HTML', publicHtml.slice(Math.max(0, publicHtml.indexOf('was') - 300), publicHtml.indexOf('was') + 700))
-  assert.ok(publicHtml.includes('25%'), 'public product page shows the shared floor discount percentage')
-  assert.ok(!publicHtml.includes('26%'), 'public product page never rounds the discount up')
+  assert.ok(normalizedPublicHtml.includes('−25%'), 'public product page shows the shared floor discount percentage')
+  assert.ok(!normalizedPublicHtml.includes('−26%'), 'public product page never rounds the discount up')
   report('F02_PASSED', {
     currentPrice: 14_900,
     referencePrice: 20_000,
     sharedPricingHelperPercent: sharedSummary.discountPercent,
-    publicPageShows25Percent: publicHtml.includes('−25%'),
-    publicPageShows26Percent: publicHtml.includes('−26%'),
+    publicPageShows25Percent: normalizedPublicHtml.includes('−25%'),
+    publicPageShows26Percent: normalizedPublicHtml.includes('−26%'),
   })
 
   const clientMessageId = randomUUID()
