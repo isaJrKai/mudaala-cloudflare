@@ -77,7 +77,9 @@ The desktop side panel shows the working destinations directly:
 5. Sell Wholesale
 6. MVP programme
 
-Profile and Settings are account-level destinations in the account menu, not extra merchant-rail destinations. a prominent, separate action at the bottom of the side panel. Notifications remain available from the header bell. Do not hide business capabilities behind a More menu or secondary dropdown.
+Profile and Settings are account-level destinations in the account menu, not extra merchant-rail destinations.
+
+The Add a product action remains a prominent, separate action at the bottom of the side panel. Notifications remain available from the header bell. Do not hide business capabilities behind a More menu or secondary dropdown.
 
 ### Merchant mobile workspace
 
