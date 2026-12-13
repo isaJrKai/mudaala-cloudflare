@@ -58,6 +58,8 @@ import { useLineStatuses, useRemoveLine } from '@/components/commerce/basket-hoo
 import { basketLineNeedsUpdate, isBasketLinePaymentReady } from '@/lib/basket-integrity'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
+import { BasketQuantityInput } from './basket-quantity-input'
+import { quantityStepForUnit, stepQuantityForUnit } from '@/lib/quantity-policy'
 
 // The views where a buyer is shopping: the buying loop itself plus the two
 // buyer watch surfaces (saved searches, alerts). The basket view is its own
@@ -508,24 +510,32 @@ function RailShop({
                     variant="outline"
                     size="icon"
                     className="press size-6"
-                    disabled={line.qty <= 1}
-                    onClick={() => setLineQty(shopId, listingId, line.qty - 1)}
+                    disabled={line.qty <= Number(quantityStepForUnit(line.unit))}
+                    onClick={() => {
+                      const next = stepQuantityForUnit(line.qty, line.unit, -1)
+                      if (next !== null) setLineQty(shopId, listingId, next)
+                    }}
                     aria-label={copy.basket.oneLessAria(line.title)}
                   >
                     <span className="text-sm leading-none">&minus;</span>
                   </Button>
-                  <span
-                    className="inline-block min-w-5 text-center text-xs font-semibold tabular-nums"
-                    aria-label={`${line.title}: ${line.qty}`}
-                  >
-                    {line.qty}
-                  </span>
+                  <BasketQuantityInput
+                    compact
+                    value={line.qty}
+                    title={line.title}
+                    unit={line.unit}
+                    onCommit={(quantity) => setLineQty(shopId, listingId, quantity)}
+                  />
                   <Button
                     type="button"
                     variant="outline"
                     size="icon"
                     className="press size-6"
-                    onClick={() => setLineQty(shopId, listingId, line.qty + 1)}
+                    disabled={line.qty >= 99}
+                    onClick={() => {
+                      const next = stepQuantityForUnit(line.qty, line.unit, 1)
+                      if (next !== null) setLineQty(shopId, listingId, next)
+                    }}
                     aria-label={copy.basket.oneMoreAria(line.title)}
                   >
                     <span className="text-sm leading-none">+</span>
