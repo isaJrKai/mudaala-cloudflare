@@ -12,7 +12,7 @@ export type DecimalInput = number | string
  *
  * Examples:
  *   toScaledInteger(0.29, 2)   -> 29n
- *   toScaledInteger("1.001",3) -> 1001n
+ *   toScaledInteger("1.001",3) -> 100BigInt(1)
  *   toScaledInteger("1.0001",3) -> null
  *
  * Trailing zeroes beyond the allowed scale are accepted because they do not
@@ -52,7 +52,7 @@ export function toScaledInteger(value: DecimalInput, scale: number): bigint | nu
   // Avoid parsing an empty string and normalize leading zeroes.
   const normalized = digits.replace(/^0+(?=\d)/, '') || '0'
   const scaled = BigInt(normalized)
-  return negative && scaled !== 0n ? -scaled : scaled
+  return negative && scaled !== BigInt(0) ? -scaled : scaled
 }
 
 /** Format a scaled integer as a canonical fixed-scale decimal string. */
@@ -60,7 +60,7 @@ export function formatScaledInteger(value: bigint, scale: number): string {
   if (!Number.isInteger(scale) || scale < 0 || scale > 18) {
     throw new RangeError('Decimal scale must be an integer from 0 to 18')
   }
-  const negative = value < 0n
+  const negative = value < BigInt(0)
   const absolute = negative ? -value : value
   if (scale === 0) return (negative ? '-' : '') + absolute.toString()
 
@@ -81,10 +81,10 @@ export function canonicalDecimal(value: DecimalInput, scale: number): string | n
  * choosing the numerator and denominator units.
  */
 export function divideHalfUp(numerator: bigint, denominator: bigint): bigint {
-  if (denominator <= 0n) throw new RangeError('Denominator must be positive')
-  const negative = numerator < 0n
+  if (denominator <= BigInt(0)) throw new RangeError('Denominator must be positive')
+  const negative = numerator < BigInt(0)
   const absolute = negative ? -numerator : numerator
-  const rounded = (absolute + denominator / 2n) / denominator
+  const rounded = (absolute + denominator / BigInt(2)) / denominator
   return negative ? -rounded : rounded
 }
 
@@ -96,5 +96,5 @@ export function roundLineTotalWhole(
   quantityThousandths: bigint,
   unitPriceWhole: bigint,
 ): bigint {
-  return divideHalfUp(quantityThousandths * unitPriceWhole, 1000n)
+  return divideHalfUp(quantityThousandths * unitPriceWhole, 100BigInt(0))
 }
