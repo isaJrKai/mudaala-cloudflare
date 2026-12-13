@@ -1,0 +1,204 @@
+# Mudaala Stage 1 implementation-readiness record
+
+Prepared: 13 December 2026
+
+Status: preparation only. This document does not authorize product implementation, database migrations, production changes, or deployment.
+
+## Baseline and provenance
+
+- Historical audit source: `0addaf23bf0bd057fbbc97f14e4f4fcbeb424d7e`.
+- Revalidated application source: `f0fece73aa357e184e833c45afdfd0aacd4aaa56`.
+- Preparation branch: `prep/stage1-release-safety`.
+- Preparation PR: #556.
+- Current Worker observed during the baseline: `mudaala-cloudflare`, version 650, deployment `2b6e9cc9-9a5d-4c72-a3ee-887c4a66a04a`.
+- Source-to-Worker identity remains correlated by release-run timing, not directly attested in Worker metadata (F16 remains partial).
+
+## Release-safety blockers addressed by PR #556
+
+The previous production release path was not safe for a programme that prohibits production fixtures or destructive customer-data tests:
+- The production deploy ran automatically on pushes to `main`.
+- A post-deploy smoke step registered a disposable live account, uploaded an image, fetched its public object, and deleted the account.
+- Other live verification workflows called public search, listing, shop and collection endpoints; listing detail GET can increment analytics and run expiry work.
+- Other probes posted to rate-limit and Telegram webhook endpoints.
+
+PR #556 changes the release trigger to manual-only, removes production account/upload/delete and stateful probes, and leaves only bounded GET release checks. Full customer-facing search, account, photo and mobile checks are moved to manual staging-only workflows. Each requires a GitHub `staging` environment and `STAGING_APP_URL`; production hostnames are rejected before testing. The staging API/photo suite additionally requires `STAGING_ADMIN_SHOP_ID`.
+
+These changes do not change application behavior. They are not merged and have not been deployed.
+
+## Staging topology and separation requirements
+
+A valid staging environment must have independent resources. The existing `mudaala-concept-preview` Worker is not staging: it uses preview-only configuration and a dummy local database URL, and targets an old experimental branch.
+
+Required resources:
+
+1. A fresh Supabase development branch, no production data copied.
+2. A staging Cloudflare Worker (separate script name and workers.dev hostname), deployed from the candidate source SHA.
+3. A new Hyperdrive configuration whose origin is the Supabase branch, using the non-privileged `mudaala_runtime` role.
+4. An independent Durable Object namespace for the rate limiter. Never bind staging to the production namespace.
+5. Independent Storage buckets/credentials for published originals and private quarantine. Do not reuse production bucket credentials or object paths.
+6. No production hostname, custom domain, production OAuth callback, production Telegram bot, production VAPID identity or production cron jobs.
+7. Unique staging values for `DATABASE_URL`, `CRON_SECRET`, `SETTINGS_ENCRYPTION_KEY`, `STORAGE_*`, and any provider keys. Secrets are entered in provider dashboards, not committed or pasted into chat.
+8. Disable all scheduled triggers in staging. Cron/Telegram/notification integrations must not message real sellers or shoppers.
+9. GitHub Environment `staging` with `STAGING_APP_URL` and `STAGING_ADMIN_SHOP_ID`; use protected deployment approvals for staging secrets if available.
+
+### Cost and provisioning gate
+
+Supabase returned a development-branch compute estimate of $0.01344/hour (approximately $9.81 for 30 days of continuous runtime). The branch-creation tool requires explicit cost confirmation. No branch has been created and no charge has been incurred. Do not provision until the owner has explicitly accepted this cost.
+
+The Supabase branch connection credentials, dedicated Hyperdrive origin password, Storage S3 credentials and provider test secrets must be entered through their respective secure dashboards. They must not be sent in chat or copied from production.
+
+## Database compatibility observations
+
+Read-only production schema comparison found 70 Prisma models and 70 corresponding public tables. 787 Prisma scalar column names matched physical columns; the single apparent field-name difference is expected because `WholesalePartnership.allowedProductIds` maps to physical `allowedListingIds`. No table was missing in this comparison.
+
+The live project does not have Prisma's `_prisma_migrations` table. Supabase migration tracking is separate. Do not run `prisma migrate deploy` blindly against a fresh branch. After branch creation, validate its table/column shape and migration status against the candidate Prisma schema before deploying the Worker. Use only the repository's reviewed migration path and disposable database tests.
+
+All 70 public tables currently have RLS enabled, none has FORCE RLS. The `mudaala_runtime` role is not superuser and does not bypass RLS; its `mudaala_runtime_access` policies are broad `USING (true)` policies by design, with API-level tenant checks still mandatory. Direct `anon` and `authenticated` table grants were not present in the inspected metadata. This is structural evidence, not tenant-isolation proof (F14).
+
+## Approved F12 commercial starting policy
+
+- Public UGX selling prices, variant prices and recorded sale unit prices: whole shillings.
+- Internal operational costs: preserve up to two decimal places when required.
+- Countable units: whole quantities.
+- Measured units: up to three decimal places only where the actual unit permits them.
+- Discount percentages: floor to whole percentages; suppress a 0% badge.
+- Compute exact line extensions, round each line to whole UGX, then sum the rounded line amounts.
+- Unknown prices stay unknown; currencies must never be mixed.
+
+### Unit granularity — proposed, not yet approved
+
+The existing unit catalogue must be classified explicitly. Candidate rules:
+- Discrete units (piece, pair, set, pack, box, carton, dozen, bottle, jar, egg, head, trip, load, etc.): minimum 1, step 1.
+- Weight: kg step 0.001 kg; gram step 1 g; tonne step 0.001 t.
+- Volume: litre step 0.001 L; ml step 1 ml; gallon increment requires product-owner confirmation.
+- Length: metre step 0.001 m; yard/foot/inch increments need confirmation.
+- Area: square metre step 0.01 m² (proposal).
+- Volume geometry: cubic metre step 0.001 m³ (proposal).
+- Unknown/custom units default to whole quantities until explicitly classified as measured.
+
+The maximums remain context-specific (for example current business quantities up to 10,000,000 and buyer basket/enquiry quantities up to 99). Three decimal places are not permission to sell every product fractionally.
+
+The exact rounding tie rule for decimal money (recommended half-up for non-negative UGX) also needs to be documented before implementation.
+
+## First implementation slice: approved scope candidates
+
+No product fixes are implemented in this preparation PR. The proposed first slice remains F01, F02, F03 and F05 only.
+
+### F01 — preserve showroom sections and photos
+
+Current source revalidation:
+- Edit page initializes only the first section.
+- Save payload always sends an empty or one-section array.
+- Backend PATCH replaces section content when `sections` is present; omitted sections are preserved.
+- The API schema accepts up to 8 sections.
+
+Candidate correction:
+- Preserve the full section array in the editor.
+- Title/colour/logo/photo/product-only edits must omit `sections` when no section edit occurred.
+- Intentional section edits must send the complete intended array.
+- Add stale-edit protection using the version/updatedAt observed when editing; stale writes should return 409 and never silently overwrite a newer seller save.
+
+Required staging cases:
+- 0, 1, 3 and 8 sections; multiple section photo URLs; title-only edit; brand colour-only edit; cover/logo-only edit; product-link-only edit; explicit section removal; reorder; DRAFT and PUBLISHED; concurrent stale save.
+- Compare full persisted section count, order, heading, body and photo URL before and after each edit.
+
+Acceptance:
+- Untouched sections and their photo references survive exactly.
+- Deletion only occurs from an explicit user action.
+- A stale save returns a conflict and retains the newer seller version.
+
+### F02 — unify public discount presentation
+
+Current source revalidation:
+- Shared `getListingPriceSummary` floors discounts and suppresses misleading 0% badges.
+- Public product detail still calculates with `Math.round`.
+
+Candidate correction: make every public surface use the shared pricing helper.
+
+Regression cases:
+- 14,900 / 20,000 => 25%; 100 / 130 => 23%; 999 / 1,000 => no percentage badge; 1 / 1,000,000 => 99%; 0 / 1,000 => 100%; equal, reversed, null or invalid reference prices => no discount.
+- Assert the same output on listing cards, product detail and any shared product presentation.
+
+Acceptance: one arithmetic policy across all buyer-visible surfaces; no misleading 0% badge.
+
+### F03 — exact decimal parsing and arithmetic
+
+Current source revalidation:
+- Several cost and quantity validators use binary floating-point multiplication followed by exact equality.
+- Valid decimals such as 0.29 at two places or 1.001 at three places can be rejected due to floating-point representation.
+
+Candidate correction:
+- Parse decimal text into exact scaled integers (BigInt), with explicit scale and range checks.
+- Use the unit's approved increment/scale at each input boundary.
+- Do not silently round excess precision. Reject it.
+- Keep public UGX prices whole; keep operational cost precision distinct from selling price precision.
+- Keep quantity validation and calculations consistent through UI, API, database conversion, basket restore and sale snapshots.
+
+Required cases:
+- Accept 0.29 at two-decimal cost precision.
+- Accept 1.001 where a three-decimal measured unit is approved.
+- Reject 1.0001 when three places are the limit.
+- Reject NaN, infinities, negative values and out-of-range values.
+- Verify line rounding and totals with values that expose binary-float and tie-rule differences.
+
+Acceptance: the same canonical decimal is preserved through form, API, persistence and display; no silent precision changes.
+
+### F05 — retry-safe initial enquiries
+
+Current source revalidation:
+- Initial enquiry POST does not accept a client idempotency key.
+- Follow-up thread messages accept optional `clientMessageId`.
+- The schema's current unique key is scoped to enquiry + sender + clientMessageId.
+- Read-only database aggregate inspection found one existing keyed message and no repeated sender/key tuple in that inspected population.
+
+Candidate contract:
+- The client generates one UUID per logical initial enquiry and reuses it for retries after timeout/lost response.
+- Same key + same canonical request returns the original enquiry/message with a replay indicator.
+- Same key + different canonical content returns 409.
+- A new key creates a new intentional message even when the text is identical.
+- Concurrent retries create exactly one durable message and one notification.
+- Notification/push delivery occurs only for the newly created message, not an idempotent replay.
+- Lookup for a retry must work even if the first attempt created a new thread and the client never received the enquiry ID.
+
+Candidate storage approach:
+- Consider a sender-global unique key (`senderUserId, clientMessageId`) so retries cannot fork across threads.
+- Store a canonical request fingerprint with the message so key reuse with different content is detectable.
+- Review migration ordering and unique-key semantics before writing SQL. Do not assume a key scoped by enquiry solves the initial new-thread retry race.
+
+Required tests:
+- Response lost after commit, same-key retry, concurrent same-key retry, key reused with changed listing/message/variant/basket, intentional new key with identical text, rate-limit exhausted then retry, notification deduplication and thread already exists versus first-time thread.
+
+Acceptance: one logical initial request creates one durable message/notification; intentional distinct submissions remain distinct.
+
+## F04 and F06 boundary
+
+Do not expand variant basket support or add per-message immutable variant snapshots in this first slice. Those alter commercial contracts and require separate design approval. Preserve current exact-option enquiry behavior.
+
+## Verification gates
+
+- F01/F02/F03/F05 tests run first against disposable PostgreSQL and isolated staging fixtures.
+- Independent review for all four critical fixes.
+- F14 cross-tenant checks use two staging merchants, a shopper and admin; no production identities.
+- F15 manual/automated accessibility tests.
+- F11/F13 performance tests use fixed staging/device/network profiles; detail GETs may affect analytics or expiry in production, so never use production to measure them.
+- Every result records candidate SHA, environment, fixture ID (synthetic only), expected/observed result, UTC timestamp, executor, reviewer and evidence link.
+- Mark tests NOT RUN/BLOCKED/INCONCLUSIVE where appropriate. Source review is not reproduction; CI pass is not staging proof; staging pass is not production proof.
+
+## Current readiness state
+
+- [x] Current-source review for F01/F02/F03/F05
+- [x] F12 money policy approved
+- [x] Read-only database/schema baseline
+- [x] Release-safety changes prepared in PR #556
+- [x] Staging-only verification workflows with production-host rejection
+- [ ] Explicit owner consent for the quoted Supabase branch compute cost
+- [ ] Supabase staging branch provisioned and schema compatibility validated
+- [ ] Independent staging Hyperdrive, Worker, Durable Object namespace and Storage configured
+- [ ] Dedicated staging credentials/provider integrations set securely
+- [ ] GitHub staging environment variables and synthetic fixtures provisioned
+- [ ] F12 measured-unit increments and rounding tie rule finalized
+- [ ] Staging reproductions for F01/F02/F03/F05
+- [ ] F11/F13/F14/F15 verification evidence
+- [ ] PR #556 fully green and independently reviewed
+
+No item marked complete here authorizes production changes. The implementation slice begins only when staging is isolated, the contracts are fixed, and the required regressions are executable.
