@@ -154,8 +154,10 @@ export function InAppEnquiryButton({
         // its outcome may be unknown to the browser, so the same UUID must
         // remain available for a retry if the response is lost.
         if (!nextOpen && sending) return
+        // Keep the last logical submission key across dismissal. A network
+        // failure may follow a successful server commit whose response was
+        // lost; reopening and sending the same intent must replay, not duplicate.
         setOpen(nextOpen)
-        if (!nextOpen) pendingRequest.current = null
       }}>
         <DialogContent>
           <DialogHeader>
