@@ -465,8 +465,10 @@ async function verifyListingLifecycle(browser) {
         coverPhotoUrl: base + '/logo.svg',
         category: null,
         description: 'Temporary browser regression fixture for public shop QR rendering.',
-        county: null,
-        area: null,
+        // New listings inherit their location from the saved shop profile;
+        // the publish form intentionally no longer asks for a separate district.
+        county: 'Kampala',
+        area: 'Ntinda',
         phone,
         whatsapp: null,
         hours: null,
@@ -510,8 +512,6 @@ async function verifyListingLifecycle(browser) {
     await page.locator('#p-price').fill('20000');
     await page.locator('#p-unit').click();
     await page.getByRole('option', { name: /per kg/i }).click();
-    await page.locator('#p-county').click();
-    await page.getByRole('option', { name: /^Kampala$/i }).click();
     await page.locator('#p-phone').fill(phone);
     await page.locator('#p-wa').fill(phone);
 
@@ -583,6 +583,13 @@ async function verifyListingLifecycle(browser) {
     const createBody = await createResponse.text();
     if (createResponse.status() !== 201) {
       throw new Error('Listing creation failed: HTTP ' + createResponse.status() + ' ' + createBody.slice(0, 500));
+    }
+    const createdListing = JSON.parse(createBody)?.listing;
+    if (createdListing?.county !== 'Kampala' || createdListing?.area !== 'Ntinda') {
+      throw new Error('New listing did not inherit the saved shop location: ' + JSON.stringify({
+        expected: { county: 'Kampala', area: 'Ntinda' },
+        actual: { county: createdListing?.county ?? null, area: createdListing?.area ?? null },
+      }));
     }
     await page.waitForFunction(() => window.location.hash.startsWith('#/listing/'), null, { timeout });
     await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });

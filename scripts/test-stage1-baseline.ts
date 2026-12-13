@@ -108,7 +108,33 @@ async function reproduceF01(): Promise<void> {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   })
+  // Check the existing template filter and the whole guided editor at phone width.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const templateFilter = page.getByLabel('Filter showroom designs by shop type')
+  await templateFilter.selectOption('food')
+  await page.getByText('Showing 1 of 20 designs', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
+  await templateFilter.selectOption('all')
+  const assertMobileLayout = async (stage: string) => {
+    const metrics = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      scroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+    }))
+    assert.ok(metrics.scroll <= metrics.viewport, `showroom ${stage} overflows a 390px viewport: ${JSON.stringify(metrics)}`)
+  }
+  await assertMobileLayout('design selection')
+
+  // The showroom editor is a guided flow: design selection precedes shop story.
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   const titleInput = page.getByPlaceholder('e.g. The new season collection')
+  await titleInput.waitFor({ state: 'visible', timeout: 30_000 })
+  await assertMobileLayout('shop story')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await assertMobileLayout('photo selection')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await assertMobileLayout('product selection')
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.setViewportSize({ width: 1365, height: 900 })
   await titleInput.waitFor({ state: 'visible', timeout: 30_000 })
   // The editor renders before its /api/showrooms request resolves. Wait for the
   // fixture's persisted title to hydrate so the test does not race the load effect.
@@ -117,6 +143,9 @@ async function reproduceF01(): Promise<void> {
     return input instanceof HTMLInputElement && input.value === 'Original showroom title'
   }, { timeout: 30_000 })
   await titleInput.fill('Title-only edit ' + suffix)
+  // Save controls are deliberately reserved for the final step of the guided flow.
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await page.waitForURL(/\/seller\/showrooms\/[^/]+\/preview/, { timeout: 30_000 })
 
@@ -154,6 +183,7 @@ async function reproduceF01(): Promise<void> {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   })
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByPlaceholder('e.g. The new season collection').waitFor({ state: 'visible', timeout: 30_000 })
   // Shop story sections live inside the intentionally collapsed optional-details disclosure.
   // Open it explicitly before asserting that a section field is visible.
@@ -165,6 +195,8 @@ async function reproduceF01(): Promise<void> {
     return input instanceof HTMLInputElement && input.value === 'Second section'
   }, { timeout: 30_000 })
   await secondHeading.fill('Edited second section ' + suffix)
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await page.waitForURL(/\/seller\/showrooms\/[^/]+\/preview/, { timeout: 30_000 })
   const afterSectionEdit = await db.shopShowroom.findUnique({
