@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { MessageSquare } from 'lucide-react'
 
 const QUICK_PROMPTS = [
@@ -79,6 +79,7 @@ export function InAppEnquiryButton({
   const [draft, setDraft] = useState(initialMessage.slice(0, 1200))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const pendingRequest = useRef<{ key: string; body: string } | null>(null)
 
   function startEnquiry() {
     if (isLoading) return
@@ -98,16 +99,24 @@ export function InAppEnquiryButton({
     setError('')
     try {
       const sourceTagCode = readSourceTagCode()
+      const logicalPayload = {
+        listingId,
+        ...(sourceTagCode ? { sourceTagCode } : {}),
+        ...(variantId ? { variantId } : {}),
+        ...(basketItems?.length ? { items: basketItems.map((item) => ({ listingId: item.listingId, qty: item.qty })) } : {}),
+        message,
+      }
+      const canonicalBody = JSON.stringify(logicalPayload)
+      // Keep one UUID and one exact payload across network retries. Editing the
+      // message/basket creates a new logical submission with a new key.
+      if (!pendingRequest.current || pendingRequest.current.body !== canonicalBody) {
+        pendingRequest.current = { key: crypto.randomUUID(), body: canonicalBody }
+      }
       await apiFetch('/api/enquiries', {
         method: 'POST',
-        body: JSON.stringify({
-          listingId,
-          ...(sourceTagCode ? { sourceTagCode } : {}),
-          ...(variantId ? { variantId } : {}),
-          ...(basketItems?.length ? { items: basketItems.map((item) => ({ listingId: item.listingId, qty: item.qty })) } : {}),
-          message,
-        }),
+        body: JSON.stringify({ ...logicalPayload, clientMessageId: pendingRequest.current.key }),
       })
+      pendingRequest.current = null
       clearSourceTagCode()
       setOpen(false)
       toast({
@@ -128,7 +137,10 @@ export function InAppEnquiryButton({
         <MessageSquare className="size-4" aria-hidden />
         {label}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(nextOpen) => {
+        setOpen(nextOpen)
+        if (!nextOpen) pendingRequest.current = null
+      }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{basketItems?.length ? `Ask about ${basketItems.length} products` : 'Ask about this product'}</DialogTitle>
