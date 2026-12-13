@@ -24,6 +24,10 @@ if (!databaseUrl) throw new Error('DATABASE_URL is required for Stage 1 baseline
 assertDisposableDatabase()
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, max: 3 }) })
 const BASE = (process.env.APP_URL || 'http://127.0.0.1:3000').replace(/\/$/, '')
+const BASE_URL = new URL(BASE)
+if (BASE_URL.protocol !== 'http:' || !['localhost', '127.0.0.1', '::1'].includes(BASE_URL.hostname.toLowerCase())) {
+  throw new Error('Refusing to run Stage 1 fixture requests outside the local disposable CI app.')
+}
 const suffix = randomUUID().replaceAll('-', '').slice(0, 12)
 const userIds: string[] = []
 const sessions: Array<{ userId: string; rawToken: string }> = []
