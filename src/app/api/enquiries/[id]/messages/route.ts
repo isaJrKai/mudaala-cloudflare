@@ -5,6 +5,7 @@ import { hit } from '@/lib/rate-limit'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
 import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
 import { deliverPushNotification } from '@/lib/push-delivery'
+import { followUpEnquiryFingerprint } from '@/lib/enquiry-idempotency'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -90,48 +91,75 @@ export async function POST(request: Request, { params }: Params) {
   return route(async () => {
     const user = await requireUser()
     const { id } = await params
-    const limit = await hit('enquiry:message:user:' + user.id, 20, 5 * 60 * 1000)
-    if (!limit.ok) throw new ApiError(429, 'You are sending messages too quickly. Please wait a few minutes.')
     const body = await parseBody(request, z.object({
       message: z.string().trim().min(1).max(1200),
       clientMessageId: z.string().uuid().optional(),
     }))
-    const enquiry = await db.enquiry.findFirst({
-      where: { id, status: 'OPEN', OR: [{ merchantId: user.id }, { shopperId: user.id }] },
-      select: { id: true },
-    })
-    if (!enquiry) throw new ApiError(404, 'Open enquiry not found.')
+    const requestFingerprint = followUpEnquiryFingerprint({ enquiryId: id, message: body.message })
     const findPrior = () => body.clientMessageId
       ? db.enquiryMessage.findUnique({
           where: {
-            enquiryId_senderUserId_clientMessageId: {
-              enquiryId: id,
+            senderUserId_clientMessageId: {
               senderUserId: user.id,
               clientMessageId: body.clientMessageId,
             },
           },
-          select: { id: true, senderType: true, body: true, deliveryStatus: true, createdAt: true },
+          select: { id: true, senderType: true, body: true, deliveryStatus: true, createdAt: true, requestFingerprint: true },
         })
       : Promise.resolve(null)
-
-    const prior = await findPrior()
-    if (prior) {
-      if (prior.body !== body.message) throw new ApiError(409, 'This message reference was already used for different content.')
+    const replay = async () => {
+      const prior = await findPrior()
+      if (!prior) return null
+      if (!prior.requestFingerprint || prior.requestFingerprint !== requestFingerprint) {
+        throw new ApiError(409, 'This message reference was already used for different or unverifiable content.')
+      }
       return jsonOk({ message: prior, replayed: true }, 200)
     }
+
+    // Resolve a committed retry before rate-limiting or checking whether the
+    // thread remains OPEN. A response lost after commit must remain replayable.
+    const priorResponse = await replay()
+    if (priorResponse) return priorResponse
+
+    const limit = await hit('enquiry:message:user:' + user.id, 20, 5 * 60 * 1000)
+    if (!limit.ok) throw new ApiError(429, 'You are sending messages too quickly. Please wait a few minutes.')
 
     let created: {
       message: { id: string; senderType: string; body: string; deliveryStatus: string; createdAt: Date }
       senderType: string
       recipientId: string | null
       inApp: boolean
-      listingTitle: string
+      notification: { id: string; userId: string; title: string; body: string; actionUrl: string; actionLabel: string; priority: string } | null
     }
     try {
       created = await db.$transaction(async (tx) => {
-        // Re-check participant membership and OPEN status inside the same
-        // transaction as the message write. The earlier read is only a fast
-        // rejection; it is not the authority for a later mutation.
+        // A competing transaction may have committed after the fast lookup.
+        if (body.clientMessageId) {
+          const committed = await tx.enquiryMessage.findUnique({
+            where: {
+              senderUserId_clientMessageId: {
+                senderUserId: user.id,
+                clientMessageId: body.clientMessageId,
+              },
+            },
+            select: { id: true, senderType: true, body: true, deliveryStatus: true, createdAt: true, requestFingerprint: true },
+          })
+          if (committed) {
+            if (!committed.requestFingerprint || committed.requestFingerprint !== requestFingerprint) {
+              throw new ApiError(409, 'This message reference was already used for different or unverifiable content.')
+            }
+            return {
+              message: committed,
+              senderType: committed.senderType,
+              recipientId: null,
+              inApp: true,
+              notification: null,
+            }
+          }
+        }
+
+        // Re-check participant membership and OPEN status in the same
+        // transaction as the message, inbox and notification writes.
         const current = await tx.enquiry.findFirst({
           where: { id, status: 'OPEN', OR: [{ merchantId: user.id }, { shopperId: user.id }] },
           select: {
@@ -152,8 +180,8 @@ export async function POST(request: Request, { params }: Params) {
             enquiryId: id,
             senderType: currentSenderType,
             senderUserId: user.id,
+            ...(body.clientMessageId ? { clientMessageId: body.clientMessageId, requestFingerprint } : {}),
             body: body.message,
-            ...(body.clientMessageId ? { clientMessageId: body.clientMessageId } : {}),
             // WEB means durably saved in Mudaala; Telegram status tracks transport.
             deliveryStatus: currentInApp ? 'SENT' : 'PENDING',
             ...(!currentInApp ? { nextDeliveryAt: new Date() } : {}),
@@ -164,42 +192,39 @@ export async function POST(request: Request, { params }: Params) {
         if (currentRecipientId) {
           await restoreEnquiryInboxForIncoming(tx, id, currentRecipientId, message.createdAt)
         }
+        const notification = currentRecipientId ? await tx.notification.create({
+          data: {
+            userId: currentRecipientId,
+            type: 'NEW_ENQUIRY_MESSAGE',
+            category: 'SOCIAL',
+            priority: 'NORMAL',
+            title: currentSenderType === 'MERCHANT' ? 'New seller reply' : 'New customer message',
+            body: (currentSenderType === 'MERCHANT' ? 'The seller replied about ' : 'A customer sent a message about ') + current.listing.title + '.',
+            actionUrl: currentSenderType === 'MERCHANT' ? '/#/messages' : '/#/enquiries',
+            actionLabel: 'Open messages',
+            dedupeKey: 'enquiry-message:' + message.id,
+          },
+          select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+        }) : null
         return {
           message,
           senderType: currentSenderType,
           recipientId: currentRecipientId,
           inApp: currentInApp,
-          listingTitle: current.listing.title,
+          notification,
         }
-      })
+      }, { isolationLevel: 'Serializable' })
     } catch (error) {
-      if (body.clientMessageId && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
-        const duplicate = await findPrior()
-        if (duplicate && duplicate.body === body.message) return jsonOk({ message: duplicate, replayed: true }, 200)
-        if (duplicate) throw new ApiError(409, 'This message reference was already used for different content.')
+      if (body.clientMessageId && typeof error === 'object' && error !== null && 'code' in error
+        && (error.code === 'P2002' || error.code === 'P2034')) {
+        const racedResponse = await replay()
+        if (racedResponse) return racedResponse
       }
       throw error
     }
 
-    if (created.recipientId) {
-      const notification = await db.notification.create({
-        data: {
-          userId: created.recipientId,
-          type: 'NEW_ENQUIRY_MESSAGE',
-          category: 'SOCIAL',
-          priority: 'NORMAL',
-          title: created.senderType === 'MERCHANT' ? 'New seller reply' : 'New customer message',
-          body: (created.senderType === 'MERCHANT' ? 'The seller replied about ' : 'A customer sent a message about ') + created.listingTitle + '.',
-          actionUrl: created.senderType === 'MERCHANT' ? '/#/messages' : '/#/enquiries',
-          actionLabel: 'Open messages',
-          dedupeKey: 'enquiry-message:' + created.message.id,
-        },
-        select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
-      }).catch((error) => {
-        console.warn('[notifications] enquiry message notification creation failed', error instanceof Error ? error.message : 'unknown error')
-        return null
-      })
-      if (notification) await deliverPushNotification(created.recipientId, notification).catch((error) =>
+    if (created.recipientId && created.notification) {
+      await deliverPushNotification(created.recipientId, created.notification).catch((error) =>
         console.warn('[notifications] enquiry message push delivery failed', error instanceof Error ? error.message : 'unknown error'),
       )
     }
