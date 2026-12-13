@@ -1,8 +1,10 @@
+import { Prisma } from '@prisma/client'
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { saleCreateSchema } from '@/lib/business-records'
 import { recordMerchantSale } from '@/lib/merchant-operations'
 import { decodeCursor, encodeCursor } from '@/lib/pagination'
+import { formatScaledInteger, toScaledInteger } from '@/lib/exact-decimal'
 
 type SaleForResponse = {
   id: string
@@ -32,26 +34,47 @@ type SaleForResponse = {
 
 function serializeSale(sale: SaleForResponse) {
   const trackedSaleProducts = new Set((sale.movements ?? []).filter((movement) => movement.type === 'SALE').map((movement) => movement.productId))
-  const returnedByProduct = new Map<string, number>()
+  const returnedByProduct = new Map<string, bigint>()
   for (const movement of sale.movements ?? []) {
     if (movement.type === 'RETURN') {
-      returnedByProduct.set(movement.productId, (returnedByProduct.get(movement.productId) ?? 0) + Number(movement.quantityDelta))
+      const quantity = toScaledInteger(movement.quantityDelta.toString(), 3)
+      if (quantity !== null) {
+        returnedByProduct.set(movement.productId, (returnedByProduct.get(movement.productId) ?? BigInt(0)) + quantity)
+      }
     }
   }
+
   const items = sale.items.map((item) => {
-    const quantity = Number(item.quantity)
-    const alreadyReturned = returnedByProduct.get(item.productId) ?? 0
+    const quantityScaled = toScaledInteger(item.quantity.toString(), 3)
+    const quantity = Number(item.quantity.toString())
+    const alreadyReturned = returnedByProduct.get(item.productId) ?? BigInt(0)
+    const remaining = quantityScaled === null || quantityScaled <= alreadyReturned
+      ? BigInt(0)
+      : quantityScaled - alreadyReturned
+    const returnableQuantity = sale.status === 'COMPLETED' && trackedSaleProducts.has(item.productId)
+      ? Number(formatScaledInteger(remaining, 3))
+      : 0
     return {
       ...item,
       quantity,
       unitPrice: Number(item.unitPrice),
       unitCost: item.unitCost === null ? null : Number(item.unitCost),
       lineTotal: Number(item.lineTotal),
-      returnableQuantity: sale.status === 'COMPLETED' && trackedSaleProducts.has(item.productId) ? Math.max(0, Number((quantity - alreadyReturned).toFixed(3))) : 0,
+      returnableQuantity,
     }
   })
-  const grossProfit = items.every((item) => item.unitCost !== null)
-    ? Number(items.reduce((sum, item) => sum + item.lineTotal - (item.unitCost! * item.quantity), 0).toFixed(2))
+
+  // Decimal arithmetic keeps fractional internal costs exact while the
+  // merchandise line totals and revenue remain whole UGX.
+  const revenue = sale.items.reduce(
+    (sum, item) => sum.add(new Prisma.Decimal(item.lineTotal.toString())),
+    new Prisma.Decimal(0),
+  )
+  const grossProfit = sale.items.every((item) => item.unitCost !== null)
+    ? sale.items.reduce((sum, item) => {
+        const cost = new Prisma.Decimal(item.unitCost!.toString()).mul(new Prisma.Decimal(item.quantity.toString()))
+        return sum.add(new Prisma.Decimal(item.lineTotal.toString()).sub(cost))
+      }, new Prisma.Decimal(0)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber()
     : null
 
   // buyerKey is deliberately excluded from every public/seller API response.
@@ -76,7 +99,7 @@ function serializeSale(sale: SaleForResponse) {
       return latest.deliveryStatus === 'SENT' ? 'AWAITING_BUYER' : 'NOT_REQUESTED'
     })(),
     items,
-    revenue: Number(items.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2)),
+    revenue: revenue.toNumber(),
     grossProfit,
   }
 }
