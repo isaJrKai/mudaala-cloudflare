@@ -237,8 +237,10 @@ This is a compatibility observation, not a promise that no merchant will enter f
 ### F05 — retry-safe initial enquiries
 
 Current source revalidation:
-- Initial enquiry POST does not accept a client idempotency key.
-- Follow-up thread messages accept optional `clientMessageId`.
+- `src/components/commerce/in-app-enquiry-button.tsx` sends `POST /api/enquiries` with listing/tag/variant/basket/message but no client idempotency key. On a network error it retains the text and lets the shopper press Send again, producing a new logical server write with no stable request identity.
+- `src/app/api/enquiries/route.ts` initial POST schema does not accept `clientMessageId`; even if a client adds the field today, Zod strips the unknown field and the handler always creates a new message.
+- The initial route writes the message and in-app notification in the same serializable transaction, then sends push after commit. This gives a reliable transaction boundary for adding the idempotency key.
+- Follow-up thread messages in `src/app/api/enquiries/[id]/messages/route.ts` accept optional `clientMessageId`, but their prior-message lookup is scoped to the enquiry ID and runs only after the thread is confirmed OPEN.
 - The schema's current unique key is scoped to enquiry + sender + clientMessageId.
 - Read-only database aggregate inspection found one existing keyed message and no repeated sender/key tuple in that inspected population.
 
