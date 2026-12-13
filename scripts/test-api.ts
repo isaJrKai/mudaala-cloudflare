@@ -1711,10 +1711,12 @@ async function main() {
 
     const staleAdminToken = randomBytes(32).toString('hex')
     const staleAdminSessionId = hashSessionToken(staleAdminToken)
+    const adminUserId = admin.user?.id
+    if (!adminUserId) throw new Error('Admin fixture is missing its authenticated user ID')
     await db.session.create({
       data: {
         id: staleAdminSessionId,
-        userId: admin.user.id,
+        userId: adminUserId,
         authMethod: 'PASSWORD',
         createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
