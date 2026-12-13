@@ -194,12 +194,18 @@ Current source revalidation:
 - The same decimal multiplication pattern rejects some mathematically valid values (for example 0.29 at two places and 1.001 at three places). The baseline harness exercises the live schemas, not only a standalone floating-point example.
 
 Affected path inventory:
-- `src/lib/business-records.ts`: product `sellingPrice`, internal `costPrice`, reorder level, opening stock, stock movements, sale quantity and explicit sale `unitPrice` currently share broad money/quantity schemas. The money schema permits two places for both sale price and internal cost, contrary to the agreed whole-UGX sale-price policy.
-- `src/lib/basket.ts`: restored line price is checked at two places and quantity at three places; unit-specific increments are not enforced.
-- `src/app/api/enquiries/route.ts`: basket enquiry quantity is checked at three places, independent of product unit.
-- `src/lib/mvp-affiliates.ts`: commission value, product subtotal and quantity need separate economic domains (commission precision is not the same as merchandise price precision).
-- `src/lib/wholesale-partnerships.ts`: wholesale price, order minimums and pack quantities currently permit two/three places without a unit-specific pack rule.
-- `src/lib/merchant-operations.ts`: line extension is rounded to two places and written with two decimals; this must change only after the approved whole-UGX line-rounding rule is traced through profit/reporting and returns.
+- `src/lib/validation.ts`: public Listing prices and compare-at prices are already integer-validated; listing quantity currently has no exact three-place scale guard.
+- `src/app/api/listings/[id]/variants/route.ts`: variant selling price is whole-UGX validated, but variant stock quantity has only finite/nonnegative checks; it is not checked against the parent Listing unit.
+- `src/lib/business-records.ts`: one two-decimal `money` schema is shared by `sellingPrice`, internal `costPrice`, and explicit sale `unitPrice`. Reorder threshold, opening stock, stock movement and sale quantity use the floating-point three-place check. Sale request fingerprints also serialize unit price to two decimals.
+- `src/app/api/my/business-products/route.ts`: persists `sellingPrice` with `toFixed(2)`; opening stock/reorder level with `toFixed(3)`. The DB Decimal(14,2) can hold whole UGX without a type change; validator and string formatting should enforce that domain.
+- `src/lib/basket.ts`: restored customer price is allowed two decimal places although public UGX price is whole; restored quantity has a generic three-place check without validating the snapshotted unit.
+- `src/app/api/enquiries/route.ts`: basket enquiry quantity is checked at three places, independent of each fetched Listing unit.
+- `src/lib/mvp-affiliates.ts`: the same two-decimal `money` schema is used for commission rates and product subtotal. Commission value/amount are a two-decimal financial domain; product subtotal is a whole-UGX merchandise value. Conversion quantity has a generic three-place check.
+- `src/lib/sale-affiliates.ts`: Prisma Decimal arithmetic is already used for quantity/subtotal/commission calculation and half-up two-decimal commission rounding. Preserve this exact-decimal behavior; align productSubtotal with whole-UGX line totals and quantity scale with the sale.
+- `src/lib/wholesale-partnerships.ts`: wholesale prices and order minimum thresholds permit two decimal places; minimum quantity and pack increment permit three places. Price and pack/multiple rules need separate treatment.
+- `src/lib/merchant-operations.ts`: sale line extension currently uses binary floating-point and rounds to two decimals; persist whole-UGX rounded line amount instead. Quantity and stock movement values serialize to three decimals. Return remaining-quantity and stock arithmetic also use JS Number/epsilon.
+- `src/app/api/my/sales/route.ts`: response revenue and gross profit are summed with JS floating-point and `toFixed(2)`; returnable quantity uses floating-point subtraction/rounding.
+- `src/app/api/sale-confirmations/[token]/route.ts`: confirmation totals are summed through JS Number before `toFixed(2)`; return an exact whole-UGX total.
 - Database schema: `Listing.price`, `Listing.compareAtPrice`, and `ListingVariant.price` are Float; `BusinessProduct.sellingPrice`, `SaleItem.unitPrice`, `SaleItem.lineTotal`, `WholesaleProgrammeProduct.wholesalePrice`, and affiliate subtotal/commission fields are Decimal(14,2); `BusinessProduct.costPrice` and `SaleItem.unitCost` are also Decimal(14,2); inventory and sale quantities are Decimal(14,3). Storage types do not enforce the approved domain policy by themselves.
 
 Candidate correction:
