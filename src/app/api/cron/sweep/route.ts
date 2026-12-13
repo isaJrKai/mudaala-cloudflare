@@ -47,9 +47,17 @@ export async function POST() {
     const enquiryDeliveries = await retryPendingEnquiryMessages(10)
     // Search telemetry is deliberately short-lived daily word aggregates.
     // Retain 90 Kampala calendar days and prune it with the existing sweep.
-    const marketplaceSearchTermsPruned = await db.marketplaceSearchTermDaily.deleteMany({
+    const expiredMarketplaceSearchTerms = await db.marketplaceSearchTermDaily.findMany({
       where: { day: { lt: ugandaCalendarDayOffset(MARKETPLACE_DEMAND_RETENTION_DAYS) } },
+      orderBy: { day: 'asc' },
+      take: 500,
+      select: { id: true },
     })
+    const marketplaceSearchTermsPruned = expiredMarketplaceSearchTerms.length
+      ? await db.marketplaceSearchTermDaily.deleteMany({
+          where: { id: { in: expiredMarketplaceSearchTerms.map((row) => row.id) } },
+        })
+      : { count: 0 }
     let telegramIntakeExpired = 0
     let telegramIntakeCleanupError = false
     try {
