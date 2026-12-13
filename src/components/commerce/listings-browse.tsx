@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, Bookmark, X, ChevronLeft, ChevronRight, Hash, Heart, MapPin, Play, Info, Store } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -76,12 +76,13 @@ const NEARME_IDLE: NearMeState = { status: 'idle', lat: null, lng: null }
 // Browse - the primary user task: find who buys/sells what, nearby.
 export function ListingsBrowse() {
   const { filters, setFilters, resetFilters, navigate } = useAppStore()
-  const { orderedCategories } = useCategoryPreferences()
+  const { orderedCategories, recordCategorySelection, hasCategoryPreferences } = useCategoryPreferences()
   const addToBasket = useAddToBasket()
   const lovedIds = useLovedIds()
   const [lovedOnly, setLovedOnly] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [searchInput, setSearchInput] = useState(filters.q)
+  const lastTrackedMarketplaceSearch = useRef('')
   const [recentCounty, setRecentCounty] = useState('')
   const [nearMe, setNearMe] = useState<NearMeState>(NEARME_IDLE)
   const nearOn = nearMe.status === 'on' && nearMe.lat !== null && nearMe.lng !== null
@@ -165,6 +166,23 @@ export function ListingsBrowse() {
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 4000),
     placeholderData: (prev) => prev,
   })
+
+  useEffect(() => {
+    const search = filters.q.trim()
+    if (!search || search.length < 2 || codeQuery || lovedOnly) {
+      if (!search) lastTrackedMarketplaceSearch.current = ''
+      return
+    }
+    if (!data || isFetching || isError || lastTrackedMarketplaceSearch.current === search) return
+    lastTrackedMarketplaceSearch.current = search
+    void apiPost('/api/marketplace-search-analytics', {
+      query: search,
+      zeroResults: data.total === 0,
+    }).catch(() => {
+      // Do not retry every render; a later deliberate search can be counted.
+      if (lastTrackedMarketplaceSearch.current === search) lastTrackedMarketplaceSearch.current = ''
+    })
+  }, [filters.q, codeQuery, lovedOnly, data?.total, isFetching, isError])
 
   const codeLookup = useQuery({
     queryKey: ['shop-code', codeQuery],
@@ -339,12 +357,17 @@ export function ListingsBrowse() {
     </div>
   ) : null
 
-  const renderCategoryShelf = (group: typeof marketplaceCategoryGroups[number], index: number) => (
+  const recommendedCategoryGroup = hasCategoryPreferences
+    ? marketplaceCategoryGroups.find((group) => group.key === orderedCategories[0]?.key && group.items.length > 0) ?? null
+    : null
+
+  const renderCategoryShelf = (group: typeof marketplaceCategoryGroups[number], index: number, recommendationReason?: string) => (
     <section key={group.key} className="min-w-0 space-y-3" aria-labelledby={`category-${group.key}-heading`}>
       <div className="flex min-w-0 items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h2 id={`category-${group.key}-heading`} className="text-base font-semibold tracking-tight">{group.label}</h2>
+            {recommendationReason ? <p className="mt-0.5 text-xs font-medium text-primary">{recommendationReason}</p> : null}
             <span className="text-[11px] text-muted-foreground">
               {group.items.length} {group.items.length === 1 ? 'product' : 'products'} · {group.shops.length} {group.shops.length === 1 ? 'shop' : 'shops'}
             </span>
@@ -356,7 +379,7 @@ export function ListingsBrowse() {
             variant="ghost"
             size="sm"
             className="h-8 shrink-0 px-2 text-xs"
-            onClick={() => setFilters({ category: group.key, q: '', page: 1 })}
+            onClick={() => { void recordCategorySelection(group.key); setFilters({ category: group.key, q: '', page: 1 }) }}
           >
             View products
           </Button>
@@ -627,7 +650,8 @@ export function ListingsBrowse() {
                   onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
                   onAdd={addToBasket}
                 />
-                {marketplaceCategoryGroups.map((group, index) => renderCategoryShelf(group, index))}
+                {recommendedCategoryGroup ? renderCategoryShelf(recommendedCategoryGroup, 0, `Because you’ve been exploring ${recommendedCategoryGroup.label.toLowerCase()}`) : null}
+                {marketplaceCategoryGroups.filter((group) => group.key !== recommendedCategoryGroup?.key).map((group, index) => renderCategoryShelf(group, index + (recommendedCategoryGroup ? 1 : 0)))}
               </>
             ) : (
               renderListingGrid(data.items, true)
