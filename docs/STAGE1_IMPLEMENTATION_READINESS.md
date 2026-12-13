@@ -2,7 +2,7 @@
 
 Prepared: 13 December 2026
 
-Status: implementation is present in draft PR #556. It does not authorize merge, production database migrations, production changes, or deployment.
+Status: PR #556 is ready for review. The user explicitly authorized taking this Stage 1 slice to the live Mudaala app. F01/F02/F03/F05 acceptance passed on candidate SHA `9fba79685966e8e25b745568a9cdbe8cd7a54c6b`; the F05 production schema migration has been applied and verified. The application code is not yet merged or deployed.
 
 ## Baseline and provenance
 
@@ -21,9 +21,9 @@ The previous production release path was not safe for a programme that prohibits
 - Other live verification workflows called public search, listing, shop and collection endpoints; listing detail GET can increment analytics and run expiry work.
 - Other probes posted to rate-limit and Telegram webhook endpoints.
 
-PR #556 changes the release trigger to manual-only, removes production account/upload/delete and stateful probes, and leaves only bounded GET release checks. Full customer-facing search, account, photo and mobile checks are moved to manual staging-only workflows. Each requires a GitHub `staging` environment and `STAGING_APP_URL`; production hostnames are rejected before testing. The staging API/photo suite additionally requires `STAGING_ADMIN_SHOP_ID`.
+PR #556 removes production account/upload/delete fixtures and stateful probes from the release path, leaving bounded GET release checks. Full customer-facing search, account, photo and mobile checks are moved to manual staging-only workflows. Each requires a GitHub `staging` environment and `STAGING_APP_URL`; production hostnames are rejected before testing. The staging API/photo suite additionally requires `STAGING_ADMIN_SHOP_ID`. The production workflow accepts manual dispatch or a `main` push whose commit message contains `[deploy-production]`; ordinary main merges do not deploy. The PR merge for this release will carry that marker.
 
-These release-safety changes are in the draft PR and have not been merged or deployed.
+These release-safety changes are in PR #556. Cloudflare PR previews have been disabled because the Worker has no isolated preview bindings; its previous preview build compiled but failed at the preview deploy command. Cloudflare's connected main-branch build remains a dry-run and is not the live release path.
 
 ## Staging topology and separation requirements
 
@@ -138,7 +138,7 @@ The unit policy should live in one dependency-free module imported by validators
 
 ## First implementation slice: implementation status
 
-The F01, F02, F03 and F05 code changes are implemented in draft PR #556. The remaining gates are latest-head acceptance verification, independent review, and any separately approved deployed-environment qualification. These changes are not merged or deployed.
+The F01, F02, F03 and F05 code changes are implemented in PR #556. Their disposable PostgreSQL acceptance suite passed on candidate SHA `9fba79685966e8e25b745568a9cdbe8cd7a54c6b`; the final workflow-gate edit is being validated separately. The application code is not yet merged or deployed. No independent human review is recorded. Deployed staging qualification remains deferred because no isolated staging Worker/database is provisioned.
 
 ### F01 — preserve showroom sections and photos
 
@@ -148,7 +148,7 @@ Implementation is present on this branch:
 - PATCH requires `expectedUpdatedAt` and uses owner-scoped compare-and-swap. A stale editor receives HTTP 409 and keeps its local draft for review.
 - The disposable acceptance harness checks a title-only edit across three sections/photos, a stale-save conflict, and a section-body edit with order/photo preservation.
 
-**Verification status:** implementation and executable acceptance assertions are present. The target acceptance job and independent review remain outstanding.
+**Verification status:** passed in the disposable PostgreSQL/browser acceptance run on candidate SHA `9fba79685966e8e25b745568a9cdbe8cd7a54c6b`. The run preserved all three sections and photos through a title-only save, rejected a stale save with HTTP 409, and preserved neighboring section order/photos during an intentional section edit.
 
 ### F02 — unify public discount presentation
 
@@ -157,7 +157,7 @@ Implementation is present on this branch:
 - Discount percentages floor to whole percentages; a calculated 0% discount is not shown.
 - The disposable acceptance harness renders a synthetic listing priced at UGX 14,900 against UGX 20,000 and asserts the public HTML contains 25%, never 26%.
 
-**Verification status:** implementation and public-page acceptance assertion are present. Latest-head acceptance and independent review remain outstanding.
+**Verification status:** passed in the disposable PostgreSQL/public-page acceptance run on candidate SHA `9fba79685966e8e25b745568a9cdbe8cd7a54c6b`; the public page rendered a 25% discount for UGX 14,900 against UGX 20,000 and did not render 26%.
 
 ### F03 — exact decimal parsing and arithmetic
 
@@ -171,7 +171,7 @@ Implementation is present on this branch:
 
 **Policy caveat:** the code deliberately leaves unconfirmed unit increments conservative. The exact unit matrix still requires final review; no broader fractional-unit permission should be inferred.
 
-**Verification status:** source integration and executable assertions are present; latest-head full acceptance evidence and independent review are pending.
+**Verification status:** passed in the disposable PostgreSQL acceptance run on candidate SHA `9fba79685966e8e25b745568a9cdbe8cd7a54c6b`, including 0.29 internal cost, 1.001 kg measured quantities, fractional-piece rejection, and exact sale-line arithmetic. Unconfirmed unit increments remain intentionally conservative and require separate review.
 
 ### F05 — retry-safe initial enquiries
 
@@ -184,7 +184,7 @@ Candidate implementation is now present on `prep/stage1-release-safety`:
 - `requestFingerprint` is nullable for legacy messages. The migration preflights duplicate non-null sender/key pairs, adds the fingerprint column and replaces the enquiry-scoped unique index with sender-global uniqueness. Existing message rows and notification history are not rewritten.
 - `src/lib/enquiry-idempotency.test.mjs` tests canonical fingerprint behavior. The disposable-database acceptance harness exercises concurrent initial and follow-up requests, retries on both new and existing threads, same-key/different-payload conflicts, intentional new submissions, replay after fulfilment/resolution and rate-limit exhaustion, cross-route key reuse, and single-message/single-notification outcomes.
 
-**Verification status:** source implementation and migration are present; latest-head disposable PostgreSQL acceptance evidence and independent review remain required. The migration has not been applied to production. The read-only database compatibility check recorded one existing keyed message and no duplicate sender/key pair, but a fresh pre-migration check is still mandatory before any separately approved migration.
+**Verification status:** passed in the disposable PostgreSQL acceptance run on candidate SHA `9fba79685966e8e25b745568a9cdbe8cd7a54c6b`, including concurrent initial/follow-up retries, changed-payload conflicts, replay after fulfilment/resolution and rate-limit exhaustion, and single-notification outcomes. After a fresh production preflight confirmed 8 existing messages, 1 keyed message and 0 duplicate sender/key groups, migration `20261213135153_sender_global_enquiry_idempotency` was applied. Post-migration verification confirmed the nullable fingerprint column, sender-global unique index, removal of the old thread-scoped index and preservation of all 8 messages. The legacy keyed message has a NULL fingerprint by design.
 
 ## F04 and F06 boundary
 
@@ -210,13 +210,15 @@ Do not expand variant basket support or add per-message immutable variant snapsh
 - [x] No-cost verification route selected: GitHub Actions disposable PostgreSQL 17
 - [x] Local API/browser acceptance harness added for F01/F02/F03/F05; latest-head run is still required to confirm passing evidence
 - [x] Acceptance harness added at `scripts/test-stage1-baseline.ts` and wired into `validate-pr.yml`; it runs only against the local CI server and guarded disposable PostgreSQL database
-- [ ] Latest-head CI run confirms all four acceptance suites and emits evidence values
-- [ ] F01/F02/F03/F05 reproductions and target assertions captured as independent test evidence
+- [x] F01/F02/F03/F05 acceptance suites passed on candidate SHA `9fba79685966e8e25b745568a9cdbe8cd7a54c6b` and emitted evidence values
+- [x] F01/F02/F03/F05 reproductions and target assertions captured in the disposable CI workflow logs
 - [x] Paid persistent staging not provisioned; no-cost GitHub Actions disposable PostgreSQL is the selected implementation verification path
 - [x] Non-negative line-extension tie rule fixed as exact round-half-up
 - [ ] Remaining measured-unit increments reviewed and finalized
 - [ ] Deployed staging reproductions for F01/F02/F03/F05 (deferred; no isolated staging environment is provisioned)
 - [ ] F11/F13/F14/F15 verification evidence
-- [ ] PR #556 fully green and independently reviewed
+- [x] PR #556 application validation, security analysis and focused workflows passed on candidate SHA `9fba79685966e8e25b745568a9cdbe8cd7a54c6b`
+- [ ] Independent human review (none recorded as of this update)
+- [ ] Final workflow-gate edit validation, merge, production Worker deployment and live GET-only verification
 
-No item marked complete here authorizes merge, production migration or deployment. The implementation slice is present in draft PR #556; the next gate is a passing latest-head acceptance run plus independent review. Deployed staging and production release remain separate decisions.
+The user has explicitly authorized release to the live Mudaala app. The F05 production migration is complete; the remaining path is final CI for the commit-marker release gate, then a marked squash merge to `main`, the existing production deployment workflow, and its read-only health/asset/auth checks with automatic rollback on failure. Independent human review and deployed-staging qualification remain unrecorded/deferred; neither is represented here as completed.
