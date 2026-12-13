@@ -275,7 +275,7 @@ export async function POST(request: Request) {
     let created: {
       enquiryId: string
       messageId: string
-      notification: { id: string; userId: string; title: string; body: string; actionUrl: string; actionLabel: string; priority: string }
+      notification: { id: string; userId: string; title: string; body: string; actionUrl: string | null; actionLabel: string | null; priority: string }
     }
     try {
       created = await db.$transaction(async (tx) => {
