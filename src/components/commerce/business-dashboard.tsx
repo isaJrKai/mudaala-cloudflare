@@ -7,6 +7,7 @@ import {
   Camera,
   Eye,
   Package,
+  PlusCircle,
   Settings2,
   ChevronDown,
   Store,
@@ -175,8 +176,18 @@ export function BusinessDashboard() {
 
   return (
     <div className="space-y-7 sm:space-y-8">
-      <header className="border-b border-border/70 pb-5">
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">My business</h1>
+      <header className="flex flex-col gap-4 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">My business</h1>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button variant="outline" className="h-10" onClick={() => navigate({ name: 'shop', id: user.id })}>
+            <Store className="mr-2 size-4" aria-hidden /> View shop
+          </Button>
+          <Button className="mudaala-money-cta h-10" onClick={() => navigate({ name: 'add' })}>
+            <PlusCircle className="mr-2 size-4" aria-hidden /> Add a product
+          </Button>
+        </div>
       </header>
 
       {profileQuery.isError ? (
