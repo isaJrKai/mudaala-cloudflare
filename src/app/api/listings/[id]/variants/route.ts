@@ -37,10 +37,7 @@ export async function PUT(_request: Request, { params }: Params) {
       if (variant.trackInventory && (variant.stockQuantity === undefined || variant.stockQuantity === null)) {
         throw new ApiError(400, 'Enter a stock quantity when inventory tracking is enabled.')
       }
-      if (variant.stockQuantity !== undefined && variant.stockQuantity !== null
-        && !isQuantityAllowedForUnit(variant.stockQuantity, listing.unit)) {
-        throw new ApiError(400, 'Use a whole stock quantity for ' + listing.unit + ' variants.')
-      }
+      // Unit compatibility is checked under the parent listing row lock below.
       const key = JSON.stringify(Object.entries(variant.options)
         .map(([name, value]) => [name.trim().toLowerCase(), value.trim().toLowerCase()])
         .sort(([a], [b]) => String(a).localeCompare(String(b))))
