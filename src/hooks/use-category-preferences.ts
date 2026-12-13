@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiDelete, apiGet, apiPost } from '@/lib/client'
 import { CATEGORIES } from '@/lib/constants'
 import { useSession } from '@/hooks/use-session'
+import { effectiveCategoryInterestScore, preferredCategoryFromInterests, GUEST_CATEGORY_INTEREST_KEY, type CategoryInterestRecord } from '@/lib/category-interest'
 
-type Interest = { category: string; score: number; lastSelectedAt: string }
-type StoredGuestInterest = { category: string; score: number; lastSelectedAt: string }
-const GUEST_KEY = 'mudaala:category-interests:guest'
+type Interest = CategoryInterestRecord
+type StoredGuestInterest = CategoryInterestRecord
+const GUEST_KEY = GUEST_CATEGORY_INTEREST_KEY
 
 function readGuestInterests(): Interest[] {
   try {
@@ -21,15 +22,6 @@ function readGuestInterests(): Interest[] {
   } catch {
     return []
   }
-}
-
-function effectiveScore(interest: Interest | undefined): number {
-  if (!interest) return 0
-  const ageDays = Math.max(0, (Date.now() - new Date(interest.lastSelectedAt).getTime()) / 86_400_000)
-  // Half-life of 30 days: interests adapt instead of becoming permanent.
-  const decayed = interest.score * Math.pow(0.5, ageDays / 30)
-  // A single accidental tap should not reorder the market; require repeated intent.
-  return decayed >= 6 ? decayed : 0
 }
 
 export function useCategoryPreferences() {
@@ -70,20 +62,17 @@ export function useCategoryPreferences() {
   const activeInterests = !isLoading && loadedFor === (userId ?? 'guest') ? interests : []
 
   const orderedCategories = useMemo(() => {
-    const scores = new Map(activeInterests.map((interest) => [interest.category, effectiveScore(interest)]))
+    const scores = new Map(activeInterests.map((interest) => [interest.category, effectiveCategoryInterestScore(interest)]))
     return [...CATEGORIES].sort((a, b) => {
       const difference = (scores.get(b.key) ?? 0) - (scores.get(a.key) ?? 0)
       return Math.abs(difference) < 0.01 ? CATEGORIES.findIndex((item) => item.key === a.key) - CATEGORIES.findIndex((item) => item.key === b.key) : difference
     })
   }, [activeInterests])
 
-  // Only repeated, recent category choices become an explanation. A single tap
-  // is not enough to label a recommendation as personalized.
-  const preferredCategory = useMemo(() => activeInterests
-    .map((interest) => ({ category: interest.category, score: effectiveScore(interest), lastSelectedAt: interest.lastSelectedAt }))
-    .filter((interest) => interest.score >= 6)
-    .sort((a, b) => b.score - a.score || b.lastSelectedAt.localeCompare(a.lastSelectedAt))[0]?.category ?? null,
-  [activeInterests])
+  const preferredCategory = useMemo(
+    () => preferredCategoryFromInterests(activeInterests),
+    [activeInterests],
+  )
 
   const recordCategorySelection = useCallback(async (category: string) => {
     const selectedAt = new Date().toISOString()
