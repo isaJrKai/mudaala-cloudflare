@@ -64,6 +64,12 @@ describe('unit quantity policy', () => {
     expect(isQuantityAllowedForUnit('0.125', 'litre')).toBe(true)
     expect(quantityScaleForUnit('metre')).toBe(3)
     expect(quantityStepForUnit('kg')).toBe('0.001')
+    expect(quantityStepForUnit('tonne')).toBe('0.001')
+    expect(quantityStepForUnit('litre')).toBe('0.001')
+    expect(quantityStepForUnit('gallon')).toBe('1')
+    expect(quantityStepForUnit('yard')).toBe('1')
+    expect(isQuantityAllowedForUnit(1.5, 'gallon')).toBe(false)
+    expect(isQuantityAllowedForUnit(1.5, 'square-metre')).toBe(false)
   })
 
   test('gram and ml remain whole in their base units; unknown units default whole', () => {
