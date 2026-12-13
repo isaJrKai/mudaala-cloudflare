@@ -128,7 +128,7 @@ export function PublishForm() {
     return () => window.clearTimeout(timer)
   }, [user])
 
-remove prefill effect  if (sessionLoading) {
+  if (sessionLoading) {
     return <ListingListSkeleton count={3} />
   }
 
