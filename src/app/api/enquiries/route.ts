@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
+import { toScaledInteger } from '@/lib/exact-decimal'
+import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
@@ -105,7 +107,7 @@ export async function POST(request: Request) {
       variantId: z.string().trim().min(1).max(128).optional(),
       items: z.array(z.object({
         listingId: z.string().trim().min(1).max(128),
-        qty: z.number().finite().positive().max(99).refine((value) => Math.round(value * 1000) === value * 1000),
+        qty: z.number().finite().positive().max(99).refine((value) => toScaledInteger(value, 3) !== null, 'Quantity must have at most three decimal places'),
       })).min(1).max(20).optional(),
       message: z.string().trim().min(1).max(1200),
     }))
@@ -144,6 +146,12 @@ export async function POST(request: Request) {
       throw new ApiError(409, 'One or more products are no longer available. Refresh your basket and try again.')
     }
     const listingsById = new Map(listings.map((item) => [item.id, item] as const))
+    for (const item of requestItems) {
+      const product = listingsById.get(item.listingId)
+      if (!product || !isQuantityAllowedForUnit(item.qty, product.unit)) {
+        throw new ApiError(400, 'Use a whole quantity for ' + (product?.unit || 'this product') + '.')
+      }
+    }
     const listing = listingsById.get(body.listingId)
     if (!listing) throw new ApiError(404, 'This product is no longer available.')
     if (new Set(listings.map((item) => item.userId)).size !== 1) {
