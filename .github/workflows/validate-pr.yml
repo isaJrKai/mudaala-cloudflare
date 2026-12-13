@@ -1868,7 +1868,10 @@ jobs:
         run: npm run test:stage1-baseline
         env:
           APP_URL: http://localhost:3000
-          DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          # The fixture script seeds and inspects disposable rows directly.
+          # The HTTP app remains a separate process started above with the
+          # restricted mudaala_runtime role and is never given this admin URL.
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
           DIRECT_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
           ALLOW_BEARER_AUTH: "1"
           NEXT_PUBLIC_APP_URL: http://localhost:3000
