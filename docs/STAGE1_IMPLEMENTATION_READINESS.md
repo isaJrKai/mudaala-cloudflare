@@ -245,53 +245,16 @@ This is a compatibility observation, not a promise that no merchant will enter f
 
 ### F05 — retry-safe initial enquiries
 
-Current source revalidation:
-- `src/components/commerce/in-app-enquiry-button.tsx` sends `POST /api/enquiries` with listing/tag/variant/basket/message but no client idempotency key. On a network error it retains the text and lets the shopper press Send again, producing a new logical server write with no stable request identity.
-- `src/app/api/enquiries/route.ts` initial POST schema does not accept `clientMessageId`; even if a client adds the field today, Zod strips the unknown field and the handler always creates a new message.
-- The initial route writes the message and in-app notification in the same serializable transaction, then sends push after commit. This gives a reliable transaction boundary for adding the idempotency key.
-- Follow-up thread messages in `src/app/api/enquiries/[id]/messages/route.ts` accept optional `clientMessageId`, but their prior-message lookup is scoped to the enquiry ID and runs only after the thread is confirmed OPEN.
-- The schema's current unique key is scoped to enquiry + sender + clientMessageId.
-- Read-only database aggregate inspection found one existing keyed message and no repeated sender/key tuple in that inspected population.
+Candidate implementation is now present on `prep/stage1-release-safety`:
 
-Candidate contract:
-- The client generates one UUID per logical initial enquiry and reuses it for retries after timeout/lost response.
-- Same key + same canonical request returns the original enquiry/message with a replay indicator.
-- Same key + different canonical content returns 409.
-- A new key creates a new intentional message even when the text is identical.
-- Concurrent retries create exactly one durable message and one notification.
-- Notification/push delivery occurs only for the newly created message, not an idempotent replay.
-- Lookup for a retry must work even if the first attempt created a new thread and the client never received the enquiry ID.
+- The initial enquiry client creates one UUID for a logical submission and reuses it with the exact canonical payload after a failed or lost response. The dialog cannot be dismissed while the POST is in flight; successful send or explicit cancellation clears the pending key.
+- Initial POST accepts an optional UUID, computes a SHA-256 fingerprint over client-authored intent, and checks the sender-global key before rate limiting, listing availability or thread creation.
+- Follow-up POST uses the same sender-global key space, checks a committed retry before requiring an OPEN thread, and rejects a key reused for different content or a different submission kind.
+- Both paths atomically create the message, update the thread/inbox and create the in-app notification. A uniqueness/serialization loser re-reads the winning message; only the winning transaction initiates push delivery.
+- `requestFingerprint` is nullable for legacy messages. The migration preflights duplicate non-null sender/key pairs, adds the fingerprint column and replaces the enquiry-scoped unique index with sender-global uniqueness. Existing message rows and notification history are not rewritten.
+- `src/lib/enquiry-idempotency.test.mjs` tests canonical fingerprint behavior. The disposable-database acceptance harness exercises concurrent initial and follow-up requests, same-key/different-payload conflicts, intentional new submissions, replay after fulfilment/resolution, cross-route key reuse, and single-message/single-notification outcomes.
 
-Selected technical direction:
-- Use one sender-global unique idempotency key (`senderUserId, clientMessageId`) across initial WEB enquiries and follow-up messages. A UUID represents one logical submission, not one thread-local message.
-- Add nullable `requestFingerprint` to `EnquiryMessage`. Compute SHA-256 over canonical client-supplied fields (listing ID, normalized items/quantities, variant ID, source tag code, message text, and endpoint/submission kind). Do not fingerprint mutable server-derived listing prices/titles or a referral cookie that may change between attempts.
-- Replace the current composite unique index with a global unique index on sender + client message ID (NULL keys remain valid for Telegram/legacy rows). Keep one source of truth for the retry lookup; update both initial and follow-up routes together.
-- Existing keyed follow-up rows without a fingerprint are legacy records. A collision with one must fail closed (409 unless the old route can prove exact same-thread/body replay); never claim an initial request was the prior message merely because the text matches.
-- The initial request fingerprint includes a submission-kind discriminator so an initial enquiry UUID cannot be misread as a follow-up message UUID.
-- The initial endpoint authenticates and parses the request, then looks up the sender-global key **before** rate-limit, listing-availability or thread creation work. This lets a retry replay a committed enquiry even if the listing is subsequently fulfilled/expired or the first response was lost.
-- The browser's `InAppEnquiryButton` keeps the same UUID and exact request payload after a timeout/network error. If the shopper edits the message or basket/variant context before retry, the client starts a new logical submission with a new UUID. Successful send or explicit dismissal clears the pending key.
-- The follow-up messages endpoint also checks the sender-global key before requiring the thread to still be OPEN. A replay of a committed message remains replayable even if the conversation has since been resolved; a new message still requires an OPEN thread.
-- Same key + same fingerprint returns the original enquiry, message and first-saved basket/variant snapshot with HTTP 200 and `replayed: true`. Same key + different fingerprint returns HTTP 409.
-- A new key creates a distinct message, even with identical text. New thread creation, message insertion, thread context, inbox state and in-app notification are one serializable database transaction.
-- The unique-key insert arbitrates concurrent retries. A losing transaction rolls back any thread it attempted to create, reads the winning message by sender-global key, compares fingerprint and returns replay/conflict. Only the winning transaction initiates push delivery; a replay does not create another notification or send another push.
-- If the browser loses the response after commit, it retains and retries the same UUID. It must not generate a new UUID on network retry. The UI generates a fresh key only for an intentional new send.
-
-Migration compatibility:
-- Read-only inspection found one existing non-null `clientMessageId` row in `EnquiryMessage` and no duplicate sender/key pair in the inspected database. Still perform a duplicate-key preflight query in the target disposable database and immediately before any separately approved production migration.
-- The migration must preserve all existing message IDs, enquiry IDs, body, sender, timestamps, delivery state and notification history. Do not backfill unknown fingerprints or rewrite legacy conversation context. Existing null-key messages remain unchanged.
-
-Required tests:
-- First-time thread: accept a request, discard the HTTP response after commit, retry with same UUID; assert same enquiry/message ID, one message, one notification and replay status.
-- Existing thread: the same retry behavior without a second message/notification.
-- Concurrent requests with the same UUID and same fingerprint: exactly one commit, one message and one notification; all successful callers receive the winning result.
-- Same UUID with changed listing, message, variant, basket item, quantity or source tag: 409; original record remains unchanged.
-- New UUID with identical text: creates a distinct intentional message.
-- Retry after listing is fulfilled/expired and after the rate budget is exhausted: committed request still returns prior result and does not create extra state.
-- Initial enquiry retry after first transaction created a thread but client did not receive its ID.
-- Follow-up message retry using the sender-global key; cross-thread reuse of the same key is rejected.
-- Notification deduplication and push-delivery attempt accounting; replay does not initiate a second push.
-
-Acceptance: one logical initial request creates one durable message/notification; intentional distinct submissions remain distinct.
+**Verification status:** source implementation and migration are present; latest-head disposable PostgreSQL acceptance evidence and independent review remain required. The migration has not been applied to production. The read-only database compatibility check recorded one existing keyed message and no duplicate sender/key pair, but a fresh pre-migration check is still mandatory before any separately approved migration.
 
 ## F04 and F06 boundary
 
