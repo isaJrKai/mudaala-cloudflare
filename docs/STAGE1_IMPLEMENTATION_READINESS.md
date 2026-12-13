@@ -156,10 +156,21 @@ Current source revalidation:
 - Exact-scale checks using `Math.round(value * 1000) === value * 1000` also exist in `src/lib/basket.ts` and `src/app/api/enquiries/route.ts`, in addition to the business-records, MVP and wholesale schemas.
 - The same decimal multiplication pattern rejects some mathematically valid values (for example 0.29 at two places and 1.001 at three places). The baseline harness exercises the live schemas, not only a standalone floating-point example.
 
+Affected path inventory:
+- `src/lib/business-records.ts`: product `sellingPrice`, internal `costPrice`, reorder level, opening stock, stock movements, sale quantity and explicit sale `unitPrice` currently share broad money/quantity schemas. The money schema permits two places for both sale price and internal cost, contrary to the agreed whole-UGX sale-price policy.
+- `src/lib/basket.ts`: restored line price is checked at two places and quantity at three places; unit-specific increments are not enforced.
+- `src/app/api/enquiries/route.ts`: basket enquiry quantity is checked at three places, independent of product unit.
+- `src/lib/mvp-affiliates.ts`: commission value, product subtotal and quantity need separate economic domains (commission precision is not the same as merchandise price precision).
+- `src/lib/wholesale-partnerships.ts`: wholesale price, order minimums and pack quantities currently permit two/three places without a unit-specific pack rule.
+- `src/lib/merchant-operations.ts`: line extension is rounded to two places and written with two decimals; this must change only after the approved whole-UGX line-rounding rule is traced through profit/reporting and returns.
+- Database schema: `Listing.price`, `Listing.compareAtPrice`, and `ListingVariant.price` are Float; `BusinessProduct.sellingPrice`, `SaleItem.unitPrice`, `SaleItem.lineTotal`, `WholesaleProgrammeProduct.wholesalePrice`, and affiliate subtotal/commission fields are Decimal(14,2); `BusinessProduct.costPrice` and `SaleItem.unitCost` are also Decimal(14,2); inventory and sale quantities are Decimal(14,3). Storage types do not enforce the approved domain policy by themselves.
+
 Candidate correction:
 - Introduce one dependency-free exact decimal parser/scale utility, then use it consistently in the listed validators and arithmetic paths.
-- Parse canonical decimal strings into scaled integers (BigInt), with explicit scale and range checks.
-- Use the unit's approved increment/scale at each input boundary.
+- Parse the canonical decimal input string into scaled integers (BigInt), with explicit scale and range checks. Avoid accepting a JS float then attempting to infer the user's original decimal text.
+- Separate whole-UGX sale-price validation from two-decimal internal-cost and commission/payout validation. Do not share one generic `money` schema across these domains.
+- Use the unit's approved increment/scale at each quantity boundary; a 0.001 representational scale is not the same as permission to sell 0.001 pieces.
+- Apply the approved per-line rule in one exact arithmetic function: compute each line from exact quantity and whole-unit selling price, round the line once to whole UGX under the agreed tie rule, then sum those rounded line values. Reconcile gross-profit computation with separately stored two-decimal unit costs.
 - Distinguish selling prices (whole UGX) from internal costs (up to two decimal places); do not apply one generic `money` schema to both.
 - Do not silently round excess precision. Reject it.
 - Keep public UGX prices whole; keep operational cost precision distinct from selling price precision.
@@ -173,6 +184,18 @@ Required cases:
 - Verify line rounding and totals with values that expose binary-float and tie-rule differences.
 
 Acceptance: the same canonical decimal is preserved through form, API, persistence and display; no silent precision changes.
+
+### Read-only production compatibility snapshot (13 December 2026)
+
+Aggregate-only SQL inspection returned no customer identifiers or row-level values. It found:
+- 14 `BusinessProduct` rows: no fractional whole-UGX selling prices.
+- 18 `SaleItem` rows: no fractional whole-UGX unit prices or line totals.
+- 41 `Listing` rows: no fractional public prices or compare-at prices.
+- 0 `ListingVariant`, 0 `WholesaleProgrammeProduct`, and 0 `AffiliateConversion` rows at inspection time.
+- Existing Listing quantities grouped as piece (29), litre (6), kg (3), bag (1), and no unit (2); all stored values were whole numbers at that snapshot.
+- Business product inventory was 13 kg products and 1 piece product; SaleItem quantities were 18 kg rows; values were whole at that snapshot.
+
+This is a compatibility observation, not a promise that no merchant will enter fractional measured quantities or internal costs. It does show no currently observed whole-UGX merchandise-price rows require rounding/backfill. Re-run aggregate compatibility checks against the exact pre-migration backup immediately before any future migration.
 
 ### F05 — retry-safe initial enquiries
 
