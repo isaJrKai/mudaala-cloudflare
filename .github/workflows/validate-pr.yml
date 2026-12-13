@@ -608,6 +608,73 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
           MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala_variants_migration
 
+      - name: Apply and verify sender-global enquiry idempotency migration in isolated disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mudaala_enquiry_idempotency_migration_test;'
+          MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_enquiry_idempotency_migration_test
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public."EnquiryMessage" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "enquiryId" TEXT NOT NULL,
+            "senderUserId" TEXT,
+            "clientMessageId" UUID
+          );
+          CREATE UNIQUE INDEX "EnquiryMessage_enquiryId_senderUserId_clientMessageId_key"
+            ON public."EnquiryMessage"("enquiryId", "senderUserId", "clientMessageId");
+          INSERT INTO public."EnquiryMessage" ("id", "enquiryId", "senderUserId", "clientMessageId")
+          VALUES
+            ('legacy-null-key', 'enquiry-legacy', 'sender-legacy', NULL),
+            ('keyed-message', 'enquiry-first', 'sender-one', '11111111-1111-4111-8111-111111111111');
+          SQL
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261213130000_sender_global_enquiry_idempotency/migration.sql
+          new_index=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_senderUserId_clientMessageId_key'")
+          old_index=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")
+          fingerprint_column=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='requestFingerprint' AND data_type='text' AND is_nullable='YES'")
+          preserved_rows=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM public.\"EnquiryMessage\"")
+          preserved_legacy=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM public.\"EnquiryMessage\" WHERE \"id\"='legacy-null-key' AND \"clientMessageId\" IS NULL AND \"requestFingerprint\" IS NULL")
+          if [ "$new_index" != "1" ] || [ "$old_index" != "0" ] || [ "$fingerprint_column" != "1" ] || [ "$preserved_rows" != "2" ] || [ "$preserved_legacy" != "1" ]; then
+            echo "Sender-global enquiry migration verification failed: new_index=$new_index old_index=$old_index fingerprint_column=$fingerprint_column rows=$preserved_rows legacy=$preserved_legacy"
+            exit 1
+          fi
+          if psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.\"EnquiryMessage\" (\"id\", \"enquiryId\", \"senderUserId\", \"clientMessageId\") VALUES ('duplicate-global-key', 'enquiry-second', 'sender-one', '11111111-1111-4111-8111-111111111111')" >/tmp/enquiry-idempotency-unique.log 2>&1; then
+            echo "Sender-global enquiry migration did not enforce a sender-wide unique key."
+            exit 1
+          fi
+          echo "Sender-global enquiry migration upgraded the legacy schema, preserved legacy rows, and enforced sender-wide uniqueness."
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mudaala_enquiry_idempotency_duplicate_test;'
+          DUPLICATE_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_enquiry_idempotency_duplicate_test
+          psql "$DUPLICATE_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public."EnquiryMessage" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "enquiryId" TEXT NOT NULL,
+            "senderUserId" TEXT,
+            "clientMessageId" UUID
+          );
+          CREATE UNIQUE INDEX "EnquiryMessage_enquiryId_senderUserId_clientMessageId_key"
+            ON public."EnquiryMessage"("enquiryId", "senderUserId", "clientMessageId");
+          INSERT INTO public."EnquiryMessage" ("id", "enquiryId", "senderUserId", "clientMessageId")
+          VALUES
+            ('duplicate-first', 'enquiry-first', 'sender-one', '22222222-2222-4222-8222-222222222222'),
+            ('duplicate-second', 'enquiry-second', 'sender-one', '22222222-2222-4222-8222-222222222222');
+          SQL
+          if psql "$DUPLICATE_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261213130000_sender_global_enquiry_idempotency/migration.sql >/tmp/enquiry-idempotency-preflight.log 2>&1; then
+            echo "Sender-global enquiry migration should have rejected duplicate legacy sender/key pairs."
+            exit 1
+          fi
+          grep -q "duplicate sender/clientMessageId pairs exist" /tmp/enquiry-idempotency-preflight.log
+          duplicate_old_index=$(psql "$DUPLICATE_DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")
+          duplicate_fingerprint_column=$(psql "$DUPLICATE_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='requestFingerprint'")
+          duplicate_rows=$(psql "$DUPLICATE_DATABASE_URL" -Atc "SELECT count(*) FROM public.\"EnquiryMessage\"")
+          if [ "$duplicate_old_index" != "1" ] || [ "$duplicate_fingerprint_column" != "0" ] || [ "$duplicate_rows" != "2" ]; then
+            echo "Duplicate preflight did not leave the legacy schema and data unchanged."
+            exit 1
+          fi
+          echo "Sender-global enquiry migration correctly stopped before altering a schema with duplicate legacy keys."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Apply and verify admin account restriction migration in disposable PostgreSQL
         run: |
           set -euo pipefail
