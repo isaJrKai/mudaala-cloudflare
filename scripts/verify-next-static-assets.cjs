@@ -92,29 +92,41 @@ async function checkAsset(asset) {
 async function main() {
   const html = await readHomepage();
   const assets = extractAssets(html);
-  let failures = assets;
+  // Keep the original asset descriptors between retries. checkAsset returns
+  // diagnostics on failure; those diagnostics are not valid inputs for another
+  // fetch because they intentionally omit the URL and expected asset type.
+  let pendingAssets = assets;
+  let failures = [];
   let attempt = 0;
 
   while (attempt < maxAttempts) {
     attempt += 1;
-    const results = await Promise.all(failures.map(checkAsset));
-    failures = results.filter(Boolean);
+    const results = await Promise.all(pendingAssets.map(async asset => ({
+      asset,
+      failure: await checkAsset(asset),
+    })));
+    failures = results.filter(result => result.failure);
+    pendingAssets = failures.map(result => result.asset);
+
     console.log(JSON.stringify({
       attempt,
       maxAttempts,
       checkedAssets: assets.length,
-      passedAssets: assets.length - failures.length,
+      attemptedAssets: results.length,
+      passedAssets: assets.length - pendingAssets.length,
       failedAssets: failures.length,
+      failures: failures.map(result => result.failure),
     }));
 
-    if (failures.length === 0) break;
+    if (pendingAssets.length === 0) break;
     if (attempt < maxAttempts && retryDelayMs > 0) {
       await new Promise(resolve => setTimeout(resolve, retryDelayMs));
     }
   }
 
   if (failures.length > 0) {
-    throw new Error('Deployed Next.js assets failed verification after ' + attempt + ' attempts: ' + JSON.stringify(failures));
+    throw new Error('Deployed Next.js assets failed verification after ' + attempt + ' attempts: ' +
+      JSON.stringify(failures.map(result => result.failure)));
   }
 
   console.log(JSON.stringify({
