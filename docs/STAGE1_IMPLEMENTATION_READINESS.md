@@ -165,7 +165,7 @@ Implementation is present on this branch:
 - `src/lib/exact-decimal.ts` parses decimal values into scaled integers without binary-float equality checks. It provides canonical formatting, half-up division and whole-UGX line extension.
 - Public UGX selling prices, sale unit prices, product subtotals and wholesale prices are whole shillings. Internal costs and partner commission values retain their separate two-decimal domain.
 - The current conservative quantity defaults permit three decimal places for kg, tonne, litre and metre; gram and ml are whole base units; counted, packaged, unknown and not-yet-approved units remain whole. A three-place numeric scale is not treated as blanket permission for fractional pieces.
-- The policy is wired through listing create/edit, variant stock, seller business-product create/update, stock movements, recorded sales/returns, basket restoration and totals, initial basket enquiries, wholesale minimums/pack increments and affiliate conversions. Listing/variant, seller, basket, MVP and wholesale controls display the selected unit's increment.
+- The policy is wired through listing create/edit, variant stock, seller business-product create/update, stock movements, recorded sales/returns, basket restoration and totals, initial basket enquiries, wholesale minimums/pack increments and affiliate conversions. Listing/variant, seller, basket, MVP and wholesale controls display the selected unit's increment. Listing unit changes and variant replacements lock the parent listing row and revalidate variant stock under the current unit in one transaction.
 - Sale line totals round once to whole UGX using exact quantity × whole unit price; revenue sums stored whole-UGX lines. Internal unit cost remains two decimals and gross profit is calculated separately.
 - The disposable acceptance harness checks 0.29 internal cost, 1.001 kg, rejection of fractional pieces, a measured-quantity sale, stock deduction, whole-UGX line rounding, revenue and gross profit. Unit-policy tests cover excess precision and unknown-unit defaults.
 
@@ -177,7 +177,7 @@ Implementation is present on this branch:
 
 Candidate implementation is now present on `prep/stage1-release-safety`:
 
-- The initial enquiry client creates one UUID for a logical submission and reuses it with the exact canonical payload after a failed or lost response. The dialog cannot be dismissed while the POST is in flight; successful send or explicit cancellation clears the pending key.
+- The initial enquiry client creates one UUID for a logical submission and reuses it with the exact canonical payload after a failed or lost response. The dialog cannot be dismissed while the POST is in flight; after an uncertain failure, dismissal/reopening preserves both the pending UUID and exact message draft. Successful send clears the pending key; editing the intent creates a new key.
 - Initial POST accepts an optional UUID, computes a SHA-256 fingerprint over client-authored intent, and checks the sender-global key before rate limiting, listing availability or thread creation.
 - Follow-up POST uses the same sender-global key space, checks a committed retry before requiring an OPEN thread, and rejects a key reused for different content or a different submission kind.
 - Both paths atomically create the message, update the thread/inbox and create the in-app notification. A uniqueness/serialization loser re-reads the winning message; only the winning transaction initiates push delivery.
