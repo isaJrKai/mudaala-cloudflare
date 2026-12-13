@@ -4,8 +4,8 @@ import { activePublicOfferWhere } from '@/lib/listing-visibility'
 import { getListingSearchWhereGroups } from '@/lib/listings'
 import { ugandaCalendarDayOffset } from '@/lib/listing-analytics'
 import { hit } from '@/lib/rate-limit'
+import { filterThresholdedMarketplaceDemand, MINIMUM_MARKETPLACE_SEARCHES_TO_SHOW } from '@/lib/marketplace-demand'
 
-const MINIMUM_SEARCHES_TO_SHOW = 5
 const MAX_TERMS_TO_SHOW = 5
 const MAX_SHOPS_TO_COUNT = 100
 
@@ -30,14 +30,11 @@ export async function GET() {
       take: 20,
     })
 
-    const eligible = aggregates
-      .map((row) => ({
-        term: row.term,
-        searches: row._sum.searches ?? 0,
-        zeroResultSearches: row._sum.zeroResultSearches ?? 0,
-      }))
-      .filter((row) => row.searches >= MINIMUM_SEARCHES_TO_SHOW)
-      .slice(0, MAX_TERMS_TO_SHOW)
+    const eligible = filterThresholdedMarketplaceDemand(aggregates.map((row) => ({
+      term: row.term,
+      searches: row._sum.searches ?? 0,
+      zeroResultSearches: row._sum.zeroResultSearches ?? 0,
+    }))).slice(0, MAX_TERMS_TO_SHOW)
 
     const now = new Date()
     const terms = await Promise.all(eligible.map(async (row) => {
@@ -59,7 +56,7 @@ export async function GET() {
 
     return jsonOk({
       days: 7,
-      minimumSearches: MINIMUM_SEARCHES_TO_SHOW,
+      minimumSearches: MINIMUM_MARKETPLACE_SEARCHES_TO_SHOW,
       terms,
     })
   })
