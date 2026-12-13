@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { canonicalDecimal, divideHalfUp, formatScaledInteger, roundLineTotalWhole, toScaledInteger } from './exact-decimal'
-import { isQuantityAllowedForUnit, quantityScaleForUnit, quantityStepForUnit } from './quantity-policy'
+import { isQuantityAllowedForUnit, quantityScaleForUnit, quantityStepForUnit, stepQuantityForUnit } from './quantity-policy'
 
 describe('exact decimal parsing', () => {
   test('accepts valid two- and three-place decimals without binary float equality', () => {
