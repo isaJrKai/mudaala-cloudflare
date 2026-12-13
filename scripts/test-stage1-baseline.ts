@@ -217,6 +217,72 @@ async function reproduceF03(): Promise<void> {
   assert.equal(isQuantityAllowedForUnit(1.001, 'kg'), true)
   assert.equal(isQuantityAllowedForUnit(1.0001, 'kg'), false)
   const seller = await createActor('precision_seller', true)
+  const variantListing = await db.listing.create({
+    data: {
+      userId: seller.id,
+      type: 'OFFER',
+      title: 'Stage 1 variant unit ' + suffix,
+      description: 'Synthetic listing to verify variant stock follows its parent unit.',
+      category: 'food-groceries',
+      price: 1_000,
+      currency: 'UGX',
+      unit: 'kg',
+      quantity: 1.001,
+      country: 'UG',
+      county: 'Kampala',
+      contactPhone: seller.phone,
+      photos: '[]',
+      status: 'ACTIVE',
+      expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+    },
+    select: { id: true },
+  })
+  await db.listingVariant.create({
+    data: {
+      listingId: variantListing.id,
+      label: 'Stage 1 measured option',
+      options: { size: 'Regular' },
+      stockQuantity: 1.001,
+      trackInventory: true,
+      availabilityStatus: 'IN_STOCK',
+      photos: '[]',
+      sortOrder: 0,
+    },
+  })
+  const rejectedUnitChange = await requestAuthenticatedJson('PATCH', '/api/listings/' + variantListing.id, {
+    unit: 'piece',
+    quantity: 1,
+  }, seller.rawToken)
+  assert.equal(rejectedUnitChange.status, 409, 'a measured variant quantity blocks an incompatible parent unit change')
+
+  const wholeVariantUpdate = await requestAuthenticatedJson('PUT', '/api/listings/' + variantListing.id + '/variants', {
+    variants: [{
+      label: 'Stage 1 whole option',
+      options: { size: 'Regular' },
+      stockQuantity: 1,
+      trackInventory: true,
+      availabilityStatus: 'IN_STOCK',
+      photos: [],
+    }],
+  }, seller.rawToken)
+  assert.equal(wholeVariantUpdate.status, 200, 'variant stock can be corrected under the current measured unit')
+  const acceptedUnitChange = await requestAuthenticatedJson('PATCH', '/api/listings/' + variantListing.id, {
+    unit: 'piece',
+    quantity: 1,
+  }, seller.rawToken)
+  assert.equal(acceptedUnitChange.status, 200, 'a parent unit change succeeds after variant stock is compatible')
+  const rejectedFractionalPieceVariant = await requestAuthenticatedJson('PUT', '/api/listings/' + variantListing.id + '/variants', {
+    variants: [{
+      label: 'Stage 1 invalid fractional piece option',
+      options: { size: 'Regular' },
+      stockQuantity: 1.5,
+      trackInventory: true,
+      availabilityStatus: 'IN_STOCK',
+      photos: [],
+    }],
+  }, seller.rawToken)
+  assert.equal(rejectedFractionalPieceVariant.status, 400, 'fractional piece variant stock remains invalid after the unit change')
+
   const productResult = await requestEnquiry('/api/my/business-products', {
     name: 'Stage 1 exact sale ' + suffix,
     unit: 'kg',
@@ -253,12 +319,30 @@ async function reproduceF03(): Promise<void> {
     measuredQuantityAccepted: measuredQuantity.success,
     fractionalPieceStockAccepted: fractionalPieceStock.success,
     measuredKgStockAccepted: measuredKgStock.success,
+    variantUnitChangeBlockedStatus: rejectedUnitChange.status,
+    variantWholeStockUpdateStatus: wholeVariantUpdate.status,
+    compatibleUnitChangeStatus: acceptedUnitChange.status,
+    fractionalPieceVariantStatus: rejectedFractionalPieceVariant.status,
     measuredSaleStatus: saleResult.status,
     measuredSaleLineTotal: saleResult.body.sale.items[0].lineTotal,
     storedUnitCost: saleResult.body.sale.items[0].unitCost,
     grossProfit: saleResult.body.sale.grossProfit,
     remainingStock: Number(storedProduct?.stockOnHand),
   })
+}
+
+async function requestAuthenticatedJson(method: 'PATCH' | 'PUT', path: string, payload: unknown, token: string) {
+  const response = await fetch(BASE + path, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      origin: BASE,
+      authorization: 'Bearer ' + token,
+    },
+    body: JSON.stringify(payload),
+  })
+  const body = await response.json().catch(() => ({})) as Record<string, any>
+  return { status: response.status, body }
 }
 
 async function requestEnquiry(path: string, payload: unknown, token: string) {
