@@ -185,7 +185,7 @@ async function reproduceF01(): Promise<void> {
 
 
 
-function reproduceF03(): void {
+async function reproduceF03(): Promise<void> {
   const decimalCost = businessProductCreateSchema.safeParse({
     name: 'Stage 1 decimal cost ' + suffix,
     sellingPrice: 1_000,
@@ -218,6 +218,36 @@ function reproduceF03(): void {
   assert.equal(isQuantityAllowedForUnit(1.5, 'piece'), false)
   assert.equal(isQuantityAllowedForUnit(1.001, 'kg'), true)
   assert.equal(isQuantityAllowedForUnit(1.0001, 'kg'), false)
+  const seller = await createActor('precision_seller', true)
+  const productResult = await requestEnquiry('/api/my/business-products', {
+    name: 'Stage 1 exact sale ' + suffix,
+    unit: 'kg',
+    currency: 'UGX',
+    sellingPrice: 1_001,
+    costPrice: 0.29,
+    openingStock: 1.001,
+    reorderLevel: 0,
+    trackInventory: true,
+  }, seller.rawToken)
+  assert.equal(productResult.status, 201, 'a measured business product accepts exact two-decimal cost and three-decimal stock')
+  const product = productResult.body.product
+  const saleResult = await requestEnquiry('/api/my/sales', {
+    idempotencyKey: randomUUID(),
+    channel: 'IN_PERSON',
+    items: [{ productId: product.id, quantity: 1.001, unitPrice: 1_001 }],
+  }, seller.rawToken)
+  assert.equal(saleResult.status, 201, 'valid measured quantity and whole UGX unit price can be recorded as a sale')
+  assert.equal(saleResult.body.sale.items[0].unitPrice, 1_001)
+  assert.equal(saleResult.body.sale.items[0].lineTotal, 1_002, 'each line is rounded once from exact 1.001 × 1001')
+  assert.equal(saleResult.body.sale.items[0].unitCost, 0.29, 'two-decimal internal cost is preserved')
+  assert.equal(saleResult.body.sale.revenue, 1_002, 'revenue sums rounded whole-UGX lines')
+  assert.equal(saleResult.body.sale.grossProfit, 1_001.71, 'gross profit uses the stored two-decimal cost and exact quantity')
+  const storedProduct = await db.businessProduct.findUnique({
+    where: { id: product.id },
+    select: { stockOnHand: true },
+  })
+  assert.equal(Number(storedProduct?.stockOnHand), 0, 'sale deducts exactly 1.001 kg from opening stock')
+
   report('F03_PASSED', {
     decimalCost: 0.29,
     decimalCostAccepted: decimalCost.success,
@@ -225,6 +255,11 @@ function reproduceF03(): void {
     measuredQuantityAccepted: measuredQuantity.success,
     fractionalPieceStockAccepted: fractionalPieceStock.success,
     measuredKgStockAccepted: measuredKgStock.success,
+    measuredSaleStatus: saleResult.status,
+    measuredSaleLineTotal: saleResult.body.sale.items[0].lineTotal,
+    storedUnitCost: saleResult.body.sale.items[0].unitCost,
+    grossProfit: saleResult.body.sale.grossProfit,
+    remainingStock: Number(storedProduct?.stockOnHand),
   })
 }
 
@@ -390,7 +425,7 @@ async function reproduceF05(): Promise<void> {
 
 async function main(): Promise<void> {
   try {
-    reproduceF03()
+    await reproduceF03()
     await reproduceF01()
     await reproduceF05()
     console.log('Stage 1 F01/F02/F03/F05 acceptance tests completed on the disposable PostgreSQL database.')
