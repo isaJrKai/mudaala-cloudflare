@@ -138,6 +138,10 @@ export function InAppEnquiryButton({
         {label}
       </Button>
       <Dialog open={open} onOpenChange={(nextOpen) => {
+        // Do not let Escape/backdrop dismissal interrupt an in-flight POST:
+        // its outcome may be unknown to the browser, so the same UUID must
+        // remain available for a retry if the response is lost.
+        if (!nextOpen && sending) return
         setOpen(nextOpen)
         if (!nextOpen) pendingRequest.current = null
       }}>
