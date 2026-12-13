@@ -144,7 +144,6 @@ export function AccountView() {
   const router = useRouter()
   const { user, isLoading } = useSession()
   const { setAuthOpen } = useAppStore()
-  const { toast } = useToast()
 
   if (isLoading) return <ListingListSkeleton count={2} />
 
