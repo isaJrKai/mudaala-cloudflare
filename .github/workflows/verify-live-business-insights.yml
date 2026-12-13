@@ -59,6 +59,7 @@ jobs:
             let cleanupError = null;
             let result = null;
             const blockedProductionMutations = [];
+            const expectedBlockedTelemetry = [];
 
             async function cleanupTestAccount() {
               const cleanup = await context.request.fetch(base + '/api/account', {
@@ -139,7 +140,15 @@ jobs:
                 if (['GET', 'HEAD', 'OPTIONS'].includes(method) || allowedMutations.has(method + ' ' + pathname)) {
                   return route.continue();
                 }
-                blockedProductionMutations.push(method + ' ' + pathname);
+                const mutation = method + ' ' + pathname;
+                // Opening My Business can emit a merchant-growth event. Keep the
+                // production read-only guarantee: abort this durable write, but
+                // record it as expected telemetry rather than a test failure.
+                if (mutation === 'POST /api/growth/events') {
+                  expectedBlockedTelemetry.push(mutation);
+                  return route.abort('blockedbyclient');
+                }
+                blockedProductionMutations.push(mutation);
                 return route.abort('blockedbyclient');
               });
 
@@ -249,6 +258,7 @@ jobs:
                 salesAndStockReadOnlyReads: 'pass',
                 zeroBusinessProductsOrSalesCreated: 'pass',
                 productionMutationGuard: 'pass',
+                expectedBlockedTelemetry: [...new Set(expectedBlockedTelemetry)],
                 mobile390pxNoOverflow: 'pass',
               };
             } catch (error) {
