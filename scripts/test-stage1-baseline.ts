@@ -155,6 +155,9 @@ async function reproduceF01(): Promise<void> {
     timeout: 60_000,
   })
   await page.getByPlaceholder('e.g. The new season collection').waitFor({ state: 'visible', timeout: 30_000 })
+  // Shop story sections live inside the intentionally collapsed optional-details disclosure.
+  // Open it explicitly before asserting that a section field is visible.
+  await page.getByText('Add more shop details', { exact: false }).click()
   const secondHeading = page.getByLabel('Section 2 heading')
   await secondHeading.waitFor({ state: 'visible', timeout: 30_000 })
   await secondHeading.fill('Edited second section ' + suffix)
