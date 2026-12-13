@@ -23,6 +23,7 @@ type EnquiryInboxRow = {
   listingId: string
   listingTitle: string
   listingStatus: string
+  listingUnit: string | null
   sellerPhone: string
   shopName: string | null
   messageBody: string | null
@@ -49,6 +50,7 @@ export async function GET() {
         e."listingId",
         l."title" AS "listingTitle",
         l."status" AS "listingStatus",
+        l."unit" AS "listingUnit",
         l."contactPhone" AS "sellerPhone",
         bp."businessName" AS "shopName",
         latest."body" AS "messageBody",
@@ -77,7 +79,7 @@ export async function GET() {
       status: item.status,
       followUpConsentAt: item.followUpConsentAt,
       role: item.merchantId === user.id ? 'MERCHANT' : 'SHOPPER',
-      listing: { id: item.listingId, title: item.listingTitle, status: item.listingStatus },
+      listing: { id: item.listingId, title: item.listingTitle, status: item.listingStatus, unit: item.listingUnit },
       // The seller's phone is revealed only to the buyer who already opened
       // this private enquiry. Merchant inboxes never receive shopper numbers.
       sellerPhone: item.shopperId === user.id ? item.sellerPhone : null,
