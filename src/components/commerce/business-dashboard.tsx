@@ -14,6 +14,7 @@ import {
   Store,
   TrendingUp,
   Palette,
+  MessageSquare,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { apiGet, apiPost, type BusinessProfileT, type Listing } from '@/lib/client'
@@ -84,8 +85,18 @@ export function BusinessDashboard() {
     queryFn: () => apiGet<{ profile: BusinessProfileT | null }>('/api/profile'),
     staleTime: 60_000,
   })
+  const needsReplyQuery = useQuery({
+    queryKey: ['business-needs-reply', userId],
+    enabled: Boolean(user) && Boolean(profileQuery.data?.profile),
+    queryFn: () => apiGet<{ conversations: Array<{ id: string; kind: string }>; nextCursor: string | null }>('/api/conversations?filter=needs_reply&limit=40'),
+    staleTime: 20_000,
+  })
 
   const listings = listingsQuery.data?.listings ?? []
+  const missingPhotoListings = useMemo(
+    () => listings.filter((item) => item.status === 'ACTIVE' && item.type === 'OFFER' && item.photos.length === 0),
+    [listings],
+  )
   const stats = useMemo(() => {
     const now = Date.now()
     const soon = now + 7 * 24 * 60 * 60 * 1000
@@ -208,7 +219,30 @@ export function BusinessDashboard() {
         </div>
       </section>
 
-
+      <section aria-label="Today’s business actions" className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+        <div className="border-b border-border/70 px-4 py-3 sm:px-5">
+          <h2 className="text-base font-semibold tracking-tight">Today</h2>
+          <p className="mt-1 text-xs text-muted-foreground">What needs your attention right now.</p>
+        </div>
+        <div className="grid divide-y divide-border/70 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          <button type="button" onClick={() => navigate({ name: 'enquiries' })} className="flex min-w-0 items-center gap-3 p-4 text-left transition-colors hover:bg-secondary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><MessageSquare className="size-4" aria-hidden /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Messages to answer</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{needsReplyQuery.isLoading ? 'Checking your inbox…' : needsReplyQuery.isError ? 'Inbox could not be checked' : needsReplyQuery.data?.nextCursor ? '40+ conversations need a reply' : `${needsReplyQuery.data?.conversations.length ?? 0} conversations need a reply`}</span>
+            </span>
+            <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+          <button type="button" onClick={() => navigate(missingPhotoListings[0] ? { name: 'edit', id: missingPhotoListings[0].id } : { name: 'my-listings' })} className="flex min-w-0 items-center gap-3 p-4 text-left transition-colors hover:bg-secondary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><Camera className="size-4" aria-hidden /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Product photos</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{missingPhotoListings.length === 0 ? 'All live offers have a photo' : `${missingPhotoListings.length} live offers need a photo`}</span>
+            </span>
+            <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        </div>
+      </section>
 
       <section className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.8fr)]">
         <div className="min-w-0 rounded-2xl border border-border/80 bg-card">
