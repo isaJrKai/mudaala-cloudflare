@@ -70,6 +70,10 @@ describe('unit quantity policy', () => {
     expect(quantityStepForUnit('yard')).toBe('1')
     expect(isQuantityAllowedForUnit(1.5, 'gallon')).toBe(false)
     expect(isQuantityAllowedForUnit(1.5, 'square-metre')).toBe(false)
+    expect(stepQuantityForUnit(1, 'kg', -1)).toBe(0.999)
+    expect(stepQuantityForUnit(0.999, 'kg', 1)).toBe(1)
+    expect(stepQuantityForUnit(1, 'piece', -1)).toBeNull()
+    expect(stepQuantityForUnit(1, 'piece', 1)).toBe(2)
   })
 
   test('gram and ml remain whole in their base units; unknown units default whole', () => {
