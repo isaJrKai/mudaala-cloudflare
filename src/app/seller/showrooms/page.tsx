@@ -346,9 +346,9 @@ export default function SellerShowroomsPage() {
                             </div>
                           </div>
                           <label className="mt-3 block text-xs font-medium">Section heading</label>
-                          <input value={section.heading} onChange={(event) => updateSection(index, { heading: event.target.value })} placeholder="e.g. Made for everyday living" maxLength={100} className="mt-2 w-full rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
+                          <input aria-label={'Section ' + (index + 1) + ' heading'} value={section.heading} onChange={(event) => updateSection(index, { heading: event.target.value })} placeholder="e.g. Made for everyday living" maxLength={100} className="mt-2 w-full rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
                           <label className="mt-3 block text-xs font-medium">Section text</label>
-                          <textarea value={section.body} onChange={(event) => updateSection(index, { body: event.target.value })} placeholder="A little more about this collection, product or offer" maxLength={1200} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
+                          <textarea aria-label={'Section ' + (index + 1) + ' text'} value={section.body} onChange={(event) => updateSection(index, { body: event.target.value })} placeholder="A little more about this collection, product or offer" maxLength={1200} rows={3} className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#47734d]" />
                           <div className="mt-3 flex flex-wrap items-center gap-3">
                             {section.photoUrl ? (
                               <>
