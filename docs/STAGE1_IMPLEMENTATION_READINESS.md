@@ -78,20 +78,34 @@ All 70 public tables currently have RLS enabled, none has FORCE RLS. The `mudaal
 - Compute exact line extensions, round each line to whole UGX, then sum the rounded line amounts.
 - Unknown prices stay unknown; currencies must never be mixed.
 
-### Unit granularity — proposed, not yet approved
+### Unit granularity — explicit proposed matrix, not yet approved
 
-The existing unit catalogue must be classified explicitly. Candidate rules:
-- Discrete units (piece, pair, set, pack, box, carton, dozen, bottle, jar, egg, head, trip, load, etc.): minimum 1, step 1.
-- Weight: kg step 0.001 kg; gram step 1 g; tonne step 0.001 t.
-- Volume: litre step 0.001 L; ml step 1 ml; gallon increment requires product-owner confirmation.
-- Length: metre step 0.001 m; yard/foot/inch increments need confirmation.
-- Area: square metre step 0.01 m² (proposal).
-- Volume geometry: cubic metre step 0.001 m³ (proposal).
-- Unknown/custom units default to whole quantities until explicitly classified as measured.
+The current catalogue in `src/lib/constants.ts` contains 47 units. Proposed defaults:
 
-The maximums remain context-specific (for example current business quantities up to 10,000,000 and buyer basket/enquiry quantities up to 99). Three decimal places are not permission to sell every product fractionally.
+| Unit class | Units | Minimum | Increment |
+|---|---|---:|---:|
+| Countable / packaged | piece, pair, set, pack, box, carton, dozen, bag, sack, crate, tray, bale, bunch, bundle, jerrycan, bottle, tin, can, jar, tube, sachet, cup, glass, slice, plate, egg, head, sheet, bar, plank, roll, ream, pallet, batch, trip, load | 1 | 1 |
+| Weight | kg | 0.001 kg | 0.001 kg |
+| Weight | gram | 1 g | 1 g |
+| Weight | tonne | 0.001 t | 0.001 t |
+| Volume | litre | 0.001 L | 0.001 L |
+| Volume | ml | 1 ml | 1 ml |
+| Volume | gallon | 0.01 gal | 0.01 gal |
+| Length | metre, yard, foot, inch | 0.01 of the named unit | 0.01 |
+| Area | square-metre | 0.01 m² | 0.01 m² |
+| Volume geometry | cubic-metre | 0.001 m³ | 0.001 m³ |
 
-The exact rounding tie rule for decimal money (recommended half-up for non-negative UGX) also needs to be documented before implementation.
+This makes a countable item indivisible by default: a listing for 1 piece cannot be sold as 0.5 pieces. Measured units accept only their stated scale. All unknown/custom units default to a whole quantity (minimum 1, increment 1) until explicitly classified. A pack multiple such as 6 remains a separate commercial pack rule, not a precision setting.
+
+These per-unit increments are a product-policy proposal, not silently inferred permission to fractionalise existing inventory. Before implementation, validate them against current seller data, UI labels and actual stock semantics. The three-decimal maximum alone is not sufficient.
+
+Context-specific maximums remain separate (for example current business quantities up to 10,000,000 and buyer basket/enquiry quantities up to 99). A single global max must not replace route-specific safety limits.
+
+### Rounding tie rule — proposed
+
+For non-negative monetary values, use exact decimal arithmetic and **round half up** when a final whole-UGX line amount is required. Do not use binary floating-point to determine whether a value has permitted decimal places. Example: 12.345 UGX rounds to 12 UGX under half-up only if the agreed source value is truly in three decimals; in public sale pricing the unit price remains whole UGX, and fractional products arise through quantity, not a fractional unit price.
+
+Internal operational costs remain a separate two-decimal domain. Do not round a public price, a quantity, a cost and a report total with one shared helper. The treatment of estimated cost-line extensions and gross-profit presentation must be specified alongside the business-records UI before changing those summaries.
 
 ## First implementation slice: approved scope candidates
 
