@@ -311,8 +311,12 @@ export default function SellerShowroomsPage() {
         <section className={step === 1 ? 'mt-10' : 'hidden'}>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div><p className="text-[10px] uppercase tracking-[.18em] text-neutral-500">Step 1</p><h2 className="mt-1 text-2xl font-semibold tracking-tight">Choose a design</h2><p className="mt-1 text-xs text-neutral-500" aria-live="polite">Showing {visibleTemplates.length} of {SHOWROOM_TEMPLATES.length} designs</p></div>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <label className="flex items-center gap-2 text-xs font-medium text-neutral-600">
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-end sm:justify-end">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-medium text-neutral-600">
+                <span>Find a design</span>
+                <input aria-label="Find a showroom design" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search designs or shop types" className="min-h-11 w-full rounded-xl border border-black/10 bg-[#FFFCF5] px-3 text-sm text-[#24251f] outline-none focus:border-[#0B2E24]" />
+              </label>
+              <label className="flex shrink-0 flex-col gap-1 text-xs font-medium text-neutral-600">
                 <span>Shop type</span>
                 <select aria-label="Filter showroom designs by shop type" value={vertical} onChange={(event) => setVertical(event.target.value)} className="min-h-11 min-w-36 rounded-xl border border-black/10 bg-[#FFFCF5] px-3 text-sm text-[#24251f] outline-none focus:border-[#0B2E24]">
                   <option value="all">All designs</option>
@@ -333,8 +337,8 @@ export default function SellerShowroomsPage() {
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {visibleTemplates.length ? visibleTemplates.map((template) => <TemplateCard key={template.id} template={template} selected={selected === template.id} onSelect={() => setSelected(template.id)} previewImages={templatePreviewImages} />) : (
               <div role="status" className="col-span-full rounded-2xl border border-dashed border-black/15 bg-[#FFFCF5] px-5 py-8 text-center">
-                <p className="text-sm font-medium">No designs match your search and category.</p>
-                <button type="button" onClick={() => setSearch('')} className="mt-3 text-xs font-semibold text-[#0B2E24] underline underline-offset-4">Clear search</button>
+                <p className="text-sm font-medium">No designs match these filters.</p>
+                <button type="button" onClick={() => { setSearch(''); setVertical('all') }} className="mt-3 text-xs font-semibold text-[#0B2E24] underline underline-offset-4">Clear filters</button>
               </div>
             )}
           </div>
