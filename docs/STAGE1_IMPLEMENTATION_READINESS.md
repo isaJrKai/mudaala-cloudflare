@@ -137,8 +137,9 @@ Acceptance:
 ### F02 — unify public discount presentation
 
 Current source revalidation:
-- Shared `getListingPriceSummary` floors discounts and suppresses misleading 0% badges.
-- Public product detail still calculates with `Math.round`.
+- Shared `src/lib/listing-pricing.ts#getListingPriceSummary` floors discounts and suppresses misleading 0% badges; the client commerce detail imports it.
+- Server-rendered public share page `src/app/l/[id]/page.tsx` still calculates the percentage with `Math.round`.
+- The baseline arithmetic is 14,900 / 20,000: helper returns 25%; public share page returns 26%.
 
 Candidate correction: make every public surface use the shared pricing helper.
 
@@ -151,12 +152,15 @@ Acceptance: one arithmetic policy across all buyer-visible surfaces; no misleadi
 ### F03 — exact decimal parsing and arithmetic
 
 Current source revalidation:
-- Several cost and quantity validators use binary floating-point multiplication followed by exact equality.
-- Valid decimals such as 0.29 at two places or 1.001 at three places can be rejected due to floating-point representation.
+- Exact-scale checks using `Math.round(value * 100) === value * 100` exist in `src/lib/business-records.ts`, `src/lib/mvp-affiliates.ts` and `src/lib/wholesale-partnerships.ts`.
+- Exact-scale checks using `Math.round(value * 1000) === value * 1000` also exist in `src/lib/basket.ts` and `src/app/api/enquiries/route.ts`, in addition to the business-records, MVP and wholesale schemas.
+- The same decimal multiplication pattern rejects some mathematically valid values (for example 0.29 at two places and 1.001 at three places). The baseline harness exercises the live schemas, not only a standalone floating-point example.
 
 Candidate correction:
-- Parse decimal text into exact scaled integers (BigInt), with explicit scale and range checks.
+- Introduce one dependency-free exact decimal parser/scale utility, then use it consistently in the listed validators and arithmetic paths.
+- Parse canonical decimal strings into scaled integers (BigInt), with explicit scale and range checks.
 - Use the unit's approved increment/scale at each input boundary.
+- Distinguish selling prices (whole UGX) from internal costs (up to two decimal places); do not apply one generic `money` schema to both.
 - Do not silently round excess precision. Reject it.
 - Keep public UGX prices whole; keep operational cost precision distinct from selling price precision.
 - Keep quantity validation and calculations consistent through UI, API, database conversion, basket restore and sale snapshots.
@@ -220,6 +224,8 @@ Do not expand variant basket support or add per-message immutable variant snapsh
 - [x] Staging-only verification workflows with production-host rejection
 - [x] No-cost verification route selected: GitHub Actions disposable PostgreSQL 17
 - [ ] Local API/browser repro scripts added for F01/F02/F03/F05 and run against the disposable database
+- [x] Baseline diagnostic harness added at `scripts/test-stage1-baseline.ts` and wired into `validate-pr.yml`; it runs only against the local CI server and guarded disposable PostgreSQL database
+- [ ] Latest-head CI run confirms all four baseline reproductions and emits evidence values
 - [ ] F01/F02/F03/F05 reproductions and target assertions captured as independent test evidence
 - [ ] Persistent Supabase/Worker staging deferred; not a prerequisite for beginning local/CI implementation work
 - [ ] F12 measured-unit increments and rounding tie rule finalized
