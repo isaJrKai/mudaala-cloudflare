@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { route, requireUser, ApiError } from '@/lib/api'
-import { isAdminUser } from '@/lib/admin'
+import { route } from '@/lib/api'
+import { requireAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { REPORT_REASON_LABELS, type ReportReason } from '@/lib/constants'
 
@@ -11,8 +11,7 @@ export const revalidate = 0
 
 export async function GET() {
   return route(async () => {
-    const user = await requireUser('Sign in to view admin analytics')
-    if (!isAdminUser(user)) throw new ApiError(403, 'Only the Mudaala admin can view platform analytics')
+    await requireAdmin('Only a Mudaala administrator can view platform analytics')
 
     const now = new Date()
     const startOfUtcDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
