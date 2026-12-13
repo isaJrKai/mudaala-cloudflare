@@ -341,7 +341,7 @@ export function ListingDetail({ id }: { id: string }) {
                 initialMessage={selectedVariant
                   ? `Hello, I'm interested in ${listing.title} · ${selectedVariant.label}. Is this option available?`
                   : `Hello, I'm interested in ${listing.title}. Is it available?`}
-                label="Ask the shop"
+                label={listing.category === 'services' ? 'Ask for a quote' : 'Ask the shop'}
                 variant="default"
                 className="press h-11 w-full gap-1.5 text-[15px]"
               />
