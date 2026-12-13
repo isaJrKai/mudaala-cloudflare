@@ -5,7 +5,7 @@
  * units default to whole quantities until explicitly classified.
  */
 
-import { toScaledInteger, type DecimalInput } from './exact-decimal'
+import { formatScaledInteger, toScaledInteger, type DecimalInput } from './exact-decimal'
 
 // These units have an explicitly defined 0.001 increment in the current
 // commerce policy. Other units default to whole quantities until their
@@ -40,4 +40,19 @@ export function isQuantityAllowedForUnit(
 
 export function quantityStepForUnit(unit: string | null | undefined): string {
   return quantityScaleForUnit(unit) === 3 ? '0.001' : '1'
+}
+
+
+/** Move a quantity by the unit's smallest supported increment. */
+export function stepQuantityForUnit(
+  value: DecimalInput,
+  unit: string | null | undefined,
+  direction: -1 | 1,
+): number | null {
+  const current = toScaledInteger(value, 3)
+  const step = toScaledInteger(quantityStepForUnit(unit), 3)
+  if (current === null || step === null) return null
+  const next = current + BigInt(direction) * step
+  if (next <= BigInt(0)) return null
+  return Number(formatScaledInteger(next, 3))
 }
