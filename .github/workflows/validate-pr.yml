@@ -1763,6 +1763,18 @@ jobs:
           # Avoid apt's mirror/DNS dependency here; install only the pinned browser binary.
           /tmp/mudaala-browser-test/node_modules/.bin/playwright install chromium
 
+      - name: Reproduce Stage 1 defects on disposable CI PostgreSQL
+        run: npm run test:stage1-baseline
+        env:
+          APP_URL: http://localhost:3000
+          DATABASE_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          ALLOW_BEARER_AUTH: "1"
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          APP_ORIGIN: http://localhost:3000
+          SETTINGS_ENCRYPTION_KEY: ci-only-settings-encryption-key-32chars
+          CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
+
       - name: Verify saved-search persistence and mobile cart interactions in a real browser
         run: node scripts/test-browser-journeys.cjs
         env:
