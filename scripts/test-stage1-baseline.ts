@@ -1,0 +1,266 @@
+/**
+ * Stage 1 baseline reproductions.
+ *
+ * This is a temporary, intentionally baseline-aware diagnostic. It proves the
+ * four known defects on the disposable CI database before fixes are attempted.
+ * Each assertion expects the current defect to be observable; after the fix is
+ * implemented, replace the matching baseline assertion with the acceptance test
+ * from docs/STAGE1_IMPLEMENTATION_READINESS.md.
+ *
+ * Never point this script at a remote database. It creates users, listings,
+ * showrooms, enquiries and notifications, then deletes its synthetic users.
+ */
+import assert from 'node:assert/strict'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { PrismaClient } from '@prisma/client'
+import { PrismaPg } from '@prisma/adapter-pg'
+import { hashSessionToken } from '../src/lib/session-token'
+import { assertDisposableDatabase } from './lib/assert-disposable-database'
+import { businessProductCreateSchema, stockMovementSchema } from '../src/lib/business-records'
+import { getListingPriceSummary } from '../src/lib/listing-pricing'
+
+const databaseUrl = process.env.DATABASE_URL
+if (!databaseUrl) throw new Error('DATABASE_URL is required for Stage 1 baseline tests')
+assertDisposableDatabase()
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, max: 3 }) })
+const BASE = (process.env.APP_URL || 'http://127.0.0.1:3000').replace(/\/$/, '')
+const suffix = randomUUID().replaceAll('-', '').slice(0, 12)
+const userIds: string[] = []
+const sessions: Array<{ userId: string; rawToken: string }> = []
+let browser: any = null
+let context: any = null
+
+type Actor = { id: string; phone: string; rawToken: string }
+
+function phone(): string {
+  return '+2567' + randomInt(0, 100_000_000).toString().padStart(8, '0')
+}
+
+async function createActor(label: string, withProfile = false): Promise<Actor> {
+  const user = await db.user.create({
+    data: {
+      phone: phone(),
+      name: 'stage1_' + label + '_' + suffix,
+      passwordHash: 'stage1-fixture-not-a-login-password',
+    },
+    select: { id: true, phone: true },
+  })
+  userIds.push(user.id)
+  const rawToken = randomBytes(32).toString('hex')
+  await db.session.create({
+    data: {
+      id: hashSessionToken(rawToken),
+      userId: user.id,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    },
+  })
+  sessions.push({ userId: user.id, rawToken })
+  if (withProfile) {
+    await db.businessProfile.create({
+      data: {
+        userId: user.id,
+        businessName: 'Stage 1 ' + label + ' shop ' + suffix,
+        phone: user.phone,
+        whatsapp: user.phone,
+      },
+    })
+  }
+  return { id: user.id, phone: user.phone, rawToken }
+}
+
+function report(name: string, detail: Record<string, unknown>): void {
+  console.log('[STAGE1 BASELINE] ' + name + ' ' + JSON.stringify(detail))
+}
+
+async function reproduceF01(): Promise<void> {
+  const owner = await createActor('showroom_owner', true)
+  const sections = [
+    { heading: 'First section', body: 'First section copy.', photoUrl: '/uploads/stage1-first.webp' },
+    { heading: 'Second section', body: 'Second section copy.', photoUrl: '/uploads/stage1-second.webp' },
+    { heading: 'Third section', body: 'Third section copy.', photoUrl: '/uploads/stage1-third.webp' },
+  ]
+  const showroom = await db.shopShowroom.create({
+    data: {
+      userId: owner.id,
+      slug: 'stage1-' + suffix,
+      templateId: 'atelier-edit',
+      templateVersion: 1,
+      title: 'Original showroom title',
+      photos: '[]',
+      content: JSON.stringify(sections),
+      listingIds: '[]',
+      status: 'DRAFT',
+    },
+    select: { id: true },
+  })
+
+  const { chromium } = require('/tmp/mudaala-browser-test/node_modules/playwright')
+  browser = await chromium.launch({ headless: true })
+  context = await browser.newContext({ viewport: { width: 1365, height: 900 } })
+  await context.addCookies([{ name: 'mudaala_session', value: sessions.find((item) => item.userId === owner.id)!.rawToken, url: BASE }])
+  const page = await context.newPage()
+  await page.goto(BASE + '/seller/showrooms?edit=' + encodeURIComponent(showroom.id), {
+    waitUntil: 'domcontentloaded',
+    timeout: 60_000,
+  })
+  const titleInput = page.getByPlaceholder('e.g. The new season collection')
+  await titleInput.waitFor({ state: 'visible', timeout: 30_000 })
+  await titleInput.fill('Title-only edit ' + suffix)
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+  await page.waitForURL(/\/seller\/showrooms\/[^/]+\/preview/, { timeout: 30_000 })
+
+  const saved = await db.shopShowroom.findUnique({
+    where: { id: showroom.id },
+    select: { title: true, content: true },
+  })
+  assert.ok(saved, 'showroom fixture remains present after the edit')
+  const actualSections = JSON.parse(saved.content) as Array<{ heading?: string; body?: string; photoUrl?: string | null }>
+  const photoUrls = actualSections.map((section) => section.photoUrl ?? null)
+  const reproduced = actualSections.length === 1 && photoUrls[0] === null
+  assert.equal(saved.title, 'Title-only edit ' + suffix)
+  assert.ok(
+    reproduced,
+    'F01 baseline changed: expected the pre-fix editor to discard sections and section photos; review and update this diagnostic after implementing preservation.',
+  )
+  report('F01_REPRODUCED', {
+    expectedSectionsBefore: sections.length,
+    observedSectionsAfterTitleOnlyEdit: actualSections.length,
+    expectedPhotoUrlsBefore: sections.map((section) => section.photoUrl),
+    observedPhotoUrlsAfter: photoUrls,
+    title: saved.title,
+  })
+}
+
+function reproduceF02(): void {
+  const currentPrice = 14_900
+  const referencePrice = 20_000
+  const shared = getListingPriceSummary(currentPrice, referencePrice)
+  const publicShare = Math.round(((referencePrice - currentPrice) / referencePrice) * 100)
+  assert.equal(shared.discountPercent, 25)
+  assert.equal(publicShare, 26)
+  assert.notEqual(shared.discountPercent, publicShare)
+  report('F02_REPRODUCED', {
+    currentPrice,
+    referencePrice,
+    sharedPricingHelperPercent: shared.discountPercent,
+    serverRenderedPublicListingPercent: publicShare,
+  })
+}
+
+function reproduceF03(): void {
+  const decimalCost = businessProductCreateSchema.safeParse({
+    name: 'Stage 1 decimal cost ' + suffix,
+    sellingPrice: 1_000,
+    costPrice: 0.29,
+    trackInventory: false,
+  })
+  const measuredQuantity = stockMovementSchema.safeParse({
+    type: 'RESTOCK',
+    quantity: 1.001,
+  })
+  assert.equal(Math.round(0.29 * 100), 29)
+  assert.notEqual(Math.round(0.29 * 100), 0.29 * 100)
+  assert.equal(decimalCost.success, false, 'current two-decimal cost validator should reproduce the floating-point rejection')
+  assert.equal(Math.round(1.001 * 1000), 1_001)
+  assert.notEqual(Math.round(1.001 * 1000), 1.001 * 1000)
+  assert.equal(measuredQuantity.success, false, 'current three-decimal quantity validator should reproduce the floating-point rejection')
+  report('F03_REPRODUCED', {
+    decimalCost: 0.29,
+    decimalCostAccepted: decimalCost.success,
+    quantity: 1.001,
+    measuredQuantityAccepted: measuredQuantity.success,
+    scaledCost: 0.29 * 100,
+    scaledQuantity: 1.001 * 1000,
+  })
+}
+
+async function requestEnquiry(path: string, payload: unknown, token: string) {
+  const response = await fetch(BASE + path, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: BASE,
+      authorization: 'Bearer ' + token,
+      'cf-connecting-ip': '127.0.0.' + (20 + randomInt(0, 200)),
+    },
+    body: JSON.stringify(payload),
+  })
+  const body = await response.json().catch(() => ({})) as Record<string, any>
+  return { status: response.status, body }
+}
+
+async function reproduceF05(): Promise<void> {
+  const seller = await createActor('enquiry_seller', true)
+  const shopper = await createActor('enquiry_shopper')
+  const listing = await db.listing.create({
+    data: {
+      userId: seller.id,
+      type: 'OFFER',
+      title: 'Stage 1 enquiry product ' + suffix,
+      description: 'Synthetic listing for initial enquiry retry verification in disposable CI.',
+      category: 'food-groceries',
+      price: 14_900,
+      currency: 'UGX',
+      unit: 'piece',
+      quantity: 10,
+      country: 'UG',
+      county: 'Kampala',
+      contactPhone: seller.phone,
+      photos: '[]',
+      status: 'ACTIVE',
+      expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+    },
+    select: { id: true },
+  })
+
+  const clientMessageId = randomUUID()
+  const payload = {
+    listingId: listing.id,
+    message: 'Please confirm availability for the same initial enquiry. ' + suffix,
+    clientMessageId,
+  }
+  const first = await requestEnquiry('/api/enquiries', payload, shopper.rawToken)
+  assert.equal(first.status, 201, 'first initial enquiry is accepted')
+  const second = await requestEnquiry('/api/enquiries', payload, shopper.rawToken)
+  assert.equal(second.status, 201, 'current endpoint accepts the retry as a second submission')
+  assert.ok(first.body.messageId && second.body.messageId)
+  assert.notEqual(first.body.messageId, second.body.messageId, 'current endpoint creates a different initial message on retry')
+  assert.equal(first.body.enquiry?.id, second.body.enquiry?.id, 'the two submissions continue the same open enquiry thread')
+
+  const [messageCount, notificationCount] = await Promise.all([
+    db.enquiryMessage.count({ where: { enquiryId: first.body.enquiry.id } }),
+    db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY' } }),
+  ])
+  assert.equal(messageCount, 2, 'current endpoint stores two messages for the repeated logical initial submission')
+  assert.equal(notificationCount, 2, 'current endpoint creates a second seller notification for the repeated initial submission')
+  report('F05_REPRODUCED', {
+    suppliedClientMessageId: clientMessageId,
+    firstMessageId: first.body.messageId,
+    retryMessageId: second.body.messageId,
+    sameEnquiryThread: first.body.enquiry.id === second.body.enquiry.id,
+    storedMessages: messageCount,
+    sellerNotifications: notificationCount,
+  })
+}
+
+async function main(): Promise<void> {
+  try {
+    reproduceF02()
+    reproduceF03()
+    await reproduceF01()
+    await reproduceF05()
+    console.log('Stage 1 baseline reproductions completed on the disposable PostgreSQL database.')
+  } finally {
+    if (context) await context.close().catch(() => undefined)
+    if (browser) await browser.close().catch(() => undefined)
+    if (userIds.length) {
+      await db.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => undefined)
+    }
+    await db.$disconnect().catch(() => undefined)
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error)
+  process.exitCode = 1
+})
