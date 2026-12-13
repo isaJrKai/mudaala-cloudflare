@@ -64,6 +64,9 @@ jobs:
       - name: Test whole-UGX money rounding
         run: npm run test:money
 
+      - name: Test exact decimal and unit quantity arithmetic
+        run: npm run test:exact-decimal
+
       - name: Test API error logging redaction
         run: npm run test:api-error-logging
 
