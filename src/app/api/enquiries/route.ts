@@ -9,6 +9,7 @@ import { hit } from '@/lib/rate-limit'
 import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
 import { deliverPushNotification } from '@/lib/push-delivery'
 import { normalizeTagCode } from '@/lib/shop-tags'
+import { initialEnquiryFingerprint } from '@/lib/enquiry-idempotency'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -98,11 +99,9 @@ export async function GET() {
 export async function POST(request: Request) {
   return route(async () => {
     const shopper = await requireUser('Sign in to message this seller')
-    const limit = await hit('enquiry:create:user:' + shopper.id, 10, 5 * 60 * 1000)
-    if (!limit.ok) throw new ApiError(429, 'Please wait a few minutes before sending another enquiry.')
-
     const body = await parseBody(request, z.object({
       listingId: z.string().trim().min(1).max(128),
+      clientMessageId: z.string().uuid().optional(),
       sourceTagCode: z.string().trim().max(40).optional(),
       variantId: z.string().trim().min(1).max(128).optional(),
       items: z.array(z.object({
@@ -111,6 +110,63 @@ export async function POST(request: Request) {
       })).min(1).max(20).optional(),
       message: z.string().trim().min(1).max(1200),
     }))
+    const normalizedSourceTagCode = normalizeTagCode(body.sourceTagCode)
+    const requestFingerprint = initialEnquiryFingerprint({
+      listingId: body.listingId,
+      sourceTagCode: normalizedSourceTagCode,
+      variantId: body.variantId,
+      items: body.items,
+      message: body.message,
+    })
+    const findPrior = () => body.clientMessageId
+      ? db.enquiryMessage.findUnique({
+          where: {
+            senderUserId_clientMessageId: {
+              senderUserId: shopper.id,
+              clientMessageId: body.clientMessageId,
+            },
+          },
+          select: {
+            id: true,
+            requestFingerprint: true,
+            basketSnapshot: true,
+            enquiry: {
+              select: {
+                id: true,
+                listingId: true,
+                listing: {
+                  select: {
+                    title: true,
+                    user: { select: { profile: { select: { businessName: true } } } },
+                  },
+                },
+              },
+            },
+          },
+        })
+      : Promise.resolve(null)
+    const replay = async () => {
+      const prior = await findPrior()
+      if (!prior) return null
+      if (!prior.requestFingerprint || prior.requestFingerprint !== requestFingerprint) {
+        throw new ApiError(409, 'This request reference was already used for different or unverifiable enquiry details.')
+      }
+      const basketCount = Array.isArray(prior.basketSnapshot) ? prior.basketSnapshot.length : 0
+      return jsonOk({
+        enquiry: { id: prior.enquiry.id, listingId: prior.enquiry.listingId, listingTitle: prior.enquiry.listing.title },
+        messageId: prior.id,
+        shopName: prior.enquiry.listing.user.profile?.businessName || 'Mudaala shop',
+        ...(basketCount ? { basketItemCount: basketCount } : {}),
+        replayed: true,
+      }, 200)
+    }
+    const priorResponse = await replay()
+    if (priorResponse) return priorResponse
+
+    // A replay is resolved before rate limiting, listing availability or thread
+    // creation. A committed request remains replayable after expiry/fulfilment.
+    const limit = await hit('enquiry:create:user:' + shopper.id, 10, 5 * 60 * 1000)
+    if (!limit.ok) throw new ApiError(429, 'Please wait a few minutes before sending another enquiry.')
     const requestItems = body.items ?? [{ listingId: body.listingId, qty: 1 }]
     if (body.items) {
       if (body.items[0]?.listingId !== body.listingId) {
@@ -216,8 +272,13 @@ export async function POST(request: Request) {
       select: { id: true },
     }) : null
 
-    const normalizedSourceTagCode = normalizeTagCode(body.sourceTagCode)
-    const created = await db.$transaction(async (tx) => {
+    let created: {
+      enquiryId: string
+      messageId: string
+      notification: { id: string; userId: string; title: string; body: string; actionUrl: string; actionLabel: string; priority: string }
+    }
+    try {
+      created = await db.$transaction(async (tx) => {
       // A client-supplied code is only a hint. Attribute it only when the
       // active tag is owned by the exact merchant who owns this listing.
       const sourceTag = normalizedSourceTagCode
@@ -264,6 +325,7 @@ export async function POST(request: Request) {
           enquiryId: enquiry.id,
           senderType: 'SHOPPER',
           senderUserId: shopper.id,
+          ...(body.clientMessageId ? { clientMessageId: body.clientMessageId, requestFingerprint } : {}),
           body: body.message + (selectedVariant
             ? '\n\nSelected option: ' + selectedVariant.label + (selectedVariant.sku ? ' · SKU ' + selectedVariant.sku : '') + ' · Price: ' + (selectedVariant.price ?? listing.price ?? 'Ask seller') + ' ' + listing.currency + (listing.unit ? ' per ' + listing.unit : '')
             : ''),
@@ -302,7 +364,15 @@ export async function POST(request: Request) {
         select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
       })
       return { enquiryId: enquiry.id, messageId: message.id, notification }
-    }, { isolationLevel: 'Serializable' })
+      }, { isolationLevel: 'Serializable' })
+    } catch (error) {
+      if (body.clientMessageId && typeof error === 'object' && error !== null && 'code' in error
+        && (error.code === 'P2002' || error.code === 'P2034')) {
+        const racedResponse = await replay()
+        if (racedResponse) return racedResponse
+      }
+      throw error
+    }
 
     await deliverPushNotification(listing.userId, created.notification).catch((error) =>
       console.warn('[notifications] new enquiry push delivery failed', error instanceof Error ? error.message : 'unknown error'),
@@ -313,6 +383,7 @@ export async function POST(request: Request) {
       messageId: created.messageId,
       shopName: listing.user.profile.businessName || 'Mudaala shop',
       ...(basketSnapshot ? { basketItemCount: basketSnapshot.length } : {}),
+      replayed: false,
     }, 201)
   })
 }
