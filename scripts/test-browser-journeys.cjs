@@ -1060,7 +1060,9 @@ async function verifyBusinessInsights(browser) {
 
     // Advanced tools are intentionally collapsed on first load. Expand the
     // disclosure before asserting that analytics mounts and requests its data.
-    const moreTools = page.getByRole('button', { name: /More business tools/i });
+    const moreToolsLabel = page.getByText('More business tools', { exact: true });
+    await moreToolsLabel.waitFor({ state: 'visible', timeout });
+    const moreTools = moreToolsLabel.locator('xpath=ancestor::button[1]');
     await moreTools.waitFor({ state: 'visible', timeout });
     if (await moreTools.getAttribute('aria-expanded') !== 'true') {
       await moreTools.click();
