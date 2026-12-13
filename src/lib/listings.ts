@@ -134,7 +134,7 @@ export function serializeListing<T extends { photos: string }>(listing: T): Seri
   return { ...rest, photos: parsePhotos(photos) }
 }
 
-function searchWhereGroups(query: string): Prisma.ListingWhereInput[] {
+function searchWhereGroups(query: string, includeLocation = true): Prisma.ListingWhereInput[] {
   return getSearchTermGroups(query).map((group) => {
     const alternatives: Prisma.ListingWhereInput[] = []
     for (const term of group.terms) {
@@ -144,9 +144,13 @@ function searchWhereGroups(query: string): Prisma.ListingWhereInput[] {
         { brand: { contains: term, mode: 'insensitive' } },
         { model: { contains: term, mode: 'insensitive' } },
         { category: { contains: term, mode: 'insensitive' } },
-        { area: { contains: term, mode: 'insensitive' } },
-        { county: { contains: term, mode: 'insensitive' } },
       )
+      if (includeLocation) {
+        alternatives.push(
+          { area: { contains: term, mode: 'insensitive' } },
+          { county: { contains: term, mode: 'insensitive' } },
+        )
+      }
     }
     for (const category of group.categories) {
       alternatives.push({ category: { equals: category, mode: 'insensitive' } })
@@ -765,3 +769,12 @@ export async function getOwnedListingOr404(id: string, userId: string): Promise<
   return listing
 }
 
+
+/**
+ * Reuse Browse's exact language/category matching for server-side demand
+ * counts. Location matching can be excluded when counting shops that actually
+ * offer a product rather than merely being located in a searched area.
+ */
+export function getListingSearchWhereGroups(query: string, includeLocation = true): Prisma.ListingWhereInput[] {
+  return searchWhereGroups(query, includeLocation)
+}

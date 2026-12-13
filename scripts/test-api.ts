@@ -320,6 +320,29 @@ async function main() {
     const resetPreferences = await call('DELETE', '/api/category-preferences', undefined, alice)
     const afterReset = await call('GET', '/api/category-preferences', undefined, alice)
     ok('reset clears only the current account category memory', resetPreferences.status === 200 && afterReset.status === 200 && afterReset.json.interests.length === 0)
+
+    const anonymousMarketDemand = await call('GET', '/api/my/marketplace-demand')
+    ok('marketplace demand insights require a signed-in seller', anonymousMarketDemand.status === 401)
+
+    const privateWord = `marketdemand${RUN_TAG}`.toLowerCase()
+    const recordedSearch = await call('POST', '/api/marketplace-search-analytics', { query: privateWord })
+    const privateWordAggregate = await db.marketplaceSearchTermDaily.findFirst({
+      where: { term: privateWord },
+      select: { term: true, searches: true, zeroResultSearches: true },
+    })
+    ok(
+      'guest search is stored as a word-level aggregate without a raw phrase or buyer identity',
+      recordedSearch.status === 200 && recordedSearch.json?.recorded === true &&
+        privateWordAggregate?.term === privateWord && privateWordAggregate.searches === 1,
+    )
+    const sellerDemand = await call('GET', '/api/my/marketplace-demand', undefined, alice)
+    ok(
+      'seller demand API suppresses terms below the minimum event threshold',
+      sellerDemand.status === 200 && sellerDemand.json?.minimumSearches === 5 &&
+        Array.isArray(sellerDemand.json?.terms) &&
+        !sellerDemand.json.terms.some((row: any) => row.term === privateWord),
+    )
+    await db.marketplaceSearchTermDaily.deleteMany({ where: { term: privateWord } })
   }
 
   console.log('\n== 1b. Ugandan phone formats + Bearer transport ==')

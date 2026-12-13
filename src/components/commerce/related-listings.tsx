@@ -7,6 +7,8 @@ import { formatPrice } from '@/lib/format'
 import { listingThumbnailUrl } from '@/lib/image'
 import { PlaceholderTile } from './placeholder-tile'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CATEGORIES } from '@/lib/constants'
+import { preferredCategoryFromInterests, GUEST_CATEGORY_INTEREST_KEY, type CategoryInterestRecord } from '@/lib/category-interest'
 
 interface RecommendationItem {
   id: string
@@ -23,6 +25,27 @@ interface RecommendationItem {
   reason: string
 }
 
+function validPreferenceRecords(value: unknown): CategoryInterestRecord[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is CategoryInterestRecord =>
+    item !== null &&
+    typeof item === 'object' &&
+    typeof item.category === 'string' &&
+    CATEGORIES.some((category) => category.key === item.category) &&
+    typeof item.score === 'number' &&
+    Number.isFinite(item.score) &&
+    typeof item.lastSelectedAt === 'string',
+  )
+}
+
+function guestPreferenceRecords(): CategoryInterestRecord[] {
+  try {
+    return validPreferenceRecords(JSON.parse(localStorage.getItem(GUEST_CATEGORY_INTEREST_KEY) ?? '[]'))
+  } catch {
+    return []
+  }
+}
+
 export function RelatedListings({
   listingId,
   linkPrefix = '/#/listing/',
@@ -33,6 +56,33 @@ export function RelatedListings({
 }) {
   const [items, setItems] = useState<RecommendationItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [preferredCategory, setPreferredCategory] = useState<string | null>(null)
+
+  // This component also renders on the standalone public listing page, outside
+  // QueryClientProvider. Read the same private endpoint directly; only use
+  // guest-local preference storage when the server explicitly says anonymous.
+  useEffect(() => {
+    let active = true
+    const loadPreference = async () => {
+      try {
+        const response = await fetch('/api/category-preferences', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        })
+        if (response.ok) {
+          const payload = await response.json() as { interests?: unknown }
+          if (active) setPreferredCategory(preferredCategoryFromInterests(validPreferenceRecords(payload.interests)))
+          return
+        }
+        if (response.status !== 401) return
+        if (active) setPreferredCategory(preferredCategoryFromInterests(guestPreferenceRecords()))
+      } catch {
+        // A failed preference read never blocks public recommendation cards.
+      }
+    }
+    void loadPreference()
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -116,7 +166,11 @@ export function RelatedListings({
                   {formatPrice(item.price, item.unit ? unitLabel(item.unit) : null, item.currency)}
                 </p>
                 <p className="line-clamp-1 text-xs text-muted-foreground">{location}</p>
-                <p className="pt-1 text-[11px] font-medium text-emerald-800">{item.reason}</p>
+                <p className="pt-1 text-[11px] font-medium text-emerald-800">
+                  {preferredCategory === item.category
+                    ? `Because you explored ${categoryLabel(item.category)}`
+                    : item.reason}
+                </p>
               </div>
             </a>
           )

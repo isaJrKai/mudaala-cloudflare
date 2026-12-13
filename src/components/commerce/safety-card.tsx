@@ -6,9 +6,9 @@
 import { Banknote, SearchCheck, Users } from 'lucide-react'
 
 const TIPS = [
-  { icon: Users, text: 'Meet in a public place: a market, a shop, somewhere with people around.' },
-  { icon: SearchCheck, text: 'Check the goods carefully before you pay.' },
-  { icon: Banknote, text: 'Never pay in advance for a delivery you have not seen.' },
+  { icon: Users, text: 'Meet in a public place, such as a shop or staffed market.' },
+  { icon: SearchCheck, text: 'At collection, inspect the goods before you pay.' },
+  { icon: Banknote, text: 'Never pay in advance for goods you have not seen. Pay on delivery only when the seller has confirmed that arrangement.' },
 ] as const
 
 export function SafetyCard() {
@@ -27,6 +27,9 @@ export function SafetyCard() {
           </li>
         ))}
       </ul>
+      <p className="mt-2 border-t border-amber-300/70 pt-2 text-xs leading-snug text-amber-900/80">
+        Agree collection, delivery and payment directly with the seller. Mudaala does not collect or guarantee payment or delivery.
+      </p>
     </div>
   )
 }
