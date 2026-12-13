@@ -465,8 +465,10 @@ async function verifyListingLifecycle(browser) {
         coverPhotoUrl: base + '/logo.svg',
         category: null,
         description: 'Temporary browser regression fixture for public shop QR rendering.',
-        county: null,
-        area: null,
+        // New listings inherit their location from the saved shop profile;
+        // the publish form intentionally no longer asks for a separate district.
+        county: 'Kampala',
+        area: 'Ntinda',
         phone,
         whatsapp: null,
         hours: null,
@@ -510,8 +512,6 @@ async function verifyListingLifecycle(browser) {
     await page.locator('#p-price').fill('20000');
     await page.locator('#p-unit').click();
     await page.getByRole('option', { name: /per kg/i }).click();
-    await page.locator('#p-county').click();
-    await page.getByRole('option', { name: /^Kampala$/i }).click();
     await page.locator('#p-phone').fill(phone);
     await page.locator('#p-wa').fill(phone);
 
