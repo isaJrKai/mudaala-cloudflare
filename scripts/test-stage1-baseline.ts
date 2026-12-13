@@ -347,9 +347,35 @@ async function reproduceF05(): Promise<void> {
   assert.equal(intentional.status, 201, 'a new UUID represents an intentional new submission')
   assert.notEqual(intentional.body.messageId, first.body.messageId)
 
+  // Exercise a distinct initial submission against an already-existing thread,
+  // then retry that exact key to prove the existing thread does not duplicate it.
+  const existingThreadPayload = {
+    ...payload,
+    clientMessageId: randomUUID(),
+    message: 'Please keep the same conversation open for collection. ' + suffix,
+  }
+  const existingThreadFirst = await requestEnquiry('/api/enquiries', existingThreadPayload, shopper.rawToken)
+  const existingThreadRetry = await requestEnquiry('/api/enquiries', existingThreadPayload, shopper.rawToken)
+  assert.equal(existingThreadFirst.status, 201, 'a new logical submission is accepted on an existing thread')
+  assert.equal(existingThreadRetry.status, 200, 'an existing-thread retry replays the original message')
+  assert.equal(existingThreadFirst.body.enquiry.id, first.body.enquiry.id, 'the later submission continues the same thread')
+  assert.equal(existingThreadRetry.body.enquiry.id, first.body.enquiry.id)
+  assert.equal(existingThreadFirst.body.messageId, existingThreadRetry.body.messageId, 'existing-thread retries resolve to one message')
+
   await db.listing.update({ where: { id: listing.id }, data: { status: 'FULFILLED' } })
+  // Consume this shopper's remaining create budget with invalid synthetic IDs.
+  // These requests fail before creating data; a committed key must still replay
+  // even after the rate limiter has begun rejecting new requests.
+  const rateLimitProbes = await Promise.all(Array.from({ length: 12 }, (_, index) =>
+    requestEnquiry('/api/enquiries', {
+      listingId: 'stage1-missing-' + suffix + '-' + index,
+      message: 'Rate-limit probe ' + index,
+      clientMessageId: randomUUID(),
+    }, shopper.rawToken),
+  ))
+  assert.ok(rateLimitProbes.some((result) => result.status === 429), 'new submissions are rate-limited after the per-shopper budget is exhausted')
   const afterFulfilment = await requestEnquiry('/api/enquiries', payload, shopper.rawToken)
-  assert.equal(afterFulfilment.status, 200, 'a committed initial retry is replayable after the listing is fulfilled')
+  assert.equal(afterFulfilment.status, 200, 'a committed initial retry replays after fulfilment and rate-limit exhaustion')
   assert.equal(afterFulfilment.body.messageId, first.body.messageId)
   assert.equal(afterFulfilment.body.enquiry.id, first.body.enquiry.id)
 
@@ -377,7 +403,7 @@ async function reproduceF05(): Promise<void> {
   assert.notEqual(followUpFirst.body.replayed, followUpConcurrent.body.replayed, 'exactly one follow-up request creates the message')
   const followUpMessageCount = await db.enquiryMessage.count({ where: { enquiryId: first.body.enquiry.id } })
   const followUpNotificationCount = await db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY_MESSAGE' } })
-  assert.equal(followUpMessageCount, 3, 'one initial, one intentional new initial and one follow-up message are stored')
+  assert.equal(followUpMessageCount, 4, 'three logical initial submissions and one follow-up are stored')
   assert.equal(followUpNotificationCount, 1, 'the follow-up retry creates only one seller notification')
 
   const changedFollowUp = await requestEnquiry(
@@ -401,8 +427,8 @@ async function reproduceF05(): Promise<void> {
     db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY' } }),
     db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY_MESSAGE' } }),
   ])
-  assert.equal(finalMessageCount, 3)
-  assert.equal(finalInitialNotificationCount, 2, 'only the two logical initial submissions notify the seller')
+  assert.equal(finalMessageCount, 4)
+  assert.equal(finalInitialNotificationCount, 3, 'only the three logical initial submissions notify the seller')
   assert.equal(finalFollowUpNotificationCount, 1, 'only the winning follow-up transaction notifies the seller')
   report('F05_PASSED', {
     suppliedInitialClientMessageId: clientMessageId,
@@ -412,7 +438,9 @@ async function reproduceF05(): Promise<void> {
     keyReuseWithDifferentContentStatus: keyConflict.status,
     crossRouteKeyReuseStatus: crossRouteKeyReuse.status,
     intentionalNewSubmissionStatus: intentional.status,
-    initialReplayAfterFulfilmentStatus: afterFulfilment.status,
+    existingThreadRetryStatuses: [existingThreadFirst.status, existingThreadRetry.status],
+    rateLimitProbeStatuses: rateLimitProbes.map((result) => result.status),
+    initialReplayAfterFulfilmentAndRateLimitStatus: afterFulfilment.status,
     concurrentFollowUpRetryStatuses: [followUpFirst.status, followUpConcurrent.status],
     followUpReplayAfterResolutionStatus: replayAfterResolution.status,
     storedMessages: finalMessageCount,
