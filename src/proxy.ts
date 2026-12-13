@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 import { buildContentSecurityPolicy, frameOptionsForAncestors } from '@/lib/content-security-policy'
 import { getClientIp } from '@/lib/client-ip'
+import { evaluateApiRateLimit } from '@/lib/api-rate-limit-guard'
 import { hit, RateLimitUnavailableError } from '@/lib/rate-limit'
 import { requiresExplicitOriginForMutation } from '@/lib/privileged-origin'
 
@@ -55,34 +56,27 @@ function blockedResponse(csp: string): NextResponse {
 }
 
 async function rateLimitApiRequest(request: NextRequest, csp: string): Promise<NextResponse | null> {
-  if (!request.nextUrl.pathname.startsWith('/api/') || request.method === 'OPTIONS') return null
+  const decision = await evaluateApiRateLimit(
+    {
+      pathname: request.nextUrl.pathname,
+      method: request.method,
+      ip: getClientIp(request),
+    },
+    hit,
+    (error) => error instanceof RateLimitUnavailableError,
+  )
+  if (!decision) return null
 
-  const ip = getClientIp(request)
-  try {
-    // A coarse per-IP budget covers every API route, including handlers that
-    // have not yet received a route-specific budget. The per-route budget
-    // limits a single endpoint while preserving stricter existing limits.
-    const [globalVerdict, routeVerdict] = await Promise.all([
-      hit(`api-global:ip:${ip}`, 1800, 60_000),
-      hit(`api-route:ip:${ip}:${request.method}:${request.nextUrl.pathname}`, 300, 60_000),
-    ])
-    const denied = [globalVerdict, routeVerdict].filter((verdict) => !verdict.ok)
-    if (denied.length === 0) return null
-
-    const retryAfter = Math.max(...denied.map((verdict) => verdict.retryAfterSeconds))
-    const response = NextResponse.json(
-      { error: 'Too many requests. Please slow down and try again shortly.' },
-      { status: 429, headers: { 'retry-after': String(retryAfter) } },
-    )
-    return applyResponseSecurityHeaders(response, csp)
-  } catch (error) {
-    if (!(error instanceof RateLimitUnavailableError)) throw error
-    const response = NextResponse.json(
-      { error: 'Request protection is temporarily unavailable. Please try again shortly.' },
-      { status: 503, headers: { 'retry-after': '30' } },
-    )
-    return applyResponseSecurityHeaders(response, csp)
-  }
+  const response = decision.status === 429
+    ? NextResponse.json(
+        { error: 'Too many requests. Please slow down and try again shortly.' },
+        { status: 429, headers: { 'retry-after': String(decision.retryAfterSeconds) } },
+      )
+    : NextResponse.json(
+        { error: 'Request protection is temporarily unavailable. Please try again shortly.' },
+        { status: 503, headers: { 'retry-after': String(decision.retryAfterSeconds) } },
+      )
+  return applyResponseSecurityHeaders(response, csp)
 }
 
 export default async function proxy(request: NextRequest) {
