@@ -10,6 +10,7 @@ import { findTaxonomyNode, isValidTaxonomyAttributes, taxonomyAncestors } from '
 import { recordListingDailyEvent } from '@/lib/listing-analytics'
 import { hit, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_DETAIL_MAX } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
+import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 type Params = { params: Promise<{ id: string }> }
 
 // Public detail view. Also expires overdue listings so status is always truthful.
@@ -248,6 +249,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     }
     if (listingNeedsUnit(merged.category, merged.price) && merged.unit === null) {
       throw new ApiError(400, 'Choose the unit the price refers to', { unit: 'Choose the unit the price refers to' })
+    }
+    if (merged.quantity !== null && merged.unit && !isQuantityAllowedForUnit(merged.quantity, merged.unit)) {
+      throw new ApiError(400, 'Use a whole quantity for ' + merged.unit + ' products.', {
+        quantity: 'Use a whole quantity for ' + merged.unit + ' products.',
+      })
     }
     // Discounts are offer-only. Enforce this on the merged record so partial
     // PATCH requests cannot attach an old price to a REQUEST listing.
