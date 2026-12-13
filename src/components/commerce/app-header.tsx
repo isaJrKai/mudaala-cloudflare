@@ -156,7 +156,7 @@ export function AppHeader() {
 
         <div className="ml-auto flex items-center gap-2">
           {user ? (
-            <span className={cn("relative shrink-0", merchantWorkspace ? "inline-flex" : "hidden lg:inline-flex")}>
+            <span className={cn("relative shrink-0", "inline-flex")}>
               <button
                 type="button"
                 onClick={() => navigate({ name: 'notifications', ...(merchantWorkspace ? { id: 'merchant' } : {}) })}
