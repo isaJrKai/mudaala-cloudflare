@@ -7,6 +7,7 @@ import { formatPrice } from '@/lib/format'
 import { listingThumbnailUrl } from '@/lib/image'
 import { PlaceholderTile } from './placeholder-tile'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useCategoryPreferences } from '@/hooks/use-category-preferences'
 
 interface RecommendationItem {
   id: string
@@ -33,6 +34,7 @@ export function RelatedListings({
 }) {
   const [items, setItems] = useState<RecommendationItem[]>([])
   const [loading, setLoading] = useState(true)
+  const { preferredCategory } = useCategoryPreferences()
 
   useEffect(() => {
     let active = true
@@ -116,7 +118,11 @@ export function RelatedListings({
                   {formatPrice(item.price, item.unit ? unitLabel(item.unit) : null, item.currency)}
                 </p>
                 <p className="line-clamp-1 text-xs text-muted-foreground">{location}</p>
-                <p className="pt-1 text-[11px] font-medium text-emerald-800">{item.reason}</p>
+                <p className="pt-1 text-[11px] font-medium text-emerald-800">
+                  {preferredCategory === item.category
+                    ? `Because you explored ${categoryLabel(item.category)}`
+                    : item.reason}
+                </p>
               </div>
             </a>
           )
