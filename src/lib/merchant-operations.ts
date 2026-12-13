@@ -12,11 +12,15 @@ function sameStockOperation(
   movement: { userId: string; productId: string; type: string; saleId: string | null; quantityDelta: { toString(): string }; note: string | null },
   input: { userId: string; productId: string; type: string; saleId: string | null; quantityDelta: string; note: string | null },
 ): boolean {
+  const movementQuantity = toScaledInteger(movement.quantityDelta.toString(), 3)
+  const inputQuantity = toScaledInteger(input.quantityDelta, 3)
   return movement.userId === input.userId
     && movement.productId === input.productId
     && movement.type === input.type
     && movement.saleId === input.saleId
-    && Number(movement.quantityDelta).toFixed(3) === Number(input.quantityDelta).toFixed(3)
+    && movementQuantity !== null
+    && inputQuantity !== null
+    && movementQuantity === inputQuantity
     && movement.note === input.note
 }
 
@@ -93,9 +97,11 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
           where: { userId: merchantId, productId, saleId: sale.id, type: 'RETURN' },
           _sum: { quantityDelta: true },
         })
-        const alreadyReturned = Number(priorReturns._sum.quantityDelta ?? 0)
-        const remainingReturnable = Number(saleItem.quantity) - alreadyReturned
-        if (data.quantity > remainingReturnable + 0.000001) {
+        const alreadyReturned = toScaledInteger(priorReturns._sum.quantityDelta?.toString() ?? '0', 3)
+        const soldQuantity = toScaledInteger(saleItem.quantity.toString(), 3)
+        const requestedQuantity = toScaledInteger(data.quantity, 3)
+        if (alreadyReturned === null || soldQuantity === null || requestedQuantity === null
+          || requestedQuantity > soldQuantity - alreadyReturned) {
           throw new ApiError(409, 'Return quantity exceeds the remaining quantity on the original sale')
         }
       }
