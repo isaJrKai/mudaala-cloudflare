@@ -289,27 +289,53 @@ async function reproduceF05(): Promise<void> {
     message: 'Please confirm availability for the same initial enquiry. ' + suffix,
     clientMessageId,
   }
-  const first = await requestEnquiry('/api/enquiries', payload, shopper.rawToken)
-  assert.equal(first.status, 201, 'first initial enquiry is accepted')
-  const second = await requestEnquiry('/api/enquiries', payload, shopper.rawToken)
-  assert.equal(second.status, 201, 'current endpoint accepts the retry as a second submission')
-  assert.ok(first.body.messageId && second.body.messageId)
-  assert.notEqual(first.body.messageId, second.body.messageId, 'current endpoint creates a different initial message on retry')
-  assert.equal(first.body.enquiry?.id, second.body.enquiry?.id, 'the two submissions continue the same open enquiry thread')
+  const [first, concurrentRetry] = await Promise.all([
+    requestEnquiry('/api/enquiries', payload, shopper.rawToken),
+    requestEnquiry('/api/enquiries', payload, shopper.rawToken),
+  ])
+  assert.ok([200, 201].includes(first.status), 'one concurrent initial enquiry request commits or replays')
+  assert.ok([200, 201].includes(concurrentRetry.status), 'the concurrent retry commits or replays')
+  assert.ok(first.body.messageId && concurrentRetry.body.messageId)
+  assert.equal(first.body.messageId, concurrentRetry.body.messageId, 'concurrent retries resolve to one message')
+  assert.equal(first.body.enquiry?.id, concurrentRetry.body.enquiry?.id, 'concurrent retries resolve to one enquiry thread')
+  assert.notEqual(first.body.replayed, concurrentRetry.body.replayed, 'exactly one caller creates the message and the other replays it')
 
-  const [messageCount, notificationCount] = await Promise.all([
+  const [messageCountAfterRetry, notificationCountAfterRetry] = await Promise.all([
     db.enquiryMessage.count({ where: { enquiryId: first.body.enquiry.id } }),
     db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY' } }),
   ])
-  assert.equal(messageCount, 2, 'current endpoint stores two messages for the repeated logical initial submission')
-  assert.equal(notificationCount, 2, 'current endpoint creates a second seller notification for the repeated initial submission')
-  report('F05_REPRODUCED', {
+  assert.equal(messageCountAfterRetry, 1, 'same logical initial submission creates one message')
+  assert.equal(notificationCountAfterRetry, 1, 'same logical initial submission creates one seller notification')
+
+  const changedPayload = { ...payload, message: payload.message + ' Changed request.' }
+  const keyConflict = await requestEnquiry('/api/enquiries', changedPayload, shopper.rawToken)
+  assert.equal(keyConflict.status, 409, 'same sender/key with different content is rejected')
+  const intentional = await requestEnquiry('/api/enquiries', { ...payload, clientMessageId: randomUUID() }, shopper.rawToken)
+  assert.equal(intentional.status, 201, 'a new UUID represents an intentional new submission')
+  assert.notEqual(intentional.body.messageId, first.body.messageId)
+
+  await db.listing.update({ where: { id: listing.id }, data: { status: 'FULFILLED' } })
+  const afterFulfilment = await requestEnquiry('/api/enquiries', payload, shopper.rawToken)
+  assert.equal(afterFulfilment.status, 200, 'a committed initial retry is replayable after the listing is fulfilled')
+  assert.equal(afterFulfilment.body.messageId, first.body.messageId)
+  assert.equal(afterFulfilment.body.enquiry.id, first.body.enquiry.id)
+
+  const [finalMessageCount, finalNotificationCount] = await Promise.all([
+    db.enquiryMessage.count({ where: { enquiryId: first.body.enquiry.id } }),
+    db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY' } }),
+  ])
+  assert.equal(finalMessageCount, 2, 'only the intentional new UUID creates a second message')
+  assert.equal(finalNotificationCount, 2, 'only the intentional new UUID creates a second notification')
+  report('F05_PASSED', {
     suppliedClientMessageId: clientMessageId,
-    firstMessageId: first.body.messageId,
-    retryMessageId: second.body.messageId,
-    sameEnquiryThread: first.body.enquiry.id === second.body.enquiry.id,
-    storedMessages: messageCount,
-    sellerNotifications: notificationCount,
+    initialMessageId: first.body.messageId,
+    concurrentRetryMessageId: concurrentRetry.body.messageId,
+    concurrentRetryStatuses: [first.status, concurrentRetry.status],
+    keyReuseWithDifferentContentStatus: keyConflict.status,
+    intentionalNewSubmissionStatus: intentional.status,
+    replayAfterFulfilmentStatus: afterFulfilment.status,
+    storedMessages: finalMessageCount,
+    sellerNotifications: finalNotificationCount,
   })
 }
 
