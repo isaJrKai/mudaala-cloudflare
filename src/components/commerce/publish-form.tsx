@@ -549,7 +549,7 @@ export function PublishForm() {
             type="number"
             inputMode="decimal"
             min={0}
-            step="0.01"
+            step={quantityStep}
             value={form.quantity}
             onChange={(e) => set('quantity', e.target.value)}
             placeholder="e.g. 500"
@@ -1126,7 +1126,7 @@ export function EditListingForm({ id }: { id: string }) {
             type="number"
             inputMode="decimal"
             min={0}
-            step="0.01"
+            step={quantityStep}
             value={form.quantity}
             onChange={(e) => set('quantity', e.target.value)}
           />
