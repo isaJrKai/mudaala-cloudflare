@@ -181,11 +181,11 @@ export function AppHeader() {
           {user && merchantWorkspace ? (
             <Link
               href="/seller/showrooms"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-primary/25 bg-accent px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 sm:px-3 sm:text-sm"
-              aria-label="Design showroom"
+               className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-primary/25 bg-accent text-primary transition-colors hover:bg-primary/10"
+              aria-label="Showroom"
+              title="Showroom"
             >
               <PanelsTopLeft className="size-4" aria-hidden />
-              <span>Showroom</span>
             </Link>
           ) : null}
           {/* The basket - buyer-side, always visible, signed in or not, and
