@@ -1894,6 +1894,9 @@ jobs:
       - name: Validate dependency-free service worker syntax
         run: node --check public/sw.js
 
+      - name: Validate production asset verification script syntax
+        run: node --check scripts/verify-next-static-assets.cjs
+
       - name: Check Browse for horizontal overflow on mobile viewports
         run: node scripts/test-mobile-viewport.cjs
         env:
