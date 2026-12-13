@@ -39,6 +39,8 @@ import {
 import { EmptyState } from './empty-state'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
+import { BasketQuantityInput } from './basket-quantity-input'
+import { quantityStepForUnit, stepQuantityForUnit } from '@/lib/quantity-policy'
 
 export function BasketView() {
   const { navigate } = useAppStore()
@@ -117,36 +119,6 @@ export function BasketView() {
   )
 }
 
-// The qty number answers the stepper itself: a small scale pulse on every
-// change, so the eye finds the number that just moved. WAAPI one-shot on a
-// ref - external-system mutation, no React state, no cascading render.
-function QtyNumber({ qty, title }: { qty: number; title: string }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const prevRef = useRef<number | null>(null)
-  useEffect(() => {
-    const prev = prevRef.current
-    prevRef.current = qty
-    if (prev === null || prev === qty) return
-    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    ref.current?.animate(
-      [
-        { transform: 'scale(1)' },
-        { transform: 'scale(1.25)', offset: 0.5 },
-        { transform: 'scale(1)' },
-      ],
-      { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
-    )
-  }, [qty])
-  return (
-    <span
-      ref={ref}
-      className="inline-block min-w-6 text-center text-sm font-semibold"
-      aria-label={`Quantity of ${title}: ${qty}`}
-    >
-      {qty}
-    </span>
-  )
-}
 
 function BasketShopSection({
   shopId,
@@ -354,19 +326,31 @@ function BasketShopSection({
                   variant="outline"
                   size="icon"
                   className="press size-7"
-                  disabled={line.qty <= 1}
-                  onClick={() => setLineQty(shopId, listingId, line.qty - 1)}
+                  disabled={line.qty <= Number(quantityStepForUnit(line.unit))}
+                  onClick={() => {
+                    const next = stepQuantityForUnit(line.qty, line.unit, -1)
+                    if (next !== null) setLineQty(shopId, listingId, next)
+                  }}
                   aria-label={copy.basket.oneLessAria(line.title)}
                 >
                   <Minus className="size-3.5" aria-hidden />
                 </Button>
-                <QtyNumber qty={line.qty} title={line.title} />
+                <BasketQuantityInput
+                  value={line.qty}
+                  title={line.title}
+                  unit={line.unit}
+                  onCommit={(quantity) => setLineQty(shopId, listingId, quantity)}
+                />
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
                   className="press size-7"
-                  onClick={() => setLineQty(shopId, listingId, line.qty + 1)}
+                  disabled={line.qty >= 99}
+                  onClick={() => {
+                    const next = stepQuantityForUnit(line.qty, line.unit, 1)
+                    if (next !== null) setLineQty(shopId, listingId, next)
+                  }}
                   aria-label={copy.basket.oneMoreAria(line.title)}
                 >
                   <Plus className="size-3.5" aria-hidden />
