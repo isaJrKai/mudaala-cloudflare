@@ -320,22 +320,71 @@ async function reproduceF05(): Promise<void> {
   assert.equal(afterFulfilment.body.messageId, first.body.messageId)
   assert.equal(afterFulfilment.body.enquiry.id, first.body.enquiry.id)
 
-  const [finalMessageCount, finalNotificationCount] = await Promise.all([
+  // Reusing an initial-enquiry key in the follow-up endpoint must conflict:
+  // the sender-global key identifies one submission kind, not one thread.
+  const crossRouteKeyReuse = await requestEnquiry(
+    '/api/enquiries/' + encodeURIComponent(first.body.enquiry.id) + '/messages',
+    { clientMessageId, message: payload.message },
+    shopper.rawToken,
+  )
+  assert.equal(crossRouteKeyReuse.status, 409, 'an initial enquiry key cannot be reused as a follow-up message key')
+
+  const followUpKey = randomUUID()
+  const followUpPayload = {
+    clientMessageId: followUpKey,
+    message: 'Please confirm the collection time. ' + suffix,
+  }
+  const [followUpFirst, followUpConcurrent] = await Promise.all([
+    requestEnquiry('/api/enquiries/' + encodeURIComponent(first.body.enquiry.id) + '/messages', followUpPayload, shopper.rawToken),
+    requestEnquiry('/api/enquiries/' + encodeURIComponent(first.body.enquiry.id) + '/messages', followUpPayload, shopper.rawToken),
+  ])
+  assert.ok([200, 201].includes(followUpFirst.status))
+  assert.ok([200, 201].includes(followUpConcurrent.status))
+  assert.equal(followUpFirst.body.message?.id, followUpConcurrent.body.message?.id, 'concurrent follow-up retries resolve to one message')
+  assert.notEqual(followUpFirst.body.replayed, followUpConcurrent.body.replayed, 'exactly one follow-up request creates the message')
+  const followUpMessageCount = await db.enquiryMessage.count({ where: { enquiryId: first.body.enquiry.id } })
+  const followUpNotificationCount = await db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY_MESSAGE' } })
+  assert.equal(followUpMessageCount, 3, 'one initial, one intentional new initial and one follow-up message are stored')
+  assert.equal(followUpNotificationCount, 1, 'the follow-up retry creates only one seller notification')
+
+  const changedFollowUp = await requestEnquiry(
+    '/api/enquiries/' + encodeURIComponent(first.body.enquiry.id) + '/messages',
+    { ...followUpPayload, message: followUpPayload.message + ' Changed.' },
+    shopper.rawToken,
+  )
+  assert.equal(changedFollowUp.status, 409, 'follow-up key reuse with changed content is rejected')
+
+  await db.enquiry.update({ where: { id: first.body.enquiry.id }, data: { status: 'RESOLVED' } })
+  const replayAfterResolution = await requestEnquiry(
+    '/api/enquiries/' + encodeURIComponent(first.body.enquiry.id) + '/messages',
+    followUpPayload,
+    shopper.rawToken,
+  )
+  assert.equal(replayAfterResolution.status, 200, 'committed follow-up remains replayable after the thread is resolved')
+  assert.equal(replayAfterResolution.body.message.id, followUpFirst.body.message.id)
+
+  const [finalMessageCount, finalInitialNotificationCount, finalFollowUpNotificationCount] = await Promise.all([
     db.enquiryMessage.count({ where: { enquiryId: first.body.enquiry.id } }),
     db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY' } }),
+    db.notification.count({ where: { userId: seller.id, type: 'NEW_ENQUIRY_MESSAGE' } }),
   ])
-  assert.equal(finalMessageCount, 2, 'only the intentional new UUID creates a second message')
-  assert.equal(finalNotificationCount, 2, 'only the intentional new UUID creates a second notification')
+  assert.equal(finalMessageCount, 3)
+  assert.equal(finalInitialNotificationCount, 2, 'only the two logical initial submissions notify the seller')
+  assert.equal(finalFollowUpNotificationCount, 1, 'only the winning follow-up transaction notifies the seller')
   report('F05_PASSED', {
-    suppliedClientMessageId: clientMessageId,
+    suppliedInitialClientMessageId: clientMessageId,
     initialMessageId: first.body.messageId,
-    concurrentRetryMessageId: concurrentRetry.body.messageId,
-    concurrentRetryStatuses: [first.status, concurrentRetry.status],
+    concurrentInitialRetryMessageId: concurrentRetry.body.messageId,
+    initialRetryStatuses: [first.status, concurrentRetry.status],
     keyReuseWithDifferentContentStatus: keyConflict.status,
+    crossRouteKeyReuseStatus: crossRouteKeyReuse.status,
     intentionalNewSubmissionStatus: intentional.status,
-    replayAfterFulfilmentStatus: afterFulfilment.status,
+    initialReplayAfterFulfilmentStatus: afterFulfilment.status,
+    concurrentFollowUpRetryStatuses: [followUpFirst.status, followUpConcurrent.status],
+    followUpReplayAfterResolutionStatus: replayAfterResolution.status,
     storedMessages: finalMessageCount,
-    sellerNotifications: finalNotificationCount,
+    initialNotifications: finalInitialNotificationCount,
+    followUpNotifications: finalFollowUpNotificationCount,
   })
 }
 
@@ -344,7 +393,7 @@ async function main(): Promise<void> {
     reproduceF03()
     await reproduceF01()
     await reproduceF05()
-    console.log('Stage 1 F01/F02/F03 acceptance tests and F05 baseline reproduction completed on the disposable PostgreSQL database.')
+    console.log('Stage 1 F01/F02/F03/F05 acceptance tests completed on the disposable PostgreSQL database.')
   } finally {
     if (context) await context.close().catch(() => undefined)
     if (browser) await browser.close().catch(() => undefined)
