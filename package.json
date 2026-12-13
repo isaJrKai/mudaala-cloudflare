@@ -39,6 +39,7 @@
     "test:security-hardening": "tsx --test src/lib/session-token.test.ts src/lib/content-security-policy.test.ts src/lib/admin-security.test.ts src/lib/privileged-origin.test.ts src/lib/api-rate-limit-guard.test.ts",
     "test:email-reset-validation": "tsx --test src/lib/email-reset-validation.test.ts",
     "test:money": "tsx --test src/lib/money.test.ts",
+    "test:stage1-baseline": "tsx scripts/test-stage1-baseline.ts",
     "db:hash-sessions": "tsx scripts/migrate-session-token-hashes.ts",
     "test:disposable-db-guard": "tsx --test scripts/lib/assert-disposable-database.test.ts",
     "test:local-db-guard": "node --test scripts/guard-local-db.test.mjs",
