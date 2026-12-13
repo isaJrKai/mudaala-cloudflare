@@ -44,6 +44,21 @@ describe('wholesale partnerships', () => {
     }).success).toBe(true)
   })
 
+  test('defers an omitted product unit to owner-scoped API resolution', () => {
+    expect(wholesaleProgrammeSaveSchema.safeParse({
+      ...programme,
+      products: [{ ...programme.products[0], minimumQuantity: 1.001, packIncrement: 0.125 }],
+    }).success).toBe(true)
+    expect(wholesaleProgrammeSaveSchema.safeParse({
+      ...programme,
+      products: [{ ...programme.products[0], unit: 'kg', minimumQuantity: 1.001, packIncrement: 0.125 }],
+    }).success).toBe(true)
+    expect(wholesaleProgrammeSaveSchema.safeParse({
+      ...programme,
+      products: [{ ...programme.products[0], unit: 'piece', minimumQuantity: 1.5, packIncrement: 1 }],
+    }).success).toBe(false)
+  })
+
   test('requires answers to each required application-time criterion', () => {
     const criteria = [{ id: 'required', importance: 'REQUIRED', timing: 'APPLICATION', isActive: true }]
     expect(missingRequiredAnswers(criteria, [])).toEqual(['required'])
