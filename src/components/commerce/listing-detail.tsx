@@ -256,7 +256,7 @@ export function ListingDetail({ id }: { id: string }) {
 
           <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <p className="text-2xl font-bold text-primary tabular-nums">
-              {formatPrice(displayedPrice, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
+              {displayedPrice === null && listing.category === 'services' ? 'Request a quote' : formatPrice(displayedPrice, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
             </p>
             {/* The reference price is seller-entered; validation checks the
                 arithmetic but does not independently verify historical pricing. */}
