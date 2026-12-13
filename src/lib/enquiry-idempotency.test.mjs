@@ -12,9 +12,15 @@ describe('sender-global enquiry idempotency fingerprints', () => {
     const replay = initialEnquiryFingerprint({
       listingId: 'listing-a',
       sourceTagCode: 'SHOP-123',
+      items: [{ listingId: 'listing-a', qty: 1 }],
       message: 'Is this available?',
     })
     expect(first).toBe(replay)
+    expect(first).not.toBe(initialEnquiryFingerprint({
+      listingId: 'listing-a',
+      sourceTagCode: 'SHOP-123',
+      message: 'Is this available?',
+    }))
   })
 
   test('changes when any client-authored intent changes', () => {
