@@ -1711,7 +1711,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261213130000_sender_global_enquiry_idempotency/migration.sql
           after_count="$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM public."EnquiryMessage"')"
           fingerprint_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='requestFingerprint' AND is_nullable='YES'")"
-          global_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_senderUserId_clientMessageId_key' AND indexdef LIKE '%("senderUserId", "clientMessageId")%'")"
+          global_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_senderUserId_clientMessageId_key' AND indexdef LIKE '%CREATE UNIQUE INDEX%' AND indexdef LIKE '%senderUserId%' AND indexdef LIKE '%clientMessageId%'")"
           legacy_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")"
           if [ "$before_count" != "$after_count" ] || [ "$fingerprint_column" != "1" ] || [ "$global_index" != "1" ] || [ "$legacy_index" != "0" ]; then
             echo "Sender-global enquiry migration failed: before=$before_count after=$after_count fingerprint=$fingerprint_column global_index=$global_index legacy_index=$legacy_index"
