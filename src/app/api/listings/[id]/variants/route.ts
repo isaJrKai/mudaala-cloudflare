@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { getOwnedListingOr404, sanitizePhotos } from '@/lib/listings'
+import { toScaledInteger } from '@/lib/exact-decimal'
+import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -10,7 +12,8 @@ const variantSchema = z.object({
   options: z.record(z.string(), z.string().trim().min(1).max(80)).refine((value) => Object.keys(value).length > 0),
   sku: z.string().trim().min(1).max(64).nullable().optional(),
   price: z.number().int('Enter a whole amount in Ugandan shillings').min(1).max(100_000_000).nullable().optional(),
-  stockQuantity: z.number().finite().min(0).nullable().optional(),
+  stockQuantity: z.number().finite().min(0).nullable().optional()
+    .refine((value) => value == null || toScaledInteger(value, 3) !== null, 'Stock quantity must have at most three decimal places'),
   trackInventory: z.boolean().default(false),
   availabilityStatus: z.enum(['UNKNOWN', 'IN_STOCK', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK']).default('UNKNOWN'),
   photos: z.array(z.string().trim().min(1).max(2048)).max(8).default([]),
@@ -33,6 +36,10 @@ export async function PUT(_request: Request, { params }: Params) {
     for (const variant of body.variants) {
       if (variant.trackInventory && (variant.stockQuantity === undefined || variant.stockQuantity === null)) {
         throw new ApiError(400, 'Enter a stock quantity when inventory tracking is enabled.')
+      }
+      if (variant.stockQuantity !== undefined && variant.stockQuantity !== null
+        && !isQuantityAllowedForUnit(variant.stockQuantity, listing.unit)) {
+        throw new ApiError(400, 'Use a whole stock quantity for ' + listing.unit + ' variants.')
       }
       const key = JSON.stringify(Object.entries(variant.options)
         .map(([name, value]) => [name.trim().toLowerCase(), value.trim().toLowerCase()])
