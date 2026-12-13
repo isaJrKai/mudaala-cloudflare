@@ -241,7 +241,7 @@ async function main() {
     // Expired credentials must be rejected and removed, not left usable until cleanup.
     const expiredJar: Jar = { cookie: '' }
     const expiredRegistration = await register(expiredJar, uniquePhone(), 'Expired Session Tester', 'password321')
-    const expiredTokenRaw = expiredJar.cookie.match(/(?:^|;\\s*)mudaala_session=([^;]+)/)?.[1]
+    const expiredTokenRaw = expiredJar.cookie.match(/(?:^|;\s*)mudaala_session=([^;]+)/)?.[1]
     if (expiredRegistration.status === 201 && expiredTokenRaw) {
       const expiredToken = decodeURIComponent(expiredTokenRaw)
       const expiredSessionId = hashSessionToken(expiredToken)
