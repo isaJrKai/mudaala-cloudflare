@@ -1,6 +1,7 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { businessProductCreateSchema } from '@/lib/business-records'
+import { canonicalDecimal } from '@/lib/exact-decimal'
 
 function serializeProduct(product: {
   id: string; name: string; sku: string | null; unit: string; currency: string
@@ -45,9 +46,9 @@ export async function POST(request: Request) {
             unit: data.unit,
             currency: data.currency,
             sellingPrice: data.sellingPrice.toFixed(0),
-            costPrice: data.costPrice == null ? null : data.costPrice.toFixed(2),
-            stockOnHand: data.openingStock.toFixed(3),
-            reorderLevel: data.reorderLevel.toFixed(3),
+            costPrice: data.costPrice == null ? null : canonicalDecimal(data.costPrice, 2)!,
+            stockOnHand: canonicalDecimal(data.openingStock, 3)!,
+            reorderLevel: canonicalDecimal(data.reorderLevel, 3)!,
             trackInventory: data.trackInventory,
           },
         })
