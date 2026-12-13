@@ -1,7 +1,6 @@
 name: Deploy Mudaala to Cloudflare Workers
 
-# Explicit release trigger: keep the production deploy workflow eligible for workflow_dispatch and main pushes.
-# Release note: PR #490 moves Design showroom into Shop profile and adds Sell Wholesale to primary seller navigation.
+# Production releases require a separate manual dispatch from the protected main branch.
 
 on:
   # Production releases are intentionally explicit. Merging code to main must
@@ -17,6 +16,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
