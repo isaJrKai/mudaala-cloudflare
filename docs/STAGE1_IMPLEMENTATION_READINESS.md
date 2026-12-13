@@ -27,11 +27,26 @@ These changes do not change application behavior. They are not merged and have n
 
 ## Staging topology and separation requirements
 
-A valid staging environment must have independent resources. The existing `mudaala-concept-preview` Worker is not staging: it uses preview-only configuration and a dummy local database URL, and targets an old experimental branch.
+A persistent external staging environment is one possible later release-validation target, but it is not required to begin the first implementation slice. The existing `mudaala-concept-preview` Worker is not staging: it uses preview-only configuration and a dummy local database URL, and targets an old experimental branch.
 
-Required resources:
+### Selected no-cost verification route
 
-1. A fresh Supabase development branch, no production data copied.
+Use the existing GitHub Actions validation job:
+- GitHub-hosted runner provides disposable PostgreSQL 17.
+- The workflow creates the Prisma schema in that database with `npm run db:push`.
+- API integration tests run against the local Next.js server, with synthetic users/listings created by the test harness.
+- Browser journeys run against the local app, not `mudaala.store`.
+- The job is isolated per workflow run and its database disappears with the runner.
+- No production data, production credentials, external database branch, paid Hyperdrive, or persistent Worker is required.
+
+This is sufficient for repeatable F01/F02/F03/F05 regressions at the component/API/database level. It is not a complete deployed-Cloudflare staging environment: Worker-specific resource behaviour, cross-region storage/CDN behaviour and real-provider callbacks still need isolated release qualification later.
+
+The manual staging workflows in PR #556 remain deliberately blocked until a genuinely isolated HTTPS staging host exists. They require `STAGING_APP_URL` (and `STAGING_ADMIN_SHOP_ID` for the admin photo suite) and reject production hostnames; they must never fall back to `mudaala.store`.
+
+### Deferred persistent staging topology
+
+Only when there is a funded need for deployed Worker verification, provision independent resources:
+1. A fresh Supabase development branch with no production data.
 2. A staging Cloudflare Worker (separate script name and workers.dev hostname), deployed from the candidate source SHA.
 3. A new Hyperdrive configuration whose origin is the Supabase branch, using the non-privileged `mudaala_runtime` role.
 4. An independent Durable Object namespace for the rate limiter. Never bind staging to the production namespace.
@@ -41,11 +56,9 @@ Required resources:
 8. Disable all scheduled triggers in staging. Cron/Telegram/notification integrations must not message real sellers or shoppers.
 9. GitHub Environment `staging` with `STAGING_APP_URL` and `STAGING_ADMIN_SHOP_ID`; use protected deployment approvals for staging secrets if available.
 
-### Cost and provisioning gate
+### Cost decision
 
-Supabase returned a development-branch compute estimate of $0.01344/hour (approximately $9.81 for 30 days of continuous runtime). The branch-creation tool requires explicit cost confirmation. No branch has been created and no charge has been incurred. Do not provision until the owner has explicitly accepted this cost.
-
-The Supabase branch connection credentials, dedicated Hyperdrive origin password, Storage S3 credentials and provider test secrets must be entered through their respective secure dashboards. They must not be sent in chat or copied from production.
+Persistent Supabase staging is not approved and will not be created. The quoted development-branch compute estimate was $0.01344/hour (approximately $9.81 for 30 days of continuous runtime). No branch was created and no charge was incurred. The first test and implementation-readiness work will use the disposable GitHub Actions PostgreSQL service instead.
 
 ## Database compatibility observations
 
@@ -191,11 +204,10 @@ Do not expand variant basket support or add per-message immutable variant snapsh
 - [x] Read-only database/schema baseline
 - [x] Release-safety changes prepared in PR #556
 - [x] Staging-only verification workflows with production-host rejection
-- [ ] Explicit owner consent for the quoted Supabase branch compute cost
-- [ ] Supabase staging branch provisioned and schema compatibility validated
-- [ ] Independent staging Hyperdrive, Worker, Durable Object namespace and Storage configured
-- [ ] Dedicated staging credentials/provider integrations set securely
-- [ ] GitHub staging environment variables and synthetic fixtures provisioned
+- [x] No-cost verification route selected: GitHub Actions disposable PostgreSQL 17
+- [ ] Local API/browser repro scripts added for F01/F02/F03/F05 and run against the disposable database
+- [ ] F01/F02/F03/F05 reproductions and target assertions captured as independent test evidence
+- [ ] Persistent Supabase/Worker staging deferred; not a prerequisite for beginning local/CI implementation work
 - [ ] F12 measured-unit increments and rounding tie rule finalized
 - [ ] Staging reproductions for F01/F02/F03/F05
 - [ ] F11/F13/F14/F15 verification evidence
