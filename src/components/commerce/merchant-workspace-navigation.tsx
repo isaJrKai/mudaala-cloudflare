@@ -38,7 +38,7 @@ const BUSINESS_DESTINATIONS: Array<{
   { name: 'mvps', label: 'MVP programme', icon: <Megaphone aria-hidden /> },
 ]
 
-(name: ViewName, current: ViewName): boolean {
+function isDestinationActive(name: ViewName, current: ViewName): boolean {
   if (name === 'my-listings') return current === 'my-listings' || current === 'edit'
   if (name === 'partnerships') return current === 'partnerships' || current === 'retailer-programme'
   return name === current

@@ -648,7 +648,7 @@ export function EnquiriesView() {
             </div>
           </div>
           {loading && visibleItems.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Loading messages…</p> : null}
-          {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No messages yet</p><p className="mt-1 text-xs text-muted-foreground">'Messages with shops, customers and suppliers will appear here.'</p></div> : null}
+          {!loading && visibleItems.length === 0 ? <div className="p-5"><p className="text-sm font-medium">No messages yet</p><p className="mt-1 text-xs text-muted-foreground">Messages with shops, customers and suppliers will appear here.</p></div> : null}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {visibleItems.map((item) => {
               const key = conversationKey(item)
@@ -887,7 +887,7 @@ export function EnquiriesView() {
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">{selected.kind === 'WHOLESALE_APPLICATION' ? 'Private to this retailer and supplier. Application decisions and agreed terms stay in Partnerships.' : 'Your messages are private to you and this shop.'}</p>
             </form> : <div className="shrink-0 border-t px-4 py-4 text-center text-xs text-muted-foreground">This conversation is read-only. Its history remains available to both parties.</div>}
-          </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select a conversation</p><p className="mt-1 text-xs text-muted-foreground">'Choose a message thread to read and reply.'</p></div></div>}
+          </> : <div className="flex flex-1 items-center justify-center p-8 text-center"><div><p className="text-sm font-medium">Select a conversation</p><p className="mt-1 text-xs text-muted-foreground">Choose a message thread to read and reply.</p></div></div>}
         </div>
       </div>
     </section>
