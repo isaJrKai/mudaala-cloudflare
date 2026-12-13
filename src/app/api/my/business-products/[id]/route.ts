@@ -1,6 +1,7 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { businessProductUpdateSchema } from '@/lib/business-records'
+import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -30,6 +31,12 @@ export async function PATCH(request: Request, context: Context) {
           throw new ApiError(409, 'This product unit is part of its stock or sale history and cannot be changed. Create a new stock item or use an audited conversion.')
         }
 
+        const nextUnit = data.unit ?? existing.unit
+        if (!isQuantityAllowedForUnit(Number(existing.stockOnHand), nextUnit)
+          || !isQuantityAllowedForUnit(data.reorderLevel ?? Number(existing.reorderLevel), nextUnit)) {
+          throw new ApiError(409, 'The saved stock or reorder quantity does not fit that unit. Reconcile the quantity before changing the unit.')
+        }
+
         if (
           data.trackInventory !== undefined
           && data.trackInventory !== existing.trackInventory
@@ -44,7 +51,7 @@ export async function PATCH(request: Request, context: Context) {
             ...(data.name !== undefined ? { name: data.name } : {}),
             ...(data.sku !== undefined ? { sku: data.sku?.trim() || null } : {}),
             ...(data.unit !== undefined ? { unit: data.unit } : {}),
-            ...(data.sellingPrice !== undefined ? { sellingPrice: data.sellingPrice.toFixed(2) } : {}),
+            ...(data.sellingPrice !== undefined ? { sellingPrice: data.sellingPrice.toFixed(0) } : {}),
             ...(data.costPrice !== undefined ? { costPrice: data.costPrice === null ? null : data.costPrice.toFixed(2) } : {}),
             ...(data.trackInventory !== undefined ? { trackInventory: data.trackInventory } : {}),
             ...(data.reorderLevel !== undefined ? { reorderLevel: data.reorderLevel.toFixed(3) } : {}),
