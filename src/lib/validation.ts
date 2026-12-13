@@ -6,6 +6,8 @@
 import { z } from 'zod'
 import { findTaxonomyNode, isValidTaxonomyAttributes, taxonomyAncestors } from './product-taxonomy'
 import { CATEGORY_KEYS, LISTING_TYPES, COUNTRY_KEYS, CURRENCY_KEYS, ALLOWED_STATUS_TRANSITIONS, REPORT_REASONS, type ListingStatus } from './constants'
+import { toScaledInteger } from './exact-decimal'
+import { isQuantityAllowedForUnit } from './quantity-policy'
 
 // Uganda phone normalization. Accepted inputs: 07XX XXX XXX, 7XXXXXXXX,
 // +2567XXXXXXXX, 2567XXXXXXXX...
@@ -151,6 +153,7 @@ const quantitySchema = z
   .number({ message: 'Quantity must be a number' })
   .min(0.001, 'Quantity must be greater than zero')
   .max(10_000_000, 'Quantity is too large')
+  .refine((value) => toScaledInteger(value, 3) !== null, 'Quantity must have at most three decimal places')
 
 const unitSchema = z.string().trim().min(1, 'Enter a unit name').max(20, 'Unit names must be 20 characters or fewer')
   .regex(/^[\p{L}\p{N}][\p{L}\p{N} .\/-]*$/u, 'Use letters, numbers, spaces or hyphens for the unit name')
@@ -217,6 +220,11 @@ export const listingCreateSchema = listingBaseSchema
     message: 'Old-price discounts are only available for product offers',
     path: ['compareAtPrice'],
   })
+  .superRefine((value, ctx) => {
+    if (value.quantity !== null && !isQuantityAllowedForUnit(value.quantity, value.unit)) {
+      ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'Use a whole quantity for ' + value.unit + ' products.' })
+    }
+  })
 
 // Edits: same fields minus type (type is fixed at publish time).
 // Cross-field price/unit rules are enforced by the PATCH handler against the
@@ -225,6 +233,11 @@ export const listingUpdateSchema = listingBaseSchema
   .omit({ type: true })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' })
+  .superRefine((value, ctx) => {
+    if (value.quantity !== undefined && value.quantity !== null && value.unit !== undefined && !isQuantityAllowedForUnit(value.quantity, value.unit)) {
+      ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'Use a whole quantity for ' + value.unit + ' products.' })
+    }
+  })
 
 export const listingStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'FULFILLED', 'ARCHIVED', 'EXPIRED'] as const),

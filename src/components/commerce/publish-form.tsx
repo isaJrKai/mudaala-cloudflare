@@ -23,6 +23,7 @@ import { ListingListSkeleton } from './skeletons'
 import { PhotoPicker } from './photo-picker'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
+import { quantityStepForUnit } from '@/lib/quantity-policy'
 
 type VariantEditorRow = {
   label: string
@@ -108,6 +109,8 @@ export function PublishForm() {
   const [busy, setBusy] = useState(false)
   const unitOptions = useMemo(() => unitOptionsForCategory(form.category, form.taxonomyId), [form.category, form.taxonomyId])
   const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
+  const selectedUnitForQuantity = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() || null : form.unit !== 'none' ? form.unit : null
+  const quantityStep = quantityStepForUnit(selectedUnitForQuantity)
   const selectedTaxonomyPath = form.taxonomyId !== 'none' ? taxonomyAncestors(form.taxonomyId) : []
   const selectedTaxonomyGroup = selectedTaxonomyPath[1]?.id ?? 'none'
   const selectedTaxonomyType = selectedTaxonomyPath[2]?.id ?? 'none'
@@ -545,8 +548,8 @@ export function PublishForm() {
             id="p-qty"
             type="number"
             inputMode="decimal"
-            min={0}
-            step="0.01"
+            min={quantityStep}
+            step={quantityStep}
             value={form.quantity}
             onChange={(e) => set('quantity', e.target.value)}
             placeholder="e.g. 500"
@@ -715,6 +718,8 @@ export function EditListingForm({ id }: { id: string }) {
 
   const unitOptions = useMemo(() => unitOptionsForCategory(form.category, form.taxonomyId), [form.category, form.taxonomyId])
   const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
+  const selectedUnitForQuantity = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() || null : form.unit !== 'none' ? form.unit : null
+  const quantityStep = quantityStepForUnit(selectedUnitForQuantity)
 
   if (loadError) {
     return <ErrorState message={loadError} onRetry={() => window.location.reload()} />
@@ -1002,7 +1007,7 @@ export function EditListingForm({ id }: { id: string }) {
               </label>
               {row.trackInventory ? (
                 <Field label="Units in stock" htmlFor={`variant-stock-${index}`}>
-                  <Input id={`variant-stock-${index}`} type="number" min="0" step="any" value={row.stockQuantity} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, stockQuantity: e.target.value } : item))} />
+                  <Input id={`variant-stock-${index}`} type="number" min="0" step={quantityStep} value={row.stockQuantity} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, stockQuantity: e.target.value } : item))} />
                 </Field>
               ) : (
                 <Field label="Availability (seller reported)" htmlFor={`variant-status-${index}`}>
@@ -1122,8 +1127,8 @@ export function EditListingForm({ id }: { id: string }) {
             id="e-qty"
             type="number"
             inputMode="decimal"
-            min={0}
-            step="0.01"
+            min={quantityStep}
+            step={quantityStep}
             value={form.quantity}
             onChange={(e) => set('quantity', e.target.value)}
           />

@@ -1,6 +1,8 @@
 import { ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { saleCreateSchema, saleRequestFingerprint, stockMovementSchema } from '@/lib/business-records'
+import { canonicalDecimal, formatScaledInteger, roundLineTotalWhole, toScaledInteger } from '@/lib/exact-decimal'
+import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 import { z } from 'zod'
 
 type StockInput = z.infer<typeof stockMovementSchema>
@@ -10,11 +12,15 @@ function sameStockOperation(
   movement: { userId: string; productId: string; type: string; saleId: string | null; quantityDelta: { toString(): string }; note: string | null },
   input: { userId: string; productId: string; type: string; saleId: string | null; quantityDelta: string; note: string | null },
 ): boolean {
+  const movementQuantity = toScaledInteger(movement.quantityDelta.toString(), 3)
+  const inputQuantity = toScaledInteger(input.quantityDelta, 3)
   return movement.userId === input.userId
     && movement.productId === input.productId
     && movement.type === input.type
     && movement.saleId === input.saleId
-    && Number(movement.quantityDelta).toFixed(3) === Number(input.quantityDelta).toFixed(3)
+    && movementQuantity !== null
+    && inputQuantity !== null
+    && movementQuantity === inputQuantity
     && movement.note === input.note
 }
 
@@ -30,13 +36,17 @@ function stockKeyConflict(): never {
 export async function adjustMerchantStock(merchantId: string, productId: string, data: StockInput) {
   const add = data.type === 'RESTOCK' || data.type === 'RETURN'
     || ((data.type === 'ADJUSTMENT' || data.type === 'CORRECTION') && data.direction === 'ADD')
+  const quantityScaled = toScaledInteger(data.quantity, 3)
+  if (quantityScaled === null) throw new ApiError(400, 'Stock quantity precision is invalid.')
   const delta = add ? data.quantity : -data.quantity
+  const quantityText = formatScaledInteger(quantityScaled, 3)
+  const deltaText = formatScaledInteger(add ? quantityScaled : -quantityScaled, 3)
   const operation = {
     userId: merchantId,
     productId,
     type: data.type,
     saleId: data.saleId?.trim() || null,
-    quantityDelta: delta.toFixed(3),
+    quantityDelta: deltaText,
     note: data.note?.trim() || null,
   }
 
@@ -91,9 +101,11 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
           where: { userId: merchantId, productId, saleId: sale.id, type: 'RETURN' },
           _sum: { quantityDelta: true },
         })
-        const alreadyReturned = Number(priorReturns._sum.quantityDelta ?? 0)
-        const remainingReturnable = Number(saleItem.quantity) - alreadyReturned
-        if (data.quantity > remainingReturnable + 0.000001) {
+        const alreadyReturned = toScaledInteger(priorReturns._sum.quantityDelta?.toString() ?? '0', 3)
+        const soldQuantity = toScaledInteger(saleItem.quantity.toString(), 3)
+        const requestedQuantity = toScaledInteger(data.quantity, 3)
+        if (alreadyReturned === null || soldQuantity === null || requestedQuantity === null
+          || requestedQuantity > soldQuantity - alreadyReturned) {
           throw new ApiError(409, 'Return quantity exceeds the remaining quantity on the original sale')
         }
       }
@@ -103,20 +115,23 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
 
       const product = await tx.businessProduct.findFirst({
         where: { id: productId, userId: merchantId, archived: false },
-        select: { id: true },
+        select: { id: true, unit: true },
       })
       if (!product) throw new ApiError(404, 'Active product not found')
+      if (!isQuantityAllowedForUnit(data.quantity, product.unit)) {
+        throw new ApiError(400, 'Use a whole quantity for ' + product.unit + ' stock.')
+      }
 
       const changed = await tx.businessProduct.updateMany({
         where: {
           id: productId,
           userId: merchantId,
-          ...(delta < 0 ? { stockOnHand: { gte: data.quantity.toFixed(3) } } : {}),
+          ...(delta < 0 ? { stockOnHand: { gte: quantityText } } : {}),
         },
         data: {
           stockOnHand: delta > 0
-            ? { increment: data.quantity.toFixed(3) }
-            : { decrement: data.quantity.toFixed(3) },
+            ? { increment: quantityText }
+            : { decrement: quantityText },
         },
       })
       if (changed.count !== 1) throw new ApiError(409, 'There is not enough recorded stock for that adjustment')
@@ -195,6 +210,12 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
         throw new ApiError(400, 'One or more products are unavailable in your business catalogue')
       }
       const byId = new Map(products.map((product) => [product.id, product]))
+      for (const item of data.items) {
+        const product = byId.get(item.productId)!
+        if (!isQuantityAllowedForUnit(item.quantity, product.unit)) {
+          throw new ApiError(400, 'Use a whole sale quantity for ' + product.unit + ' products.')
+        }
+      }
       const currencies = new Set(products.map((product) => product.currency))
       if (currencies.size !== 1) throw new ApiError(400, 'Record separate sales for products in different currencies')
 
@@ -229,16 +250,21 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
         const product = byId.get(item.productId)!
         const quantity = item.quantity
         const unitPrice = item.unitPrice ?? Number(product.sellingPrice)
-        const lineTotal = (Math.round(quantity * unitPrice * 100) / 100).toFixed(2)
+        const quantityScaled = toScaledInteger(quantity, 3)
+        const unitPriceScaled = toScaledInteger(unitPrice, 0)
+        if (quantityScaled === null || unitPriceScaled === null) {
+          throw new ApiError(409, 'This product price or sale quantity needs review before the sale can be recorded.')
+        }
+        const lineTotal = roundLineTotalWhole(quantityScaled, unitPriceScaled).toString()
         if (product.trackInventory) {
           const changed = await tx.businessProduct.updateMany({
             where: {
               id: product.id,
               userId: merchantId,
               archived: false,
-              stockOnHand: { gte: quantity.toFixed(3) },
+              stockOnHand: { gte: formatScaledInteger(quantityScaled, 3) },
             },
-            data: { stockOnHand: { decrement: quantity.toFixed(3) } },
+            data: { stockOnHand: { decrement: formatScaledInteger(quantityScaled, 3) } },
           })
           if (changed.count !== 1) {
             throw new ApiError(409, 'Not enough recorded stock for ' + product.name + '. Update stock before recording this sale.')
@@ -250,9 +276,9 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
             productId: product.id,
             productName: product.name,
             unit: product.unit,
-            quantity: quantity.toFixed(3),
-            unitPrice: unitPrice.toFixed(2),
-            unitCost: product.costPrice === null ? null : Number(product.costPrice).toFixed(2),
+            quantity: formatScaledInteger(quantityScaled, 3),
+            unitPrice: unitPrice.toFixed(0),
+            unitCost: product.costPrice === null ? null : canonicalDecimal(product.costPrice.toString(), 2),
             lineTotal,
           },
         })
@@ -263,7 +289,7 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
               productId: product.id,
               saleId: created.id,
               type: 'SALE',
-              quantityDelta: (-quantity).toFixed(3),
+              quantityDelta: formatScaledInteger(-quantityScaled, 3),
               note: 'Recorded sale ' + created.id,
             },
           })

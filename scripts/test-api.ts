@@ -3758,8 +3758,11 @@ async function main() {
 
     const returnStock = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'RETURN', quantity: 1, note: 'Returned sealed and resalable' }, seller)
     const damageStock = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'DAMAGE', quantity: 1, note: 'Two units damaged during storage' }, seller)
-    const countAdjustment = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'ADJUSTMENT', direction: 'ADD', quantity: 0.5, note: 'Physical count found half-unit variance' }, seller)
-    const entryCorrection = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'CORRECTION', direction: 'REMOVE', quantity: 0.5, note: 'Corrected duplicate count entry' }, seller)
+    // This fixture uses the default discrete "piece" unit. Keep both
+    // ledger entries whole; fractional measured-unit behavior is covered by
+    // the Stage 1 kg acceptance test instead.
+    const countAdjustment = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'ADJUSTMENT', direction: 'ADD', quantity: 1, note: 'Physical count found one-piece variance' }, seller)
+    const entryCorrection = await call('POST', '/api/my/business-products/' + productId + '/stock', { type: 'CORRECTION', direction: 'REMOVE', quantity: 1, note: 'Corrected duplicate count entry' }, seller)
     const afterStockMovements = await db.businessProduct.findUnique({ where: { id: productId } })
     ok('21a.14a resalable returns add stock and damage/loss removes stock with reasons', returnStock.status === 201 && damageStock.status === 201 && Number(afterStockMovements?.stockOnHand) === 7)
     ok('21a.14b physical count and correction are separate auditable movement types', countAdjustment.status === 201 && entryCorrection.status === 201 && countAdjustment.json?.movement?.type === 'ADJUSTMENT' && entryCorrection.json?.movement?.type === 'CORRECTION' && Number(afterStockMovements?.stockOnHand) === 7)
@@ -4054,7 +4057,7 @@ async function main() {
       type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'One of two units returned sealed',
     }, seller)
     const excessiveReturn = await call('POST', '/api/my/business-products/' + productId + '/stock', {
-      type: 'RETURN', saleId: originalMultiSaleId, quantity: 0.001, note: 'Attempt to return more than the sold quantity',
+      type: 'RETURN', saleId: originalMultiSaleId, quantity: 1, note: 'Attempt to return more than the sold quantity',
     }, seller)
     const afterLinkedReturn = await db.businessProduct.findUnique({ where: { id: productId } })
     const afterPartialReturn = await db.businessProduct.findUnique({ where: { id: secondLineProductId } })

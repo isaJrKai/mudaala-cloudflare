@@ -67,7 +67,7 @@ async function run() {
       userId: wholesaler.id, type: 'OFFER',
       title: 'Wholesale test cooking oil ' + suffix,
       description: 'A test wholesale product with agreed retailer pricing.',
-      category: 'food', price: 12000, currency: 'UGX', county: 'Kampala',
+      category: 'food', price: 12000, currency: 'UGX', unit: 'piece', county: 'Kampala',
       country: 'UG', contactPhone: wholesaler.phone, photos: '[]',
       status: 'ACTIVE', expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
     },

@@ -1,33 +1,43 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { toScaledInteger } from './exact-decimal'
+import { isQuantityAllowedForUnit } from './quantity-policy'
 
-const money = z.number().finite().min(0).max(100_000_000)
-  .refine((value) => Math.round(value * 100) === value * 100, 'Money must have at most two decimal places')
+const wholeSellingPrice = z.number().finite().int('Selling prices must be whole Ugandan shillings').min(0).max(100_000_000)
+const costMoney = z.number().finite().min(0).max(100_000_000)
+  .refine((value) => toScaledInteger(value, 2) !== null, 'Cost must have at most two decimal places')
 const quantity = z.number().finite().min(0.001).max(10_000_000)
-  .refine((value) => Math.round(value * 1000) === value * 1000, 'Quantity must have at most three decimal places')
+  .refine((value) => toScaledInteger(value, 3) !== null, 'Quantity must have at most three decimal places')
 const stockThreshold = z.number().finite().min(0).max(10_000_000)
-  .refine((value) => Math.round(value * 1000) === value * 1000, 'Quantity must have at most three decimal places')
+  .refine((value) => toScaledInteger(value, 3) !== null, 'Quantity must have at most three decimal places')
 
 export const businessProductCreateSchema = z.object({
   name: z.string().trim().min(1).max(120),
   sku: z.string().trim().max(60).optional().nullable(),
   unit: z.string().trim().min(1).max(24).default('piece'),
   currency: z.enum(['UGX']).default('UGX'),
-  sellingPrice: money,
-  costPrice: money.nullable().optional(),
+  sellingPrice: wholeSellingPrice,
+  costPrice: costMoney.nullable().optional(),
   reorderLevel: stockThreshold.default(0),
   openingStock: z.number().finite().min(0).max(10_000_000)
-    .refine((value) => Math.round(value * 1000) === value * 1000, 'Quantity must have at most three decimal places')
+    .refine((value) => toScaledInteger(value, 3) !== null, 'Quantity must have at most three decimal places')
     .default(0),
   trackInventory: z.boolean().default(true),
+}).superRefine((value, ctx) => {
+  if (!isQuantityAllowedForUnit(value.reorderLevel, value.unit)) {
+    ctx.addIssue({ code: 'custom', path: ['reorderLevel'], message: 'Use a whole quantity for this unit.' })
+  }
+  if (!isQuantityAllowedForUnit(value.openingStock, value.unit)) {
+    ctx.addIssue({ code: 'custom', path: ['openingStock'], message: 'Use a whole quantity for this unit.' })
+  }
 })
 
 export const businessProductUpdateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   sku: z.string().trim().max(60).nullable().optional(),
   unit: z.string().trim().min(1).max(24).optional(),
-  sellingPrice: money.optional(),
-  costPrice: money.nullable().optional(),
+  sellingPrice: wholeSellingPrice.optional(),
+  costPrice: costMoney.nullable().optional(),
   trackInventory: z.boolean().optional(),
   reorderLevel: stockThreshold.optional(),
   archived: z.boolean().optional(),
@@ -35,7 +45,7 @@ export const businessProductUpdateSchema = z.object({
 
 export const stockMovementSchema = z.object({
   type: z.enum(['RESTOCK', 'RETURN', 'ADJUSTMENT', 'DAMAGE', 'CORRECTION']),
-  quantity: quantity,
+  quantity,
   direction: z.enum(['ADD', 'REMOVE']).optional(),
   saleId: z.string().trim().min(1).max(128).nullable().optional(),
   note: z.string().trim().max(300).optional().nullable(),
@@ -60,7 +70,7 @@ export const saleCreateSchema = z.object({
   items: z.array(z.object({
     productId: z.string().min(1).max(64),
     quantity,
-    unitPrice: money.optional(),
+    unitPrice: wholeSellingPrice.optional(),
   })).min(1).max(50),
 }).refine((value) => new Set(value.items.map((item) => item.productId)).size === value.items.length, {
   message: 'Add each product only once per sale',
@@ -90,7 +100,7 @@ export function saleRequestFingerprint(data: z.infer<typeof saleCreateSchema>): 
       .map((item) => ({
         productId: item.productId,
         quantity: item.quantity.toFixed(3),
-        unitPrice: item.unitPrice === undefined ? null : item.unitPrice.toFixed(2),
+        unitPrice: item.unitPrice === undefined ? null : item.unitPrice.toFixed(0),
       }))
       .sort((a, b) => a.productId.localeCompare(b.productId)),
   }

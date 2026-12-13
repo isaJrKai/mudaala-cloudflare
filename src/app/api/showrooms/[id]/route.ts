@@ -68,8 +68,15 @@ export async function PATCH(request: Request, { params }: Params) {
       if (owned.length !== data.listingIds.length) throw new ApiError(400, 'Only products from your own shop can be linked.')
     }
 
-    const updated = await db.shopShowroom.update({
-      where: { id: current.id, userId: user.id },
+    // Compare-and-swap: only save against the exact version the editor loaded.
+    // This prevents an older open tab from silently overwriting a newer seller edit.
+    const expectedUpdatedAt = new Date(data.expectedUpdatedAt)
+    const updated = await db.shopShowroom.updateMany({
+      where: {
+        id: current.id,
+        userId: user.id,
+        updatedAt: expectedUpdatedAt,
+      },
       data: {
         ...(data.templateId !== undefined ? { templateId: data.templateId, templateVersion: 1 } : {}),
         ...(data.title !== undefined ? { title: data.title } : {}),
@@ -89,7 +96,12 @@ export async function PATCH(request: Request, { params }: Params) {
         } : {}),
       },
     })
-    return jsonOk({ showroom: serialize(updated) })
+    if (updated.count !== 1) {
+      throw new ApiError(409, 'This showroom changed after you opened it. Your draft is still here; reload the latest version before saving again.')
+    }
+    const saved = await db.shopShowroom.findFirst({ where: { id: current.id, userId: user.id } })
+    if (!saved) throw new ApiError(404, 'Showroom not found')
+    return jsonOk({ showroom: serialize(saved) })
   })
 }
 

@@ -20,6 +20,8 @@
 // no mismatch warning, no hydration flash logic needed).
 
 import { useSyncExternalStore } from 'react'
+import { roundLineTotalWhole, toScaledInteger } from './exact-decimal'
+import { isQuantityAllowedForUnit } from './quantity-policy'
 
 const STORAGE_KEY = 'mudaala.basket.v1'
 const MAX_LINES_PER_SHOP = 20
@@ -70,14 +72,13 @@ function validShop(value: unknown): value is BasketShopInfo {
 function validLine(value: unknown): value is BasketLineInfo {
   if (!isRecord(value)) return false
   const validPrice = value.price === null || (typeof value.price === 'number'
-    && Number.isFinite(value.price) && value.price >= 0 && value.price <= 100_000_000
-    && Math.round(value.price * 100) === value.price * 100)
+    && Number.isInteger(value.price) && value.price >= 0 && value.price <= 100_000_000)
   return typeof value.title === 'string' && value.title.trim().length > 0 && value.title.length <= 120
     && validPrice
     && typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency)
     && (value.unit === null || (typeof value.unit === 'string' && value.unit.length <= 24))
     && typeof value.qty === 'number' && Number.isFinite(value.qty) && value.qty > 0 && value.qty <= MAX_QTY
-    && Math.round(value.qty * 1000) === value.qty * 1000
+    && isQuantityAllowedForUnit(value.qty, value.unit)
 }
 
 /** Validate every restored line before it can affect totals or messages. */
@@ -247,6 +248,8 @@ export function addToBasket(listing: BasketAddListing): boolean {
 
 export function setLineQty(shopId: string, listingId: string, qty: number): void {
   if (!Number.isFinite(qty)) return
+  const currentLine = state.lines[shopId]?.[listingId]
+  if (qty > 0 && (!currentLine || !isQuantityAllowedForUnit(qty, currentLine.unit))) return
   const shopLines = { ...(state.lines[shopId] ?? {}) }
   if (qty <= 0) {
     delete shopLines[listingId]
@@ -297,6 +300,7 @@ export function removeShop(shopId: string): void {
 // never marks a list done on the buyer's behalf. If the restored line
 // changes nothing for the seller, the buyer re-marks it in one tap.
 export function restoreLine(shopId: string, shop: BasketShopInfo, listingId: string, line: BasketLineInfo): void {
+  if (!validLine(line)) return
   commit({
     ...state,
     shops: state.shops[shopId] ? state.shops : { ...state.shops, [shopId]: shop },
@@ -332,5 +336,12 @@ export function basketSubtotal(lines: BasketLineInfo[]): { amount: number; curre
   if (priced.length === 0) return null
   const currency = priced[0].currency
   if (priced.some((l) => l.currency !== currency)) return null
-  return { amount: priced.reduce((sum, l) => sum + (l.price ?? 0) * l.qty, 0), currency }
+  let subtotal = BigInt(0)
+  for (const line of priced) {
+    const quantity = toScaledInteger(line.qty, 3)
+    const unitPrice = line.price === null ? null : toScaledInteger(line.price, 0)
+    if (quantity === null || unitPrice === null || !isQuantityAllowedForUnit(line.qty, line.unit)) return null
+    subtotal += roundLineTotalWhole(quantity, unitPrice)
+  }
+  return { amount: Number(subtotal), currency }
 }

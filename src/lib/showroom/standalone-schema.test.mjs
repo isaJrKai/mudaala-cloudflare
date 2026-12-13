@@ -32,8 +32,14 @@ describe('standalone showroom request schemas', () => {
     expect(listings.success).toBe(false)
   })
 
-  test('accepts partial edits and rejects an empty patch', () => {
-    expect(standaloneShowroomPatchSchema.safeParse({ title: 'Updated title' }).success).toBe(true)
+  test('requires the editor version for partial edits and rejects an empty patch', () => {
+    const expectedUpdatedAt = '2026-12-13T11:00:00.000Z'
+    expect(standaloneShowroomPatchSchema.safeParse({
+      title: 'Updated title',
+      expectedUpdatedAt,
+    }).success).toBe(true)
+    expect(standaloneShowroomPatchSchema.safeParse({ title: 'Updated title' }).success).toBe(false)
+    expect(standaloneShowroomPatchSchema.safeParse({ expectedUpdatedAt }).success).toBe(false)
     expect(standaloneShowroomPatchSchema.safeParse({}).success).toBe(false)
   })
 })

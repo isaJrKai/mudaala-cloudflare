@@ -51,6 +51,7 @@ import {
   mapsSearchUrl,
 } from '@/lib/format'
 import { categoryLabel, countryDef, unitLabel, type ListingStatus, type ListingType } from '@/lib/constants'
+import { getListingPriceSummary } from '@/lib/listing-pricing'
 
 export const dynamic = 'force-dynamic'
 
@@ -188,6 +189,7 @@ export default async function AdPage({ params, searchParams }: PageProps) {
   const photos = photosOf(listing.photos).filter((p) => !p.includes('/uploads/seed/'))
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const priceLabel = priceLabelOf(listing)
+  const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
   const shopDisplayName = owner.profile?.businessName?.trim() || owner.name
   const shopPhoto = owner.profile?.photoUrl ?? owner.profile?.coverPhotoUrl ?? null
   const activeSince = owner.profile?.createdAt ?? owner.createdAt
@@ -284,14 +286,16 @@ export default async function AdPage({ params, searchParams }: PageProps) {
 
           <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <p className="text-2xl font-bold text-primary">{priceLabel ?? 'Ask seller'}</p>
-            {listing.price !== null && listing.compareAtPrice !== null && listing.compareAtPrice > listing.price ? (
+            {priceSummary.isDiscounted && listing.compareAtPrice !== null ? (
               <>
                 <span className="text-sm text-muted-foreground line-through">
                   was {formatPrice(listing.compareAtPrice, null, listing.currency)}
                 </span>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
-                  −{Math.round(((listing.compareAtPrice - listing.price) / listing.compareAtPrice) * 100)}%
-                </span>
+                {priceSummary.discountPercent !== null ? (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+                    −{priceSummary.discountPercent}%
+                  </span>
+                ) : null}
               </>
             ) : null}
             {listing.priceNegotiable ? <span className="text-sm text-muted-foreground">Negotiable</span> : null}

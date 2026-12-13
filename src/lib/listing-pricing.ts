@@ -3,6 +3,8 @@
  * surface. Reference prices are seller-entered; this function validates the
  * arithmetic, not the seller's historical price claim.
  */
+import { toScaledInteger } from './exact-decimal'
+
 export interface ListingPriceSummary {
   isDiscounted: boolean
   savingsAmount: number | null
@@ -16,8 +18,8 @@ export function getListingPriceSummary(
   if (
     currentPrice === null
     || referencePrice === null
-    || !Number.isFinite(currentPrice)
-    || !Number.isFinite(referencePrice)
+    || !Number.isSafeInteger(currentPrice)
+    || !Number.isSafeInteger(referencePrice)
     || currentPrice < 0
     || referencePrice <= 0
     || referencePrice <= currentPrice
@@ -25,15 +27,20 @@ export function getListingPriceSummary(
     return { isDiscounted: false, savingsAmount: null, discountPercent: null }
   }
 
-  const savingsAmount = referencePrice - currentPrice
-  // Floor rather than round so a displayed percentage never overstates the
-  // saving. Tiny markdowns remain visible as a crossed-out reference price,
-  // but do not get a misleading "0% off" label.
-  const wholePercent = Math.floor((savingsAmount / referencePrice) * 100)
+  const current = toScaledInteger(currentPrice, 0)
+  const reference = toScaledInteger(referencePrice, 0)
+  if (current === null || reference === null || reference <= current) {
+    return { isDiscounted: false, savingsAmount: null, discountPercent: null }
+  }
+
+  const savings = reference - current
+  // Public UGX prices are whole shillings. BigInt division makes floor
+  // mathematically exact (e.g. 29 / 100 is exactly 29%, not a float artifact).
+  const wholePercent = Number((savings * BigInt(100)) / reference)
 
   return {
     isDiscounted: true,
-    savingsAmount,
+    savingsAmount: Number(savings),
     discountPercent: wholePercent > 0 ? wholePercent : null,
   }
 }

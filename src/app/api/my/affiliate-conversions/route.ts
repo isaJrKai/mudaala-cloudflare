@@ -3,6 +3,7 @@ import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { mvpConversionCreateSchema } from '@/lib/mvp-affiliates'
+import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 
 export async function GET() {
   return route(async () => {
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
       include: {
         partnership: {
           include: {
-            offer: { include: { listing: { select: { id: true, userId: true, title: true, currency: true } } } },
+            offer: { include: { listing: { select: { id: true, userId: true, title: true, currency: true, unit: true } } } },
           },
         },
       },
@@ -64,6 +65,9 @@ export async function POST(request: Request) {
     if (!['APPROVED', 'PAUSED'].includes(partnership.status) && !(partnership.status === 'REVOKED' && data.enquiryId)) throw new ApiError(409, 'This MVP partnership is not active for new referrals.')
     if (partnership.mvpId === merchant.id) throw new ApiError(409, 'Your own account cannot earn a commission from your shop.')
     if (offer.listing.currency !== offer.currency) throw new ApiError(409, 'The product currency has changed. Review this offer before recording a sale.')
+    if (!isQuantityAllowedForUnit(data.quantity, offer.listing.unit)) {
+      throw new ApiError(400, 'Use a whole quantity for ' + offer.listing.unit + ' products.')
+    }
 
     let enquiry: { id: string; shopperId: string | null } | null = null
     if (data.enquiryId) {
@@ -80,7 +84,7 @@ export async function POST(request: Request) {
       (!offer.endsAt || offer.endsAt > new Date())
     if (!liveNow && !enquiry) throw new ApiError(409, 'This offer is not active. Use the original customer enquiry to record a sale from an earlier referral.')
 
-    const subtotal = new Prisma.Decimal(data.productSubtotal.toFixed(2))
+    const subtotal = new Prisma.Decimal(data.productSubtotal.toFixed(0))
     const quantity = new Prisma.Decimal(data.quantity.toFixed(3))
     const value = new Prisma.Decimal(partnership.acceptedCommissionValue)
     const commission = partnership.acceptedCommissionType === 'PERCENT'
@@ -107,7 +111,7 @@ export async function POST(request: Request) {
           merchantOrderReference: data.merchantOrderReference?.trim() || null,
           idempotencyKey: data.idempotencyKey,
           quantity: quantity.toFixed(3),
-          productSubtotal: subtotal.toFixed(2),
+          productSubtotal: subtotal.toFixed(0),
           commissionAmount: commission.toFixed(2),
           currency: offer.currency,
           commissionTypeSnapshot: partnership.acceptedCommissionType,

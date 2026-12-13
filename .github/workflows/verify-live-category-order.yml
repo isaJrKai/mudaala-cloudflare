@@ -1,21 +1,38 @@
-name: Verify live category filter and mobile controls
+name: Verify staging category filter and mobile controls
 
 on:
+  # This suite creates test data or exercises analytics. It must run only against
+  # the isolated staging Worker, never as a post-production-deploy probe.
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Deploy Mudaala to Cloudflare Workers"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   verify-category-filter:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
+    environment: staging
     timeout-minutes: 10
     steps:
+      - name: Require a dedicated HTTPS staging URL
+        env:
+          APP_URL: ${{ vars.STAGING_APP_URL }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const raw = process.env.APP_URL?.trim();
+          if (!raw) throw new Error('STAGING_APP_URL is not configured in the GitHub staging environment.');
+          const url = new URL(raw);
+          if (url.protocol !== 'https:') throw new Error('Staging URL must use HTTPS.');
+          const hostname = url.hostname.toLowerCase();
+          if (hostname === 'mudaala.store' || hostname === 'www.mudaala.store' ||
+              hostname.endsWith('.mudaala.store')) {
+            throw new Error('Refusing to run staging verification against a production hostname.');
+          }
+          console.log(JSON.stringify({ stagingHost: hostname, productionHostRejected: true }));
+          NODE
+
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
@@ -26,7 +43,7 @@ jobs:
 
       - name: Audit all primary views across mobile and tablet widths
         env:
-          APP_URL: https://mudaala.store
+          APP_URL: ${{ vars.STAGING_APP_URL }}
         run: node scripts/test-mobile-viewport.cjs
 
       - name: Install Playwright Chromium
@@ -36,11 +53,15 @@ jobs:
 
       - name: Verify production category filter options and mobile controls
         env:
-          APP_URL: https://mudaala.store
+          APP_URL: ${{ vars.STAGING_APP_URL }}
         run: |
           node <<'NODE'
           const { chromium } = require('/tmp/mudaala-category-check/node_modules/playwright');
-          const base = process.env.APP_URL.replace(/\/$/, '');
+          const configuredBase = process.env.APP_URL?.trim();
+          if (!configuredBase) throw new Error('STAGING_APP_URL is required');
+          const baseUrl = new URL(configuredBase);
+          if (baseUrl.protocol !== 'https:' || baseUrl.hostname === 'mudaala.store' || baseUrl.hostname === 'www.mudaala.store' || (baseUrl.hostname.endsWith('.mudaala.store') && baseUrl.hostname !== 'staging.mudaala.store')) throw new Error('Refusing to run this suite outside isolated staging');
+          const base = configuredBase.replace(/\/$/, '');
           const expected = [
             'All categories',
             'Clothes & Apparel',

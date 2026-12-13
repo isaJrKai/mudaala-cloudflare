@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { MessageSquare } from 'lucide-react'
 
 const QUICK_PROMPTS = [
@@ -51,6 +51,14 @@ type BasketEnquiryItem = {
   unit: string | null
 }
 
+type InitialEnquiryPayload = {
+  listingId: string
+  sourceTagCode?: string
+  variantId?: string
+  items?: Array<{ listingId: string; qty: number }>
+  message: string
+}
+
 type Props = {
   listingId: string
   variantId?: string
@@ -79,6 +87,7 @@ export function InAppEnquiryButton({
   const [draft, setDraft] = useState(initialMessage.slice(0, 1200))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const pendingRequest = useRef<{ key: string; intentBody: string; payload: InitialEnquiryPayload } | null>(null)
 
   function startEnquiry() {
     if (isLoading) return
@@ -86,7 +95,9 @@ export function InAppEnquiryButton({
       setAuthOpen(true)
       return
     }
-    setDraft(initialMessage.slice(0, 1200))
+    // Preserve the exact message from an uncertain prior attempt. The
+    // pending UUID is only reusable with that same intent.
+    if (!pendingRequest.current) setDraft(initialMessage.slice(0, 1200))
     setError('')
     setOpen(true)
   }
@@ -97,17 +108,29 @@ export function InAppEnquiryButton({
     setSending(true)
     setError('')
     try {
-      const sourceTagCode = readSourceTagCode()
+      const intentPayload: InitialEnquiryPayload = {
+        listingId,
+        ...(variantId ? { variantId } : {}),
+        ...(basketItems?.length ? { items: basketItems.map((item) => ({ listingId: item.listingId, qty: item.qty })) } : {}),
+        message,
+      }
+      const intentBody = JSON.stringify(intentPayload)
+      // Pin the complete first-attempt payload, including its tag attribution,
+      // with the UUID. A tag expiring from sessionStorage must not turn a retry
+      // after an uncertain response into a different logical submission.
+      if (!pendingRequest.current || pendingRequest.current.intentBody !== intentBody) {
+        const sourceTagCode = readSourceTagCode()
+        pendingRequest.current = {
+          key: crypto.randomUUID(),
+          intentBody,
+          payload: { ...intentPayload, ...(sourceTagCode ? { sourceTagCode } : {}) },
+        }
+      }
       await apiFetch('/api/enquiries', {
         method: 'POST',
-        body: JSON.stringify({
-          listingId,
-          ...(sourceTagCode ? { sourceTagCode } : {}),
-          ...(variantId ? { variantId } : {}),
-          ...(basketItems?.length ? { items: basketItems.map((item) => ({ listingId: item.listingId, qty: item.qty })) } : {}),
-          message,
-        }),
+        body: JSON.stringify({ ...pendingRequest.current.payload, clientMessageId: pendingRequest.current.key }),
       })
+      pendingRequest.current = null
       clearSourceTagCode()
       setOpen(false)
       toast({
@@ -128,7 +151,16 @@ export function InAppEnquiryButton({
         <MessageSquare className="size-4" aria-hidden />
         {label}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(nextOpen) => {
+        // Do not let Escape/backdrop dismissal interrupt an in-flight POST:
+        // its outcome may be unknown to the browser, so the same UUID must
+        // remain available for a retry if the response is lost.
+        if (!nextOpen && sending) return
+        // Keep the last logical submission key across dismissal. A network
+        // failure may follow a successful server commit whose response was
+        // lost; reopening and sending the same intent must replay, not duplicate.
+        setOpen(nextOpen)
+      }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{basketItems?.length ? `Ask about ${basketItems.length} products` : 'Ask about this product'}</DialogTitle>

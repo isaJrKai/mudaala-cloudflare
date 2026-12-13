@@ -1,11 +1,12 @@
 import { z } from 'zod'
+import { toScaledInteger } from './exact-decimal'
+import { isQuantityAllowedForUnit } from './quantity-policy'
 
 export const WHOLESALE_TERMS_VERSION = 'wholesale-v1.0-2026-11-21'
 
-const money = z.number().finite().min(0).max(100_000_000)
-  .refine((value) => Math.round(value * 100) === value * 100, 'Use no more than two decimal places')
+const wholeUGX = z.number().finite().int('Enter whole Ugandan shillings').min(0).max(100_000_000)
 const quantity = z.number().finite().positive().max(1_000_000)
-  .refine((value) => Math.round(value * 1000) === value * 1000, 'Use no more than three decimal places')
+  .refine((value) => toScaledInteger(value, 3) !== null, 'Use no more than three decimal places')
 
 const wholesaleCriterionSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
@@ -22,14 +23,13 @@ export const wholesaleProgrammeSaveSchema = z.object({
   description: z.string().trim().max(1000).default(''),
   serviceArea: z.string().trim().max(120).nullable().optional(),
   status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED']),
-  openingOrderMinimum: money.nullable().optional(),
-  reorderOrderMinimum: money.nullable().optional(),
+  openingOrderMinimum: wholeUGX.nullable().optional(),
+  reorderOrderMinimum: wholeUGX.nullable().optional(),
   criteria: z.array(wholesaleCriterionSchema).max(20),
   products: z.array(z.object({
     listingId: z.string().trim().min(1).max(128), // Product id: public Listing or private supplier catalogue item.
     unit: z.string().trim().max(40).nullable().optional(),
-    wholesalePrice: z.number().finite().positive().max(100_000_000)
-      .refine((value) => Math.round(value * 100) === value * 100, 'Use no more than two decimal places'),
+    wholesalePrice: z.number().finite().int('Wholesale prices must be whole Ugandan shillings').positive().max(100_000_000),
     minimumQuantity: quantity,
     packIncrement: quantity,
   })).max(100),
@@ -37,6 +37,16 @@ export const wholesaleProgrammeSaveSchema = z.object({
   if (value.status === 'ACTIVE' && value.products.length === 0) {
     ctx.addIssue({ code: 'custom', path: ['products'], message: 'Add at least one product before publishing.' })
   }
+  value.products.forEach((product, index) => {
+    // When the client omits unit, the API resolves it from the owner-scoped
+    // Listing or supplier catalogue item before applying the same policy.
+    if (product.unit && !isQuantityAllowedForUnit(product.minimumQuantity, product.unit)) {
+      ctx.addIssue({ code: 'custom', path: ['products', index, 'minimumQuantity'], message: 'Minimum quantity must match the product unit.' })
+    }
+    if (product.unit && !isQuantityAllowedForUnit(product.packIncrement, product.unit)) {
+      ctx.addIssue({ code: 'custom', path: ['products', index, 'packIncrement'], message: 'Pack increment must match the product unit.' })
+    }
+  })
 })
 
 const supplierPhotoUrlSchema = z.string().trim().min(1).max(500).refine(

@@ -64,6 +64,12 @@ jobs:
       - name: Test whole-UGX money rounding
         run: npm run test:money
 
+      - name: Test exact decimal and unit quantity arithmetic
+        run: npm run test:exact-decimal
+
+      - name: Test sender-global enquiry request fingerprints
+        run: npm run test:enquiry-idempotency
+
       - name: Test API error logging redaction
         run: npm run test:api-error-logging
 
@@ -601,6 +607,73 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
           MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala_variants_migration
+
+      - name: Apply and verify sender-global enquiry idempotency migration in isolated disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mudaala_enquiry_idempotency_migration_test;'
+          MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_enquiry_idempotency_migration_test
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public."EnquiryMessage" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "enquiryId" TEXT NOT NULL,
+            "senderUserId" TEXT,
+            "clientMessageId" UUID
+          );
+          CREATE UNIQUE INDEX "EnquiryMessage_enquiryId_senderUserId_clientMessageId_key"
+            ON public."EnquiryMessage"("enquiryId", "senderUserId", "clientMessageId");
+          INSERT INTO public."EnquiryMessage" ("id", "enquiryId", "senderUserId", "clientMessageId")
+          VALUES
+            ('legacy-null-key', 'enquiry-legacy', 'sender-legacy', NULL),
+            ('keyed-message', 'enquiry-first', 'sender-one', '11111111-1111-4111-8111-111111111111');
+          SQL
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261213130000_sender_global_enquiry_idempotency/migration.sql
+          new_index=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_senderUserId_clientMessageId_key'")
+          old_index=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")
+          fingerprint_column=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='requestFingerprint' AND data_type='text' AND is_nullable='YES'")
+          preserved_rows=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM public.\"EnquiryMessage\"")
+          preserved_legacy=$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM public.\"EnquiryMessage\" WHERE \"id\"='legacy-null-key' AND \"clientMessageId\" IS NULL AND \"requestFingerprint\" IS NULL")
+          if [ "$new_index" != "1" ] || [ "$old_index" != "0" ] || [ "$fingerprint_column" != "1" ] || [ "$preserved_rows" != "2" ] || [ "$preserved_legacy" != "1" ]; then
+            echo "Sender-global enquiry migration verification failed: new_index=$new_index old_index=$old_index fingerprint_column=$fingerprint_column rows=$preserved_rows legacy=$preserved_legacy"
+            exit 1
+          fi
+          if psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.\"EnquiryMessage\" (\"id\", \"enquiryId\", \"senderUserId\", \"clientMessageId\") VALUES ('duplicate-global-key', 'enquiry-second', 'sender-one', '11111111-1111-4111-8111-111111111111')" >/tmp/enquiry-idempotency-unique.log 2>&1; then
+            echo "Sender-global enquiry migration did not enforce a sender-wide unique key."
+            exit 1
+          fi
+          echo "Sender-global enquiry migration upgraded the legacy schema, preserved legacy rows, and enforced sender-wide uniqueness."
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mudaala_enquiry_idempotency_duplicate_test;'
+          DUPLICATE_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_enquiry_idempotency_duplicate_test
+          psql "$DUPLICATE_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public."EnquiryMessage" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "enquiryId" TEXT NOT NULL,
+            "senderUserId" TEXT,
+            "clientMessageId" UUID
+          );
+          CREATE UNIQUE INDEX "EnquiryMessage_enquiryId_senderUserId_clientMessageId_key"
+            ON public."EnquiryMessage"("enquiryId", "senderUserId", "clientMessageId");
+          INSERT INTO public."EnquiryMessage" ("id", "enquiryId", "senderUserId", "clientMessageId")
+          VALUES
+            ('duplicate-first', 'enquiry-first', 'sender-one', '22222222-2222-4222-8222-222222222222'),
+            ('duplicate-second', 'enquiry-second', 'sender-one', '22222222-2222-4222-8222-222222222222');
+          SQL
+          if psql "$DUPLICATE_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261213130000_sender_global_enquiry_idempotency/migration.sql >/tmp/enquiry-idempotency-preflight.log 2>&1; then
+            echo "Sender-global enquiry migration should have rejected duplicate legacy sender/key pairs."
+            exit 1
+          fi
+          grep -q "duplicate sender/clientMessageId pairs exist" /tmp/enquiry-idempotency-preflight.log
+          duplicate_old_index=$(psql "$DUPLICATE_DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")
+          duplicate_fingerprint_column=$(psql "$DUPLICATE_DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='requestFingerprint'")
+          duplicate_rows=$(psql "$DUPLICATE_DATABASE_URL" -Atc "SELECT count(*) FROM public.\"EnquiryMessage\"")
+          if [ "$duplicate_old_index" != "1" ] || [ "$duplicate_fingerprint_column" != "0" ] || [ "$duplicate_rows" != "2" ]; then
+            echo "Duplicate preflight did not leave the legacy schema and data unchanged."
+            exit 1
+          fi
+          echo "Sender-global enquiry migration correctly stopped before altering a schema with duplicate legacy keys."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
       - name: Apply and verify admin account restriction migration in disposable PostgreSQL
         run: |
@@ -1618,6 +1691,34 @@ jobs:
           fi
           echo "Tag attribution migration passed: nullable source column, index and SET NULL foreign key are present."
 
+      - name: Apply and verify sender-global enquiry idempotency migration in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          # The previous migration check proves the thread-scoped index. Remove
+          # only the new fingerprint column and replace the index after Prisma
+          # db:push, so this step exercises the additive migration from the
+          # actual pre-feature message table shape.
+          before_count="$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM public."EnquiryMessage"')"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public."EnquiryMessage" DROP COLUMN IF EXISTS "requestFingerprint";
+          DROP INDEX IF EXISTS public."EnquiryMessage_senderUserId_clientMessageId_key";
+          DROP INDEX IF EXISTS public."EnquiryMessage_enquiryId_senderUserId_clientMessageId_key";
+          CREATE UNIQUE INDEX "EnquiryMessage_enquiryId_senderUserId_clientMessageId_key"
+            ON public."EnquiryMessage"("enquiryId", "senderUserId", "clientMessageId");
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261213130000_sender_global_enquiry_idempotency/migration.sql
+          after_count="$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM public."EnquiryMessage"')"
+          fingerprint_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='requestFingerprint' AND is_nullable='YES'")"
+          global_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_senderUserId_clientMessageId_key' AND indexdef LIKE '%CREATE UNIQUE INDEX%' AND indexdef LIKE '%senderUserId%' AND indexdef LIKE '%clientMessageId%'")"
+          legacy_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")"
+          if [ "$before_count" != "$after_count" ] || [ "$fingerprint_column" != "1" ] || [ "$global_index" != "1" ] || [ "$legacy_index" != "0" ]; then
+            echo "Sender-global enquiry migration failed: before=$before_count after=$after_count fingerprint=$fingerprint_column global_index=$global_index legacy_index=$legacy_index"
+            exit 1
+          fi
+          echo "Sender-global enquiry migration passed: all existing messages preserved, nullable fingerprint installed, sender/client key is globally unique."
+      
       - name: Verify public listing pages in production-mode Next
         run: |
           set -euo pipefail
@@ -1762,6 +1863,21 @@ jobs:
           # GitHub-hosted Ubuntu images already include Chromium's system libraries.
           # Avoid apt's mirror/DNS dependency here; install only the pinned browser binary.
           /tmp/mudaala-browser-test/node_modules/.bin/playwright install chromium
+
+      - name: Verify Stage 1 acceptance contracts on disposable CI PostgreSQL
+        run: npm run test:stage1-baseline
+        env:
+          APP_URL: http://localhost:3000
+          # The fixture script seeds and inspects disposable rows directly.
+          # The HTTP app remains a separate process started above with the
+          # restricted mudaala_runtime role and is never given this admin URL.
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://mudaala_runtime:runtime_test_only@127.0.0.1:5432/mudaala
+          ALLOW_BEARER_AUTH: "1"
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          APP_ORIGIN: http://localhost:3000
+          SETTINGS_ENCRYPTION_KEY: ci-only-settings-encryption-key-32chars
+          CSRF_TRUSTED_HOSTS: preview-sandbox.preview-platform.example
 
       - name: Verify saved-search persistence and mobile cart interactions in a real browser
         run: node scripts/test-browser-journeys.cjs

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MVP_PROGRAMME_TERMS_VERSION } from '@/lib/mvp-policy'
+import { quantityStepForUnit } from '@/lib/quantity-policy'
 
 type Opportunity = {
   id: string
@@ -45,7 +46,7 @@ type MerchantOffer = {
   _count: { conversions: number }
 }
 type MerchantConversion = Conversion & { mvp: { id: string; name: string }; listing: { id: string; title: string } }
-type SaleEnquiry = { id: string; status: string; role: string; listing: { id: string; title: string }; lastMessageAt: string }
+type SaleEnquiry = { id: string; status: string; role: string; listing: { id: string; title: string; unit: string | null }; lastMessageAt: string }
 
 const money = (value: number, currency = 'UGX') => new Intl.NumberFormat('en-UG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
 const commissionLabel = (type: string, value: number, currency: string) =>
@@ -184,6 +185,8 @@ export function MvpsView() {
     item.type === 'OFFER' && item.status === 'ACTIVE' && item.availabilityStatus !== 'OUT_OF_STOCK' && new Date(item.expiresAt) > new Date()
   )
   const merchantOffers = merchantOffersQuery.data?.offers ?? []
+  const selectedSaleEnquiry = saleEnquiriesQuery.data?.enquiries.find((item) => item.id === saleEnquiryId)
+  const saleQuantityStep = quantityStepForUnit(selectedSaleEnquiry?.listing.unit ?? null)
   const merchantConversions = merchantConversionsQuery.data?.conversions ?? []
 
   if (isLoading) return <div className="space-y-3"><Skeleton className="h-9 w-56"/><Skeleton className="h-36"/><Skeleton className="h-36"/></div>
@@ -299,10 +302,10 @@ export function MvpsView() {
         <section className="space-y-3 rounded-xl border bg-card p-4">
           <div><h2 className="font-semibold">Record a sale from an MVP</h2><p className="text-sm text-muted-foreground">Record the referral reward here, then record the exact completed transaction in Products, stock and sales using the same enquiry. The reward cannot be cleared until that linked buyer confirms receipt.</p></div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2"><Label htmlFor="mvp-sale-enquiry">Customer enquiry</Label><select id="mvp-sale-enquiry" value={saleEnquiryId} onChange={(event) => setSaleEnquiryId(event.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">Choose the original enquiry…</option>{(saleEnquiriesQuery.data?.enquiries ?? []).filter((item) => item.role === 'MERCHANT').map((item) => <option key={item.id} value={item.id}>{item.listing.title} · {new Date(item.lastMessageAt).toLocaleDateString()}</option>)}</select><p className="text-xs text-muted-foreground">This must be the enquiry that came through the partner referral link.</p></div>
+            <div className="space-y-1 sm:col-span-2"><Label htmlFor="mvp-sale-enquiry">Customer enquiry</Label><select id="mvp-sale-enquiry" value={saleEnquiryId} onChange={(event) => { setSaleEnquiryId(event.target.value); setSaleQuantity('1') }} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">Choose the original enquiry…</option>{(saleEnquiriesQuery.data?.enquiries ?? []).filter((item) => item.role === 'MERCHANT').map((item) => <option key={item.id} value={item.id}>{item.listing.title} · {new Date(item.lastMessageAt).toLocaleDateString()}</option>)}</select><p className="text-xs text-muted-foreground">This must be the enquiry that came through the partner referral link.</p></div>
             <div className="space-y-1"><Label htmlFor="mvp-sale-code">Partner referral code</Label><Input id="mvp-sale-code" value={referralCode} onChange={(event) => setReferralCode(event.target.value)} placeholder="Paste the code from the partner" /></div>
-            <div className="space-y-1"><Label htmlFor="mvp-sale-quantity">Quantity sold</Label><Input id="mvp-sale-quantity" type="number" min="0.001" step="0.001" value={saleQuantity} onChange={(event) => setSaleQuantity(event.target.value)} /></div>
-            <div className="space-y-1"><Label htmlFor="mvp-sale-subtotal">Product total paid (UGX)</Label><Input id="mvp-sale-subtotal" type="number" min="0.01" step="1" value={saleSubtotal} onChange={(event) => setSaleSubtotal(event.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="mvp-sale-quantity">Quantity sold</Label><Input id="mvp-sale-quantity" type="number" min={saleQuantityStep} step={saleQuantityStep} value={saleQuantity} onChange={(event) => setSaleQuantity(event.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="mvp-sale-subtotal">Product total paid (UGX)</Label><Input id="mvp-sale-subtotal" type="number" min="1" step="1" value={saleSubtotal} onChange={(event) => setSaleSubtotal(event.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor="mvp-sale-order">Your order reference (optional)</Label><Input id="mvp-sale-order" value={orderReference} onChange={(event) => setOrderReference(event.target.value)} maxLength={100} /></div>
           </div>
           <p className="text-xs text-muted-foreground">By recording this, you confirm the sale happened and the MVP did not buy the product themselves. Delivery charges are not included in the product total.</p>

@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { createHash, createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
@@ -63,7 +64,7 @@ function saleSummary(confirmation: NonNullable<Awaited<ReturnType<typeof loadCon
       unit: item.unit,
       lineTotal: Number(item.lineTotal),
     })),
-    total: Number(sale.items.reduce((sum, item) => sum + Number(item.lineTotal), 0).toFixed(2)),
+    total: sale.items.reduce((sum, item) => sum.add(item.lineTotal), new Prisma.Decimal(0)).toNumber(),
   }
 }
 
