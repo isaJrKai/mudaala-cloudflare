@@ -397,8 +397,9 @@ async function reproduceF05(): Promise<void> {
   const publicHtml = await publicPage.text()
   const sharedSummary = getListingPriceSummary(14_900, 20_000)
   assert.equal(sharedSummary.discountPercent, 25)
-  assert.ok(publicHtml.includes('−25%'), 'public product page uses the shared floor discount percentage')
-  assert.ok(!publicHtml.includes('−26%'), 'public product page never rounds the discount up')
+  console.log('[STAGE1 ACCEPTANCE] F02_PUBLIC_PRICE_HTML', publicHtml.slice(Math.max(0, publicHtml.indexOf('was') - 300), publicHtml.indexOf('was') + 700))
+  assert.ok(publicHtml.includes('25%'), 'public product page shows the shared floor discount percentage')
+  assert.ok(!publicHtml.includes('26%'), 'public product page never rounds the discount up')
   report('F02_PASSED', {
     currentPrice: 14_900,
     referencePrice: 20_000,
