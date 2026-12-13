@@ -201,6 +201,10 @@ async function main() {
     const res = await register(alice, alicePhone, 'Alice Tester', 'password321')
     ok('register creates account (201)', res.status === 201 && res.json?.user?.id)
     ok('register response never contains passwordHash', !JSON.stringify(res.json).includes('passwordHash'))
+    ok(
+      'session cookie is HttpOnly, path-scoped and SameSite=Lax',
+      /httponly/i.test(res.setCookie ?? '') && /path=\//i.test(res.setCookie ?? '') && /samesite=lax/i.test(res.setCookie ?? ''),
+    )
 
     const registeredUserId = res.json?.user?.id as string | undefined
     const createdSession = registeredUserId
@@ -219,15 +223,40 @@ async function main() {
       // Simulate a session created by the previous Worker. Authentication must
       // atomically replace the legacy raw primary key with its versioned digest.
       await db.session.update({ where: { id: hashSessionToken(token) }, data: { id: token } })
-      const legacySessionMe = await call('GET', '/api/auth/me', undefined, alice)
+      const concurrentLegacyReads = await Promise.all([
+        call('GET', '/api/auth/me', undefined, alice),
+        call('GET', '/api/auth/me', undefined, alice),
+      ])
       const upgradedSession = await db.session.findUnique({ where: { id: hashSessionToken(token) } })
       const rawSession = await db.session.findUnique({ where: { id: token } })
       ok(
-        'legacy session upgrades its primary key and removes the raw credential',
-        legacySessionMe.status === 200 && upgradedSession !== null && rawSession === null,
+        'concurrent legacy-session reads converge on one hashed row and remove the raw credential',
+        concurrentLegacyReads.every((response) => response.status === 200 && response.json?.user?.id === registeredUserId) &&
+          upgradedSession !== null && rawSession === null,
       )
     } else {
       ok('session compatibility fixture has a usable bearer token', false)
+    }
+
+    // Expired credentials must be rejected and removed, not left usable until cleanup.
+    const expiredJar: Jar = { cookie: '' }
+    const expiredRegistration = await register(expiredJar, uniquePhone(), 'Expired Session Tester', 'password321')
+    const expiredTokenRaw = expiredJar.cookie.match(/(?:^|;\s*)mudaala_session=([^;]+)/)?.[1]
+    if (expiredRegistration.status === 201 && expiredTokenRaw) {
+      const expiredToken = decodeURIComponent(expiredTokenRaw)
+      const expiredSessionId = hashSessionToken(expiredToken)
+      await db.session.update({
+        where: { id: expiredSessionId },
+        data: { expiresAt: new Date(Date.now() - 1_000) },
+      })
+      const expiredMe = await call('GET', '/api/auth/me', undefined, expiredJar)
+      const expiredRow = await db.session.findUnique({ where: { id: expiredSessionId } })
+      ok(
+        'expired session is rejected and its persisted row is revoked',
+        expiredMe.status === 200 && expiredMe.json?.user === null && expiredRow === null,
+      )
+    } else {
+      ok('expired session is rejected and its persisted row is revoked', false, 'expired-session fixture could not be created')
     }
 
     const dup = await register({ cookie: '' }, alicePhone, 'Alice Again', 'password321')
