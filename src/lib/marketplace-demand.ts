@@ -4,6 +4,7 @@
  * an individual or uncommon search.
  */
 export const MINIMUM_MARKETPLACE_SEARCHES_TO_SHOW = 5
+export const MARKETPLACE_DEMAND_RETENTION_DAYS = 90
 
 export function filterThresholdedMarketplaceDemand<T extends { searches: number }>(rows: T[]): T[] {
   return rows.filter((row) =>
