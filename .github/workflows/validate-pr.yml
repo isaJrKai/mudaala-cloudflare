@@ -1624,6 +1624,34 @@ jobs:
           fi
           echo "Tag attribution migration passed: nullable source column, index and SET NULL foreign key are present."
 
+      - name: Apply and verify sender-global enquiry idempotency migration in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          # The previous migration check proves the thread-scoped index. Remove
+          # only the new fingerprint column and replace the index after Prisma
+          # db:push, so this step exercises the additive migration from the
+          # actual pre-feature message table shape.
+          before_count="$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM public."EnquiryMessage"')"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public."EnquiryMessage" DROP COLUMN IF EXISTS "requestFingerprint";
+          DROP INDEX IF EXISTS public."EnquiryMessage_senderUserId_clientMessageId_key";
+          DROP INDEX IF EXISTS public."EnquiryMessage_enquiryId_senderUserId_clientMessageId_key";
+          CREATE UNIQUE INDEX "EnquiryMessage_enquiryId_senderUserId_clientMessageId_key"
+            ON public."EnquiryMessage"("enquiryId", "senderUserId", "clientMessageId");
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261213130000_sender_global_enquiry_idempotency/migration.sql
+          after_count="$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM public."EnquiryMessage"')"
+          fingerprint_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='EnquiryMessage' AND column_name='requestFingerprint' AND is_nullable='YES'")"
+          global_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_senderUserId_clientMessageId_key' AND indexdef LIKE '%("senderUserId", "clientMessageId")%'")"
+          legacy_index="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='EnquiryMessage' AND indexname='EnquiryMessage_enquiryId_senderUserId_clientMessageId_key'")"
+          if [ "$before_count" != "$after_count" ] || [ "$fingerprint_column" != "1" ] || [ "$global_index" != "1" ] || [ "$legacy_index" != "0" ]; then
+            echo "Sender-global enquiry migration failed: before=$before_count after=$after_count fingerprint=$fingerprint_column global_index=$global_index legacy_index=$legacy_index"
+            exit 1
+          fi
+          echo "Sender-global enquiry migration passed: all existing messages preserved, nullable fingerprint installed, sender/client key is globally unique."
+      
       - name: Verify public listing pages in production-mode Next
         run: |
           set -euo pipefail
