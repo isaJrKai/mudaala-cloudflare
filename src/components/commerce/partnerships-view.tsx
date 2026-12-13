@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PhotoPicker } from '@/components/commerce/photo-picker'
+import { quantityStepForUnit } from '@/lib/quantity-policy'
 
 type Criterion = {
   id?: string; title: string; description: string
@@ -390,6 +391,7 @@ export function PartnershipsView() {
               <div className="mt-4 divide-y divide-border/70">
                 {availableProducts.map((listing) => {
                   const product = products[listing.id]
+                  const quantityStep = quantityStepForUnit(product?.unit?.trim() || listing.unit)
                   return (
                     <div key={listing.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start">
                       <label className="flex min-w-0 flex-1 items-start gap-3 text-sm">
@@ -403,9 +405,9 @@ export function PartnershipsView() {
                       </label>
                       {product ? <div className="space-y-2 sm:w-[430px]"><div className="grid grid-cols-4 gap-2">
                         <div><Label className="text-[11px]" htmlFor={'unit-' + listing.id}>Supply unit</Label><Input id={'unit-' + listing.id} value={product.unit ?? ''} maxLength={40} onChange={(e) => updateProduct(listing, 'unit', e.target.value)} placeholder="piece, carton…" /></div>
-                        <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Price (UGX)</Label><Input id={'price-' + listing.id} type="number" min="0.01" step="0.01" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
-                        <div><Label className="text-[11px]" htmlFor={'min-' + listing.id}>Min. qty</Label><Input id={'min-' + listing.id} type="number" min="0.001" step="0.001" value={product.minimumQuantity} onChange={(e) => updateProduct(listing, 'minimumQuantity', Number(e.target.value))} /></div>
-                        <div><Label className="text-[11px]" htmlFor={'pack-' + listing.id}>Pack of</Label><Input id={'pack-' + listing.id} type="number" min="0.001" step="0.001" value={product.packIncrement} onChange={(e) => updateProduct(listing, 'packIncrement', Number(e.target.value))} /></div>
+                        <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Price (UGX)</Label><Input id={'price-' + listing.id} type="number" min="1" step="1" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
+                        <div><Label className="text-[11px]" htmlFor={'min-' + listing.id}>Min. qty</Label><Input id={'min-' + listing.id} type="number" min={quantityStep} step={quantityStep} value={product.minimumQuantity} onChange={(e) => updateProduct(listing, 'minimumQuantity', Number(e.target.value))} /></div>
+                        <div><Label className="text-[11px]" htmlFor={'pack-' + listing.id}>Pack of</Label><Input id={'pack-' + listing.id} type="number" min={quantityStep} step={quantityStep} value={product.packIncrement} onChange={(e) => updateProduct(listing, 'packIncrement', Number(e.target.value))} /></div>
                       </div><p className="text-[11px] text-muted-foreground">{listing.price === null ? 'No public retail price is required. Set the unit and supply price that retailers should agree to.' : 'Public retail price: ' + ugx(listing.price) + '. Your supply unit and price can be different.'}</p></div> : null}
                     </div>
                   )
