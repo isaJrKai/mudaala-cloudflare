@@ -96,7 +96,7 @@ async function reproduceF01(): Promise<void> {
       listingIds: '[]',
       status: 'DRAFT',
     },
-    select: { id: true },
+    select: { id: true, updatedAt: true },
   })
 
   const testRequire = createRequire(import.meta.url)
@@ -123,41 +123,66 @@ async function reproduceF01(): Promise<void> {
 
   const saved = await db.shopShowroom.findUnique({
     where: { id: showroom.id },
-    select: { title: true, content: true },
+    select: { title: true, content: true, updatedAt: true },
   })
   assert.ok(saved, 'showroom fixture remains present after the edit')
   const actualSections = JSON.parse(saved.content) as Array<{ heading?: string; body?: string; photoUrl?: string | null }>
   const photoUrls = actualSections.map((section) => section.photoUrl ?? null)
-  const reproduced = actualSections.length === 1 && photoUrls[0] === null
   assert.equal(saved.title, 'Title-only edit ' + suffix)
-  assert.ok(
-    reproduced,
-    'F01 baseline changed: expected the pre-fix editor to discard sections and section photos; review and update this diagnostic after implementing preservation.',
+  assert.equal(actualSections.length, sections.length, 'title-only edit preserves every showroom section')
+  assert.deepEqual(photoUrls, sections.map((section) => section.photoUrl), 'title-only edit preserves every section photo URL')
+
+  // A save opened against the old timestamp must not overwrite the newer edit.
+  const staleResponse = await context.request.patch(BASE + '/api/showrooms/' + encodeURIComponent(showroom.id), {
+    data: { title: 'Stale overwrite ' + suffix, expectedUpdatedAt: showroom.updatedAt.toISOString() },
+    headers: { origin: BASE, referer: BASE + '/' },
+    timeout: 30_000,
+  })
+  assert.equal(staleResponse.status(), 409, 'stale editor submission is rejected with conflict')
+  const afterStale = await db.shopShowroom.findUnique({
+    where: { id: showroom.id },
+    select: { title: true, content: true },
+  })
+  assert.equal(afterStale?.title, 'Title-only edit ' + suffix, 'stale write cannot replace the newer title')
+  assert.deepEqual(
+    JSON.parse(afterStale!.content).map((section: { photoUrl?: string | null }) => section.photoUrl ?? null),
+    sections.map((section) => section.photoUrl),
+    'stale write cannot alter section photo references',
   )
-  report('F01_REPRODUCED', {
-    expectedSectionsBefore: sections.length,
-    observedSectionsAfterTitleOnlyEdit: actualSections.length,
-    expectedPhotoUrlsBefore: sections.map((section) => section.photoUrl),
-    observedPhotoUrlsAfter: photoUrls,
-    title: saved.title,
+
+  // Exercise an intentional section edit and prove neighbouring content/photos stay intact.
+  await page.goto(BASE + '/seller/showrooms?edit=' + encodeURIComponent(showroom.id), {
+    waitUntil: 'domcontentloaded',
+    timeout: 60_000,
+  })
+  await page.getByPlaceholder('e.g. The new season collection').waitFor({ state: 'visible', timeout: 30_000 })
+  const secondHeading = page.getByLabel('Section 2 heading')
+  await secondHeading.waitFor({ state: 'visible', timeout: 30_000 })
+  await secondHeading.fill('Edited second section ' + suffix)
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+  await page.waitForURL(/\/seller\/showrooms\/[^/]+\/preview/, { timeout: 30_000 })
+  const afterSectionEdit = await db.shopShowroom.findUnique({
+    where: { id: showroom.id },
+    select: { content: true },
+  })
+  assert.ok(afterSectionEdit)
+  const finalSections = JSON.parse(afterSectionEdit.content) as Array<{ heading?: string; body?: string; photoUrl?: string | null }>
+  assert.equal(finalSections.length, 3, 'editing one section preserves every other section')
+  assert.equal(finalSections[1]?.heading, 'Edited second section ' + suffix)
+  assert.deepEqual(
+    finalSections.map((section) => section.photoUrl ?? null),
+    sections.map((section) => section.photoUrl),
+    'editing section text preserves every section photo',
+  )
+  report('F01_PASSED', {
+    titleOnlySectionsPreserved: actualSections.length,
+    titleOnlyPhotosPreserved: photoUrls,
+    staleEditStatus: staleResponse.status(),
+    sectionTextEditPreservedOrderAndPhotos: finalSections.map((section) => ({ heading: section.heading, photoUrl: section.photoUrl })),
   })
 }
 
-function reproduceF02(): void {
-  const currentPrice = 14_900
-  const referencePrice = 20_000
-  const shared = getListingPriceSummary(currentPrice, referencePrice)
-  const publicShare = Math.round(((referencePrice - currentPrice) / referencePrice) * 100)
-  assert.equal(shared.discountPercent, 25)
-  assert.equal(publicShare, 26)
-  assert.notEqual(shared.discountPercent, publicShare)
-  report('F02_REPRODUCED', {
-    currentPrice,
-    referencePrice,
-    sharedPricingHelperPercent: shared.discountPercent,
-    serverRenderedPublicListingPercent: publicShare,
-  })
-}
+
 
 function reproduceF03(): void {
   const decimalCost = businessProductCreateSchema.safeParse({
@@ -212,6 +237,7 @@ async function reproduceF05(): Promise<void> {
       description: 'Synthetic listing for initial enquiry retry verification in disposable CI.',
       category: 'food-groceries',
       price: 14_900,
+      compareAtPrice: 20_000,
       currency: 'UGX',
       unit: 'piece',
       quantity: 10,
@@ -223,6 +249,21 @@ async function reproduceF05(): Promise<void> {
       expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
     },
     select: { id: true },
+  })
+
+  const publicPage = await fetch(BASE + '/l/' + listing.id)
+  assert.equal(publicPage.status, 200, 'public product page renders for the synthetic discount fixture')
+  const publicHtml = await publicPage.text()
+  const sharedSummary = getListingPriceSummary(14_900, 20_000)
+  assert.equal(sharedSummary.discountPercent, 25)
+  assert.ok(publicHtml.includes('−25%'), 'public product page uses the shared floor discount percentage')
+  assert.ok(!publicHtml.includes('−26%'), 'public product page never rounds the discount up')
+  report('F02_PASSED', {
+    currentPrice: 14_900,
+    referencePrice: 20_000,
+    sharedPricingHelperPercent: sharedSummary.discountPercent,
+    publicPageShows25Percent: publicHtml.includes('−25%'),
+    publicPageShows26Percent: publicHtml.includes('−26%'),
   })
 
   const clientMessageId = randomUUID()
@@ -257,11 +298,10 @@ async function reproduceF05(): Promise<void> {
 
 async function main(): Promise<void> {
   try {
-    reproduceF02()
     reproduceF03()
     await reproduceF01()
     await reproduceF05()
-    console.log('Stage 1 baseline reproductions completed on the disposable PostgreSQL database.')
+    console.log('Stage 1 F01/F02 acceptance tests and F03/F05 baseline reproductions completed on the disposable PostgreSQL database.')
   } finally {
     if (context) await context.close().catch(() => undefined)
     if (browser) await browser.close().catch(() => undefined)
