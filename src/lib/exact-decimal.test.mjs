@@ -41,6 +41,9 @@ describe('exact commercial rounding', () => {
     expect(roundLineTotalWhole(1001n, 1000n)).toBe(1001n)
     expect(roundLineTotalWhole(1001n, 14900n)).toBe(14915n)
     expect(roundLineTotalWhole(1000n, 1001n)).toBe(1001n)
+    expect(roundLineTotalWhole(500n, 1n)).toBe(1n, 'exact half-shilling rounds up')
+    expect(roundLineTotalWhole(1499n, 1n)).toBe(1n, 'less than half a shilling rounds down')
+    expect(roundLineTotalWhole(1500n, 1n)).toBe(2n, 'one and a half shillings rounds up')
   })
 
   test('rounds ratios half-up without binary floating point', () => {
