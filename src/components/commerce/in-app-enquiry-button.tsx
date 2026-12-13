@@ -95,7 +95,9 @@ export function InAppEnquiryButton({
       setAuthOpen(true)
       return
     }
-    setDraft(initialMessage.slice(0, 1200))
+    // Preserve the exact message from an uncertain prior attempt. The
+    // pending UUID is only reusable with that same intent.
+    if (!pendingRequest.current) setDraft(initialMessage.slice(0, 1200))
     setError('')
     setOpen(true)
   }
