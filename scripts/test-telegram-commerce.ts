@@ -160,6 +160,8 @@ async function run() {
   const inAppListing = await createListing(merchant.id, merchant.phone, 98)
   const basketPrimaryListing = await createListing(merchant.id, merchant.phone, 97, [], 'basket-first')
   const basketSecondListing = await createListing(merchant.id, merchant.phone, 96, [], 'basket-second')
+  // This fixture explicitly sells by kilogram, so a 1.5-unit basket line is valid.
+  await db.listing.update({ where: { id: basketSecondListing.id }, data: { unit: 'kg' } })
   const crossShopListing = await createListing(stranger.id, stranger.phone, 95, [], 'cross-shop')
   const wrongOwnerTag = await db.shopTag.create({
     data: { ownerId: stranger.id, tagCode: testTagCode(), label: 'Another seller tag' },
@@ -313,7 +315,8 @@ async function run() {
   assert.equal(basketSnapshot?.[0]?.listingId, basketPrimaryListing.id, 'basket keeps the lead listing first')
   assert.equal(basketSnapshot?.[0]?.quantity, 2, 'first product quantity is preserved')
   assert.equal(basketSnapshot?.[1]?.listingId, basketSecondListing.id, 'second product is not lost')
-  assert.equal(basketSnapshot?.[1]?.quantity, 1.5, 'fractional product quantity is preserved')
+  assert.equal(basketSnapshot?.[1]?.quantity, 1.5, 'fractional measured quantity is preserved')
+  assert.equal(basketSnapshot?.[1]?.unit, 'kg', 'fractional basket quantity retains its measured unit')
   assert.equal(basketSnapshot?.[1]?.title.includes('basket-second'), true, 'snapshot captures current product title')
 
   const crossShopBasket = await requestJson('/api/enquiries', {
