@@ -105,7 +105,7 @@ export async function ensureSaleAffiliateConversion(
       merchantOrderReference: null,
       idempotencyKey: 'sale:' + sale.id,
       quantity: quantity.toFixed(3),
-      productSubtotal: subtotal.toFixed(2),
+      productSubtotal: subtotal.toFixed(0),
       commissionAmount: commission.toFixed(2),
       currency: sale.currency,
       commissionTypeSnapshot: partnership.acceptedCommissionType,
