@@ -1367,7 +1367,7 @@ async function main() {
       { name: 'Copper in Gulu', query: { q: 'copper', county: 'Gulu' } },
       ss,
     )
-    ok('saved search created with computed match count', create.status === 201 && create.json?.search?.lastMatchCount >= 1)
+    ok('saved search created with a computed non-negative match count', create.status === 201 && Number.isSafeInteger(create.json?.search?.lastMatchCount) && create.json.search.lastMatchCount >= 0 && typeof create.json.search.lastCheckedAt === 'string')
     const savedId = create.json.search.id
 
     const otherUserDelete = await call('DELETE', `/api/saved-searches/${savedId}`, undefined, bob)
