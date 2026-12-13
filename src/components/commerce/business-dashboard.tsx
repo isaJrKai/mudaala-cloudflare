@@ -15,6 +15,7 @@ import {
   TrendingUp,
   Palette,
   MessageSquare,
+  Search,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { apiGet, apiPost, type BusinessProfileT, type Listing } from '@/lib/client'
@@ -90,6 +91,18 @@ export function BusinessDashboard() {
     enabled: Boolean(user) && Boolean(profileQuery.data?.profile),
     queryFn: () => apiGet<{ conversations: Array<{ id: string; kind: string }>; nextCursor: string | null }>('/api/conversations?filter=needs_reply&limit=40'),
     staleTime: 20_000,
+  })
+
+  const marketplaceSearchQuery = useQuery({
+    queryKey: ['marketplace-search-trends', userId],
+    enabled: Boolean(user) && Boolean(profileQuery.data?.profile),
+    queryFn: () => apiGet<{
+      terms: Array<{ term: string; searches: number; zeroResultSearches: number; matchingShops: number; matchingShopsAtLeast: boolean }>
+      windowDays: number
+      minimumSearches: number
+      countsAreSearchesNotPeople: true
+    }>('/api/marketplace-search-analytics'),
+    staleTime: 60_000,
   })
 
   const listings = listingsQuery.data?.listings ?? []
@@ -224,7 +237,7 @@ export function BusinessDashboard() {
           <h2 className="text-base font-semibold tracking-tight">Today</h2>
           <p className="mt-1 text-xs text-muted-foreground">What needs your attention right now.</p>
         </div>
-        <div className="grid divide-y divide-border/70 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+        <div className="grid divide-y divide-border/70 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-3">
           <button type="button" onClick={() => navigate({ name: 'enquiries' })} className="flex min-w-0 items-center gap-3 p-4 text-left transition-colors hover:bg-secondary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><MessageSquare className="size-4" aria-hidden /></span>
             <span className="min-w-0 flex-1">
@@ -241,6 +254,24 @@ export function BusinessDashboard() {
             </span>
             <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </button>
+          <div className="flex min-w-0 items-start gap-3 p-4 text-left sm:px-5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><Search className="size-4" aria-hidden /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">What buyers search</p>
+              {marketplaceSearchQuery.isLoading ? <p className="mt-1 text-xs text-muted-foreground">Checking marketplace searches…</p> : marketplaceSearchQuery.isError ? <p className="mt-1 text-xs text-muted-foreground">Search trends could not be loaded.</p> : marketplaceSearchQuery.data?.terms.length ? (
+                <ul className="mt-2 space-y-2">
+                  {marketplaceSearchQuery.data.terms.slice(0, 3).map((trend) => (
+                    <li key={trend.term} className="min-w-0">
+                      <p className="truncate text-sm font-medium capitalize">{trend.term}</p>
+                      <p className="text-xs text-muted-foreground">{trend.searches} searches · {trend.zeroResultSearches} with no match</p>
+                      <p className="text-xs text-muted-foreground">{trend.matchingShopsAtLeast ? '100+' : trend.matchingShops} shops with related offers</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Repeated searches appear here after {marketplaceSearchQuery.data?.minimumSearches ?? 5} searches in {marketplaceSearchQuery.data?.windowDays ?? 7} days.</p>}
+              <p className="mt-2 text-[10px] text-muted-foreground">Search events, not unique people.</p>
+            </div>
+          </div>
         </div>
       </section>
 
