@@ -1314,9 +1314,13 @@ async function verifyProductCollections(browser) {
     await drawerTrigger.click();
     const navigationDrawer = page.getByRole('dialog', { name: 'Business navigation' });
     await navigationDrawer.waitFor({ state: 'visible', timeout });
-    for (const destination of ['Sales & stock', 'Sell Wholesale', 'MVP programme', 'Shop Profile', 'Settings']) {
+    for (const destination of ['Sales & stock', 'Sell Wholesale', 'MVP programme']) {
       await navigationDrawer.getByRole('button', { name: destination, exact: true }).waitFor({ state: 'visible', timeout });
     }
+    // Profile and Settings live in the account menu; the mobile business
+    // drawer exposes the public shop and support links in its footer.
+    await navigationDrawer.getByRole('link', { name: 'View public shop', exact: true }).waitFor({ state: 'visible', timeout });
+    await navigationDrawer.getByRole('link', { name: 'Need help with your shop?', exact: true }).waitFor({ state: 'visible', timeout });
     if (await navigationDrawer.getByRole('button', { name: 'More', exact: true }).count()) {
       throw new Error('Merchant navigation must not contain a More destination');
     }
