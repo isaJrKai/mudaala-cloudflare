@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { GoogleSignupForm } from '@/components/commerce/google-signup-form'
-import { db } from '@/lib/db'
+import { db, withRequestDb } from '@/lib/db'
 import { sha256Hex } from '@/lib/google-oidc'
 
 export const dynamic = 'force-dynamic'
@@ -13,10 +13,12 @@ export default async function GoogleSignupPage() {
 
   if (/^[a-f0-9]{64}$/.test(token)) {
     try {
-      draft = await db.googleSignupDraft.findUnique({
-        where: { tokenHash: await sha256Hex(token) },
-        select: { displayName: true, email: true, expiresAt: true, usedAt: true },
-      })
+      draft = await withRequestDb(() =>
+        db.googleSignupDraft.findUnique({
+          where: { tokenHash: sha256Hex(token).then((hash) => hash) },
+          select: { displayName: true, email: true, expiresAt: true, usedAt: true },
+        }),
+      )
     } catch {
       // Keep the page safe and useful during a transient database outage. The
       // submit endpoint remains authoritative and returns its own error.
