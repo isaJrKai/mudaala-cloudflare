@@ -45,6 +45,7 @@ async function main() {
       nonce,
       email: 'seller@example.test',
       email_verified: true,
+      name: 'Seller Example',
       ...overrides,
     }
     const payload = base64url(JSON.stringify(claims))
@@ -65,6 +66,7 @@ async function main() {
       sub: 'google-subject-123',
       email: 'seller@example.test',
       emailVerified: true,
+      name: 'Seller Example',
     })
 
     await rejects(
