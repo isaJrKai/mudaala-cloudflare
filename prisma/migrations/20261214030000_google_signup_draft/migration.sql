@@ -20,3 +20,12 @@ CREATE UNIQUE INDEX "GoogleSignupDraft_tokenHash_key"
   ON "GoogleSignupDraft"("tokenHash");
 CREATE INDEX "GoogleSignupDraft_expiresAt_idx"
   ON "GoogleSignupDraft"("expiresAt");
+
+-- This is an authentication continuation secret, not a Supabase Data API
+-- table. Only the restricted Mudaala Worker runtime may read or mutate it.
+ALTER TABLE public."GoogleSignupDraft" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY deny_direct_api_clients ON public."GoogleSignupDraft"
+  FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."GoogleSignupDraft" TO mudaala_runtime;
+CREATE POLICY mudaala_runtime_access ON public."GoogleSignupDraft"
+  FOR ALL TO mudaala_runtime USING (true) WITH CHECK (true);
