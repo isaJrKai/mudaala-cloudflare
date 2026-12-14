@@ -1222,14 +1222,14 @@ model GoogleIdentity {
   @@index([userId, createdAt])
 }
 
-// Short-lived, one-use OAuth state for explicit account linking or sign-in.
-// Store only hashes of state and nonce. LOGIN states are anonymous; LINK states
-// are bound to the already authenticated Mudaala account.
+// Short-lived, one-use OAuth state for account linking, sign-in or registration.
+// Store only hashes of state and nonce. LOGIN and REGISTER states are anonymous;
+// LINK states are bound to the already authenticated Mudaala account.
 model GoogleOAuthState {
   id        String   @id @default(cuid())
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  purpose   String   @default("LINK") // LINK | LOGIN
+  purpose   String   @default("LINK") // LINK | LOGIN | REGISTER
   stateHash String   @unique
   nonceHash String
   expiresAt DateTime
@@ -1238,6 +1238,22 @@ model GoogleOAuthState {
 
   @@index([userId, expiresAt])
   @@index([purpose, expiresAt])
+  @@index([expiresAt])
+}
+
+// A short-lived, browser-bound continuation after Google has verified a new
+// identity. Only the SHA-256 digest of the random completion token is stored.
+// One active draft per Google subject prevents parallel signups from racing.
+model GoogleSignupDraft {
+  id          String   @id @default(cuid())
+  googleSub   String   @unique
+  email       String
+  displayName String?
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime @default(now())
+
   @@index([expiresAt])
 }
 

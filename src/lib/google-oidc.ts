@@ -5,6 +5,7 @@ export interface GoogleIdentityClaims {
   sub: string
   email: string | null
   emailVerified: boolean
+  name: string | null
 }
 
 type GoogleJwk = JsonWebKey & { kid?: string; alg?: string; use?: string }
@@ -128,10 +129,12 @@ async function verifyWithKey(
   if (!emailVerified || typeof claims.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email) || claims.email.length > 320) {
     throw new Error('Google account must have a verified email address')
   }
+  const displayName = typeof claims.name === 'string' ? claims.name.trim().slice(0, 80) : ''
   return {
     sub: claims.sub,
     email: claims.email,
     emailVerified: true,
+    name: displayName.length >= 2 ? displayName : null,
   }
 }
 

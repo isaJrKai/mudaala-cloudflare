@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { ApiError, route, requireUser } from '@/lib/api'
 import { createSession, getCurrentSessionRecord, getSessionUser, setSessionCookie } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { parseGoogleRedirectUri, sha256Hex, verifyGoogleIdToken } from '@/lib/google-oidc'
+import { parseGoogleRedirectUri, secureRandomToken, sha256Hex, verifyGoogleIdToken } from '@/lib/google-oidc'
 import { auditActorRef } from '@/lib/audit'
 
 function returnToApp(result: 'linked' | 'signed-in' | 'error', reason?: string) {
@@ -71,16 +71,16 @@ export async function GET(request: Request) {
         throw new ApiError(400, 'This Google linking attempt was not started in this browser. Start again')
       }
       codeVerifier = verifier
-    } else if (stateRecord.purpose === 'LOGIN') {
-      if (stateRecord.userId !== null) throw new ApiError(400, 'This Google sign-in attempt is invalid')
+    } else if (stateRecord.purpose === 'LOGIN' || stateRecord.purpose === 'REGISTER') {
+      if (stateRecord.userId !== null) throw new ApiError(400, 'This Google account access attempt is invalid')
       const browserBinding = cookieStore.get('mudaala_google_login_state')?.value ?? ''
       const [browserStateHash, verifier] = browserBinding.split('.')
       if (browserStateHash !== stateRecord.stateHash || !verifier || !/^[a-f0-9]{64}$/.test(verifier)) {
-        throw new ApiError(400, 'This Google sign-in attempt was not started in this browser. Start again')
+        throw new ApiError(400, 'This Google account access attempt was not started in this browser. Start again')
       }
       codeVerifier = verifier
       if (await getSessionUser()) {
-        throw new ApiError(409, 'Sign out of your current Mudaala account before using Google sign-in')
+        throw new ApiError(409, 'Sign out of your current Mudaala account before using Google')
       }
     } else {
       throw new ApiError(400, 'This Google sign-in attempt has an unsupported purpose')
@@ -141,6 +141,50 @@ export async function GET(request: Request) {
     } catch (error) {
       console.error('[auth/google] ID token verification failed:', error instanceof Error ? error.message : 'unknown error')
       throw new ApiError(401, 'Google identity verification failed. Please start again')
+    }
+
+    if (stateRecord.purpose === 'REGISTER') {
+      if (!identity.email || !identity.emailVerified) {
+        throw new ApiError(401, 'Google must provide a verified email address to create a Mudaala account')
+      }
+      const alreadyLinked = await db.googleIdentity.findUnique({
+        where: { provider_providerSub: { provider: 'google', providerSub: identity.sub } },
+        select: { id: true },
+      })
+      if (alreadyLinked) return returnToApp('error', 'already-linked')
+
+      // Google has verified this identity, but no Mudaala account exists yet.
+      // Keep it pending until the user supplies a unique phone and accepts the
+      // 18+ / Terms / Privacy confirmation. Never match an existing user by email.
+      const signupToken = secureRandomToken()
+      const signupExpiresAt = new Date(Date.now() + 15 * 60 * 1000)
+      await db.googleSignupDraft.upsert({
+        where: { googleSub: identity.sub },
+        create: {
+          googleSub: identity.sub,
+          email: identity.email,
+          displayName: identity.name,
+          tokenHash: await sha256Hex(signupToken),
+          expiresAt: signupExpiresAt,
+        },
+        update: {
+          email: identity.email,
+          displayName: identity.name,
+          tokenHash: await sha256Hex(signupToken),
+          expiresAt: signupExpiresAt,
+          usedAt: null,
+        },
+      })
+      cookieStore.set('mudaala_google_signup', signupToken, {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'lax',
+        // The server-rendered completion page also reads this cookie to
+        // prefill the verified Google profile, so it must cover both routes.
+        path: '/',
+        maxAge: 15 * 60,
+      })
+      return NextResponse.redirect(new URL('/auth/google/complete', redirect.origin), 303)
     }
 
     if (stateRecord.purpose === 'LOGIN') {

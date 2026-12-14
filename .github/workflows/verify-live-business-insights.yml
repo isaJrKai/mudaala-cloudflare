@@ -194,7 +194,7 @@ jobs:
                 const url = new URL(response.url());
                 return url.pathname === '/api/my/business-analytics' && url.searchParams.get('period') === '30d';
               }, { timeout });
-              await page.getByRole('button', { name: /More business tools/ }).click();
+              await page.getByRole('button', { name: /Business insights/ }).click();
               const initialAnalytics = await initialAnalyticsPromise;
               if (!initialAnalytics.ok()) {
                 throw new Error('Production 30-day analytics failed with HTTP ' + initialAnalytics.status());

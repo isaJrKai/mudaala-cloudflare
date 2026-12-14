@@ -1061,20 +1061,18 @@ async function verifyBusinessInsights(browser) {
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
 
-    // Advanced tools are intentionally collapsed on first load. Expand the
-    // disclosure before asserting that analytics mounts and requests its data.
-    const moreToolsLabel = page.getByText('More business tools', { exact: true });
-    await moreToolsLabel.waitFor({ state: 'visible', timeout });
-    const moreTools = moreToolsLabel.locator('xpath=ancestor::button[1]');
-    await moreTools.waitFor({ state: 'visible', timeout });
-    if (await moreTools.getAttribute('aria-expanded') !== 'true') {
-      await moreTools.click();
-    }
+    // The business dashboard starts with its Business insights disclosure closed.
+    // Use the current accessible button name rather than the retired "More business tools" label.
+    const insightsDisclosure = page.getByRole('button', { name: /Business insights/ });
+    await insightsDisclosure.waitFor({ state: 'visible', timeout });
+    // Subscribe before expanding so a fast cached/network response cannot be missed.
     const initialAnalyticsPromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === '/api/my/business-analytics' && url.searchParams.get('period') === '30d';
     }, { timeout });
-    await page.getByText('Business insights', { exact: true }).waitFor({ state: 'visible', timeout });
+    if (await insightsDisclosure.getAttribute('aria-expanded') !== 'true') {
+      await insightsDisclosure.click();
+    }
     const initialAnalytics = await initialAnalyticsPromise;
     if (!initialAnalytics.ok()) throw new Error('Initial business-analytics request failed: HTTP ' + initialAnalytics.status());
     await page.getByText('Product views', { exact: true }).waitFor({ state: 'visible', timeout });
@@ -1090,9 +1088,11 @@ async function verifyBusinessInsights(browser) {
     const payload = await sevenDayAnalytics.json();
     if (payload.period !== '7d') throw new Error('Business-insights period switch returned an unexpected period');
 
-    // Follow the actual dashboard action into Sales & stock. All records below
-    // belong to this disposable CI account and isolated PostgreSQL database.
-    await page.getByRole('button', { name: 'Open Sales & stock', exact: true }).click();
+    // Follow the actual mobile workspace navigation into Sales & stock.
+    // All records below belong to this disposable CI account and isolated database.
+    await page.getByRole('button', { name: 'Open business navigation', exact: true }).click();
+    const businessNavigation = page.getByRole('dialog');
+    await businessNavigation.getByRole('button', { name: 'Sales & stock', exact: true }).click();
     await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
 
     // Create stock items through the same form the merchant uses. This is a
@@ -1314,14 +1314,21 @@ async function verifyProductCollections(browser) {
     await drawerTrigger.click();
     const navigationDrawer = page.getByRole('dialog', { name: 'Business navigation' });
     await navigationDrawer.waitFor({ state: 'visible', timeout });
-    for (const destination of ['Sales & stock', 'Sell Wholesale', 'MVP programme', 'Shop Profile', 'Settings']) {
+    for (const destination of ['Sales & stock', 'Sell Wholesale', 'MVP programme']) {
       await navigationDrawer.getByRole('button', { name: destination, exact: true }).waitFor({ state: 'visible', timeout });
     }
+    // Profile and Settings live in the account menu; the mobile business
+    // drawer exposes the public shop and support links in its footer.
+    await navigationDrawer.getByRole('button', { name: 'View public shop', exact: true }).waitFor({ state: 'visible', timeout });
+    await navigationDrawer.getByRole('link', { name: 'Need help with your shop?', exact: true }).waitFor({ state: 'visible', timeout });
     if (await navigationDrawer.getByRole('button', { name: 'More', exact: true }).count()) {
       throw new Error('Merchant navigation must not contain a More destination');
     }
-    await navigationDrawer.getByRole('button', { name: 'Products', exact: true }).click();
+    // Products is one of the four persistent workspace bottom-bar actions;
+    // the drawer intentionally contains only the secondary destinations.
+    await page.keyboard.press('Escape');
     await navigationDrawer.waitFor({ state: 'hidden', timeout });
+    await bottomNavigation.getByRole('button', { name: 'Products', exact: true }).click();
     const collectionsDisclosure = page.locator('summary').filter({ hasText: 'Organise products into collections' });
     await collectionsDisclosure.waitFor({ state: 'visible', timeout });
     await collectionsDisclosure.click();
