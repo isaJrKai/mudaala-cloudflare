@@ -2149,7 +2149,7 @@ async function main() {
       // streamed notFound() responses correctly carry robots=noindex but use
       // HTTP 200 because the status can no longer be changed. Accept either
       // a non-streamed 404 or that documented, non-indexable streamed 404.
-      const streamedNotFound = noShop.status === 200 && /<meta\\s+name=["']robots["']\\s+content=["']noindex["']/i.test(noShopHtml)
+      const streamedNotFound = noShop.status === 200 && /<meta\s+name=["']robots["']\s+content=["']noindex["']/i.test(noShopHtml)
       ok('unknown shop code → 404 or streamed noindex 404', noShop.status === 404 || streamedNotFound)
       ok('unknown shop code → friendly page', noShopHtml.includes('not on Mudaala'))
       const badShop = await fetch(`${BASE}/s/${encodeURIComponent('!!nope!!')}`)
