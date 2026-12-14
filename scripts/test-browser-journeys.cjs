@@ -1088,9 +1088,11 @@ async function verifyBusinessInsights(browser) {
     const payload = await sevenDayAnalytics.json();
     if (payload.period !== '7d') throw new Error('Business-insights period switch returned an unexpected period');
 
-    // Follow the actual dashboard action into Sales & stock. All records below
-    // belong to this disposable CI account and isolated PostgreSQL database.
-    await page.getByRole('button', { name: 'Open Sales & stock', exact: true }).click();
+    // Follow the actual mobile workspace navigation into Sales & stock.
+    // All records below belong to this disposable CI account and isolated database.
+    await page.getByRole('button', { name: 'Open business navigation', exact: true }).click();
+    const businessNavigation = page.getByRole('dialog');
+    await businessNavigation.getByRole('button', { name: 'Sales & stock', exact: true }).click();
     await page.getByRole('heading', { name: 'Sales & stock', exact: true }).waitFor({ state: 'visible', timeout });
 
     // Create stock items through the same form the merchant uses. This is a
