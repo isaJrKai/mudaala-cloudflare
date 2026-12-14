@@ -1065,14 +1065,14 @@ async function verifyBusinessInsights(browser) {
     // Use the current accessible button name rather than the retired "More business tools" label.
     const insightsDisclosure = page.getByRole('button', { name: /Business insights/ });
     await insightsDisclosure.waitFor({ state: 'visible', timeout });
-    if (await insightsDisclosure.getAttribute('aria-expanded') !== 'true') {
-      await insightsDisclosure.click();
-    }
+    // Subscribe before expanding so a fast cached/network response cannot be missed.
     const initialAnalyticsPromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === '/api/my/business-analytics' && url.searchParams.get('period') === '30d';
     }, { timeout });
-    await page.getByText('Business insights', { exact: true }).waitFor({ state: 'visible', timeout });
+    if (await insightsDisclosure.getAttribute('aria-expanded') !== 'true') {
+      await insightsDisclosure.click();
+    }
     const initialAnalytics = await initialAnalyticsPromise;
     if (!initialAnalytics.ok()) throw new Error('Initial business-analytics request failed: HTTP ' + initialAnalytics.status());
     await page.getByText('Product views', { exact: true }).waitFor({ state: 'visible', timeout });
