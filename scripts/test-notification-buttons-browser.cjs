@@ -316,7 +316,22 @@ async function main() {
     // Enquiries now opens the merchant Messages workspace; the legacy
     // #/enquiries hash is still accepted on inbound links, but navigation
     // writes the canonical #/messages/merchant destination.
-    await page.waitForFunction(() => window.location.hash === '#/messages/merchant', null, { timeout })
+    try {
+      await page.waitForFunction(() => window.location.hash === '#/messages/merchant', null, { timeout })
+    } catch (error) {
+      const routeState = await page.evaluate(() => ({
+        hash: window.location.hash,
+        view: document.querySelector('[data-mudaala-view]')?.getAttribute('data-mudaala-view') ?? null,
+        heading: document.querySelector('h1')?.textContent?.trim() ?? null,
+      }))
+      const enquiryFixture = await prisma.notification.findFirst({
+        where: { userId, type: 'BROWSER_ENQUIRY_LINK_TEST' },
+        select: { actionUrl: true, read: true },
+      })
+      throw new Error(
+        `Open enquiry did not reach the canonical merchant Messages route: ${JSON.stringify({ routeState, enquiryFixture, browserErrors: browserErrors.slice(-8), cause: error instanceof Error ? error.message : String(error) })}`,
+      )
+    }
 
     // Absolute same-origin purchase-confirmation links must be normalized to
     // the app's internal route instead of falling back to the notification inbox.
