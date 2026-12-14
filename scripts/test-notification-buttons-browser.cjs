@@ -313,7 +313,10 @@ async function main() {
     const enquiryCard = page.locator('article').filter({ hasText: 'Enquiry destination regression' })
     await enquiryCard.waitFor({ state: 'visible', timeout })
     await enquiryCard.getByRole('button', { name: 'Open enquiry', exact: true }).click()
-    await page.waitForFunction(() => window.location.hash === '#/enquiries', null, { timeout })
+    // Enquiries now opens the merchant Messages workspace; the legacy
+    // #/enquiries hash is still accepted on inbound links, but navigation
+    // writes the canonical #/messages/merchant destination.
+    await page.waitForFunction(() => window.location.hash === '#/messages/merchant', null, { timeout })
 
     // Absolute same-origin purchase-confirmation links must be normalized to
     // the app's internal route instead of falling back to the notification inbox.
