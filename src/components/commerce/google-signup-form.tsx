@@ -8,8 +8,8 @@ import { Label } from '@/components/ui/label'
 import { apiPost, storeSessionToken } from '@/lib/client'
 import { googleRegisterSchema } from '@/lib/validation'
 
-export function GoogleSignupForm() {
-  const [name, setName] = useState('')
+export function GoogleSignupForm({ initialName, googleEmail }: { initialName: string; googleEmail: string }) {
+  const [name, setName] = useState(initialName)
   const [phone, setPhone] = useState('')
   const [acceptTerms, setAcceptTerms] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -54,6 +54,7 @@ export function GoogleSignupForm() {
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
+      <p className="text-xs text-muted-foreground">Verified Google account: <span className="font-medium text-foreground">{googleEmail}</span></p>
       <div className="space-y-1.5">
         <Label htmlFor="google-reg-name">Your name or shop name</Label>
         <Input
