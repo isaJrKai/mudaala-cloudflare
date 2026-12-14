@@ -1,5 +1,4 @@
 import { cookies } from 'next/headers'
-import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
 import { createSession, hashPassword, setSessionCookie, toPublicUser } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -11,6 +10,7 @@ import { TERMS_VERSION } from '@/lib/constants'
 import { bearerAuthEnabled } from '@/lib/env-flags'
 import { isAdminUser } from '@/lib/admin'
 import { auditActorRef } from '@/lib/audit'
+import type { User } from '@prisma/client'
 
 function clearSignupCookie(cookieStore: Awaited<ReturnType<typeof cookies>>) {
   cookieStore.set('mudaala_google_signup', '', {
@@ -28,9 +28,7 @@ export async function POST(request: Request) {
       throw new ApiError(403, 'This registration must be completed from the Mudaala website')
     }
 
-    const [ipLimit] = await Promise.all([
-      hit(`google-register-complete:ip:${getClientIp(request)}`, 5, 60 * 60 * 1000),
-    ])
+    const ipLimit = await hit(`google-register-complete:ip:${getClientIp(request)}`, 5, 60 * 60 * 1000)
     if (!ipLimit.ok) {
       throw new ApiError(429, 'Too many registration attempts. Please try again later')
     }
@@ -71,7 +69,7 @@ export async function POST(request: Request) {
       })
     }
 
-    let user
+    let user: User
     try {
       user = await db.$transaction(async (tx) => {
         // The completion token can create at most one account, even if two
