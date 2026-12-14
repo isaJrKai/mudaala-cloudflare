@@ -179,7 +179,9 @@ export async function GET(request: Request) {
         httpOnly: true,
         secure: true,
         sameSite: 'lax',
-        path: '/api/auth/google/register/complete',
+        // The server-rendered completion page also reads this cookie to
+        // prefill the verified Google profile, so it must cover both routes.
+        path: '/',
         maxAge: 15 * 60,
       })
       return NextResponse.redirect(new URL('/auth/google/complete', redirect.origin), 303)
