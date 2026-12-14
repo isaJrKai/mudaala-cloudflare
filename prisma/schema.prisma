@@ -1229,7 +1229,7 @@ model GoogleOAuthState {
   id        String   @id @default(cuid())
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  purpose   String   @default("LINK") // LINK | LOGIN
+  purpose   String   @default("LINK") // LINK | LOGIN | REGISTER
   stateHash String   @unique
   nonceHash String
   expiresAt DateTime
