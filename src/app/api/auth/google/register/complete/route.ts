@@ -17,7 +17,7 @@ function clearSignupCookie(cookieStore: Awaited<ReturnType<typeof cookies>>) {
     httpOnly: true,
     secure: true,
     sameSite: 'lax',
-    path: '/api/auth/google/register/complete',
+    path: '/',
     maxAge: 0,
   })
 }
