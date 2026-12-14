@@ -74,6 +74,16 @@ export const registerSchema = z.object({
   // false), but REQUIRED by the route: registration is refused without it.
   acceptTerms: z.boolean().optional(),
 })
+// Google registration has no password field: Google proves the external
+// identity, then the user supplies the Mudaala-required name and phone.
+export const googleRegisterSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80, 'Name is too long'),
+  phone: rawPhone,
+  // Like ordinary registration, acceptance is enforced by the route so older
+  // or modified clients cannot create an account without the legal confirmation.
+  acceptTerms: z.boolean().optional(),
+})
+
 export const loginSchema = z.object({
   phone: rawPhone,
   password: z.string().min(1, 'Password is required'),
