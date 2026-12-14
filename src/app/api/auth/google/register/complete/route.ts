@@ -118,6 +118,9 @@ export async function POST(request: Request) {
             targetId: created.id,
           },
         })
+        // The identity is now durably linked; remove the temporary email,
+        // subject and token digest in the same transaction.
+        await tx.googleSignupDraft.delete({ where: { id: draft.id } })
         return created
       })
     } catch (error) {
