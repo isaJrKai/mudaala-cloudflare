@@ -1324,8 +1324,11 @@ async function verifyProductCollections(browser) {
     if (await navigationDrawer.getByRole('button', { name: 'More', exact: true }).count()) {
       throw new Error('Merchant navigation must not contain a More destination');
     }
-    await navigationDrawer.getByRole('button', { name: 'Products', exact: true }).click();
+    // Products is one of the four persistent workspace bottom-bar actions;
+    // the drawer intentionally contains only the secondary destinations.
+    await page.keyboard.press('Escape');
     await navigationDrawer.waitFor({ state: 'hidden', timeout });
+    await bottomNavigation.getByRole('button', { name: 'Products', exact: true }).click();
     const collectionsDisclosure = page.locator('summary').filter({ hasText: 'Organise products into collections' });
     await collectionsDisclosure.waitFor({ state: 'visible', timeout });
     await collectionsDisclosure.click();
