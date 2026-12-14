@@ -13,9 +13,10 @@ export default async function GoogleSignupPage() {
 
   if (/^[a-f0-9]{64}$/.test(token)) {
     try {
+      const tokenHash = await sha256Hex(token)
       draft = await withRequestDb(() =>
         db.googleSignupDraft.findUnique({
-          where: { tokenHash: sha256Hex(token).then((hash) => hash) },
+          where: { tokenHash },
           select: { displayName: true, email: true, expiresAt: true, usedAt: true },
         }),
       )
