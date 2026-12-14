@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { ApiError, jsonOk, parseBody, route } from '@/lib/api'
-import { createSession, hashPassword, setSessionCookie, toPublicUser } from '@/lib/auth'
+import { createSession, getSessionUser, hashPassword, setSessionCookie, toPublicUser } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { googleRegisterSchema, normalizePhone, countryPhoneMessage } from '@/lib/validation'
 import { secureRandomToken, sha256Hex, hasSameRequestOrigin } from '@/lib/google-oidc'
@@ -26,6 +26,11 @@ export async function POST(request: Request) {
   return route(async () => {
     if (!hasSameRequestOrigin(request)) {
       throw new ApiError(403, 'This registration must be completed from the Mudaala website')
+    }
+    // A pending signup must never replace a session established in another tab
+    // or through another sign-in method after the Google callback completed.
+    if (await getSessionUser()) {
+      throw new ApiError(409, 'Sign out of your current Mudaala account before completing another registration')
     }
 
     const ipLimit = await hit(`google-register-complete:ip:${getClientIp(request)}`, 5, 60 * 60 * 1000)
