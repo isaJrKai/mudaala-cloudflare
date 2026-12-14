@@ -1195,9 +1195,11 @@ async function main() {
         break
       }
     }
+    if (!unknown) throw new Error('No unused four-digit shop code was available for the unknown-code test')
     const miss = await call('GET', `/api/shops/lookup?code=${unknown}`)
     ok('well-formed but unknown code → 404 naming the code back',
-      miss.status === 404 && typeof miss.json?.error === 'string' && miss.json.error.includes(unknown))
+      miss.status === 404 && typeof miss.json?.error === 'string' && miss.json.error.includes(unknown),
+      `code=${unknown}, status=${miss.status}, body=${JSON.stringify(miss.json).slice(0, 300)}`)
 
     const malformed = await call('GET', '/api/shops/lookup?code=AB-12')
     ok('malformed code → 400 with an honest hint',
