@@ -831,7 +831,7 @@ async function verifyOpeningHoursSchedule(browser) {
     // The profile API response can arrive before React Query data has been
     // hydrated into the form. Wait for the actual hours control (which is
     // rendered only after hydration) before looking for its schedule action.
-    await page.locator('#bp-hours').waitFor({ state: 'visible', timeout });
+    await page.getByRole('button', { name: 'Set weekly schedule', exact: true }).waitFor({ state: 'visible', timeout });
     const scheduleToggle = page.locator('button[aria-controls="bp-weekly-schedule"]');
     await scheduleToggle.waitFor({ state: 'visible', timeout });
     await scheduleToggle.click();
@@ -841,7 +841,7 @@ async function verifyOpeningHoursSchedule(browser) {
     await page.locator('#bp-open-time').fill('08:30');
     await page.locator('#bp-close-time').fill('18:00');
     await builder.getByRole('button', { name: 'Use this schedule' }).click();
-    await page.waitForFunction(() => document.querySelector('#bp-hours')?.value === 'Daily, 8:30 am - 6:00 pm', null, { timeout });
+    await page.getByText('Current hours: Daily, 8:30 am - 6:00 pm', { exact: true }).waitFor({ state: 'visible', timeout });
 
     // Applying a schedule collapses the builder; reopen it to test a custom day selection.
     await page.getByRole('button', { name: 'Edit weekly schedule', exact: true }).click();
@@ -852,7 +852,7 @@ async function verifyOpeningHoursSchedule(browser) {
     await builder.getByRole('checkbox', { name: 'Monday' }).check();
     await builder.getByRole('checkbox', { name: 'Wednesday' }).check();
     await builder.getByRole('button', { name: 'Use this schedule' }).click();
-    await page.waitForFunction((value) => document.querySelector('#bp-hours')?.value === value, expectedHours, { timeout });
+    await page.getByText('Current hours: ' + expectedHours, { exact: true }).waitFor({ state: 'visible', timeout });
 
     const mobileSize = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
