@@ -161,7 +161,14 @@ const photoUrlSchema = z
 
 export const listingVariantInputSchema = z.object({
   label: z.string().trim().min(1).max(120),
-  options: z.record(z.string(), z.string().trim().min(1).max(80)).refine((value) => Object.keys(value).length > 0),
+  options: z.record(z.string().trim().min(1, 'Enter an option name').max(60), z.string().trim().min(1, 'Enter an option value').max(80))
+    .refine((value) => Object.keys(value).length > 0)
+    .superRefine((value, ctx) => {
+      const keys = Object.keys(value).map((key) => key.trim().toLowerCase())
+      if (new Set(keys).size !== keys.length) {
+        ctx.addIssue({ code: 'custom', message: 'Use each option detail name only once.' })
+      }
+    }),
   sku: z.string().trim().min(1).max(64).nullable().optional(),
   price: z.number().int('Enter a whole amount in Ugandan shillings').min(1).max(100_000_000).nullable().optional(),
   stockQuantity: z.number().finite().min(0).nullable().optional()
