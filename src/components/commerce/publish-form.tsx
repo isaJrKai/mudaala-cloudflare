@@ -410,7 +410,8 @@ export function PublishForm() {
               const value = form[attribute.key]
               return (
                 <Field key={attribute.key} label={attribute.label} htmlFor={`p-${attribute.key}`}>
-                  <Input id={`p-${attribute.key}`} value={value} onChange={(e) => set(attribute.key as 'brand' | 'model', e.target.value)} maxLength={attribute.key === 'brand' ? 80 : 100} />
+                  <Input id={`p-${attribute.key}`} list={attribute.key === 'brand' && attribute.options?.length ? 'p-brand-options' : undefined} value={value} autoComplete="off" onChange={(e) => set(attribute.key as 'brand' | 'model', e.target.value)} maxLength={attribute.key === 'brand' ? 80 : 100} />
+                  {attribute.key === 'brand' && attribute.options?.length ? <datalist id="p-brand-options">{attribute.options.map((option) => <option key={option} value={option} />)}</datalist> : null}
                 </Field>
               )
             }
@@ -947,7 +948,8 @@ export function EditListingForm({ id }: { id: string }) {
             if (attribute.key === 'brand' || attribute.key === 'model') {
               return (
                 <Field key={attribute.key} label={attribute.label} htmlFor={`e-${attribute.key}`}>
-                  <Input id={`e-${attribute.key}`} value={form[attribute.key]} onChange={(event) => set(attribute.key as 'brand' | 'model', event.target.value)} maxLength={attribute.key === 'brand' ? 80 : 100} />
+                  <Input id={`e-${attribute.key}`} list={attribute.key === 'brand' && attribute.options?.length ? 'e-brand-options' : undefined} value={form[attribute.key]} autoComplete="off" onChange={(event) => set(attribute.key as 'brand' | 'model', event.target.value)} maxLength={attribute.key === 'brand' ? 80 : 100} />
+                  {attribute.key === 'brand' && attribute.options?.length ? <datalist id="e-brand-options">{attribute.options.map((option) => <option key={option} value={option} />)}</datalist> : null}
                 </Field>
               )
             }
