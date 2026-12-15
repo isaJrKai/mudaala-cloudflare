@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -122,6 +122,7 @@ export function PublishForm() {
   const [customUnit, setCustomUnit] = useState('')
   const [taxonomyDrafts, setTaxonomyDrafts] = useState<Record<string, TaxonomyFormDraft>>({})
   const [showCompareAtPrice, setShowCompareAtPrice] = useState(false)
+  const contactDefaultsApplied = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const unitOptions = useMemo(() => unitOptionsForCategory(form.category, form.taxonomyId), [form.category, form.taxonomyId])
   const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
@@ -135,20 +136,19 @@ export function PublishForm() {
   const selectedTaxonomyAttributes = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []
 
   useEffect(() => {
-    if (!user) return
-    // Defer defaults until after the effect phase; preserve values already typed.
-    const timer = window.setTimeout(() => {
-      setForm((f) => ({
-        ...f,
-        contactPhone: f.contactPhone === '' || f.contactPhone === user.phone
-          ? profileQuery.data?.profile?.phone || user.phone
-          : f.contactPhone,
-        contactWhatsapp: f.contactWhatsapp === '' ? profileQuery.data?.profile?.whatsapp ?? '' : f.contactWhatsapp,
-        currency: f.currency === 'UGX' ? countryDef(user.country ?? 'UG').currency : f.currency,
-      }))
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [user, profileQuery.data?.profile?.phone, profileQuery.data?.profile?.whatsapp])
+    if (!user || profileQuery.isLoading || contactDefaultsApplied.current === user.id) return
+    contactDefaultsApplied.current = user.id
+    // Apply saved shop defaults once. A later refetch must not overwrite a
+    // seller who intentionally edited or cleared a contact field.
+    setForm((current) => ({
+      ...current,
+      contactPhone: current.contactPhone === '' || current.contactPhone === user.phone
+        ? profileQuery.data?.profile?.phone || user.phone
+        : current.contactPhone,
+      contactWhatsapp: current.contactWhatsapp === '' ? profileQuery.data?.profile?.whatsapp ?? '' : current.contactWhatsapp,
+      currency: current.currency === 'UGX' ? countryDef(user.country ?? 'UG').currency : current.currency,
+    }))
+  }, [user, profileQuery.isLoading, profileQuery.data?.profile?.phone, profileQuery.data?.profile?.whatsapp])
 
   if (sessionLoading) {
     return <ListingListSkeleton count={3} />
