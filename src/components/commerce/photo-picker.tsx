@@ -177,25 +177,31 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
 
   const full = value.length >= max
 
+  async function prepareAndUpload(file: File): Promise<{ url: string; retryFile: File }> {
+    const prepared = await preparePhoto(file)
+    const thumbnail = await prepareThumbnail(prepared)
+    // Send photo bytes to our authenticated Worker. This avoids a
+    // cross-origin browser PUT to Supabase, which can fail at CORS/preflight.
+    const form = new FormData()
+    form.append('file', prepared, prepared.name)
+    if (thumbnail) form.append('thumbnail', thumbnail, thumbnail.name)
+    const uploaded = await apiFetch<{ url: string }>('/api/upload/local', {
+      method: 'POST',
+      body: form,
+    })
+    return { url: uploaded.url, retryFile: prepared }
+  }
+
   async function uploadFile(file: File) {
+    if (busy) return
     setBusy(true)
     setFailedPhoto(null)
     setUploadError('')
     let retryFile = file
     try {
-      const prepared = await preparePhoto(file)
-      retryFile = prepared
-      const thumbnail = await prepareThumbnail(prepared)
-      // Send photo bytes to our authenticated Worker. This avoids a
-      // cross-origin browser PUT to Supabase, which can fail at CORS/preflight.
-      const form = new FormData()
-      form.append('file', prepared, prepared.name)
-      if (thumbnail) form.append('thumbnail', thumbnail, thumbnail.name)
-      const uploaded = await apiFetch<{ url: string }>('/api/upload/local', {
-        method: 'POST',
-        body: form,
-      })
-      onChange(single ? [uploaded.url] : [...value, uploaded.url].slice(0, max))
+      const result = await prepareAndUpload(file)
+      retryFile = result.retryFile
+      onChange(single ? [result.url] : [...value, result.url].slice(0, max))
       setFailedPhoto(null)
       setUploadError('')
     } catch (err) {
@@ -213,8 +219,43 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
   }
 
   async function upload(files: FileList | null) {
-    const file = files?.[0]
-    if (file) await uploadFile(file)
+    if (!files || busy) return
+    const selected = Array.from(files)
+    const remaining = single ? 1 : Math.max(0, max - value.length)
+    const queue = selected.slice(0, remaining)
+    if (selected.length > queue.length) {
+      toast({
+        title: 'Photo limit reached',
+        description: 'You can add ' + remaining + ' more photo' + (remaining === 1 ? '' : 's') + '.',
+        variant: 'default',
+      })
+    }
+    if (queue.length === 0) return
+
+    setBusy(true)
+    setFailedPhoto(null)
+    setUploadError('')
+    let nextPhotos = [...value]
+    for (const file of queue) {
+      let retryFile = file
+      try {
+        const result = await prepareAndUpload(file)
+        retryFile = result.retryFile
+        nextPhotos = single ? [result.url] : [...nextPhotos, result.url].slice(0, max)
+        onChange(nextPhotos)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Choose a JPG, PNG or WebP photo under 8 MB.'
+        setFailedPhoto(retryFile)
+        setUploadError(message)
+        toast({
+          title: 'Photo could not be uploaded',
+          description: message + ' Any photos already uploaded are kept.',
+          variant: 'destructive',
+        })
+        break
+      }
+    }
+    setBusy(false)
   }
 
   function remove(url: string) {
@@ -238,6 +279,7 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
         id={galleryId}
         type="file"
         accept="image/*"
+        multiple={!single}
         className="sr-only"
         onChange={(e) => {
           upload(e.target.files)
