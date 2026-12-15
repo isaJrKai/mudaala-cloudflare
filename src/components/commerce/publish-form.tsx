@@ -14,7 +14,7 @@ import { apiPost, apiPatch, apiGet, apiPut } from '@/lib/client'
 import type { Listing } from '@/lib/client'
 import { listingCreateSchema, fieldErrors } from '@/lib/validation'
 import { listingFormCategoryFields } from '@/lib/listing-form-fields'
-import { CATEGORIES, UNIT_KEYS, CURRENCIES, countryDef, currencyDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
+import { CATEGORIES, UNIT_KEYS, countryDef, currencyDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
 import { findTaxonomyNode, taxonomyAncestors, taxonomyChildren } from '@/lib/product-taxonomy'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
@@ -34,6 +34,12 @@ type VariantEditorRow = {
   trackInventory: boolean
   availabilityStatus: 'UNKNOWN' | 'IN_STOCK' | 'AVAILABLE_ON_ORDER' | 'OUT_OF_STOCK'
   photos: string[]
+}
+
+type TaxonomyFormDraft = {
+  brand: string
+  model: string
+  attributes: Record<string, string | number | boolean>
 }
 
 interface FormState {
@@ -106,6 +112,8 @@ export function PublishForm() {
     : EMPTY_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
+  const [taxonomyDrafts, setTaxonomyDrafts] = useState<Record<string, TaxonomyFormDraft>>({})
+  const [showCompareAtPrice, setShowCompareAtPrice] = useState(false)
   const [busy, setBusy] = useState(false)
   const unitOptions = useMemo(() => unitOptionsForCategory(form.category, form.taxonomyId), [form.category, form.taxonomyId])
   const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
@@ -116,7 +124,7 @@ export function PublishForm() {
   const selectedTaxonomyType = selectedTaxonomyPath[2]?.id ?? 'none'
   const taxonomyGroupOptions = form.category !== 'none' ? taxonomyChildren(form.category) : []
   const taxonomyTypeOptions = selectedTaxonomyGroup !== 'none' ? taxonomyChildren(selectedTaxonomyGroup) : []
-  const selectedTaxonomyAttributes = (() => { const definitions = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []; return definitions.some((attribute) => attribute.key === 'brand') ? definitions : [{ key: 'brand', label: 'Brand', type: 'text' as const }, ...definitions] })()
+  const selectedTaxonomyAttributes = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []
 
   useEffect(() => {
     if (!user) return
@@ -158,6 +166,23 @@ export function PublishForm() {
       delete next[key]
       return next
     })
+  }
+
+  function selectTaxonomy(nextTaxonomyId: string) {
+    if (form.taxonomyId !== 'none') {
+      setTaxonomyDrafts((current) => ({
+        ...current,
+        [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
+      }))
+    }
+    const nextDraft = taxonomyDrafts[nextTaxonomyId]
+    setForm((current) => ({
+      ...current,
+      taxonomyId: nextTaxonomyId,
+      brand: nextDraft?.brand ?? '',
+      model: nextDraft?.model ?? '',
+      attributes: nextDraft?.attributes ?? {},
+    }))
   }
 
   function buildPayload() {
@@ -255,7 +280,10 @@ export function PublishForm() {
                 set('type', t)
                 // Discounts belong to offers; clear the disabled field so a
                 // stale old price never rides along with a REQUEST.
-                if (t === 'REQUEST') set('compareAtPrice', '')
+                if (t === 'REQUEST') {
+                  set('compareAtPrice', '')
+                  setShowCompareAtPrice(false)
+                }
               }}
               className={cn(
                 'press rounded-md border px-3 py-2.5 text-sm font-medium transition-colors',
@@ -301,6 +329,12 @@ export function PublishForm() {
             const suggestedUnit = unitOptionsForCategory(v)[0]?.key
             if (suggestedUnit) set('unit', suggestedUnit)
           }
+          if (form.taxonomyId !== 'none') {
+            setTaxonomyDrafts((current) => ({
+              ...current,
+              [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
+            }))
+          }
           set('category', v)
           set('taxonomyId', 'none')
           set('attributes', {})
@@ -330,10 +364,7 @@ export function PublishForm() {
                 const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
                 if (suggestedUnit) set('unit', suggestedUnit)
               }
-              set('taxonomyId', v)
-              set('attributes', {})
-              set('brand', '')
-              set('model', '')
+              selectTaxonomy(v)
             }}>
               <SelectTrigger id="p-taxonomy-group"><SelectValue placeholder="Choose a product group" /></SelectTrigger>
               <SelectContent>
@@ -349,10 +380,7 @@ export function PublishForm() {
                   const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
                   if (suggestedUnit) set('unit', suggestedUnit)
                 }
-                set('taxonomyId', v)
-                set('attributes', {})
-                set('brand', '')
-                set('model', '')
+                selectTaxonomy(v)
               }}>
                 <SelectTrigger id="p-taxonomy-type"><SelectValue placeholder="Choose a product type" /></SelectTrigger>
                 <SelectContent>
@@ -455,48 +483,27 @@ export function PublishForm() {
               <Input
                 id="p-price"
                 type="number"
-                inputMode="decimal"
+                inputMode="numeric"
                 min={0}
-                step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'}
+                step="1"
                 value={form.price}
                 onChange={(e) => set('price', e.target.value)}
                 placeholder={form.category === 'services' ? 'Leave empty to request a quote' : 'Leave empty if negotiable'}
                 className="flex-1"
               />
               {/* Native select: opens the phone's own picker, easiest for everyone. */}
-              <select
-                aria-label="Currency"
-                value={form.currency}
-                onChange={(e) => set('currency', e.target.value)}
-                className="h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.symbol}
-                  </option>
-                ))}
-              </select>
+              <span aria-label="Currency" className="inline-flex h-9 shrink-0 items-center rounded-md border border-input bg-secondary/40 px-3 text-sm font-medium">USh</span>
             </div>
           </Field>
-          {form.category !== 'services' ? (
-          <Field
-            label={copy.publish.oldPrice}
-            htmlFor="p-compare"
-            error={errors.compareAtPrice}
-            hint={form.type === 'OFFER' ? copy.publish.oldPriceHint : undefined}
-          >
-            <Input
-              id="p-compare"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'}
-              value={form.compareAtPrice}
-              onChange={(e) => set('compareAtPrice', e.target.value)}
-              placeholder="e.g. 30000"
-              disabled={form.type === 'REQUEST'}
-            />
-          </Field>
+          {form.category !== 'services' && form.type === 'OFFER' ? (
+            showCompareAtPrice || form.compareAtPrice.trim() !== '' ? (
+              <Field label="Old price (optional)" htmlFor="p-compare" error={errors.compareAtPrice} hint="Only shown as a discount against your current price.">
+                <Input id="p-compare" type="number" inputMode="numeric" min={0} step="1" value={form.compareAtPrice} onChange={(e) => set('compareAtPrice', e.target.value)} placeholder="e.g. 30000" />
+                <button type="button" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => { set('compareAtPrice', ''); setShowCompareAtPrice(false) }}>Remove discount price</button>
+              </Field>
+            ) : (
+              <button type="button" className="self-end justify-self-start rounded-md px-1 py-2 text-left text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => setShowCompareAtPrice(true)}>Add discount price</button>
+            )
           ) : null}
           {form.category !== 'services' ? (
           <>
@@ -577,6 +584,8 @@ export function PublishForm() {
               id="p-phone"
               type="tel"
               inputMode="tel"
+              autoComplete="tel"
+              maxLength={20}
               value={form.contactPhone}
               onChange={(e) => set('contactPhone', e.target.value)}
               placeholder="0712 345 678"
@@ -588,6 +597,8 @@ export function PublishForm() {
               id="p-wa"
               type="tel"
               inputMode="tel"
+              autoComplete="tel"
+              maxLength={20}
               value={form.contactWhatsapp}
               onChange={(e) => set('contactWhatsapp', e.target.value)}
               placeholder="0712 345 678"
@@ -654,6 +665,8 @@ export function EditListingForm({ id }: { id: string }) {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
+  const [taxonomyDrafts, setTaxonomyDrafts] = useState<Record<string, TaxonomyFormDraft>>({})
+  const [showCompareAtPrice, setShowCompareAtPrice] = useState(false)
   const [busy, setBusy] = useState(false)
   const [variantRows, setVariantRows] = useState<VariantEditorRow[]>([])
   const selectedTaxonomyPath = form.taxonomyId !== 'none' ? taxonomyAncestors(form.taxonomyId) : []
@@ -661,12 +674,13 @@ export function EditListingForm({ id }: { id: string }) {
   const selectedTaxonomyType = selectedTaxonomyPath[2]?.id ?? 'none'
   const taxonomyGroupOptions = form.category !== 'none' ? taxonomyChildren(form.category) : []
   const taxonomyTypeOptions = selectedTaxonomyGroup !== 'none' ? taxonomyChildren(selectedTaxonomyGroup) : []
-  const selectedTaxonomyAttributes = (() => { const definitions = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []; return definitions.some((attribute) => attribute.key === 'brand') ? definitions : [{ key: 'brand', label: 'Brand', type: 'text' as const }, ...definitions] })()
+  const selectedTaxonomyAttributes = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []
 
   useEffect(() => {
     apiGet<{ listing: Listing }>(`/api/listings/${id}`)
       .then(({ listing }) => {
         setLoaded(listing)
+        setShowCompareAtPrice(listing.compareAtPrice !== null && listing.compareAtPrice !== undefined)
         setCustomUnit(listing.unit && !UNIT_KEYS.includes(listing.unit) ? listing.unit : '')
         setVariantRows((listing.variants ?? []).map((variant) => ({
           label: variant.label,
@@ -734,6 +748,23 @@ export function EditListingForm({ id }: { id: string }) {
       delete next[key]
       return next
     })
+  }
+
+  function selectTaxonomy(nextTaxonomyId: string) {
+    if (form.taxonomyId !== 'none') {
+      setTaxonomyDrafts((current) => ({
+        ...current,
+        [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
+      }))
+    }
+    const nextDraft = taxonomyDrafts[nextTaxonomyId]
+    setForm((current) => ({
+      ...current,
+      taxonomyId: nextTaxonomyId,
+      brand: nextDraft?.brand ?? '',
+      model: nextDraft?.model ?? '',
+      attributes: nextDraft?.attributes ?? {},
+    }))
   }
 
   async function submit(e: React.FormEvent) {
@@ -830,6 +861,12 @@ export function EditListingForm({ id }: { id: string }) {
             const suggestedUnit = unitOptionsForCategory(v)[0]?.key
             if (suggestedUnit) set('unit', suggestedUnit)
           }
+          if (form.taxonomyId !== 'none') {
+            setTaxonomyDrafts((current) => ({
+              ...current,
+              [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
+            }))
+          }
           set('category', v)
           set('taxonomyId', 'none')
           set('attributes', {})
@@ -858,10 +895,7 @@ export function EditListingForm({ id }: { id: string }) {
                 const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
                 if (suggestedUnit) set('unit', suggestedUnit)
               }
-              set('taxonomyId', v)
-              set('attributes', {})
-              set('brand', '')
-              set('model', '')
+              selectTaxonomy(v)
             }}>
               <SelectTrigger id="e-taxonomy-group"><SelectValue placeholder="Choose a product group" /></SelectTrigger>
               <SelectContent>
@@ -877,10 +911,7 @@ export function EditListingForm({ id }: { id: string }) {
                   const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
                   if (suggestedUnit) set('unit', suggestedUnit)
                 }
-                set('taxonomyId', v)
-                set('attributes', {})
-                set('brand', '')
-                set('model', '')
+                selectTaxonomy(v)
               }}>
                 <SelectTrigger id="e-taxonomy-type"><SelectValue placeholder="Choose a product type" /></SelectTrigger>
                 <SelectContent>
@@ -1029,40 +1060,25 @@ export function EditListingForm({ id }: { id: string }) {
             <Input
               id="e-price"
               type="number"
-              inputMode="decimal"
+              inputMode="numeric"
               min={0}
-              step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'}
+              step="1"
               value={form.price}
               onChange={(e) => set('price', e.target.value)}
               className="flex-1"
             />
-            <select
-              aria-label="Currency"
-              value={form.currency}
-              onChange={(e) => set('currency', e.target.value)}
-              className="h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.symbol}
-                </option>
-              ))}
-            </select>
+            <span aria-label="Currency" className="inline-flex h-9 shrink-0 items-center rounded-md border border-input bg-secondary/40 px-3 text-sm font-medium">USh</span>
           </div>
         </Field>
         {loaded.type === 'OFFER' && form.category !== 'services' ? (
-        <Field label="Old price (optional)" htmlFor="e-compare" error={errors.compareAtPrice} hint="shows as a discount">
-          <Input
-            id="e-compare"
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'}
-            value={form.compareAtPrice}
-            onChange={(e) => set('compareAtPrice', e.target.value)}
-            placeholder="e.g. 30000"
-          />
-        </Field>
+          showCompareAtPrice || form.compareAtPrice.trim() !== '' ? (
+            <Field label="Old price (optional)" htmlFor="e-compare" error={errors.compareAtPrice} hint="Only shown as a discount against your current price.">
+              <Input id="e-compare" type="number" inputMode="numeric" min={0} step="1" value={form.compareAtPrice} onChange={(e) => set('compareAtPrice', e.target.value)} placeholder="e.g. 30000" />
+              <button type="button" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => { set('compareAtPrice', ''); setShowCompareAtPrice(false) }}>Remove discount price</button>
+            </Field>
+          ) : (
+            <button type="button" className="self-end justify-self-start rounded-md px-1 py-2 text-left text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => setShowCompareAtPrice(true)}>Add discount price</button>
+          )
         ) : null}
         {form.category !== 'services' ? (
         <>
