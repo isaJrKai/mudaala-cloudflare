@@ -122,6 +122,11 @@ const EMPTY_FORM: FormState = {
   photos: [],
 }
 
+function listingPriceMode(form: FormState): 'FIXED' | 'NEGOTIABLE' | 'QUOTE' {
+  if (form.category === 'services' && form.type === 'OFFER' && form.priceNegotiable && form.price.trim() === '') return 'QUOTE'
+  return form.priceNegotiable ? 'NEGOTIABLE' : 'FIXED'
+}
+
 function scrollToPublishSection(event: React.MouseEvent<HTMLAnchorElement>, sectionId: string) {
   event.preventDefault()
   const section = document.getElementById(sectionId)
@@ -509,6 +514,7 @@ export function PublishForm() {
                 value={form.price}
                 onChange={(e) => set('price', e.target.value)}
                 placeholder={form.category === 'services' ? 'Leave empty to request a quote' : 'Leave empty if negotiable'}
+                disabled={listingPriceMode(form) === 'QUOTE'}
                 className="flex-1"
               />
               {/* Native select: opens the phone's own picker, easiest for everyone. */}
@@ -527,55 +533,60 @@ export function PublishForm() {
           ) : null}
           {form.category !== 'services' ? (
           <>
-          <Field label={copy.publish.per} htmlFor="p-unit" error={form.unit === CUSTOM_UNIT_VALUE ? undefined : errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Choose what one price refers to, or use Custom unit.'}>
-            <Select value={form.unit} onValueChange={(value) => {
-              set('unit', value)
-              if (value !== CUSTOM_UNIT_VALUE) setCustomUnit('')
-            }}>
-              <SelectTrigger id="p-unit" aria-invalid={Boolean(errors.unit)}>
-                <SelectValue placeholder={copy.publish.unitPlaceholder} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Not applicable</SelectItem>
-                {unitOptions.map((unit) => (
-                  <SelectItem key={unit.key} value={unit.key}>
-                    per {unit.label}
-                  </SelectItem>
-                ))}
-                <SelectItem value={CUSTOM_UNIT_VALUE}>Custom unit</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          {form.unit === CUSTOM_UNIT_VALUE ? (
-            <Field label="Custom unit name" htmlFor="p-custom-unit" error={errors.unit} hint="Use a short name, such as serving or bundle.">
-              <Input
-                id="p-custom-unit"
-                value={customUnit}
-                onChange={(event) => {
-                  setCustomUnit(event.target.value)
+          <Field label="Selling unit" htmlFor="p-unit" error={errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Search a recognised unit or type your own.'}>
+            <Input
+              id="p-unit"
+              list="p-unit-options"
+              value={form.unit === CUSTOM_UNIT_VALUE ? customUnit : form.unit !== 'none' ? unitLabel(form.unit) : ''}
+              onChange={(event) => {
+                const value = event.target.value
+                const match = unitOptions.find((unit) => unit.label.toLocaleLowerCase() === value.trim().toLocaleLowerCase()
+                  || unit.key.toLocaleLowerCase() === value.trim().toLocaleLowerCase())
+                if (match) {
+                  set('unit', match.key)
+                  setCustomUnit('')
+                } else if (!value.trim()) {
+                  set('unit', 'none')
+                  setCustomUnit('')
+                } else {
+                  setCustomUnit(value.slice(0, 20))
                   set('unit', CUSTOM_UNIT_VALUE)
-                }}
-                maxLength={20}
-                placeholder="e.g. serving"
-              />
-            </Field>
-          ) : null}
+                }
+              }}
+              maxLength={20}
+              autoComplete="off"
+              placeholder="Search units or type a custom unit"
+              aria-invalid={Boolean(errors.unit)}
+            />
+            <datalist id="p-unit-options">
+              {unitOptions.map((unit) => <option key={unit.key} value={unit.label} />)}
+            </datalist>
+          </Field>
           </>
           ) : null}
         </div>
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          <Checkbox checked={form.priceNegotiable || (form.category === 'services' && form.price.trim() === '')} onCheckedChange={(v) => set('priceNegotiable', v === true)} />
-          {form.category === 'services' ? (form.type === 'OFFER' ? 'Price is negotiable or quote required' : 'Budget is flexible') : copy.publish.priceNegotiable}
-        </label>
+        <Field label="Price mode" htmlFor="p-price-mode">
+          <Select value={listingPriceMode(form)} onValueChange={(value) => {
+            if (value === 'QUOTE') set('price', '')
+            set('priceNegotiable', value !== 'FIXED')
+          }}>
+            <SelectTrigger id="p-price-mode"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="FIXED">{form.type === 'REQUEST' ? 'Set a budget' : 'Set a price'}</SelectItem>
+              <SelectItem value="NEGOTIABLE">{form.type === 'REQUEST' ? 'Budget is flexible' : 'Negotiable'}</SelectItem>
+              {form.category === 'services' && form.type === 'OFFER' ? <SelectItem value="QUOTE">Ask for a quote</SelectItem> : null}
+            </SelectContent>
+          </Select>
+        </Field>
       </div>
 
       <div className={cn('grid grid-cols-1 gap-4', form.category === 'services' ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
         {form.category !== 'services' ? (
-        <Field label={copy.publish.quantity} htmlFor="p-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
+        <Field label="Quantity available (seller stated)" htmlFor="p-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
           <Input
             id="p-qty"
             type="number"
-            inputMode="decimal"
+            inputMode={quantityStep === 1 ? 'numeric' : 'decimal'}
             min={quantityStep}
             step={quantityStep}
             value={form.quantity}
@@ -1107,6 +1118,7 @@ export function EditListingForm({ id }: { id: string }) {
               step="1"
               value={form.price}
               onChange={(e) => set('price', e.target.value)}
+              disabled={listingPriceMode(form) === 'QUOTE'}
               className="flex-1"
             />
             <span aria-label="Currency" className="inline-flex h-9 shrink-0 items-center rounded-md border border-input bg-secondary/40 px-3 text-sm font-medium">USh</span>
@@ -1124,54 +1136,59 @@ export function EditListingForm({ id }: { id: string }) {
         ) : null}
         {form.category !== 'services' ? (
         <>
-        <Field label="Per" htmlFor="e-unit" error={form.unit === CUSTOM_UNIT_VALUE ? undefined : errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Choose what one price refers to, or use Custom unit.'}>
-          <Select value={form.unit} onValueChange={(value) => {
-            set('unit', value)
-            if (value !== CUSTOM_UNIT_VALUE) setCustomUnit('')
-          }}>
-            <SelectTrigger id="e-unit" aria-invalid={Boolean(errors.unit)}>
-              <SelectValue placeholder="Unit" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Not applicable</SelectItem>
-              {unitOptions.map((unit) => (
-                <SelectItem key={unit.key} value={unit.key}>
-                  per {unit.label}
-                </SelectItem>
-              ))}
-              <SelectItem value={CUSTOM_UNIT_VALUE}>Custom unit</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-        {form.unit === CUSTOM_UNIT_VALUE ? (
-          <Field label="Custom unit name" htmlFor="e-custom-unit" error={errors.unit} hint="Use a short name, such as serving or bundle.">
-            <Input
-              id="e-custom-unit"
-              value={customUnit}
-              onChange={(event) => {
-                setCustomUnit(event.target.value)
+        <Field label="Selling unit" htmlFor="e-unit" error={errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Search a recognised unit or type your own.'}>
+          <Input
+            id="e-unit"
+            list="e-unit-options"
+            value={form.unit === CUSTOM_UNIT_VALUE ? customUnit : form.unit !== 'none' ? unitLabel(form.unit) : ''}
+            onChange={(event) => {
+              const value = event.target.value
+              const match = unitOptions.find((unit) => unit.label.toLocaleLowerCase() === value.trim().toLocaleLowerCase()
+                || unit.key.toLocaleLowerCase() === value.trim().toLocaleLowerCase())
+              if (match) {
+                set('unit', match.key)
+                setCustomUnit('')
+              } else if (!value.trim()) {
+                set('unit', 'none')
+                setCustomUnit('')
+              } else {
+                setCustomUnit(value.slice(0, 20))
                 set('unit', CUSTOM_UNIT_VALUE)
-              }}
-              maxLength={20}
-              placeholder="e.g. serving"
-            />
-          </Field>
-        ) : null}
+              }
+            }}
+            maxLength={20}
+            autoComplete="off"
+            placeholder="Search units or type a custom unit"
+            aria-invalid={Boolean(errors.unit)}
+          />
+          <datalist id="e-unit-options">
+            {unitOptions.map((unit) => <option key={unit.key} value={unit.label} />)}
+          </datalist>
+        </Field>
         </>
         ) : null}
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={form.priceNegotiable || (form.category === 'services' && form.price.trim() === '')} onCheckedChange={(v) => set('priceNegotiable', v === true)} />
-        {form.category === 'services' ? (loaded.type === 'OFFER' ? 'Price is negotiable or quote required' : 'Budget is flexible') : 'Price is negotiable'}
-      </label>
+      <Field label="Price mode" htmlFor="e-price-mode">
+        <Select value={listingPriceMode(form)} onValueChange={(value) => {
+          if (value === 'QUOTE') set('price', '')
+          set('priceNegotiable', value !== 'FIXED')
+        }}>
+          <SelectTrigger id="e-price-mode"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="FIXED">{loaded.type === 'REQUEST' ? 'Set a budget' : 'Set a price'}</SelectItem>
+            <SelectItem value="NEGOTIABLE">{loaded.type === 'REQUEST' ? 'Budget is flexible' : 'Negotiable'}</SelectItem>
+            {form.category === 'services' && loaded.type === 'OFFER' ? <SelectItem value="QUOTE">Ask for a quote</SelectItem> : null}
+          </SelectContent>
+        </Select>
+      </Field>
 
       <div className={cn('grid grid-cols-1 gap-4', form.category === 'services' ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
         {form.category !== 'services' ? (
-        <Field label="Quantity available" htmlFor="e-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
+        <Field label="Quantity available (seller stated)" htmlFor="e-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
           <Input
             id="e-qty"
             type="number"
-            inputMode="decimal"
+            inputMode={quantityStep === 1 ? 'numeric' : 'decimal'}
             min={quantityStep}
             step={quantityStep}
             value={form.quantity}
