@@ -227,6 +227,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [scheduleDays, setScheduleDays] = useState<string[]>([])
   const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [showPaymentDetails, setShowPaymentDetails] = useState(false)
   const [openingTime, setOpeningTime] = useState('09:00')
   const [closingTime, setClosingTime] = useState('17:00')
   const [hoursScheduleError, setHoursScheduleError] = useState('')
@@ -258,6 +259,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         momoCode: p?.momoMerchantCode ?? '',
         momoName: p?.momoMerchantName ?? '',
       })
+      setShowPaymentDetails(Boolean(p?.momoMerchantCode || p?.momoNetwork))
       const savedSchedule = parseOpeningHoursSchedule(p?.hours ?? '')
       if (savedSchedule) {
         setScheduleDays(savedSchedule.days)
@@ -562,12 +564,12 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="bp-phone">Contact phone</Label>
-            <Input id="bp-phone" type="tel" inputMode="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} required />
+            <Input id="bp-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={form.phone} onChange={(e) => set('phone', e.target.value)} required />
             {errors.phone ? <p role="alert" className="text-sm text-destructive">{errors.phone}</p> : null}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bp-wa">WhatsApp</Label>
-            <Input id="bp-wa" type="tel" inputMode="tel" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} />
+            <Input id="bp-wa" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} />
             {errors.whatsapp ? <p role="alert" className="text-sm text-destructive">{errors.whatsapp}</p> : null}
           </div>
           <div className="space-y-1.5 sm:col-span-2">
@@ -580,10 +582,17 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
       </section>
 
       <section className="scroll-mt-24 space-y-3 border-t border-border/70 pt-5" aria-labelledby="shop-payment-heading">
-        <div>
-          <h3 id="shop-payment-heading" className="text-sm font-semibold">Payment details</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">Optional mobile-money details shown to customers. They remain self-reported.</p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 id="shop-payment-heading" className="text-sm font-semibold">Payment details</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">Optional mobile-money details shown to customers. They remain self-reported.</p>
+          </div>
+          <Button type="button" size="sm" variant="outline" aria-expanded={showPaymentDetails} aria-controls="shop-payment-fields" onClick={() => setShowPaymentDetails((open) => !open)}>
+            {showPaymentDetails ? 'Hide details' : form.momoCode || form.momoNetwork !== 'none' ? 'Edit details' : 'Add payment details'}
+          </Button>
         </div>
+        {showPaymentDetails ? (
+        <div id="shop-payment-fields" className="space-y-3">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="bp-momo-network">{copy.pay.sellerNetworkLabel}</Label>
@@ -598,7 +607,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bp-momo-code">{copy.pay.sellerCodeLabel}</Label>
-            <Input id="bp-momo-code" inputMode="numeric" value={form.momoCode} onChange={(e) => set('momoCode', e.target.value)} maxLength={15} placeholder="e.g. 600200" />
+            <Input id="bp-momo-code" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={form.momoCode.replace(/\D/g, '')} onChange={(e) => set('momoCode', e.target.value.replace(/\D/g, ''))} maxLength={15} placeholder="e.g. 600200" />
             {errors.momoMerchantCode ? <p role="alert" className="text-sm text-destructive">{errors.momoMerchantCode}</p> : null}
           </div>
         </div>
@@ -611,6 +620,8 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
           </div>
         ) : null}
         <p className="text-xs leading-relaxed text-muted-foreground">{copy.pay.sellerNote}</p>
+        </div>
+        ) : null}
       </section>
 
       <div className="border-t border-border/70 pt-5">
@@ -727,8 +738,9 @@ function ShopChecklist({ form }: { form: ProfileFormState }) {
   if (remaining.length === 0) return null
 
   return (
-    <div className="rounded-lg border bg-secondary/30 p-3.5" aria-label="Shop details to complete">
-      <p className="text-sm font-semibold">Finish your shop</p>
+    <div className="rounded-lg border bg-secondary/30 p-3.5" aria-label="Optional shop improvements">
+      <p className="text-sm font-semibold">Optional shop improvements</p>
+      <p className="mt-1 text-xs text-muted-foreground">These details help customers recognise your shop. They do not block publishing.</p>
       <ul className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
         {remaining.map((item) => (
           <li key={item.key} className="flex items-center gap-1.5 text-muted-foreground">
