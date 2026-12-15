@@ -15,7 +15,7 @@ import type { Listing } from '@/lib/client'
 import { listingCreateSchema, listingVariantsSchema, fieldErrors } from '@/lib/validation'
 import { listingFormCategoryFields } from '@/lib/listing-form-fields'
 import { CATEGORIES, UNIT_KEYS, countryDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
-import { findTaxonomyNode, taxonomyAncestors, taxonomyChildren } from '@/lib/product-taxonomy'
+import { PRODUCT_TAXONOMY, findTaxonomyNode, taxonomyAncestors, taxonomyChildren } from '@/lib/product-taxonomy'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { ErrorState } from './listings-browse'
@@ -66,6 +66,39 @@ interface FormState {
 }
 
 const CUSTOM_UNIT_VALUE = '__custom__'
+
+type ProductTypeChoice = {
+  key: string
+  category: string
+  taxonomyId: string
+  label: string
+}
+
+const PRODUCT_TYPE_CHOICES: ProductTypeChoice[] = [
+  ...CATEGORIES.map((category) => ({
+    key: `category:${category.key}`,
+    category: category.key,
+    taxonomyId: 'none',
+    label: `${category.label} · General category`,
+  })),
+  ...PRODUCT_TAXONOMY
+    .filter((node) => node.parentId !== null && taxonomyChildren(node.id).length === 0)
+    .map((node) => {
+      const path = taxonomyAncestors(node.id)
+      return {
+        key: node.id,
+        category: path[0]?.id ?? 'other',
+        taxonomyId: node.id,
+        label: path.map((part) => part.label).join(' → '),
+      }
+    }),
+]
+
+function productTypeChoiceLabel(category: string, taxonomyId: string): string {
+  return PRODUCT_TYPE_CHOICES.find((choice) => choice.category === category && choice.taxonomyId === taxonomyId)?.label
+    ?? CATEGORIES.find((item) => item.key === category)?.label
+    ?? 'Choose a category or product type'
+}
 
 const EMPTY_FORM: FormState = {
   type: 'OFFER',
@@ -121,6 +154,7 @@ export function PublishForm() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
   const [taxonomyDrafts, setTaxonomyDrafts] = useState<Record<string, TaxonomyFormDraft>>({})
+  const [productTypeSearch, setProductTypeSearch] = useState('')
   const [showCompareAtPrice, setShowCompareAtPrice] = useState(false)
   const contactDefaultsApplied = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -128,11 +162,7 @@ export function PublishForm() {
   const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
   const selectedUnitForQuantity = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() || null : form.unit !== 'none' ? form.unit : null
   const quantityStep = quantityStepForUnit(selectedUnitForQuantity)
-  const selectedTaxonomyPath = form.taxonomyId !== 'none' ? taxonomyAncestors(form.taxonomyId) : []
-  const selectedTaxonomyGroup = selectedTaxonomyPath[1]?.id ?? 'none'
-  const selectedTaxonomyType = selectedTaxonomyPath[2]?.id ?? 'none'
-  const taxonomyGroupOptions = form.category !== 'none' ? taxonomyChildren(form.category) : []
-  const taxonomyTypeOptions = selectedTaxonomyGroup !== 'none' ? taxonomyChildren(selectedTaxonomyGroup) : []
+  const selectedProductTypeLabel = productTypeChoiceLabel(form.category, form.taxonomyId)
   const selectedTaxonomyAttributes = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []
 
   useEffect(() => {
@@ -179,21 +209,35 @@ export function PublishForm() {
     })
   }
 
-  function selectTaxonomy(nextTaxonomyId: string) {
+  function selectProductChoice(choice: ProductTypeChoice) {
+    const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
     if (form.taxonomyId !== 'none') {
       setTaxonomyDrafts((current) => ({
         ...current,
         [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
       }))
     }
-    const nextDraft = taxonomyDrafts[nextTaxonomyId]
+    const nextDraft = choice.taxonomyId === form.taxonomyId
+      ? { brand: form.brand, model: form.model, attributes: form.attributes }
+      : taxonomyDrafts[choice.taxonomyId]
+    const nextSuggestedUnit = unitOptionsForCategory(choice.category, choice.taxonomyId)[0]?.key
     setForm((current) => ({
       ...current,
-      taxonomyId: nextTaxonomyId,
-      brand: nextDraft?.brand ?? '',
-      model: nextDraft?.model ?? '',
-      attributes: nextDraft?.attributes ?? {},
+      category: choice.category,
+      taxonomyId: choice.taxonomyId,
+      brand: choice.taxonomyId === 'none' ? '' : nextDraft?.brand ?? '',
+      model: choice.taxonomyId === 'none' ? '' : nextDraft?.model ?? '',
+      attributes: choice.taxonomyId === 'none' ? {} : nextDraft?.attributes ?? {},
+      unit: current.unit === 'none' || current.unit === previousSuggestedUnit
+        ? nextSuggestedUnit ?? current.unit
+        : current.unit,
     }))
+    setProductTypeSearch(choice.label)
+    setErrors((current) => {
+      const next = { ...current }
+      delete next.category
+      return next
+    })
   }
 
   function buildPayload() {
@@ -227,6 +271,10 @@ export function PublishForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setErrors({})
+    if (productTypeSearch.trim() && productTypeSearch.trim().toLocaleLowerCase() !== selectedProductTypeLabel.toLocaleLowerCase()) {
+      setErrors({ category: 'Choose a category or product type from the suggestions.' })
+      return
+    }
     const payload = buildPayload()
 
     const parsed = listingCreateSchema.safeParse(payload)
@@ -333,75 +381,29 @@ export function PublishForm() {
         />
       </Field>
 
-      <Field label="Category" htmlFor="p-category" error={errors.category}>
-        <Select value={form.category} onValueChange={(v) => {
-          const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-          if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-            const suggestedUnit = unitOptionsForCategory(v)[0]?.key
-            if (suggestedUnit) set('unit', suggestedUnit)
-          }
-          if (form.taxonomyId !== 'none') {
-            setTaxonomyDrafts((current) => ({
-              ...current,
-              [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
-            }))
-          }
-          set('category', v)
-          set('taxonomyId', 'none')
-          set('attributes', {})
-          set('brand', '')
-          set('model', '')
-        }}>
-          <SelectTrigger id="p-category" aria-invalid={Boolean(errors.category)}>
-            <SelectValue placeholder="Choose a category" />
-          </SelectTrigger>
-          <SelectContent className="max-h-64">
-            {CATEGORIES.map((c) => (
-              <SelectItem key={c.key} value={c.key}>
-                {c.label}
-                <span className="ml-1.5 text-xs text-muted-foreground">({c.examples})</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <Field label="Category or product type" htmlFor="p-product-type" error={errors.category} hint="Search for the closest match. General categories are available too.">
+        <Input
+          id="p-product-type"
+          list="p-product-type-options"
+          value={productTypeSearch || selectedProductTypeLabel}
+          onChange={(event) => {
+            const query = event.target.value
+            setProductTypeSearch(query)
+            const match = PRODUCT_TYPE_CHOICES.find((choice) => choice.label.toLocaleLowerCase() === query.trim().toLocaleLowerCase())
+            if (match) selectProductChoice(match)
+          }}
+          autoComplete="off"
+          placeholder="e.g. Shirts, smartphones, prepared meals"
+          maxLength={160}
+          aria-invalid={Boolean(errors.category)}
+        />
+        <datalist id="p-product-type-options">
+          {PRODUCT_TYPE_CHOICES.map((choice) => <option key={choice.key} value={choice.label} />)}
+        </datalist>
+        {productTypeSearch.trim() && productTypeSearch.trim().toLocaleLowerCase() !== selectedProductTypeLabel.toLocaleLowerCase() ? (
+          <p className="text-xs text-muted-foreground">Choose a matching suggestion to apply the new category or product type.</p>
+        ) : null}
       </Field>
-
-      {taxonomyGroupOptions.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Product group" htmlFor="p-taxonomy-group">
-            <Select value={selectedTaxonomyGroup} onValueChange={(v) => {
-              const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-              if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-                const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
-                if (suggestedUnit) set('unit', suggestedUnit)
-              }
-              selectTaxonomy(v)
-            }}>
-              <SelectTrigger id="p-taxonomy-group"><SelectValue placeholder="Choose a product group" /></SelectTrigger>
-              <SelectContent>
-                {taxonomyGroupOptions.map((node) => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-          {taxonomyTypeOptions.length > 0 ? (
-            <Field label="Product type" htmlFor="p-taxonomy-type">
-              <Select value={selectedTaxonomyType} onValueChange={(v) => {
-                const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-                if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-                  const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
-                  if (suggestedUnit) set('unit', suggestedUnit)
-                }
-                selectTaxonomy(v)
-              }}>
-                <SelectTrigger id="p-taxonomy-type"><SelectValue placeholder="Choose a product type" /></SelectTrigger>
-                <SelectContent>
-                  {taxonomyTypeOptions.map((node) => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : null}
-        </div>
-      ) : null}
 
       {selectedTaxonomyAttributes.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -684,14 +686,11 @@ export function EditListingForm({ id }: { id: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
   const [taxonomyDrafts, setTaxonomyDrafts] = useState<Record<string, TaxonomyFormDraft>>({})
+  const [productTypeSearch, setProductTypeSearch] = useState('')
   const [showCompareAtPrice, setShowCompareAtPrice] = useState(false)
   const [busy, setBusy] = useState(false)
   const [variantRows, setVariantRows] = useState<VariantEditorRow[]>([])
-  const selectedTaxonomyPath = form.taxonomyId !== 'none' ? taxonomyAncestors(form.taxonomyId) : []
-  const selectedTaxonomyGroup = selectedTaxonomyPath[1]?.id ?? 'none'
-  const selectedTaxonomyType = selectedTaxonomyPath[2]?.id ?? 'none'
-  const taxonomyGroupOptions = form.category !== 'none' ? taxonomyChildren(form.category) : []
-  const taxonomyTypeOptions = selectedTaxonomyGroup !== 'none' ? taxonomyChildren(selectedTaxonomyGroup) : []
+  const selectedProductTypeLabel = productTypeChoiceLabel(form.category, form.taxonomyId)
   const selectedTaxonomyAttributes = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []
 
   useEffect(() => {
@@ -769,26 +768,44 @@ export function EditListingForm({ id }: { id: string }) {
     })
   }
 
-  function selectTaxonomy(nextTaxonomyId: string) {
+  function selectProductChoice(choice: ProductTypeChoice) {
+    const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
     if (form.taxonomyId !== 'none') {
       setTaxonomyDrafts((current) => ({
         ...current,
         [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
       }))
     }
-    const nextDraft = taxonomyDrafts[nextTaxonomyId]
+    const nextDraft = choice.taxonomyId === form.taxonomyId
+      ? { brand: form.brand, model: form.model, attributes: form.attributes }
+      : taxonomyDrafts[choice.taxonomyId]
+    const nextSuggestedUnit = unitOptionsForCategory(choice.category, choice.taxonomyId)[0]?.key
     setForm((current) => ({
       ...current,
-      taxonomyId: nextTaxonomyId,
-      brand: nextDraft?.brand ?? '',
-      model: nextDraft?.model ?? '',
-      attributes: nextDraft?.attributes ?? {},
+      category: choice.category,
+      taxonomyId: choice.taxonomyId,
+      brand: choice.taxonomyId === 'none' ? '' : nextDraft?.brand ?? '',
+      model: choice.taxonomyId === 'none' ? '' : nextDraft?.model ?? '',
+      attributes: choice.taxonomyId === 'none' ? {} : nextDraft?.attributes ?? {},
+      unit: current.unit === 'none' || current.unit === previousSuggestedUnit
+        ? nextSuggestedUnit ?? current.unit
+        : current.unit,
     }))
+    setProductTypeSearch(choice.label)
+    setErrors((current) => {
+      const next = { ...current }
+      delete next.category
+      return next
+    })
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setErrors({})
+    if (productTypeSearch.trim() && productTypeSearch.trim().toLocaleLowerCase() !== selectedProductTypeLabel.toLocaleLowerCase()) {
+      setErrors({ category: 'Choose a category or product type from the suggestions.' })
+      return
+    }
     const current = loaded
     if (!current) return
 
@@ -873,74 +890,29 @@ export function EditListingForm({ id }: { id: string }) {
         <Input id="e-title" value={form.title} onChange={(e) => set('title', e.target.value)} maxLength={120} required />
       </Field>
 
-      <Field label="Category" htmlFor="e-category" error={errors.category}>
-        <Select value={form.category} onValueChange={(v) => {
-          const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-          if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-            const suggestedUnit = unitOptionsForCategory(v)[0]?.key
-            if (suggestedUnit) set('unit', suggestedUnit)
-          }
-          if (form.taxonomyId !== 'none') {
-            setTaxonomyDrafts((current) => ({
-              ...current,
-              [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
-            }))
-          }
-          set('category', v)
-          set('taxonomyId', 'none')
-          set('attributes', {})
-          set('brand', '')
-          set('model', '')
-        }}>
-          <SelectTrigger id="e-category">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="max-h-64">
-            {CATEGORIES.map((c) => (
-              <SelectItem key={c.key} value={c.key}>
-                {c.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <Field label="Category or product type" htmlFor="e-product-type" error={errors.category} hint="Search for the closest match. General categories are available too.">
+        <Input
+          id="e-product-type"
+          list="e-product-type-options"
+          value={productTypeSearch || selectedProductTypeLabel}
+          onChange={(event) => {
+            const query = event.target.value
+            setProductTypeSearch(query)
+            const match = PRODUCT_TYPE_CHOICES.find((choice) => choice.label.toLocaleLowerCase() === query.trim().toLocaleLowerCase())
+            if (match) selectProductChoice(match)
+          }}
+          autoComplete="off"
+          placeholder="Search categories and product types"
+          maxLength={160}
+          aria-invalid={Boolean(errors.category)}
+        />
+        <datalist id="e-product-type-options">
+          {PRODUCT_TYPE_CHOICES.map((choice) => <option key={choice.key} value={choice.label} />)}
+        </datalist>
+        {productTypeSearch.trim() && productTypeSearch.trim().toLocaleLowerCase() !== selectedProductTypeLabel.toLocaleLowerCase() ? (
+          <p className="text-xs text-muted-foreground">Choose a matching suggestion to apply the new category or product type.</p>
+        ) : null}
       </Field>
-
-      {taxonomyGroupOptions.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Product group" htmlFor="e-taxonomy-group">
-            <Select value={selectedTaxonomyGroup} onValueChange={(v) => {
-              const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-              if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-                const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
-                if (suggestedUnit) set('unit', suggestedUnit)
-              }
-              selectTaxonomy(v)
-            }}>
-              <SelectTrigger id="e-taxonomy-group"><SelectValue placeholder="Choose a product group" /></SelectTrigger>
-              <SelectContent>
-                {taxonomyGroupOptions.map((node) => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-          {taxonomyTypeOptions.length > 0 ? (
-            <Field label="Product type" htmlFor="e-taxonomy-type">
-              <Select value={selectedTaxonomyType} onValueChange={(v) => {
-                const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-                if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-                  const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
-                  if (suggestedUnit) set('unit', suggestedUnit)
-                }
-                selectTaxonomy(v)
-              }}>
-                <SelectTrigger id="e-taxonomy-type"><SelectValue placeholder="Choose a product type" /></SelectTrigger>
-                <SelectContent>
-                  {taxonomyTypeOptions.map((node) => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : null}
-        </div>
-      ) : null}
 
       {selectedTaxonomyAttributes.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
