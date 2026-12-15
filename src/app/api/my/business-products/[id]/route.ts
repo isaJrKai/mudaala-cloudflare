@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { businessProductUpdateSchema } from '@/lib/business-records'
 import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 import { canonicalDecimal } from '@/lib/exact-decimal'
+import { visibleListingStatus } from '@/lib/listing-visibility'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -33,6 +34,32 @@ export async function PATCH(request: Request, context: Context) {
         }
 
         const nextUnit = data.unit ?? existing.unit
+        const nextListingId = data.listingId !== undefined ? data.listingId : existing.listingId
+        const isChangingListingLink = data.listingId !== undefined && data.listingId !== existing.listingId
+
+        if (nextListingId && (isChangingListingLink || nextUnit !== existing.unit)) {
+          const linkedListing = await tx.listing.findFirst({
+            where: { id: nextListingId, userId: user.id },
+            select: { id: true, type: true, status: true, unit: true, currency: true, expiresAt: true },
+          })
+          if (!linkedListing) throw new ApiError(404, 'Public listing not found')
+          if (isChangingListingLink && (linkedListing.type !== 'OFFER'
+            || visibleListingStatus(linkedListing.status, linkedListing.expiresAt, new Date()) !== 'ACTIVE')) {
+            throw new ApiError(409, 'Only your own active product offers can be linked to stock.')
+          }
+          if ((linkedListing.unit ?? '').trim().toLocaleLowerCase() !== nextUnit.trim().toLocaleLowerCase()
+            || linkedListing.currency !== existing.currency) {
+            throw new ApiError(409, 'The public listing and stock item must use the same unit and currency. No conversion or price sync is performed.')
+          }
+          if (isChangingListingLink) {
+            const alreadyLinked = await tx.businessProduct.findFirst({
+              where: { listingId: nextListingId, id: { not: id } },
+              select: { id: true },
+            })
+            if (alreadyLinked) throw new ApiError(409, 'That public listing is already linked to another stock item.')
+          }
+        }
+
         if (!isQuantityAllowedForUnit(Number(existing.stockOnHand), nextUnit)
           || !isQuantityAllowedForUnit(data.reorderLevel ?? Number(existing.reorderLevel), nextUnit)) {
           throw new ApiError(409, 'The saved stock or reorder quantity does not fit that unit. Reconcile the quantity before changing the unit.')
@@ -57,12 +84,13 @@ export async function PATCH(request: Request, context: Context) {
             ...(data.trackInventory !== undefined ? { trackInventory: data.trackInventory } : {}),
             ...(data.reorderLevel !== undefined ? { reorderLevel: canonicalDecimal(data.reorderLevel, 3)! } : {}),
             ...(data.archived !== undefined ? { archived: data.archived } : {}),
+            ...(data.listingId !== undefined ? { listingId: data.listingId } : {}),
           },
         })
       })
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
-        throw new ApiError(409, 'That SKU is already used by another product in your business')
+        throw new ApiError(409, 'That SKU is already used, or the public listing is already linked to a stock item.')
       }
       throw error
     }

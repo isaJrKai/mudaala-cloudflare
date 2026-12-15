@@ -41,6 +41,7 @@ export const businessProductUpdateSchema = z.object({
   trackInventory: z.boolean().optional(),
   reorderLevel: stockThreshold.optional(),
   archived: z.boolean().optional(),
+  listingId: z.string().trim().min(1).max(64).nullable().optional(),
 }).refine((value) => Object.keys(value).length > 0, 'Nothing to update')
 
 export const stockMovementSchema = z.object({
