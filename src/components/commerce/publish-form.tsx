@@ -14,7 +14,7 @@ import { apiPost, apiPatch, apiGet } from '@/lib/client'
 import type { Listing } from '@/lib/client'
 import { listingCreateSchema, listingVariantsSchema, fieldErrors } from '@/lib/validation'
 import { listingFormCategoryFields } from '@/lib/listing-form-fields'
-import { CATEGORIES, UNIT_KEYS, countryDef, currencyDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
+import { CATEGORIES, UNIT_KEYS, countryDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
 import { findTaxonomyNode, taxonomyAncestors, taxonomyChildren } from '@/lib/product-taxonomy'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
@@ -825,9 +825,13 @@ export function EditListingForm({ id }: { id: string }) {
     }
 
     const parsed = listingCreateSchema.safeParse({ ...payload, type: current.type })
+    if (!parsed.success) {
+      setErrors(fieldErrors(parsed.error))
+      return
+    }
     const variantsParsed = listingVariantsSchema.safeParse(payload.variants)
-    if (!parsed.success || !variantsParsed.success) {
-      setErrors(fieldErrors(!parsed.success ? parsed.error : variantsParsed.error))
+    if (!variantsParsed.success) {
+      setErrors(fieldErrors(variantsParsed.error))
       return
     }
 
