@@ -501,8 +501,7 @@ async function verifyListingLifecycle(browser) {
       await setupDialog.waitFor({ state: 'hidden', timeout });
     }
 
-    await page.locator('#p-category').click();
-    await page.getByRole('option', { name: /Scrap & Recyclables/i }).click();
+    await page.locator('#p-product-type').fill('Scrap & Recyclables · General category');
     await page.locator('#p-title').fill(title);
     await page.locator('#p-desc').fill('Temporary regression fixture for listing creation, editing, and deletion.');
     await page.locator('#p-price').fill('20000');
@@ -556,7 +555,7 @@ async function verifyListingLifecycle(browser) {
         url: window.location.href,
         title: document.title,
         alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(el => (el.textContent || '').trim()).filter(Boolean),
-        fields: Array.from(document.querySelectorAll('#p-title,#p-desc,#p-price,#p-compare,#p-qty,#p-phone,#p-wa,#p-category,#p-unit,#p-county')).map(el => ({
+        fields: Array.from(document.querySelectorAll('#p-title,#p-desc,#p-price,#p-compare,#p-qty,#p-phone,#p-wa,#p-product-type,#p-unit,#p-county')).map(el => ({
           id: el.id,
           value: 'value' in el ? el.value : (el.textContent || '').trim(),
           invalid: el.getAttribute('aria-invalid'),
