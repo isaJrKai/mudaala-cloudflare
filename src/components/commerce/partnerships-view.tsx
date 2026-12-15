@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PhotoPicker } from '@/components/commerce/photo-picker'
 import { quantityStepForUnit } from '@/lib/quantity-policy'
+import { CATEGORIES, UNITS } from '@/lib/constants'
 
 type Criterion = {
   id?: string; title: string; description: string
@@ -356,12 +357,15 @@ export function PartnershipsView() {
                       <Button type="button" variant="ghost" size="sm" onClick={() => updateProgrammeDraft({ criteria: criteria.filter((_, i) => i !== index) })}>Remove</Button>
                     </div>
                     <Textarea className="mt-2" aria-label="Requirement description" value={item.description} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, description: e.target.value } : x) })} rows={2} placeholder="Explain what the retailer should provide." />
-                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
                       <select aria-label="Requirement type" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.importance} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, importance: e.target.value as Criterion['importance'] } : x) })}>
                         <option value="REQUIRED">Required</option><option value="PREFERRED">Preferred</option><option value="ONGOING">Ongoing standard</option>
                       </select>
                       <select aria-label="When it applies" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.timing} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, timing: e.target.value as Criterion['timing'] } : x) })}>
                         <option value="APPLICATION">During application</option><option value="BEFORE_FIRST_ORDER">Before first order</option><option value="ONGOING">While partnered</option>
+                      </select>
+                      <select aria-label="Applicant response format" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.evidenceType} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, evidenceType: e.target.value as Criterion['evidenceType'] } : x) })}>
+                        <option value="TEXT">Written answer</option><option value="ACKNOWLEDGEMENT">Confirmation checkbox</option>
                       </select>
                     </div>
                   </div>
@@ -379,8 +383,8 @@ export function PartnershipsView() {
                 <div className="mt-4 space-y-3 rounded-xl border bg-secondary/20 p-3">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1"><Label htmlFor="supplier-product-title">Product name</Label><Input id="supplier-product-title" value={newProductTitle} maxLength={120} onChange={(e) => setNewProductTitle(e.target.value)} placeholder="e.g. Cooking oil" /></div>
-                    <div className="space-y-1"><Label htmlFor="supplier-product-category">Category</Label><Input id="supplier-product-category" value={newProductCategory} maxLength={80} onChange={(e) => setNewProductCategory(e.target.value)} placeholder="e.g. Food and groceries" /></div>
-                    <div className="space-y-1"><Label htmlFor="supplier-product-unit">Supply unit</Label><Input id="supplier-product-unit" value={newProductUnit} maxLength={40} onChange={(e) => setNewProductUnit(e.target.value)} placeholder="e.g. carton, sack, bale" required /></div>
+                    <div className="space-y-1"><Label htmlFor="supplier-product-category">Category</Label><Input id="supplier-product-category" list="supplier-product-categories" value={newProductCategory} maxLength={80} autoComplete="off" onChange={(e) => setNewProductCategory(e.target.value)} placeholder="e.g. Food and groceries" /><datalist id="supplier-product-categories">{CATEGORIES.map((category) => <option key={category.key} value={category.label} />)}</datalist></div>
+                    <div className="space-y-1"><Label htmlFor="supplier-product-unit">Supply unit</Label><Input id="supplier-product-unit" list="supplier-product-units" value={newProductUnit} maxLength={40} autoComplete="off" onChange={(e) => setNewProductUnit(e.target.value)} placeholder="e.g. carton, sack, bale" required /><datalist id="supplier-product-units">{UNITS.map((unit) => <option key={unit.key} value={unit.label} />)}</datalist></div>
                     <div className="space-y-1"><Label htmlFor="supplier-product-description">Description (optional)</Label><Input id="supplier-product-description" value={newProductDescription} maxLength={500} onChange={(e) => setNewProductDescription(e.target.value)} placeholder="Size, brand or product details" /></div>
                   </div>
                   <div className="space-y-2"><Label>Product photos (optional)</Label><PhotoPicker value={newProductPhotos} onChange={setNewProductPhotos} max={4} label="Add up to 4 real product photos for retailer previews." /></div>
