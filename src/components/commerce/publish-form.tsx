@@ -439,6 +439,7 @@ export function PublishForm() {
                 <Input
                   id={`p-attr-${attribute.key}`}
                   type={attribute.type === 'number' ? 'number' : 'text'}
+                  list={attribute.type === 'text' && attribute.options?.length ? `p-attr-options-${attribute.key}` : undefined}
                   value={value === undefined ? '' : String(value)}
                   maxLength={attribute.type === 'text' ? 120 : undefined}
                   onChange={(e) => {
@@ -448,6 +449,11 @@ export function PublishForm() {
                     set('attributes', nextAttributes)
                   }}
                 />
+                {attribute.type === 'text' && attribute.options?.length ? (
+                  <datalist id={`p-attr-options-${attribute.key}`}>
+                    {attribute.options.map((option) => <option key={option} value={option} />)}
+                  </datalist>
+                ) : null}
               </Field>
             )
           })}
@@ -969,6 +975,7 @@ export function EditListingForm({ id }: { id: string }) {
                 <Input
                   id={`e-attr-${attribute.key}`}
                   type={attribute.type === 'number' ? 'number' : 'text'}
+                  list={attribute.type === 'text' && attribute.options?.length ? `e-attr-options-${attribute.key}` : undefined}
                   value={value === undefined ? '' : String(value)}
                   maxLength={attribute.type === 'text' ? 120 : undefined}
                   onChange={(event) => {
@@ -978,6 +985,11 @@ export function EditListingForm({ id }: { id: string }) {
                     set('attributes', nextAttributes)
                   }}
                 />
+                {attribute.type === 'text' && attribute.options?.length ? (
+                  <datalist id={`e-attr-options-${attribute.key}`}>
+                    {attribute.options.map((option) => <option key={option} value={option} />)}
+                  </datalist>
+                ) : null}
               </Field>
             )
           })}
