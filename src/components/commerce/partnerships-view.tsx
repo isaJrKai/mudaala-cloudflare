@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PhotoPicker } from '@/components/commerce/photo-picker'
 import { quantityStepForUnit } from '@/lib/quantity-policy'
+import { CATEGORIES, UNITS } from '@/lib/constants'
 
 type Criterion = {
   id?: string; title: string; description: string
@@ -341,8 +342,8 @@ export function PartnershipsView() {
                 <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-title">Supply offer name</Label><Input id="wholesale-title" value={title} maxLength={80} onChange={(e) => updateProgrammeDraft({ title: e.target.value })} /></div>
                 <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="wholesale-description">What retailers can expect</Label><Textarea id="wholesale-description" value={description} onChange={(e) => updateProgrammeDraft({ description: e.target.value })} rows={3} maxLength={1000} placeholder="Describe your products, service and how your retailer network works." /></div>
                 <div className="space-y-1.5"><Label htmlFor="wholesale-area">Service area</Label><Input id="wholesale-area" value={serviceArea} onChange={(e) => updateProgrammeDraft({ serviceArea: e.target.value })} placeholder="e.g. Kampala and Wakiso" /></div>
-                <div className="space-y-1.5"><Label htmlFor="wholesale-open-min">Minimum first order (UGX)</Label><Input id="wholesale-open-min" type="number" min="0" value={openingMinimum} onChange={(e) => updateProgrammeDraft({ openingMinimum: e.target.value })} placeholder="Optional" /></div>
-                <div className="space-y-1.5"><Label htmlFor="wholesale-reorder-min">Minimum reorder (UGX)</Label><Input id="wholesale-reorder-min" type="number" min="0" value={reorderMinimum} onChange={(e) => updateProgrammeDraft({ reorderMinimum: e.target.value })} placeholder="Optional" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wholesale-open-min">Minimum first order (UGX)</Label><Input id="wholesale-open-min" type="number" inputMode="numeric" min="0" step="1" value={openingMinimum} onChange={(e) => updateProgrammeDraft({ openingMinimum: e.target.value })} placeholder="Optional" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wholesale-reorder-min">Minimum reorder (UGX)</Label><Input id="wholesale-reorder-min" type="number" inputMode="numeric" min="0" step="1" value={reorderMinimum} onChange={(e) => updateProgrammeDraft({ reorderMinimum: e.target.value })} placeholder="Optional" /></div>
               </div>
             </section>
 
@@ -356,12 +357,15 @@ export function PartnershipsView() {
                       <Button type="button" variant="ghost" size="sm" onClick={() => updateProgrammeDraft({ criteria: criteria.filter((_, i) => i !== index) })}>Remove</Button>
                     </div>
                     <Textarea className="mt-2" aria-label="Requirement description" value={item.description} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, description: e.target.value } : x) })} rows={2} placeholder="Explain what the retailer should provide." />
-                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
                       <select aria-label="Requirement type" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.importance} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, importance: e.target.value as Criterion['importance'] } : x) })}>
                         <option value="REQUIRED">Required</option><option value="PREFERRED">Preferred</option><option value="ONGOING">Ongoing standard</option>
                       </select>
                       <select aria-label="When it applies" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.timing} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, timing: e.target.value as Criterion['timing'] } : x) })}>
                         <option value="APPLICATION">During application</option><option value="BEFORE_FIRST_ORDER">Before first order</option><option value="ONGOING">While partnered</option>
+                      </select>
+                      <select aria-label="Applicant response format" className="h-10 rounded-md border bg-background px-3 text-sm" value={item.evidenceType} onChange={(e) => updateProgrammeDraft({ criteria: criteria.map((x, i) => i === index ? { ...x, evidenceType: e.target.value as Criterion['evidenceType'] } : x) })}>
+                        <option value="TEXT">Written answer</option><option value="ACKNOWLEDGEMENT">Confirmation checkbox</option>
                       </select>
                     </div>
                   </div>
@@ -379,8 +383,8 @@ export function PartnershipsView() {
                 <div className="mt-4 space-y-3 rounded-xl border bg-secondary/20 p-3">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1"><Label htmlFor="supplier-product-title">Product name</Label><Input id="supplier-product-title" value={newProductTitle} maxLength={120} onChange={(e) => setNewProductTitle(e.target.value)} placeholder="e.g. Cooking oil" /></div>
-                    <div className="space-y-1"><Label htmlFor="supplier-product-category">Category</Label><Input id="supplier-product-category" value={newProductCategory} maxLength={80} onChange={(e) => setNewProductCategory(e.target.value)} placeholder="e.g. Food and groceries" /></div>
-                    <div className="space-y-1"><Label htmlFor="supplier-product-unit">Supply unit</Label><Input id="supplier-product-unit" value={newProductUnit} maxLength={40} onChange={(e) => setNewProductUnit(e.target.value)} placeholder="e.g. carton, sack, bale" required /></div>
+                    <div className="space-y-1"><Label htmlFor="supplier-product-category">Category</Label><Input id="supplier-product-category" list="supplier-product-categories" value={newProductCategory} maxLength={80} autoComplete="off" onChange={(e) => setNewProductCategory(e.target.value)} placeholder="e.g. Food and groceries" /><datalist id="supplier-product-categories">{CATEGORIES.map((category) => <option key={category.key} value={category.label} />)}</datalist></div>
+                    <div className="space-y-1"><Label htmlFor="supplier-product-unit">Supply unit</Label><Input id="supplier-product-unit" list="supplier-product-units" value={newProductUnit} maxLength={40} autoComplete="off" onChange={(e) => setNewProductUnit(e.target.value)} placeholder="e.g. carton, sack, bale" required /><datalist id="supplier-product-units">{UNITS.map((unit) => <option key={unit.key} value={unit.label} />)}</datalist></div>
                     <div className="space-y-1"><Label htmlFor="supplier-product-description">Description (optional)</Label><Input id="supplier-product-description" value={newProductDescription} maxLength={500} onChange={(e) => setNewProductDescription(e.target.value)} placeholder="Size, brand or product details" /></div>
                   </div>
                   <div className="space-y-2"><Label>Product photos (optional)</Label><PhotoPicker value={newProductPhotos} onChange={setNewProductPhotos} max={4} label="Add up to 4 real product photos for retailer previews." /></div>
@@ -404,10 +408,11 @@ export function PartnershipsView() {
                         <span className="min-w-0"><span className="block font-medium">{listing.title}</span><span className="block text-xs text-muted-foreground">{listing.category}</span></span>
                       </label>
                       {product ? <div className="space-y-2 sm:w-[430px]"><div className="grid grid-cols-4 gap-2">
-                        <div><Label className="text-[11px]" htmlFor={'unit-' + listing.id}>Supply unit</Label><Input id={'unit-' + listing.id} value={product.unit ?? ''} maxLength={40} onChange={(e) => updateProduct(listing, 'unit', e.target.value)} placeholder="piece, carton…" /></div>
-                        <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Price (UGX)</Label><Input id={'price-' + listing.id} type="number" min="1" step="1" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
-                        <div><Label className="text-[11px]" htmlFor={'min-' + listing.id}>Min. qty</Label><Input id={'min-' + listing.id} type="number" min={quantityStep} step={quantityStep} value={product.minimumQuantity} onChange={(e) => updateProduct(listing, 'minimumQuantity', Number(e.target.value))} /></div>
-                        <div><Label className="text-[11px]" htmlFor={'pack-' + listing.id}>Pack of</Label><Input id={'pack-' + listing.id} type="number" min={quantityStep} step={quantityStep} value={product.packIncrement} onChange={(e) => updateProduct(listing, 'packIncrement', Number(e.target.value))} /></div>
+                        <div><Label className="text-[11px]" htmlFor={'unit-' + listing.id}>Supply unit</Label><Input id={'unit-' + listing.id} list={'supplier-edit-units-' + listing.id} value={product.unit ?? ''} maxLength={40} autoComplete="off" onChange={(e) => updateProduct(listing, 'unit', e.target.value)} placeholder="piece, carton…" />
+                          <datalist id={'supplier-edit-units-' + listing.id}>{UNITS.map((unit) => <option key={unit.key} value={unit.label} />)}</datalist></div>
+                        <div><Label className="text-[11px]" htmlFor={'price-' + listing.id}>Price (UGX)</Label><Input id={'price-' + listing.id} type="number" inputMode="numeric" min="1" step="1" value={product.wholesalePrice} onChange={(e) => updateProduct(listing, 'wholesalePrice', Number(e.target.value))} /></div>
+                        <div><Label className="text-[11px]" htmlFor={'min-' + listing.id}>Min. qty</Label><Input id={'min-' + listing.id} type="number" inputMode={quantityStep === '1' ? 'numeric' : 'decimal'} min={quantityStep} step={quantityStep} value={product.minimumQuantity} onChange={(e) => updateProduct(listing, 'minimumQuantity', Number(e.target.value))} /></div>
+                        <div><Label className="text-[11px]" htmlFor={'pack-' + listing.id}>Pack of</Label><Input id={'pack-' + listing.id} type="number" inputMode={quantityStep === '1' ? 'numeric' : 'decimal'} min={quantityStep} step={quantityStep} value={product.packIncrement} onChange={(e) => updateProduct(listing, 'packIncrement', Number(e.target.value))} /></div>
                       </div><p className="text-[11px] text-muted-foreground">{listing.price === null ? 'No public retail price is required. Set the unit and supply price that retailers should agree to.' : 'Public retail price: ' + ugx(listing.price) + '. Your supply unit and price can be different.'}</p></div> : null}
                     </div>
                   )
@@ -595,7 +600,20 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
             <div key={item.id} className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2"><Label htmlFor={application.id + item.id}>{item.title}</Label><span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">{item.importance === 'REQUIRED' ? 'Required' : 'Preferred'}</span></div>
               {item.description ? <p className="text-xs text-muted-foreground">{item.description}</p> : null}
-              <Textarea id={application.id + item.id} rows={2} value={answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')} onChange={(e) => setAnswers((all) => ({ ...all, [item.id]: e.target.value }))} placeholder="Your answer" />
+              {item.evidenceType === 'ACKNOWLEDGEMENT' ? (
+                <label htmlFor={application.id + item.id} className="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm">
+                  <input
+                    id={application.id + item.id}
+                    type="checkbox"
+                    checked={(answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')) === 'CONFIRMED'}
+                    onChange={(event) => setAnswers((all) => ({ ...all, [item.id]: event.target.checked ? 'CONFIRMED' : '' }))}
+                    className="size-4 shrink-0 accent-primary"
+                  />
+                  <span>I confirm this requirement.</span>
+                </label>
+              ) : (
+                <Textarea id={application.id + item.id} rows={2} value={answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')} onChange={(e) => setAnswers((all) => ({ ...all, [item.id]: e.target.value }))} placeholder="Your answer" />
+              )}
             </div>
           ))}
           <Button size="sm" disabled={busy || editableCriteria.some((item) => item.importance === 'REQUIRED' && !(answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')).trim())} onClick={sendInformation}>{busy ? 'Sending…' : informationRequest ? 'Send updated information' : 'Complete first-order requirements'}</Button>

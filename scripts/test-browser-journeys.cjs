@@ -501,13 +501,11 @@ async function verifyListingLifecycle(browser) {
       await setupDialog.waitFor({ state: 'hidden', timeout });
     }
 
-    await page.locator('#p-category').click();
-    await page.getByRole('option', { name: /Scrap & Recyclables/i }).click();
+    await page.locator('#p-product-type').fill('Scrap & Recyclables · General category');
     await page.locator('#p-title').fill(title);
     await page.locator('#p-desc').fill('Temporary regression fixture for listing creation, editing, and deletion.');
     await page.locator('#p-price').fill('20000');
-    await page.locator('#p-unit').click();
-    await page.getByRole('option', { name: /per kg/i }).click();
+    await page.locator('#p-unit').fill('kg');
     await page.locator('#p-phone').fill(phone);
     await page.locator('#p-wa').fill(phone);
 
@@ -556,7 +554,7 @@ async function verifyListingLifecycle(browser) {
         url: window.location.href,
         title: document.title,
         alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(el => (el.textContent || '').trim()).filter(Boolean),
-        fields: Array.from(document.querySelectorAll('#p-title,#p-desc,#p-price,#p-compare,#p-qty,#p-phone,#p-wa,#p-category,#p-unit,#p-county')).map(el => ({
+        fields: Array.from(document.querySelectorAll('#p-title,#p-desc,#p-price,#p-compare,#p-qty,#p-phone,#p-wa,#p-product-type,#p-unit,#p-county')).map(el => ({
           id: el.id,
           value: 'value' in el ? el.value : (el.textContent || '').trim(),
           invalid: el.getAttribute('aria-invalid'),
@@ -833,7 +831,7 @@ async function verifyOpeningHoursSchedule(browser) {
     // The profile API response can arrive before React Query data has been
     // hydrated into the form. Wait for the actual hours control (which is
     // rendered only after hydration) before looking for its schedule action.
-    await page.locator('#bp-hours').waitFor({ state: 'visible', timeout });
+    await page.getByRole('button', { name: 'Set weekly schedule', exact: true }).waitFor({ state: 'visible', timeout });
     const scheduleToggle = page.locator('button[aria-controls="bp-weekly-schedule"]');
     await scheduleToggle.waitFor({ state: 'visible', timeout });
     await scheduleToggle.click();
@@ -843,7 +841,7 @@ async function verifyOpeningHoursSchedule(browser) {
     await page.locator('#bp-open-time').fill('08:30');
     await page.locator('#bp-close-time').fill('18:00');
     await builder.getByRole('button', { name: 'Use this schedule' }).click();
-    await page.waitForFunction(() => document.querySelector('#bp-hours')?.value === 'Daily, 8:30 am - 6:00 pm', null, { timeout });
+    await page.getByText('Current hours: Daily, 8:30 am - 6:00 pm', { exact: true }).waitFor({ state: 'visible', timeout });
 
     // Applying a schedule collapses the builder; reopen it to test a custom day selection.
     await page.getByRole('button', { name: 'Edit weekly schedule', exact: true }).click();
@@ -854,7 +852,7 @@ async function verifyOpeningHoursSchedule(browser) {
     await builder.getByRole('checkbox', { name: 'Monday' }).check();
     await builder.getByRole('checkbox', { name: 'Wednesday' }).check();
     await builder.getByRole('button', { name: 'Use this schedule' }).click();
-    await page.waitForFunction((value) => document.querySelector('#bp-hours')?.value === value, expectedHours, { timeout });
+    await page.getByText('Current hours: ' + expectedHours, { exact: true }).waitFor({ state: 'visible', timeout });
 
     const mobileSize = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
@@ -879,7 +877,7 @@ async function verifyOpeningHoursSchedule(browser) {
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
     const reloadProfile = await reloadProfilePromise;
     if (!reloadProfile.ok()) throw new Error('Reloading opening-hours profile failed: HTTP ' + reloadProfile.status());
-    await page.waitForFunction((value) => document.querySelector('#bp-hours')?.value === value, expectedHours, { timeout });
+    await page.getByText('Current hours: ' + expectedHours, { exact: true }).waitFor({ state: 'visible', timeout });
     // The weekly builder stays collapsed after a fresh load; reopen it before
     // asserting the persisted individual-day selections.
     await page.getByRole('button', { name: 'Edit weekly schedule', exact: true }).click();
@@ -1101,6 +1099,8 @@ async function verifyBusinessInsights(browser) {
     await page.locator('#business-product-name').fill(oneName);
     await page.locator('#business-product-unit').fill('kg');
     await page.locator('#business-product-price').fill('5000');
+    await page.getByRole('button', { name: 'Add SKU, cost or starting stock', exact: true }).click();
+    await page.locator('#business-stock-details').waitFor({ state: 'visible', timeout });
     await page.locator('#business-product-cost').fill('3000');
     await page.locator('#business-product-opening').fill('2');
     await page.locator('#business-product-reorder').fill('1');
@@ -1115,6 +1115,8 @@ async function verifyBusinessInsights(browser) {
     await page.locator('#business-product-name').fill(twoName);
     await page.locator('#business-product-unit').fill('kg');
     await page.locator('#business-product-price').fill('4500');
+    await page.getByRole('button', { name: 'Add SKU, cost or starting stock', exact: true }).click();
+    await page.locator('#business-stock-details').waitFor({ state: 'visible', timeout });
     await page.locator('#business-product-cost').fill('2800');
     await page.locator('#business-product-opening').fill('6');
     await page.locator('#business-product-reorder').fill('1');

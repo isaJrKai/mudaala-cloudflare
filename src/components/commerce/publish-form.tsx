@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,12 +10,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
-import { apiPost, apiPatch, apiGet, apiPut } from '@/lib/client'
+import { apiPost, apiPatch, apiGet } from '@/lib/client'
 import type { Listing } from '@/lib/client'
-import { listingCreateSchema, fieldErrors } from '@/lib/validation'
+import { listingCreateSchema, listingVariantsSchema, fieldErrors } from '@/lib/validation'
 import { listingFormCategoryFields } from '@/lib/listing-form-fields'
-import { CATEGORIES, UNIT_KEYS, CURRENCIES, countryDef, currencyDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
-import { findTaxonomyNode, taxonomyAncestors, taxonomyChildren } from '@/lib/product-taxonomy'
+import { CATEGORIES, UNIT_KEYS, countryDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
+import { PRODUCT_TAXONOMY, findTaxonomyNode, taxonomyAncestors, taxonomyChildren } from '@/lib/product-taxonomy'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { ErrorState } from './listings-browse'
@@ -26,14 +26,21 @@ import { copy } from '@/lib/copy'
 import { quantityStepForUnit } from '@/lib/quantity-policy'
 
 type VariantEditorRow = {
+  key: string
   label: string
-  optionsText: string
+  options: Record<string, string>
   sku: string
   price: string
   stockQuantity: string
   trackInventory: boolean
   availabilityStatus: 'UNKNOWN' | 'IN_STOCK' | 'AVAILABLE_ON_ORDER' | 'OUT_OF_STOCK'
   photos: string[]
+}
+
+type TaxonomyFormDraft = {
+  brand: string
+  model: string
+  attributes: Record<string, string | number | boolean>
 }
 
 interface FormState {
@@ -60,6 +67,39 @@ interface FormState {
 
 const CUSTOM_UNIT_VALUE = '__custom__'
 
+type ProductTypeChoice = {
+  key: string
+  category: string
+  taxonomyId: string
+  label: string
+}
+
+const PRODUCT_TYPE_CHOICES: ProductTypeChoice[] = [
+  ...CATEGORIES.map((category) => ({
+    key: `category:${category.key}`,
+    category: category.key,
+    taxonomyId: 'none',
+    label: `${category.label} · General category`,
+  })),
+  ...PRODUCT_TAXONOMY
+    .filter((node) => node.parentId !== null && taxonomyChildren(node.id).length === 0)
+    .map((node) => {
+      const path = taxonomyAncestors(node.id)
+      return {
+        key: node.id,
+        category: path[0]?.id ?? 'other',
+        taxonomyId: node.id,
+        label: path.map((part) => part.label).join(' → '),
+      }
+    }),
+]
+
+function productTypeChoiceLabel(category: string, taxonomyId: string): string {
+  return PRODUCT_TYPE_CHOICES.find((choice) => choice.category === category && choice.taxonomyId === taxonomyId)?.label
+    ?? CATEGORIES.find((item) => item.key === category)?.label
+    ?? 'Choose a category or product type'
+}
+
 const EMPTY_FORM: FormState = {
   type: 'OFFER',
   title: '',
@@ -82,6 +122,11 @@ const EMPTY_FORM: FormState = {
   photos: [],
 }
 
+function listingPriceMode(form: FormState): 'FIXED' | 'NEGOTIABLE' | 'QUOTE' {
+  if (form.category === 'services' && form.type === 'OFFER' && form.priceNegotiable && form.price.trim() === '') return 'QUOTE'
+  return form.priceNegotiable ? 'NEGOTIABLE' : 'FIXED'
+}
+
 function scrollToPublishSection(event: React.MouseEvent<HTMLAnchorElement>, sectionId: string) {
   event.preventDefault()
   const section = document.getElementById(sectionId)
@@ -100,36 +145,45 @@ export function PublishForm() {
   const { user, isLoading: sessionLoading } = useSession()
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  const profileQuery = useQuery({
+    queryKey: ['profile', user?.id],
+    enabled: Boolean(user),
+    queryFn: () => apiGet<{ profile: { phone: string | null; whatsapp: string | null } | null }>('/api/profile'),
+    staleTime: 60_000,
+    retry: false,
+  })
 
   const [form, setForm] = useState<FormState>(() => requestPrefill
     ? { ...EMPTY_FORM, type: 'REQUEST', title: requestPrefill }
     : EMPTY_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
+  const [taxonomyDrafts, setTaxonomyDrafts] = useState<Record<string, TaxonomyFormDraft>>({})
+  const [productTypeSearch, setProductTypeSearch] = useState('')
+  const [showCompareAtPrice, setShowCompareAtPrice] = useState(false)
+  const contactDefaultsApplied = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const unitOptions = useMemo(() => unitOptionsForCategory(form.category, form.taxonomyId), [form.category, form.taxonomyId])
   const selectedUnitLabel = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() : form.unit !== 'none' ? unitLabel(form.unit) : ''
   const selectedUnitForQuantity = form.unit === CUSTOM_UNIT_VALUE ? customUnit.trim() || null : form.unit !== 'none' ? form.unit : null
   const quantityStep = quantityStepForUnit(selectedUnitForQuantity)
-  const selectedTaxonomyPath = form.taxonomyId !== 'none' ? taxonomyAncestors(form.taxonomyId) : []
-  const selectedTaxonomyGroup = selectedTaxonomyPath[1]?.id ?? 'none'
-  const selectedTaxonomyType = selectedTaxonomyPath[2]?.id ?? 'none'
-  const taxonomyGroupOptions = form.category !== 'none' ? taxonomyChildren(form.category) : []
-  const taxonomyTypeOptions = selectedTaxonomyGroup !== 'none' ? taxonomyChildren(selectedTaxonomyGroup) : []
-  const selectedTaxonomyAttributes = (() => { const definitions = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []; return definitions.some((attribute) => attribute.key === 'brand') ? definitions : [{ key: 'brand', label: 'Brand', type: 'text' as const }, ...definitions] })()
+  const selectedProductTypeLabel = productTypeChoiceLabel(form.category, form.taxonomyId)
+  const selectedTaxonomyAttributes = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []
 
   useEffect(() => {
-    if (!user) return
-    // Defer defaults until after the effect phase; preserve values already typed.
-    const timer = window.setTimeout(() => {
-      setForm((f) => ({
-        ...f,
-        contactPhone: f.contactPhone === '' ? user.phone : f.contactPhone,
-        currency: f.currency === 'UGX' ? countryDef(user.country ?? 'UG').currency : f.currency,
-      }))
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [user])
+    if (!user || profileQuery.isLoading || contactDefaultsApplied.current === user.id) return
+    contactDefaultsApplied.current = user.id
+    // Apply saved shop defaults once. A later refetch must not overwrite a
+    // seller who intentionally edited or cleared a contact field.
+    setForm((current) => ({
+      ...current,
+      contactPhone: current.contactPhone === '' || current.contactPhone === user.phone
+        ? profileQuery.data?.profile?.phone || user.phone
+        : current.contactPhone,
+      contactWhatsapp: current.contactWhatsapp === '' ? profileQuery.data?.profile?.whatsapp ?? '' : current.contactWhatsapp,
+      currency: current.currency === 'UGX' ? countryDef(user.country ?? 'UG').currency : current.currency,
+    }))
+  }, [user, profileQuery.isLoading, profileQuery.data?.profile?.phone, profileQuery.data?.profile?.whatsapp])
 
   if (sessionLoading) {
     return <ListingListSkeleton count={3} />
@@ -156,6 +210,37 @@ export function PublishForm() {
       if (!e[key]) return e
       const next = { ...e }
       delete next[key]
+      return next
+    })
+  }
+
+  function selectProductChoice(choice: ProductTypeChoice) {
+    const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
+    if (form.taxonomyId !== 'none') {
+      setTaxonomyDrafts((current) => ({
+        ...current,
+        [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
+      }))
+    }
+    const nextDraft = choice.taxonomyId === form.taxonomyId
+      ? { brand: form.brand, model: form.model, attributes: form.attributes }
+      : taxonomyDrafts[choice.taxonomyId]
+    const nextSuggestedUnit = unitOptionsForCategory(choice.category, choice.taxonomyId)[0]?.key
+    setForm((current) => ({
+      ...current,
+      category: choice.category,
+      taxonomyId: choice.taxonomyId,
+      brand: choice.taxonomyId === 'none' ? '' : nextDraft?.brand ?? '',
+      model: choice.taxonomyId === 'none' ? '' : nextDraft?.model ?? '',
+      attributes: choice.taxonomyId === 'none' ? {} : nextDraft?.attributes ?? {},
+      unit: current.unit === 'none' || current.unit === previousSuggestedUnit
+        ? nextSuggestedUnit ?? current.unit
+        : current.unit,
+    }))
+    setProductTypeSearch(choice.label)
+    setErrors((current) => {
+      const next = { ...current }
+      delete next.category
       return next
     })
   }
@@ -191,6 +276,10 @@ export function PublishForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setErrors({})
+    if (productTypeSearch.trim() && productTypeSearch.trim().toLocaleLowerCase() !== selectedProductTypeLabel.toLocaleLowerCase()) {
+      setErrors({ category: 'Choose a category or product type from the suggestions.' })
+      return
+    }
     const payload = buildPayload()
 
     const parsed = listingCreateSchema.safeParse(payload)
@@ -255,7 +344,10 @@ export function PublishForm() {
                 set('type', t)
                 // Discounts belong to offers; clear the disabled field so a
                 // stale old price never rides along with a REQUEST.
-                if (t === 'REQUEST') set('compareAtPrice', '')
+                if (t === 'REQUEST') {
+                  set('compareAtPrice', '')
+                  setShowCompareAtPrice(false)
+                }
               }}
               className={cn(
                 'press rounded-md border px-3 py-2.5 text-sm font-medium transition-colors',
@@ -294,75 +386,29 @@ export function PublishForm() {
         />
       </Field>
 
-      <Field label="Category" htmlFor="p-category" error={errors.category}>
-        <Select value={form.category} onValueChange={(v) => {
-          const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-          if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-            const suggestedUnit = unitOptionsForCategory(v)[0]?.key
-            if (suggestedUnit) set('unit', suggestedUnit)
-          }
-          set('category', v)
-          set('taxonomyId', 'none')
-          set('attributes', {})
-          set('brand', '')
-          set('model', '')
-        }}>
-          <SelectTrigger id="p-category" aria-invalid={Boolean(errors.category)}>
-            <SelectValue placeholder="Choose a category" />
-          </SelectTrigger>
-          <SelectContent className="max-h-64">
-            {CATEGORIES.map((c) => (
-              <SelectItem key={c.key} value={c.key}>
-                {c.label}
-                <span className="ml-1.5 text-xs text-muted-foreground">({c.examples})</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <Field label="Category or product type" htmlFor="p-product-type" error={errors.category} hint="Search for the closest match. General categories are available too.">
+        <Input
+          id="p-product-type"
+          list="p-product-type-options"
+          value={productTypeSearch || selectedProductTypeLabel}
+          onChange={(event) => {
+            const query = event.target.value
+            setProductTypeSearch(query)
+            const match = PRODUCT_TYPE_CHOICES.find((choice) => choice.label.toLocaleLowerCase() === query.trim().toLocaleLowerCase())
+            if (match) selectProductChoice(match)
+          }}
+          autoComplete="off"
+          placeholder="e.g. Shirts, smartphones, prepared meals"
+          maxLength={160}
+          aria-invalid={Boolean(errors.category)}
+        />
+        <datalist id="p-product-type-options">
+          {PRODUCT_TYPE_CHOICES.map((choice) => <option key={choice.key} value={choice.label} />)}
+        </datalist>
+        {productTypeSearch.trim() && productTypeSearch.trim().toLocaleLowerCase() !== selectedProductTypeLabel.toLocaleLowerCase() ? (
+          <p className="text-xs text-muted-foreground">Choose a matching suggestion to apply the new category or product type.</p>
+        ) : null}
       </Field>
-
-      {taxonomyGroupOptions.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Product group" htmlFor="p-taxonomy-group">
-            <Select value={selectedTaxonomyGroup} onValueChange={(v) => {
-              const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-              if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-                const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
-                if (suggestedUnit) set('unit', suggestedUnit)
-              }
-              set('taxonomyId', v)
-              set('attributes', {})
-              set('brand', '')
-              set('model', '')
-            }}>
-              <SelectTrigger id="p-taxonomy-group"><SelectValue placeholder="Choose a product group" /></SelectTrigger>
-              <SelectContent>
-                {taxonomyGroupOptions.map((node) => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-          {taxonomyTypeOptions.length > 0 ? (
-            <Field label="Product type" htmlFor="p-taxonomy-type">
-              <Select value={selectedTaxonomyType} onValueChange={(v) => {
-                const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-                if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-                  const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
-                  if (suggestedUnit) set('unit', suggestedUnit)
-                }
-                set('taxonomyId', v)
-                set('attributes', {})
-                set('brand', '')
-                set('model', '')
-              }}>
-                <SelectTrigger id="p-taxonomy-type"><SelectValue placeholder="Choose a product type" /></SelectTrigger>
-                <SelectContent>
-                  {taxonomyTypeOptions.map((node) => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : null}
-        </div>
-      ) : null}
 
       {selectedTaxonomyAttributes.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -371,7 +417,8 @@ export function PublishForm() {
               const value = form[attribute.key]
               return (
                 <Field key={attribute.key} label={attribute.label} htmlFor={`p-${attribute.key}`}>
-                  <Input id={`p-${attribute.key}`} value={value} onChange={(e) => set(attribute.key as 'brand' | 'model', e.target.value)} maxLength={attribute.key === 'brand' ? 80 : 100} />
+                  <Input id={`p-${attribute.key}`} list={attribute.key === 'brand' && attribute.options?.length ? 'p-brand-options' : undefined} value={value} autoComplete="off" onChange={(e) => set(attribute.key as 'brand' | 'model', e.target.value)} maxLength={attribute.key === 'brand' ? 80 : 100} />
+                  {attribute.key === 'brand' && attribute.options?.length ? <datalist id="p-brand-options">{attribute.options.map((option) => <option key={option} value={option} />)}</datalist> : null}
                 </Field>
               )
             }
@@ -401,6 +448,7 @@ export function PublishForm() {
                 <Input
                   id={`p-attr-${attribute.key}`}
                   type={attribute.type === 'number' ? 'number' : 'text'}
+                  list={attribute.type === 'text' && attribute.options?.length ? `p-attr-options-${attribute.key}` : undefined}
                   value={value === undefined ? '' : String(value)}
                   maxLength={attribute.type === 'text' ? 120 : undefined}
                   onChange={(e) => {
@@ -410,6 +458,11 @@ export function PublishForm() {
                     set('attributes', nextAttributes)
                   }}
                 />
+                {attribute.type === 'text' && attribute.options?.length ? (
+                  <datalist id={`p-attr-options-${attribute.key}`}>
+                    {attribute.options.map((option) => <option key={option} value={option} />)}
+                  </datalist>
+                ) : null}
               </Field>
             )
           })}
@@ -455,100 +508,85 @@ export function PublishForm() {
               <Input
                 id="p-price"
                 type="number"
-                inputMode="decimal"
+                inputMode="numeric"
                 min={0}
-                step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'}
+                step="1"
                 value={form.price}
                 onChange={(e) => set('price', e.target.value)}
                 placeholder={form.category === 'services' ? 'Leave empty to request a quote' : 'Leave empty if negotiable'}
+                disabled={listingPriceMode(form) === 'QUOTE'}
                 className="flex-1"
               />
               {/* Native select: opens the phone's own picker, easiest for everyone. */}
-              <select
-                aria-label="Currency"
-                value={form.currency}
-                onChange={(e) => set('currency', e.target.value)}
-                className="h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.symbol}
-                  </option>
-                ))}
-              </select>
+              <span aria-label="Currency" className="inline-flex h-9 shrink-0 items-center rounded-md border border-input bg-secondary/40 px-3 text-sm font-medium">USh</span>
             </div>
           </Field>
-          {form.category !== 'services' ? (
-          <Field
-            label={copy.publish.oldPrice}
-            htmlFor="p-compare"
-            error={errors.compareAtPrice}
-            hint={form.type === 'OFFER' ? copy.publish.oldPriceHint : undefined}
-          >
-            <Input
-              id="p-compare"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'}
-              value={form.compareAtPrice}
-              onChange={(e) => set('compareAtPrice', e.target.value)}
-              placeholder="e.g. 30000"
-              disabled={form.type === 'REQUEST'}
-            />
-          </Field>
+          {form.category !== 'services' && form.type === 'OFFER' ? (
+            showCompareAtPrice || form.compareAtPrice.trim() !== '' ? (
+              <Field label="Old price (optional)" htmlFor="p-compare" error={errors.compareAtPrice} hint="Only shown as a discount against your current price.">
+                <Input id="p-compare" type="number" inputMode="numeric" min={0} step="1" value={form.compareAtPrice} onChange={(e) => set('compareAtPrice', e.target.value)} placeholder="e.g. 30000" />
+                <button type="button" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => { set('compareAtPrice', ''); setShowCompareAtPrice(false) }}>Remove discount price</button>
+              </Field>
+            ) : (
+              <button type="button" className="self-end justify-self-start rounded-md px-1 py-2 text-left text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => setShowCompareAtPrice(true)}>Add discount price</button>
+            )
           ) : null}
           {form.category !== 'services' ? (
           <>
-          <Field label={copy.publish.per} htmlFor="p-unit" error={form.unit === CUSTOM_UNIT_VALUE ? undefined : errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Choose what one price refers to, or use Custom unit.'}>
-            <Select value={form.unit} onValueChange={(value) => {
-              set('unit', value)
-              if (value !== CUSTOM_UNIT_VALUE) setCustomUnit('')
-            }}>
-              <SelectTrigger id="p-unit" aria-invalid={Boolean(errors.unit)}>
-                <SelectValue placeholder={copy.publish.unitPlaceholder} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Not applicable</SelectItem>
-                {unitOptions.map((unit) => (
-                  <SelectItem key={unit.key} value={unit.key}>
-                    per {unit.label}
-                  </SelectItem>
-                ))}
-                <SelectItem value={CUSTOM_UNIT_VALUE}>Custom unit</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          {form.unit === CUSTOM_UNIT_VALUE ? (
-            <Field label="Custom unit name" htmlFor="p-custom-unit" error={errors.unit} hint="Use a short name, such as serving or bundle.">
-              <Input
-                id="p-custom-unit"
-                value={customUnit}
-                onChange={(event) => {
-                  setCustomUnit(event.target.value)
+          <Field label="Selling unit" htmlFor="p-unit" error={errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Search a recognised unit or type your own.'}>
+            <Input
+              id="p-unit"
+              list="p-unit-options"
+              value={form.unit === CUSTOM_UNIT_VALUE ? customUnit : form.unit !== 'none' ? unitLabel(form.unit) : ''}
+              onChange={(event) => {
+                const value = event.target.value
+                const match = unitOptions.find((unit) => unit.label.toLocaleLowerCase() === value.trim().toLocaleLowerCase()
+                  || unit.key.toLocaleLowerCase() === value.trim().toLocaleLowerCase())
+                if (match) {
+                  set('unit', match.key)
+                  setCustomUnit('')
+                } else if (!value.trim()) {
+                  set('unit', 'none')
+                  setCustomUnit('')
+                } else {
+                  setCustomUnit(value.slice(0, 20))
                   set('unit', CUSTOM_UNIT_VALUE)
-                }}
-                maxLength={20}
-                placeholder="e.g. serving"
-              />
-            </Field>
-          ) : null}
+                }
+              }}
+              maxLength={20}
+              autoComplete="off"
+              placeholder="Search units or type a custom unit"
+              aria-invalid={Boolean(errors.unit)}
+            />
+            <datalist id="p-unit-options">
+              {unitOptions.map((unit) => <option key={unit.key} value={unit.label} />)}
+            </datalist>
+          </Field>
           </>
           ) : null}
         </div>
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          <Checkbox checked={form.priceNegotiable || (form.category === 'services' && form.price.trim() === '')} onCheckedChange={(v) => set('priceNegotiable', v === true)} />
-          {form.category === 'services' ? (form.type === 'OFFER' ? 'Price is negotiable or quote required' : 'Budget is flexible') : copy.publish.priceNegotiable}
-        </label>
+        <Field label="Price mode" htmlFor="p-price-mode">
+          <Select value={listingPriceMode(form)} onValueChange={(value) => {
+            if (value === 'QUOTE') set('price', '')
+            set('priceNegotiable', value !== 'FIXED')
+          }}>
+            <SelectTrigger id="p-price-mode"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="FIXED">{form.type === 'REQUEST' ? 'Set a budget' : 'Set a price'}</SelectItem>
+              <SelectItem value="NEGOTIABLE">{form.type === 'REQUEST' ? 'Budget is flexible' : 'Negotiable'}</SelectItem>
+              {form.category === 'services' && form.type === 'OFFER' ? <SelectItem value="QUOTE">Ask for a quote</SelectItem> : null}
+            </SelectContent>
+          </Select>
+        </Field>
       </div>
 
       <div className={cn('grid grid-cols-1 gap-4', form.category === 'services' ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
         {form.category !== 'services' ? (
-        <Field label={copy.publish.quantity} htmlFor="p-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
+        <Field label="Quantity available (seller stated)" htmlFor="p-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
           <Input
             id="p-qty"
             type="number"
-            inputMode="decimal"
+            inputMode={quantityStep === '1' ? 'numeric' : 'decimal'}
             min={quantityStep}
             step={quantityStep}
             value={form.quantity}
@@ -577,6 +615,8 @@ export function PublishForm() {
               id="p-phone"
               type="tel"
               inputMode="tel"
+              autoComplete="tel"
+              maxLength={20}
               value={form.contactPhone}
               onChange={(e) => set('contactPhone', e.target.value)}
               placeholder="0712 345 678"
@@ -588,6 +628,8 @@ export function PublishForm() {
               id="p-wa"
               type="tel"
               inputMode="tel"
+              autoComplete="tel"
+              maxLength={20}
               value={form.contactWhatsapp}
               onChange={(e) => set('contactWhatsapp', e.target.value)}
               placeholder="0712 345 678"
@@ -654,23 +696,24 @@ export function EditListingForm({ id }: { id: string }) {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [customUnit, setCustomUnit] = useState('')
+  const [taxonomyDrafts, setTaxonomyDrafts] = useState<Record<string, TaxonomyFormDraft>>({})
+  const [productTypeSearch, setProductTypeSearch] = useState('')
+  const [showCompareAtPrice, setShowCompareAtPrice] = useState(false)
   const [busy, setBusy] = useState(false)
   const [variantRows, setVariantRows] = useState<VariantEditorRow[]>([])
-  const selectedTaxonomyPath = form.taxonomyId !== 'none' ? taxonomyAncestors(form.taxonomyId) : []
-  const selectedTaxonomyGroup = selectedTaxonomyPath[1]?.id ?? 'none'
-  const selectedTaxonomyType = selectedTaxonomyPath[2]?.id ?? 'none'
-  const taxonomyGroupOptions = form.category !== 'none' ? taxonomyChildren(form.category) : []
-  const taxonomyTypeOptions = selectedTaxonomyGroup !== 'none' ? taxonomyChildren(selectedTaxonomyGroup) : []
-  const selectedTaxonomyAttributes = (() => { const definitions = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []; return definitions.some((attribute) => attribute.key === 'brand') ? definitions : [{ key: 'brand', label: 'Brand', type: 'text' as const }, ...definitions] })()
+  const selectedProductTypeLabel = productTypeChoiceLabel(form.category, form.taxonomyId)
+  const selectedTaxonomyAttributes = form.taxonomyId !== 'none' ? [...(findTaxonomyNode(form.taxonomyId)?.attributes ?? [])] : []
 
   useEffect(() => {
     apiGet<{ listing: Listing }>(`/api/listings/${id}`)
       .then(({ listing }) => {
         setLoaded(listing)
+        setShowCompareAtPrice(listing.compareAtPrice !== null && listing.compareAtPrice !== undefined)
         setCustomUnit(listing.unit && !UNIT_KEYS.includes(listing.unit) ? listing.unit : '')
         setVariantRows((listing.variants ?? []).map((variant) => ({
+          key: crypto.randomUUID(),
           label: variant.label,
-          optionsText: Object.entries(variant.options).map(([key, value]) => `${key}=${value}`).join(', '),
+          options: variant.options,
           sku: variant.sku ?? '',
           price: variant.price === null ? '' : String(variant.price),
           stockQuantity: variant.stockQuantity === null ? '' : String(variant.stockQuantity),
@@ -736,9 +779,44 @@ export function EditListingForm({ id }: { id: string }) {
     })
   }
 
+  function selectProductChoice(choice: ProductTypeChoice) {
+    const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
+    if (form.taxonomyId !== 'none') {
+      setTaxonomyDrafts((current) => ({
+        ...current,
+        [form.taxonomyId]: { brand: form.brand, model: form.model, attributes: form.attributes },
+      }))
+    }
+    const nextDraft = choice.taxonomyId === form.taxonomyId
+      ? { brand: form.brand, model: form.model, attributes: form.attributes }
+      : taxonomyDrafts[choice.taxonomyId]
+    const nextSuggestedUnit = unitOptionsForCategory(choice.category, choice.taxonomyId)[0]?.key
+    setForm((current) => ({
+      ...current,
+      category: choice.category,
+      taxonomyId: choice.taxonomyId,
+      brand: choice.taxonomyId === 'none' ? '' : nextDraft?.brand ?? '',
+      model: choice.taxonomyId === 'none' ? '' : nextDraft?.model ?? '',
+      attributes: choice.taxonomyId === 'none' ? {} : nextDraft?.attributes ?? {},
+      unit: current.unit === 'none' || current.unit === previousSuggestedUnit
+        ? nextSuggestedUnit ?? current.unit
+        : current.unit,
+    }))
+    setProductTypeSearch(choice.label)
+    setErrors((current) => {
+      const next = { ...current }
+      delete next.category
+      return next
+    })
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setErrors({})
+    if (productTypeSearch.trim() && productTypeSearch.trim().toLocaleLowerCase() !== selectedProductTypeLabel.toLocaleLowerCase()) {
+      setErrors({ category: 'Choose a category or product type from the suggestions.' })
+      return
+    }
     const current = loaded
     if (!current) return
 
@@ -763,6 +841,16 @@ export function EditListingForm({ id }: { id: string }) {
       contactPhone: form.contactPhone,
       contactWhatsapp: form.contactWhatsapp.trim() === '' ? null : form.contactWhatsapp.trim(),
       photos: form.photos,
+      variants: variantRows.map((row) => ({
+        label: row.label.trim(),
+        options: row.options,
+        sku: row.sku.trim() || null,
+        price: row.price.trim() ? Number(row.price) : null,
+        stockQuantity: row.stockQuantity.trim() ? Number(row.stockQuantity) : null,
+        trackInventory: row.trackInventory,
+        availabilityStatus: row.availabilityStatus,
+        photos: row.photos,
+      })),
     }
 
     const parsed = listingCreateSchema.safeParse({ ...payload, type: current.type })
@@ -770,25 +858,15 @@ export function EditListingForm({ id }: { id: string }) {
       setErrors(fieldErrors(parsed.error))
       return
     }
+    const variantsParsed = listingVariantsSchema.safeParse(payload.variants)
+    if (!variantsParsed.success) {
+      setErrors(fieldErrors(variantsParsed.error))
+      return
+    }
 
     setBusy(true)
     try {
       await apiPatch(`/api/listings/${id}`, payload)
-      await apiPut(`/api/listings/${id}/variants`, {
-        variants: variantRows.map((row) => ({
-          label: row.label.trim(),
-          options: Object.fromEntries(row.optionsText.split(',').map((part) => {
-            const [key, ...value] = part.split('=')
-            return [key.trim(), value.join('=').trim()] as [string, string]
-          }).filter(([key, value]) => key && value)),
-          sku: row.sku.trim() || null,
-          price: row.price.trim() ? Number(row.price) : null,
-          stockQuantity: row.stockQuantity.trim() ? Number(row.stockQuantity) : null,
-          trackInventory: row.trackInventory,
-          availabilityStatus: row.availabilityStatus,
-          photos: row.photos,
-        })),
-      })
       await queryClient.invalidateQueries({ queryKey: ['listings'] })
       await queryClient.invalidateQueries({ queryKey: ['listing', id] })
       await queryClient.invalidateQueries({ queryKey: ['my-listings'] })
@@ -823,74 +901,29 @@ export function EditListingForm({ id }: { id: string }) {
         <Input id="e-title" value={form.title} onChange={(e) => set('title', e.target.value)} maxLength={120} required />
       </Field>
 
-      <Field label="Category" htmlFor="e-category" error={errors.category}>
-        <Select value={form.category} onValueChange={(v) => {
-          const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-          if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-            const suggestedUnit = unitOptionsForCategory(v)[0]?.key
-            if (suggestedUnit) set('unit', suggestedUnit)
-          }
-          set('category', v)
-          set('taxonomyId', 'none')
-          set('attributes', {})
-          set('brand', '')
-          set('model', '')
-        }}>
-          <SelectTrigger id="e-category">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="max-h-64">
-            {CATEGORIES.map((c) => (
-              <SelectItem key={c.key} value={c.key}>
-                {c.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <Field label="Category or product type" htmlFor="e-product-type" error={errors.category} hint="Search for the closest match. General categories are available too.">
+        <Input
+          id="e-product-type"
+          list="e-product-type-options"
+          value={productTypeSearch || selectedProductTypeLabel}
+          onChange={(event) => {
+            const query = event.target.value
+            setProductTypeSearch(query)
+            const match = PRODUCT_TYPE_CHOICES.find((choice) => choice.label.toLocaleLowerCase() === query.trim().toLocaleLowerCase())
+            if (match) selectProductChoice(match)
+          }}
+          autoComplete="off"
+          placeholder="Search categories and product types"
+          maxLength={160}
+          aria-invalid={Boolean(errors.category)}
+        />
+        <datalist id="e-product-type-options">
+          {PRODUCT_TYPE_CHOICES.map((choice) => <option key={choice.key} value={choice.label} />)}
+        </datalist>
+        {productTypeSearch.trim() && productTypeSearch.trim().toLocaleLowerCase() !== selectedProductTypeLabel.toLocaleLowerCase() ? (
+          <p className="text-xs text-muted-foreground">Choose a matching suggestion to apply the new category or product type.</p>
+        ) : null}
       </Field>
-
-      {taxonomyGroupOptions.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Product group" htmlFor="e-taxonomy-group">
-            <Select value={selectedTaxonomyGroup} onValueChange={(v) => {
-              const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-              if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-                const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
-                if (suggestedUnit) set('unit', suggestedUnit)
-              }
-              set('taxonomyId', v)
-              set('attributes', {})
-              set('brand', '')
-              set('model', '')
-            }}>
-              <SelectTrigger id="e-taxonomy-group"><SelectValue placeholder="Choose a product group" /></SelectTrigger>
-              <SelectContent>
-                {taxonomyGroupOptions.map((node) => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-          {taxonomyTypeOptions.length > 0 ? (
-            <Field label="Product type" htmlFor="e-taxonomy-type">
-              <Select value={selectedTaxonomyType} onValueChange={(v) => {
-                const previousSuggestedUnit = unitOptionsForCategory(form.category, form.taxonomyId)[0]?.key
-                if (form.unit === 'none' || form.unit === previousSuggestedUnit) {
-                  const suggestedUnit = unitOptionsForCategory(form.category, v)[0]?.key
-                  if (suggestedUnit) set('unit', suggestedUnit)
-                }
-                set('taxonomyId', v)
-                set('attributes', {})
-                set('brand', '')
-                set('model', '')
-              }}>
-                <SelectTrigger id="e-taxonomy-type"><SelectValue placeholder="Choose a product type" /></SelectTrigger>
-                <SelectContent>
-                  {taxonomyTypeOptions.map((node) => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : null}
-        </div>
-      ) : null}
 
       {selectedTaxonomyAttributes.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -898,7 +931,8 @@ export function EditListingForm({ id }: { id: string }) {
             if (attribute.key === 'brand' || attribute.key === 'model') {
               return (
                 <Field key={attribute.key} label={attribute.label} htmlFor={`e-${attribute.key}`}>
-                  <Input id={`e-${attribute.key}`} value={form[attribute.key]} onChange={(event) => set(attribute.key as 'brand' | 'model', event.target.value)} maxLength={attribute.key === 'brand' ? 80 : 100} />
+                  <Input id={`e-${attribute.key}`} list={attribute.key === 'brand' && attribute.options?.length ? 'e-brand-options' : undefined} value={form[attribute.key]} autoComplete="off" onChange={(event) => set(attribute.key as 'brand' | 'model', event.target.value)} maxLength={attribute.key === 'brand' ? 80 : 100} />
+                  {attribute.key === 'brand' && attribute.options?.length ? <datalist id="e-brand-options">{attribute.options.map((option) => <option key={option} value={option} />)}</datalist> : null}
                 </Field>
               )
             }
@@ -928,6 +962,7 @@ export function EditListingForm({ id }: { id: string }) {
                 <Input
                   id={`e-attr-${attribute.key}`}
                   type={attribute.type === 'number' ? 'number' : 'text'}
+                  list={attribute.type === 'text' && attribute.options?.length ? `e-attr-options-${attribute.key}` : undefined}
                   value={value === undefined ? '' : String(value)}
                   maxLength={attribute.type === 'text' ? 120 : undefined}
                   onChange={(event) => {
@@ -937,6 +972,11 @@ export function EditListingForm({ id }: { id: string }) {
                     set('attributes', nextAttributes)
                   }}
                 />
+                {attribute.type === 'text' && attribute.options?.length ? (
+                  <datalist id={`e-attr-options-${attribute.key}`}>
+                    {attribute.options.map((option) => <option key={option} value={option} />)}
+                  </datalist>
+                ) : null}
               </Field>
             )
           })}
@@ -963,51 +1003,95 @@ export function EditListingForm({ id }: { id: string }) {
               <h2 className="text-sm font-semibold">Product options</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">Add sizes, colours, storage, materials or any combination. Leave this empty for a product with one standard option.</p>
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={() => setVariantRows((rows) => [...rows, {
-              label: '', optionsText: '', sku: '', price: '', stockQuantity: '', trackInventory: false,
+            <Button type="button" size="sm" variant="outline" disabled={variantRows.length >= 100} onClick={() => setVariantRows((rows) => [...rows, {
+              key: crypto.randomUUID(), label: '', options: {}, sku: '', price: '', stockQuantity: '', trackInventory: false,
               availabilityStatus: 'UNKNOWN', photos: [],
             }])}>Add option</Button>
           </div>
           {variantRows.map((row, index) => (
-            <div key={index} className="space-y-2 rounded-md border bg-card p-3">
+            <div key={row.key} className="space-y-3 rounded-md border bg-card p-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-muted-foreground">OPTION {index + 1}</p>
-                <button type="button" className="text-xs text-destructive" onClick={() => setVariantRows((rows) => rows.filter((_, i) => i !== index))}>Remove</button>
+                <button type="button" className="text-xs text-destructive" onClick={() => setVariantRows((rows) => rows.filter((item) => item.key !== row.key))}>Remove</button>
+              </div>
+              <Field label="Display label" htmlFor={`variant-label-${row.key}`} hint="Shown to customers when they choose this option.">
+                <Input id={`variant-label-${row.key}`} value={row.label} placeholder="e.g. Black · 256 GB" onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, label: e.target.value } : item))} maxLength={120} />
+              </Field>
+              <div className="space-y-2 rounded-md border border-dashed p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">What makes this option different?</p>
+                    <p className="text-xs text-muted-foreground">Add details such as Colour → Black or Size → Medium.</p>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setVariantRows((rows) => rows.map((item) => {
+                    if (item.key !== row.key) return item
+                    let nextName = 'Option ' + (Object.keys(item.options).length + 1)
+                    let suffix = 2
+                    while (Object.keys(item.options).some((name) => name.toLowerCase() === nextName.toLowerCase())) {
+                      nextName = 'Option ' + suffix++
+                    }
+                    return { ...item, options: { ...item.options, [nextName]: '' } }
+                  }))}>Add detail</Button>
+                </div>
+                {Object.entries(row.options).map(([name, value], detailIndex) => (
+                  <div key={detailIndex} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] items-end gap-2">
+                    <Field label="Detail" htmlFor={`variant-detail-name-${row.key}-${detailIndex}`}>
+                      <Input id={`variant-detail-name-${row.key}-${detailIndex}`} list={`variant-detail-suggestions-${row.key}`} value={name} onChange={(e) => {
+                        const nextName = e.target.value
+                        setVariantRows((rows) => rows.map((item) => {
+                          if (item.key !== row.key) return item
+                          if (Object.keys(item.options).some((existing) => existing !== name && existing.toLowerCase() === nextName.trim().toLowerCase())) return item
+                          const options = { ...item.options }
+                          delete options[name]
+                          options[nextName] = value
+                          return { ...item, options }
+                        }))
+                      }} maxLength={60} />
+                    </Field>
+                    <Field label="Value" htmlFor={`variant-detail-value-${row.key}-${detailIndex}`}>
+                      <Input id={`variant-detail-value-${row.key}-${detailIndex}`} value={value} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, options: { ...item.options, [name]: e.target.value } } : item))} maxLength={80} />
+                    </Field>
+                    <button type="button" className="mb-1 text-xs text-destructive" aria-label={`Remove ${name || 'detail'}`} onClick={() => setVariantRows((rows) => rows.map((item) => {
+                      if (item.key !== row.key) return item
+                      const options = { ...item.options }
+                      delete options[name]
+                      return { ...item, options }
+                    }))}>Remove</button>
+                  </div>
+                ))}
+                <datalist id={`variant-detail-suggestions-${row.key}`}>
+                  {['Colour', 'Size', 'Storage', 'Material', 'Fit', 'Pack size', 'Weight', 'Volume', 'Model', 'Flavour', 'Style'].map((name) => <option key={name} value={name} />)}
+                </datalist>
+                {Object.keys(row.options).length === 0 ? <p className="text-xs text-muted-foreground">No details added yet.</p> : null}
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <Field label="Display label" htmlFor={`variant-label-${index}`}>
-                  <Input id={`variant-label-${index}`} value={row.label} placeholder="e.g. Black · 256 GB" onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, label: e.target.value } : item))} maxLength={120} />
+                <Field label="SKU (optional)" htmlFor={`variant-sku-${row.key}`}>
+                  <Input id={`variant-sku-${row.key}`} value={row.sku} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, sku: e.target.value } : item))} maxLength={64} autoComplete="off" />
                 </Field>
-                <Field label="Options (Name=Value)" htmlFor={`variant-options-${index}`} hint="Separate multiple with commas">
-                  <Input id={`variant-options-${index}`} value={row.optionsText} placeholder="Colour=Black, Storage=256 GB" onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, optionsText: e.target.value } : item))} />
-                </Field>
-                <Field label="SKU (optional)" htmlFor={`variant-sku-${index}`}>
-                  <Input id={`variant-sku-${index}`} value={row.sku} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, sku: e.target.value } : item))} maxLength={64} />
-                </Field>
-                <Field label={`Price (${form.currency}) · blank uses product price`} htmlFor={`variant-price-${index}`}>
-                  <Input id={`variant-price-${index}`} type="number" min="0" max="100000000" step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'} value={row.price} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, price: e.target.value } : item))} />
+                <Field label={`Price (${form.currency}) · blank uses product price`} htmlFor={`variant-price-${row.key}`}>
+                  <Input id={`variant-price-${row.key}`} type="number" inputMode="numeric" min="1" max="100000000" step="1" value={row.price} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, price: e.target.value } : item))} />
                 </Field>
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={row.trackInventory} onCheckedChange={(checked) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, trackInventory: checked === true } : item))} />
-                Track stock for this option
+                <Checkbox checked={row.trackInventory} onCheckedChange={(checked) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, trackInventory: checked === true } : item))} />
+                Track seller-reported quantity for this option
               </label>
               {row.trackInventory ? (
-                <Field label="Units in stock" htmlFor={`variant-stock-${index}`}>
-                  <Input id={`variant-stock-${index}`} type="number" min="0" step={quantityStep} value={row.stockQuantity} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, stockQuantity: e.target.value } : item))} />
+                <Field label={`Units in stock (${selectedUnitLabel || 'product unit'})`} htmlFor={`variant-stock-${row.key}`}>
+                  <Input id={`variant-stock-${row.key}`} type="number" inputMode="decimal" min="0" step={quantityStep} value={row.stockQuantity} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, stockQuantity: e.target.value } : item))} />
+                  <p className="text-xs text-muted-foreground">This option count is separate from your private stock and sales records.</p>
                 </Field>
-              ) : (
-                <Field label="Availability (seller reported)" htmlFor={`variant-status-${index}`}>
-                  <select id={`variant-status-${index}`} value={row.availabilityStatus} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, availabilityStatus: e.target.value as VariantEditorRow['availabilityStatus'] } : item))} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
-                    <option value="UNKNOWN">Not confirmed</option>
-                    <option value="IN_STOCK">In stock</option>
-                    <option value="AVAILABLE_ON_ORDER">Available on order</option>
-                    <option value="OUT_OF_STOCK">Out of stock</option>
-                  </select>
-                </Field>
-              )}
-              <Field label="Option photos" htmlFor={`variant-photos-${index}`} hint="Optional · up to 4">
-                <PhotoPicker value={row.photos} onChange={(photos) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, photos } : item))} max={4} />
+              ) : null}
+              <Field label="Availability (seller reported)" htmlFor={`variant-status-${row.key}`}>
+                <select id={`variant-status-${row.key}`} value={row.availabilityStatus} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, availabilityStatus: e.target.value as VariantEditorRow['availabilityStatus'] } : item))} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="UNKNOWN">Not confirmed</option>
+                  <option value="IN_STOCK">In stock</option>
+                  <option value="AVAILABLE_ON_ORDER">Available on order</option>
+                  <option value="OUT_OF_STOCK">Out of stock</option>
+                </select>
+              </Field>
+              <Field label="Option photos" htmlFor={`variant-photos-${row.key}`} hint="Optional · up to 4">
+                <PhotoPicker value={row.photos} onChange={(photos) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, photos } : item))} max={4} />
               </Field>
             </div>
           ))}
@@ -1029,91 +1113,82 @@ export function EditListingForm({ id }: { id: string }) {
             <Input
               id="e-price"
               type="number"
-              inputMode="decimal"
+              inputMode="numeric"
               min={0}
-              step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'}
+              step="1"
               value={form.price}
               onChange={(e) => set('price', e.target.value)}
+              disabled={listingPriceMode(form) === 'QUOTE'}
               className="flex-1"
             />
-            <select
-              aria-label="Currency"
-              value={form.currency}
-              onChange={(e) => set('currency', e.target.value)}
-              className="h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.symbol}
-                </option>
-              ))}
-            </select>
+            <span aria-label="Currency" className="inline-flex h-9 shrink-0 items-center rounded-md border border-input bg-secondary/40 px-3 text-sm font-medium">USh</span>
           </div>
         </Field>
         {loaded.type === 'OFFER' && form.category !== 'services' ? (
-        <Field label="Old price (optional)" htmlFor="e-compare" error={errors.compareAtPrice} hint="shows as a discount">
-          <Input
-            id="e-compare"
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'}
-            value={form.compareAtPrice}
-            onChange={(e) => set('compareAtPrice', e.target.value)}
-            placeholder="e.g. 30000"
-          />
-        </Field>
+          showCompareAtPrice || form.compareAtPrice.trim() !== '' ? (
+            <Field label="Old price (optional)" htmlFor="e-compare" error={errors.compareAtPrice} hint="Only shown as a discount against your current price.">
+              <Input id="e-compare" type="number" inputMode="numeric" min={0} step="1" value={form.compareAtPrice} onChange={(e) => set('compareAtPrice', e.target.value)} placeholder="e.g. 30000" />
+              <button type="button" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => { set('compareAtPrice', ''); setShowCompareAtPrice(false) }}>Remove discount price</button>
+            </Field>
+          ) : (
+            <button type="button" className="self-end justify-self-start rounded-md px-1 py-2 text-left text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => setShowCompareAtPrice(true)}>Add discount price</button>
+          )
         ) : null}
         {form.category !== 'services' ? (
         <>
-        <Field label="Per" htmlFor="e-unit" error={form.unit === CUSTOM_UNIT_VALUE ? undefined : errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Choose what one price refers to, or use Custom unit.'}>
-          <Select value={form.unit} onValueChange={(value) => {
-            set('unit', value)
-            if (value !== CUSTOM_UNIT_VALUE) setCustomUnit('')
-          }}>
-            <SelectTrigger id="e-unit" aria-invalid={Boolean(errors.unit)}>
-              <SelectValue placeholder="Unit" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Not applicable</SelectItem>
-              {unitOptions.map((unit) => (
-                <SelectItem key={unit.key} value={unit.key}>
-                  per {unit.label}
-                </SelectItem>
-              ))}
-              <SelectItem value={CUSTOM_UNIT_VALUE}>Custom unit</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-        {form.unit === CUSTOM_UNIT_VALUE ? (
-          <Field label="Custom unit name" htmlFor="e-custom-unit" error={errors.unit} hint="Use a short name, such as serving or bundle.">
-            <Input
-              id="e-custom-unit"
-              value={customUnit}
-              onChange={(event) => {
-                setCustomUnit(event.target.value)
+        <Field label="Selling unit" htmlFor="e-unit" error={errors.unit} hint={selectedUnitLabel ? `Price is for one ${selectedUnitLabel}; quantity is counted using the same unit.` : 'Search a recognised unit or type your own.'}>
+          <Input
+            id="e-unit"
+            list="e-unit-options"
+            value={form.unit === CUSTOM_UNIT_VALUE ? customUnit : form.unit !== 'none' ? unitLabel(form.unit) : ''}
+            onChange={(event) => {
+              const value = event.target.value
+              const match = unitOptions.find((unit) => unit.label.toLocaleLowerCase() === value.trim().toLocaleLowerCase()
+                || unit.key.toLocaleLowerCase() === value.trim().toLocaleLowerCase())
+              if (match) {
+                set('unit', match.key)
+                setCustomUnit('')
+              } else if (!value.trim()) {
+                set('unit', 'none')
+                setCustomUnit('')
+              } else {
+                setCustomUnit(value.slice(0, 20))
                 set('unit', CUSTOM_UNIT_VALUE)
-              }}
-              maxLength={20}
-              placeholder="e.g. serving"
-            />
-          </Field>
-        ) : null}
+              }
+            }}
+            maxLength={20}
+            autoComplete="off"
+            placeholder="Search units or type a custom unit"
+            aria-invalid={Boolean(errors.unit)}
+          />
+          <datalist id="e-unit-options">
+            {unitOptions.map((unit) => <option key={unit.key} value={unit.label} />)}
+          </datalist>
+        </Field>
         </>
         ) : null}
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={form.priceNegotiable || (form.category === 'services' && form.price.trim() === '')} onCheckedChange={(v) => set('priceNegotiable', v === true)} />
-        {form.category === 'services' ? (loaded.type === 'OFFER' ? 'Price is negotiable or quote required' : 'Budget is flexible') : 'Price is negotiable'}
-      </label>
+      <Field label="Price mode" htmlFor="e-price-mode">
+        <Select value={listingPriceMode(form)} onValueChange={(value) => {
+          if (value === 'QUOTE') set('price', '')
+          set('priceNegotiable', value !== 'FIXED')
+        }}>
+          <SelectTrigger id="e-price-mode"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="FIXED">{loaded.type === 'REQUEST' ? 'Set a budget' : 'Set a price'}</SelectItem>
+            <SelectItem value="NEGOTIABLE">{loaded.type === 'REQUEST' ? 'Budget is flexible' : 'Negotiable'}</SelectItem>
+            {form.category === 'services' && loaded.type === 'OFFER' ? <SelectItem value="QUOTE">Ask for a quote</SelectItem> : null}
+          </SelectContent>
+        </Select>
+      </Field>
 
       <div className={cn('grid grid-cols-1 gap-4', form.category === 'services' ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
         {form.category !== 'services' ? (
-        <Field label="Quantity available" htmlFor="e-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
+        <Field label="Quantity available (seller stated)" htmlFor="e-qty" error={errors.quantity} hint={selectedUnitLabel ? `Enter the quantity in ${selectedUnitLabel}.` : 'Choose a price unit above to make this quantity clear.'}>
           <Input
             id="e-qty"
             type="number"
-            inputMode="decimal"
+            inputMode={quantityStep === '1' ? 'numeric' : 'decimal'}
             min={quantityStep}
             step={quantityStep}
             value={form.quantity}

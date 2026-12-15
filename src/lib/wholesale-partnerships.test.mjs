@@ -65,6 +65,12 @@ describe('wholesale partnerships', () => {
     expect(missingRequiredAnswers(criteria, [{ criterionId: 'required', response: 'We operate in Kampala.' }])).toEqual([])
   })
 
+  test('accepts a confirmed acknowledgement as evidence without forcing a written essay', () => {
+    const criteria = [{ id: 'ack', importance: 'REQUIRED', timing: 'APPLICATION', isActive: true }]
+    expect(missingRequiredAnswers(criteria, [{ criterionId: 'ack', response: 'CONFIRMED' }])).toEqual([])
+    expect(missingRequiredAnswers(criteria, [{ criterionId: 'ack', response: '' }])).toEqual(['ack'])
+  })
+
   test('only allows conditional approval with an explicit condition and a restricted product set', () => {
     expect(retailerApplicationDecisionSchema.safeParse({
       action: 'APPROVE_WITH_CONDITIONS',

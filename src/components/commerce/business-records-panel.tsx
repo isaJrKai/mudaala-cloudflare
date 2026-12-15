@@ -17,7 +17,8 @@ import { formatQuantity } from '@/lib/format'
 import { roundLineTotalWhole, toScaledInteger } from '@/lib/exact-decimal'
 import { isQuantityAllowedForUnit, quantityStepForUnit } from '@/lib/quantity-policy'
 
-type Product = { id: string; name: string; sku: string | null; unit: string; currency: string; sellingPrice: number; costPrice: number | null; stockOnHand: number; reorderLevel: number; trackInventory: boolean; archived: boolean }
+type Product = { id: string; name: string; sku: string | null; unit: string; currency: string; sellingPrice: number; costPrice: number | null; stockOnHand: number; reorderLevel: number; trackInventory: boolean; archived: boolean; listingId: string | null }
+type ListingChoice = { id: string; title: string; type: 'OFFER' | 'REQUEST'; status: string; unit: string | null; currency: string }
 type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productId: string; productName: string; quantity: number; returnableQuantity: number; unit: string; unitPrice: number }[] }
 type Enquiry = { id: string; status: string; role: string; listing: { id: string; title: string }; lastMessageAt: string }
 type StockMovement = { id: string; type: string; quantityDelta: number; note: string | null; createdAt: string; saleId: string | null }
@@ -70,9 +71,13 @@ export function BusinessRecordsPanel() {
   const [stockHistoryProductId, setStockHistoryProductId] = useState('')
   const [thresholdProductId, setThresholdProductId] = useState('')
   const [thresholdValue, setThresholdValue] = useState('0')
+  const [showStockDetails, setShowStockDetails] = useState(false)
+  const [linkingProductId, setLinkingProductId] = useState('')
+  const [linkListingId, setLinkListingId] = useState('')
   const [error, setError] = useState('')
 
   const productsQuery = useQuery({ queryKey: ['business-products'], queryFn: () => apiGet<{ products: Product[] }>('/api/my/business-products'), enabled: Boolean(user), staleTime: 15000 })
+  const listingsQuery = useQuery({ queryKey: ['my-listings'], queryFn: () => apiGet<{ listings: ListingChoice[] }>('/api/my/listings'), enabled: Boolean(user), staleTime: 30000 })
   const salesQuery = useInfiniteQuery({
     queryKey: ['business-sales'],
     enabled: Boolean(user),
@@ -102,6 +107,13 @@ export function BusinessRecordsPanel() {
   const products = productsQuery.data?.products ?? []
   const active = useMemo(() => products.filter((p) => !p.archived), [products])
   const stockHistoryProduct = active.find((p) => p.id === stockHistoryProductId)
+  const compatibleListingsFor = (product: Product) => (listingsQuery.data?.listings ?? []).filter((listing) => (
+    listing.id === product.listingId
+    || (listing.type === 'OFFER'
+      && listing.status === 'ACTIVE'
+      && listing.unit?.trim().toLocaleLowerCase() === product.unit.trim().toLocaleLowerCase()
+      && listing.currency === product.currency)
+  ))
   const saleEstimate = saleLines.reduce((sum, line) => {
     const product = active.find((item) => item.id === line.productId)
     const quantity = toScaledInteger(line.quantity, 3)
@@ -121,10 +133,21 @@ export function BusinessRecordsPanel() {
   )
   const refresh = async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['business-products'] }), qc.invalidateQueries({ queryKey: ['business-sales'] }), qc.invalidateQueries({ queryKey: ['business-unattributed-sales'] }), qc.invalidateQueries({ queryKey: ['business-analytics'] })]) }
 
+  const updateListingLink = useMutation({
+    mutationFn: (input: { productId: string; listingId: string | null }) => apiPatch('/api/my/business-products/' + input.productId, { listingId: input.listingId }),
+    onSuccess: async () => {
+      setLinkingProductId('')
+      setLinkListingId('')
+      setError('')
+      await refresh()
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : 'Could not update public listing link'),
+  })
+
   const createProduct = useMutation({
     mutationFn: () => apiPost<{ product: Product }>('/api/my/business-products', { name, sku: sku.trim() || null, unit, currency: 'UGX', sellingPrice: Number(price), costPrice: cost.trim() ? Number(cost) : null, openingStock: Number(opening), reorderLevel: Number(reorderLevel), trackInventory: track }),
     onSuccess: async ({ product }) => {
-      setName(''); setSku(''); setPrice(''); setCost(''); setOpening('0'); setReorderLevel('0'); setError('')
+      setName(''); setSku(''); setPrice(''); setCost(''); setOpening('0'); setReorderLevel('0'); setShowStockDetails(false); setError('')
       await refresh()
       // The sale form reads from this query cache. Seed it with the product
       // returned by the successful create so it is selectable immediately,
@@ -331,9 +354,19 @@ export function BusinessRecordsPanel() {
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><PackagePlus className="size-5" aria-hidden /> Add a stock item</CardTitle></CardHeader><CardContent>
         <form className="space-y-3" onSubmit={submitProduct}>
           <div className="space-y-1.5"><Label htmlFor="business-product-name">Stock item name</Label><Input id="business-product-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="e.g. Blue school shirt" /></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-sku">SKU (optional)</Label><Input id="business-product-sku" value={sku} onChange={(e) => setSku(e.target.value)} maxLength={60} /></div><div className="space-y-1.5"><Label htmlFor="business-product-unit">Unit of sale / stock</Label><Input id="business-product-unit" list="business-product-unit-options" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={24} required placeholder="e.g. pair, kg, tray, metre" /><datalist id="business-product-unit-options">{UNITS.map((option) => <option key={option.key} value={option.key} />)}</datalist><p className="text-xs text-muted-foreground">One unit is what you price, restock and record as sold. You can also type your own.</p></div></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-price">Selling price (UGX)</Label><Input id="business-product-price" type="number" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} required /></div><div className="space-y-1.5"><Label htmlFor="business-product-cost">Cost per {unitLabel(unit)} (optional)</Label><Input id="business-product-cost" type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Leave blank if unknown" /></div></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-opening">Opening stock quantity ({unitLabel(unit)})</Label><Input id="business-product-opening" type="number" min="0" step={quantityStepForUnit(unit)} value={opening} onChange={(e) => setOpening(e.target.value)} required /></div><div className="space-y-1.5"><Label htmlFor="business-product-reorder">Low-stock alert at or below ({unitLabel(unit)})</Label><Input id="business-product-reorder" type="number" min="0" step={quantityStepForUnit(unit)} value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} required /><p className="text-xs text-muted-foreground">Enter 0 to turn the alert off.</p></div></div>
+          <div className="space-y-1.5"><Label htmlFor="business-product-unit">Unit of sale / stock</Label><Input id="business-product-unit" list="business-product-unit-options" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={24} autoComplete="off" required placeholder="e.g. pair, kg, tray, metre" /><datalist id="business-product-unit-options">{UNITS.map((option) => <option key={option.key} value={option.key} />)}</datalist><p className="text-xs text-muted-foreground">One unit is what you price, restock and record as sold. You can also type your own.</p></div>
+          <div className="space-y-1.5"><Label htmlFor="business-product-price">Selling price (UGX) per {unitLabel(unit)}</Label><Input id="business-product-price" type="number" inputMode="numeric" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} required /></div>
+          <button type="button" className="text-left text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" aria-expanded={showStockDetails} aria-controls="business-stock-details" onClick={() => setShowStockDetails((open) => !open)}>{showStockDetails ? 'Hide extra stock details' : 'Add SKU, cost or starting stock'}</button>
+          {showStockDetails ? (
+            <div id="business-stock-details" className="space-y-3 rounded-md border border-dashed p-3">
+              <div className="space-y-1.5"><Label htmlFor="business-product-sku">SKU (optional)</Label><Input id="business-product-sku" value={sku} onChange={(e) => setSku(e.target.value)} maxLength={60} autoComplete="off" /></div>
+              <div className="space-y-1.5"><Label htmlFor="business-product-cost">Cost per {unitLabel(unit)} (optional)</Label><Input id="business-product-cost" type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Leave blank if unknown" /></div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5"><Label htmlFor="business-product-opening">Starting quantity ({unitLabel(unit)})</Label><Input id="business-product-opening" type="number" inputMode="decimal" min="0" step={quantityStepForUnit(unit)} value={opening} onChange={(e) => setOpening(e.target.value)} required /></div>
+                <div className="space-y-1.5"><Label htmlFor="business-product-reorder">Low-stock alert at or below ({unitLabel(unit)})</Label><Input id="business-product-reorder" type="number" inputMode="decimal" min="0" step={quantityStepForUnit(unit)} value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} required /><p className="text-xs text-muted-foreground">Enter 0 to turn the alert off.</p></div>
+              </div>
+            </div>
+          ) : null}
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={track} onChange={(e) => setTrack(e.target.checked)} className="mt-1" /> Track stock and prevent recorded sales from taking stock below zero.</label>
           <Button type="submit" disabled={createProduct.isPending} className="w-full"><PlusCircle className="mr-2 size-4" aria-hidden />{createProduct.isPending ? 'Saving product…' : 'Save stock item'}</Button>
         </form>
@@ -390,7 +423,42 @@ export function BusinessRecordsPanel() {
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Warehouse className="size-5" aria-hidden /> Stock on hand</CardTitle></CardHeader><CardContent className="space-y-4">
       {lowStockProducts.length > 0 ? <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3"><p className="text-sm font-semibold">Low stock needs attention</p><ul className="mt-1 space-y-1 text-sm">{lowStockProducts.map((p) => <li key={p.id}>{p.name}: {formatQuantity(p.stockOnHand, p.unit)} left (alert at {formatQuantity(p.reorderLevel, p.unit)})</li>)}</ul></div> : null}
       {productsQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading products…</p> : active.length === 0 ? <p className="text-sm text-muted-foreground">Saved products and recorded stock appear here.</p> : <>
-        <div className="divide-y">{active.map((p) => <div key={p.id} className="flex flex-wrap items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted-foreground">{p.sku ? 'SKU ' + p.sku + ' · ' : ''}{ugx(p.sellingPrice)} per {unitLabel(p.unit)}{p.costPrice === null ? ' · Cost unknown' : ' · Cost ' + ugx(p.costPrice)}</p></div><div className="text-right"><p className="text-sm font-semibold tabular-nums">{p.trackInventory ? formatQuantity(p.stockOnHand, p.unit) : 'Not tracked'}</p><p className="text-xs text-muted-foreground">{p.trackInventory ? p.unit : 'Inventory'}</p></div><Button variant="outline" size="sm" onClick={() => { setStockProductId(p.id); setStockQty(''); setStockNote(''); setStockType('RESTOCK'); setStockDirection('ADD'); setStockReturnSaleId(''); setStockRequestKey('') }}>Adjust stock</Button><Button variant="outline" size="sm" onClick={() => setStockHistoryProductId((current) => current === p.id ? '' : p.id)}>History</Button><Button variant="outline" size="sm" onClick={() => { setThresholdProductId(p.id); setThresholdValue(String(p.reorderLevel)) }}>Alert level</Button><Button variant="ghost" size="sm" disabled={archive.isPending} onClick={() => archive.mutate(p.id)}>Archive</Button></div>)}</div>
+        <div className="divide-y">{active.map((p) => <div key={p.id} className="space-y-2 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted-foreground">{p.sku ? 'SKU ' + p.sku + ' · ' : ''}{ugx(p.sellingPrice)} per {unitLabel(p.unit)}{p.costPrice === null ? ' · Cost unknown' : ' · Cost ' + ugx(p.costPrice)}</p></div>
+            <div className="text-right"><p className="text-sm font-semibold tabular-nums">{p.trackInventory ? formatQuantity(p.stockOnHand, p.unit) : 'Not tracked'}</p><p className="text-xs text-muted-foreground">{p.trackInventory ? p.unit : 'Inventory'}</p></div>
+            <Button variant="outline" size="sm" onClick={() => { setStockProductId(p.id); setStockQty(''); setStockNote(''); setStockType('RESTOCK'); setStockDirection('ADD'); setStockReturnSaleId(''); setStockRequestKey('') }}>Adjust stock</Button>
+            <Button variant="outline" size="sm" onClick={() => setStockHistoryProductId((current) => current === p.id ? '' : p.id)}>History</Button>
+            <Button variant="outline" size="sm" onClick={() => { setThresholdProductId(p.id); setThresholdValue(String(p.reorderLevel)) }}>Alert level</Button>
+            <Button variant="ghost" size="sm" disabled={archive.isPending} onClick={() => archive.mutate(p.id)}>Archive</Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+              {p.listingId
+                ? 'Linked to ' + (listingsQuery.data?.listings.find((listing) => listing.id === p.listingId)?.title ?? 'a public listing')
+                : 'No public listing linked'}
+            </span>
+            {listingsQuery.isError ? <Button type="button" variant="outline" size="sm" onClick={() => void listingsQuery.refetch()} disabled={listingsQuery.isFetching}>Retry listings</Button> : (
+              <Button type="button" variant="outline" size="sm" onClick={() => { setLinkingProductId((current) => current === p.id ? '' : p.id); setLinkListingId(p.listingId ?? '') }} disabled={listingsQuery.isLoading}>
+                {p.listingId ? 'Change listing link' : 'Link public listing'}
+              </Button>
+            )}
+          </div>
+          {linkingProductId === p.id ? (
+            <form className="grid gap-2 rounded-md border border-dashed p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]" onSubmit={(event) => { event.preventDefault(); updateListingLink.mutate({ productId: p.id, listingId: linkListingId || null }) }}>
+              <div className="space-y-1">
+                <Label htmlFor={'business-product-listing-' + p.id}>Your active listing · same unit and currency</Label>
+                <select id={'business-product-listing-' + p.id} value={linkListingId} onChange={(event) => setLinkListingId(event.target.value)} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">
+                  <option value="">No linked listing</option>
+                  {compatibleListingsFor(p).map((listing) => <option key={listing.id} value={listing.id}>{listing.title}{listing.id === p.listingId && listing.status !== 'ACTIVE' ? ' · no longer active' : ''}</option>)}
+                </select>
+                <p className="text-xs text-muted-foreground">This only links the records. It does not copy price, stock, sales or availability in either direction.</p>
+              </div>
+              <Button type="submit" size="sm" disabled={updateListingLink.isPending || linkListingId === (p.listingId ?? '')}>{updateListingLink.isPending ? 'Saving…' : 'Save link'}</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setLinkingProductId('')}>Cancel</Button>
+            </form>
+          ) : null}
+        </div>)}</div>
         {stockHistoryProductId ? <div className="space-y-2 rounded-md border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Stock history · {stockHistoryProduct?.name ?? 'Product'}</p><Button type="button" size="sm" variant="ghost" onClick={() => setStockHistoryProductId('')}>Close</Button></div>{stockHistoryQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading stock history…</p> : stockHistoryQuery.isError ? <p className="text-sm text-muted-foreground">Stock history could not be loaded. <Button type="button" size="sm" variant="link" onClick={() => void stockHistoryQuery.refetch()}>Retry</Button></p> : stockMovements.length === 0 ? <p className="text-sm text-muted-foreground">No stock movements recorded yet.</p> : <div className="divide-y">{stockMovements.map((movement) => <div key={movement.id} className="flex flex-wrap items-start justify-between gap-2 py-2"><div><p className="text-sm font-medium">{stockMovementLabel(movement.type)}</p><p className="text-xs text-muted-foreground">{movement.note || 'No note'} · {new Date(movement.createdAt).toLocaleString()}</p></div><p className="text-sm font-semibold tabular-nums">{movement.quantityDelta > 0 ? '+' : movement.quantityDelta < 0 ? '−' : ''}{formatQuantity(Math.abs(movement.quantityDelta), stockHistoryProduct?.unit ?? 'piece')}</p></div>)}</div>}{stockHistoryQuery.hasNextPage ? <Button type="button" size="sm" variant="outline" onClick={() => void stockHistoryQuery.fetchNextPage()} disabled={stockHistoryQuery.isFetchingNextPage}>{stockHistoryQuery.isFetchingNextPage ? 'Loading…' : 'Load older stock movements'}</Button> : null}</div> : null}
         {thresholdProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_180px_auto]" onSubmit={(e) => { e.preventDefault(); updateThreshold.mutate() }}><div className="space-y-1.5"><Label htmlFor="business-threshold-product">Stock item</Label><select id="business-threshold-product" value={thresholdProductId} onChange={(e) => { setThresholdProductId(e.target.value); setThresholdValue(String(active.find((p) => p.id === e.target.value)?.reorderLevel ?? 0)) }} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm">{active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><div className="space-y-1.5"><Label htmlFor="business-threshold-value">Alert when stock is at or below</Label><Input id="business-threshold-value" type="number" min="0" step={quantityStepForUnit(active.find((item) => item.id === thresholdProductId)?.unit)} value={thresholdValue} onChange={(e) => setThresholdValue(e.target.value)} required /></div><div className="flex items-end gap-2"><Button type="submit" disabled={updateThreshold.isPending}>{updateThreshold.isPending ? 'Saving…' : 'Save alert'}</Button><Button type="button" variant="ghost" onClick={() => setThresholdProductId('')}>Cancel</Button></div></form> : null}
         {stockProductId ? <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-2" onSubmit={submitStock}>

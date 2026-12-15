@@ -19,9 +19,24 @@ assert.equal(
 )
 
 assert.equal(
-  (formSource.match(/checked={form\.priceNegotiable \|\| \(form\.category === 'services' && form\.price\.trim\(\) === ''\)}/g) ?? []).length,
+  (formSource.match(/<Field label="Price mode" htmlFor="[pe]-price-mode">/g) ?? []).length,
   2,
-  'Both forms must visibly show quote-required state when an unpriced service is selected',
+  'Both publish and edit forms must expose an explicit price mode selector',
+)
+assert.equal(
+  (formSource.match(/<SelectItem value="QUOTE">Ask for a quote<\/SelectItem>/g) ?? []).length,
+  2,
+  'Both service forms must offer a dedicated quote-only price mode',
+)
+assert.equal(
+  (formSource.match(/disabled={listingPriceMode\(form\) === 'QUOTE'}/g) ?? []).length,
+  2,
+  'Quote-only mode must disable price entry in both forms',
+)
+assert.equal(
+  (formSource.match(/if \(value === 'QUOTE'\) set\('price', ''\)/g) ?? []).length,
+  2,
+  'Selecting quote-only mode must clear a stale price in both forms',
 )
 
 assert.deepEqual(

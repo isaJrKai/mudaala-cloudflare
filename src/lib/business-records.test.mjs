@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'bun:test'
-import { saleRequestFingerprint } from './business-records'
+import { businessProductUpdateSchema, saleRequestFingerprint } from './business-records'
 import { UNITS, UNIT_KEYS, unitOptionsForCategory } from './constants'
 import { formatPrice, formatQuantity } from './format'
+
+describe('business product public listing relationship', () => {
+  it('accepts an explicit listing ID and a deliberate unlink', () => {
+    expect(businessProductUpdateSchema.safeParse({ listingId: 'listing_123' }).success).toBe(true)
+    expect(businessProductUpdateSchema.safeParse({ listingId: null }).success).toBe(true)
+  })
+  it('does not accept blank or overlong listing IDs', () => {
+    expect(businessProductUpdateSchema.safeParse({ listingId: '' }).success).toBe(false)
+    expect(businessProductUpdateSchema.safeParse({ listingId: 'x'.repeat(65) }).success).toBe(false)
+  })
+})
 
 describe('sale request fingerprints', () => {
   it('normalizes item ordering and default channel semantics', () => {

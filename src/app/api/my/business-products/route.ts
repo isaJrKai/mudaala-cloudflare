@@ -6,7 +6,7 @@ import { canonicalDecimal } from '@/lib/exact-decimal'
 function serializeProduct(product: {
   id: string; name: string; sku: string | null; unit: string; currency: string
   sellingPrice: { toString(): string }; costPrice: { toString(): string } | null
-  stockOnHand: { toString(): string }; reorderLevel: { toString(): string }; trackInventory: boolean; archived: boolean
+  stockOnHand: { toString(): string }; reorderLevel: { toString(): string }; trackInventory: boolean; archived: boolean; listingId: string | null
   createdAt: Date; updatedAt: Date
 }) {
   return {

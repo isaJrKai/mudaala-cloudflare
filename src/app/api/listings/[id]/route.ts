@@ -274,6 +274,25 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       })
     }
 
+    const variantInputs = data.variants
+    if (variantInputs !== undefined) {
+      if (listing.type !== 'OFFER') {
+        throw new ApiError(409, 'Only product offers can have purchasable variants.')
+      }
+      const seenOptions = new Set<string>()
+      const seenSkus = new Set<string>()
+      for (const variant of variantInputs) {
+        const key = JSON.stringify(Object.entries(variant.options)
+          .map(([name, value]) => [name.trim().toLowerCase(), value.trim().toLowerCase()])
+          .sort(([a], [b]) => String(a).localeCompare(String(b))))
+        if (seenOptions.has(key)) throw new ApiError(400, 'Each variant must have a unique option combination.')
+        seenOptions.add(key)
+        const sku = variant.sku?.trim().toLowerCase()
+        if (sku && seenSkus.has(sku)) throw new ApiError(400, 'Each SKU must be unique within this product.')
+        if (sku) seenSkus.add(sku)
+      }
+    }
+
     const nextPhotos = data.photos !== undefined ? sanitizePhotos(data.photos) : null
     let previousPhotos: string[] = []
     try {
@@ -290,7 +309,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       await tx.$queryRaw`SELECT "id" FROM "Listing" WHERE "id" = ${id} AND "userId" = ${user.id} FOR UPDATE`
       const current = await tx.listing.findFirst({
         where: { id, userId: user.id },
-        select: { updatedAt: true, status: true, unit: true },
+        select: { updatedAt: true, status: true, unit: true, type: true },
       })
       if (!current) throw new ApiError(404, 'Listing not found')
       if (current.status !== 'ACTIVE') {
@@ -299,7 +318,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       if (current.updatedAt.getTime() !== listing.updatedAt.getTime()) {
         throw new ApiError(409, 'This listing changed while you were editing. Reload and try again.')
       }
-      if (merged.unit !== current.unit) {
+      if (merged.unit !== current.unit && variantInputs === undefined) {
         const variants = await tx.listingVariant.findMany({
           where: { listingId: id },
           select: { stockQuantity: true },
@@ -312,12 +331,41 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           throw new ApiError(409, 'Update variant stock quantities to match the new unit before changing this listing unit.')
         }
       }
+      if (variantInputs !== undefined) {
+        if (current.type !== 'OFFER') throw new ApiError(409, 'Only product offers can have purchasable variants.')
+        for (const variant of variantInputs) {
+          if (variant.stockQuantity !== undefined && variant.stockQuantity !== null
+            && !isQuantityAllowedForUnit(variant.stockQuantity, merged.unit)) {
+            throw new ApiError(400, 'Use a whole stock quantity for ' + merged.unit + ' variants.')
+          }
+        }
+      }
+
       const changed = await tx.listing.updateMany({
         where: { id, userId: user.id, status: 'ACTIVE', updatedAt: listing.updatedAt },
         data: { ...merged, ...(data.attributes !== undefined ? { attributes: data.attributes } : {}) },
       })
       if (changed.count === 0) {
         throw new ApiError(409, 'This listing changed while you were editing. Reload and try again.')
+      }
+      if (variantInputs !== undefined) {
+        await tx.listingVariant.deleteMany({ where: { listingId: id, listing: { is: { userId: user.id } } } })
+        if (variantInputs.length > 0) {
+          await tx.listingVariant.createMany({
+            data: variantInputs.map((variant, index) => ({
+              listingId: id,
+              label: variant.label,
+              options: variant.options,
+              sku: variant.sku || null,
+              price: variant.price ?? null,
+              stockQuantity: variant.stockQuantity ?? null,
+              trackInventory: variant.trackInventory,
+              availabilityStatus: variant.availabilityStatus,
+              photos: JSON.stringify(sanitizePhotos(variant.photos)),
+              sortOrder: index,
+            })),
+          })
+        }
       }
       const saved = await tx.listing.findFirst({ where: { id, userId: user.id } })
       if (!saved) throw new ApiError(404, 'Listing not found')

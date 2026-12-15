@@ -159,6 +159,31 @@ const photoUrlSchema = z
     message: 'Invalid photo link',
   })
 
+export const listingVariantInputSchema = z.object({
+  label: z.string().trim().min(1).max(120),
+  options: z.record(z.string().trim().min(1, 'Enter an option name').max(60), z.string().trim().min(1, 'Enter an option value').max(80))
+    .refine((value) => Object.keys(value).length > 0)
+    .superRefine((value, ctx) => {
+      const keys = Object.keys(value).map((key) => key.trim().toLowerCase())
+      if (new Set(keys).size !== keys.length) {
+        ctx.addIssue({ code: 'custom', message: 'Use each option detail name only once.' })
+      }
+    }),
+  sku: z.string().trim().min(1).max(64).nullable().optional(),
+  price: z.number().int('Enter a whole amount in Ugandan shillings').min(1).max(100_000_000).nullable().optional(),
+  stockQuantity: z.number().finite().min(0).nullable().optional()
+    .refine((value) => value == null || toScaledInteger(value, 3) !== null, 'Stock quantity must have at most three decimal places'),
+  trackInventory: z.boolean().default(false),
+  availabilityStatus: z.enum(['UNKNOWN', 'IN_STOCK', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK']).default('UNKNOWN'),
+  photos: z.array(z.string().trim().min(1).max(2048)).max(8).default([]),
+}).superRefine((value, ctx) => {
+  if (value.trackInventory && value.stockQuantity == null) {
+    ctx.addIssue({ code: 'custom', path: ['stockQuantity'], message: 'Enter a stock quantity when inventory tracking is enabled.' })
+  }
+})
+
+export const listingVariantsSchema = z.array(listingVariantInputSchema).max(100)
+
 const quantitySchema = z
   .number({ message: 'Quantity must be a number' })
   .min(0.001, 'Quantity must be greater than zero')
@@ -186,7 +211,7 @@ const listingBaseSchema = z.object({
   // price - the create schema and the PATCH handler enforce that pairing.
   compareAtPrice: priceSchema.nullable().optional(),
   currency: z.enum(CURRENCY_KEYS as [string, ...string[]]).optional(),
-  priceNegotiable: z.boolean().default(false),
+  priceNegotiable: z.boolean().optional(),
   unit: unitSchema.nullable(),
   quantity: quantitySchema.nullable(),
   country: z.enum(COUNTRY_KEYS as [string, ...string[]]).optional(),
@@ -202,6 +227,7 @@ export function listingNeedsUnit(category: string, price: number | null | undefi
 }
 
 export const listingCreateSchema = listingBaseSchema
+  .extend({ priceNegotiable: z.boolean().default(false) })
   .refine((v) => !v.taxonomyId || (findTaxonomyNode(v.taxonomyId) !== undefined && taxonomyAncestors(v.taxonomyId)[0]?.id === v.category), {
     message: 'Choose a product type within the selected category',
     path: ['taxonomyId'],
@@ -242,6 +268,7 @@ export const listingCreateSchema = listingBaseSchema
 export const listingUpdateSchema = listingBaseSchema
   .omit({ type: true })
   .partial()
+  .extend({ variants: listingVariantsSchema.optional() })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' })
   .superRefine((value, ctx) => {
     if (value.quantity !== undefined && value.quantity !== null && value.unit !== undefined && !isQuantityAllowedForUnit(value.quantity, value.unit)) {

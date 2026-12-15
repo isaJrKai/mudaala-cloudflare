@@ -124,6 +124,15 @@ jobs:
       - name: Test shared listing markdown pricing
         run: bun test src/lib/listing-pricing.test.mjs
 
+      - name: Test listing variant schema and atomic edit payload
+        run: bun test src/lib/listing-variants.test.mjs
+
+      - name: Test merchant product taxonomy coverage
+        run: bun test src/lib/product-taxonomy.test.mjs
+
+      - name: Test MVP reward money precision
+        run: bun test src/lib/mvp-affiliates.test.mjs
+
       - name: Test read-only listing expiry visibility
         run: npm run test:listing-visibility
 
