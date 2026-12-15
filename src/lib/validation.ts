@@ -211,7 +211,7 @@ const listingBaseSchema = z.object({
   // price - the create schema and the PATCH handler enforce that pairing.
   compareAtPrice: priceSchema.nullable().optional(),
   currency: z.enum(CURRENCY_KEYS as [string, ...string[]]).optional(),
-  priceNegotiable: z.boolean().default(false),
+  priceNegotiable: z.boolean().optional(),
   unit: unitSchema.nullable(),
   quantity: quantitySchema.nullable(),
   country: z.enum(COUNTRY_KEYS as [string, ...string[]]).optional(),
@@ -227,6 +227,7 @@ export function listingNeedsUnit(category: string, price: number | null | undefi
 }
 
 export const listingCreateSchema = listingBaseSchema
+  .extend({ priceNegotiable: z.boolean().default(false) })
   .refine((v) => !v.taxonomyId || (findTaxonomyNode(v.taxonomyId) !== undefined && taxonomyAncestors(v.taxonomyId)[0]?.id === v.category), {
     message: 'Choose a product type within the selected category',
     path: ['taxonomyId'],
