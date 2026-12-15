@@ -2,23 +2,12 @@ import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireSeller, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { getOwnedListingOr404, sanitizePhotos } from '@/lib/listings'
-import { toScaledInteger } from '@/lib/exact-decimal'
 import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
+import { listingVariantsSchema } from '@/lib/validation'
 
 type Params = { params: Promise<{ id: string }> }
 
-const variantSchema = z.object({
-  label: z.string().trim().min(1).max(120),
-  options: z.record(z.string(), z.string().trim().min(1).max(80)).refine((value) => Object.keys(value).length > 0),
-  sku: z.string().trim().min(1).max(64).nullable().optional(),
-  price: z.number().int('Enter a whole amount in Ugandan shillings').min(1).max(100_000_000).nullable().optional(),
-  stockQuantity: z.number().finite().min(0).nullable().optional()
-    .refine((value) => value == null || toScaledInteger(value, 3) !== null, 'Stock quantity must have at most three decimal places'),
-  trackInventory: z.boolean().default(false),
-  availabilityStatus: z.enum(['UNKNOWN', 'IN_STOCK', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK']).default('UNKNOWN'),
-  photos: z.array(z.string().trim().min(1).max(2048)).max(8).default([]),
-})
-const bodySchema = z.object({ variants: z.array(variantSchema).max(100) })
+const bodySchema = z.object({ variants: listingVariantsSchema })
 
 // Replace a listing's variant set as one owner-scoped transaction. Existing
 // enquiries retain their JSON snapshot even if a seller later removes a variant.

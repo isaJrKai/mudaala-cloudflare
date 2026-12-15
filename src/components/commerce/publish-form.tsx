@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast'
 import { apiPost, apiPatch, apiGet, apiPut } from '@/lib/client'
 import type { Listing } from '@/lib/client'
-import { listingCreateSchema, fieldErrors } from '@/lib/validation'
+import { listingCreateSchema, listingVariantsSchema, fieldErrors } from '@/lib/validation'
 import { listingFormCategoryFields } from '@/lib/listing-form-fields'
 import { CATEGORIES, UNIT_KEYS, countryDef, currencyDef, unitLabel, unitOptionsForCategory } from '@/lib/constants'
 import { findTaxonomyNode, taxonomyAncestors, taxonomyChildren } from '@/lib/product-taxonomy'
@@ -810,32 +810,31 @@ export function EditListingForm({ id }: { id: string }) {
       contactPhone: form.contactPhone,
       contactWhatsapp: form.contactWhatsapp.trim() === '' ? null : form.contactWhatsapp.trim(),
       photos: form.photos,
+      variants: variantRows.map((row) => ({
+        label: row.label.trim(),
+        options: Object.fromEntries(row.optionsText.split(',').map((part) => {
+          const [key, ...value] = part.split('=')
+          return [key.trim(), value.join('=').trim()] as [string, string]
+        }).filter(([key, value]) => key && value)),
+        sku: row.sku.trim() || null,
+        price: row.price.trim() ? Number(row.price) : null,
+        stockQuantity: row.stockQuantity.trim() ? Number(row.stockQuantity) : null,
+        trackInventory: row.trackInventory,
+        availabilityStatus: row.availabilityStatus,
+        photos: row.photos,
+      })),
     }
 
     const parsed = listingCreateSchema.safeParse({ ...payload, type: current.type })
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error))
+    const variantsParsed = listingVariantsSchema.safeParse(payload.variants)
+    if (!parsed.success || !variantsParsed.success) {
+      setErrors(fieldErrors(!parsed.success ? parsed.error : variantsParsed.error))
       return
     }
 
     setBusy(true)
     try {
       await apiPatch(`/api/listings/${id}`, payload)
-      await apiPut(`/api/listings/${id}/variants`, {
-        variants: variantRows.map((row) => ({
-          label: row.label.trim(),
-          options: Object.fromEntries(row.optionsText.split(',').map((part) => {
-            const [key, ...value] = part.split('=')
-            return [key.trim(), value.join('=').trim()] as [string, string]
-          }).filter(([key, value]) => key && value)),
-          sku: row.sku.trim() || null,
-          price: row.price.trim() ? Number(row.price) : null,
-          stockQuantity: row.stockQuantity.trim() ? Number(row.stockQuantity) : null,
-          trackInventory: row.trackInventory,
-          availabilityStatus: row.availabilityStatus,
-          photos: row.photos,
-        })),
-      })
       await queryClient.invalidateQueries({ queryKey: ['listings'] })
       await queryClient.invalidateQueries({ queryKey: ['listing', id] })
       await queryClient.invalidateQueries({ queryKey: ['my-listings'] })

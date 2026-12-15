@@ -159,6 +159,24 @@ const photoUrlSchema = z
     message: 'Invalid photo link',
   })
 
+export const listingVariantInputSchema = z.object({
+  label: z.string().trim().min(1).max(120),
+  options: z.record(z.string(), z.string().trim().min(1).max(80)).refine((value) => Object.keys(value).length > 0),
+  sku: z.string().trim().min(1).max(64).nullable().optional(),
+  price: priceSchema.nullable().optional(),
+  stockQuantity: z.number().finite().min(0).nullable().optional()
+    .refine((value) => value == null || toScaledInteger(value, 3) !== null, 'Stock quantity must have at most three decimal places'),
+  trackInventory: z.boolean().default(false),
+  availabilityStatus: z.enum(['UNKNOWN', 'IN_STOCK', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK']).default('UNKNOWN'),
+  photos: z.array(z.string().trim().min(1).max(2048)).max(8).default([]),
+}).superRefine((value, ctx) => {
+  if (value.trackInventory && value.stockQuantity == null) {
+    ctx.addIssue({ code: 'custom', path: ['stockQuantity'], message: 'Enter a stock quantity when inventory tracking is enabled.' })
+  }
+})
+
+export const listingVariantsSchema = z.array(listingVariantInputSchema).max(100)
+
 const quantitySchema = z
   .number({ message: 'Quantity must be a number' })
   .min(0.001, 'Quantity must be greater than zero')
@@ -242,6 +260,7 @@ export const listingCreateSchema = listingBaseSchema
 export const listingUpdateSchema = listingBaseSchema
   .omit({ type: true })
   .partial()
+  .extend({ variants: listingVariantsSchema.optional() })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' })
   .superRefine((value, ctx) => {
     if (value.quantity !== undefined && value.quantity !== null && value.unit !== undefined && !isQuantityAllowedForUnit(value.quantity, value.unit)) {
