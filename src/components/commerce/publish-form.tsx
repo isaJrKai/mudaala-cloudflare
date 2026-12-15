@@ -26,8 +26,9 @@ import { copy } from '@/lib/copy'
 import { quantityStepForUnit } from '@/lib/quantity-policy'
 
 type VariantEditorRow = {
+  key: string
   label: string
-  optionsText: string
+  options: Record<string, string>
   sku: string
   price: string
   stockQuantity: string
@@ -699,8 +700,9 @@ export function EditListingForm({ id }: { id: string }) {
         setShowCompareAtPrice(listing.compareAtPrice !== null && listing.compareAtPrice !== undefined)
         setCustomUnit(listing.unit && !UNIT_KEYS.includes(listing.unit) ? listing.unit : '')
         setVariantRows((listing.variants ?? []).map((variant) => ({
+          key: crypto.randomUUID(),
           label: variant.label,
-          optionsText: Object.entries(variant.options).map(([key, value]) => `${key}=${value}`).join(', '),
+          options: variant.options,
           sku: variant.sku ?? '',
           price: variant.price === null ? '' : String(variant.price),
           stockQuantity: variant.stockQuantity === null ? '' : String(variant.stockQuantity),
@@ -812,10 +814,7 @@ export function EditListingForm({ id }: { id: string }) {
       photos: form.photos,
       variants: variantRows.map((row) => ({
         label: row.label.trim(),
-        options: Object.fromEntries(row.optionsText.split(',').map((part) => {
-          const [key, ...value] = part.split('=')
-          return [key.trim(), value.join('=').trim()] as [string, string]
-        }).filter(([key, value]) => key && value)),
+        options: row.options,
         sku: row.sku.trim() || null,
         price: row.price.trim() ? Number(row.price) : null,
         stockQuantity: row.stockQuantity.trim() ? Number(row.stockQuantity) : null,
@@ -1015,51 +1014,95 @@ export function EditListingForm({ id }: { id: string }) {
               <h2 className="text-sm font-semibold">Product options</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">Add sizes, colours, storage, materials or any combination. Leave this empty for a product with one standard option.</p>
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={() => setVariantRows((rows) => [...rows, {
-              label: '', optionsText: '', sku: '', price: '', stockQuantity: '', trackInventory: false,
+            <Button type="button" size="sm" variant="outline" disabled={variantRows.length >= 100} onClick={() => setVariantRows((rows) => [...rows, {
+              key: crypto.randomUUID(), label: '', options: {}, sku: '', price: '', stockQuantity: '', trackInventory: false,
               availabilityStatus: 'UNKNOWN', photos: [],
             }])}>Add option</Button>
           </div>
           {variantRows.map((row, index) => (
-            <div key={index} className="space-y-2 rounded-md border bg-card p-3">
+            <div key={row.key} className="space-y-3 rounded-md border bg-card p-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-muted-foreground">OPTION {index + 1}</p>
-                <button type="button" className="text-xs text-destructive" onClick={() => setVariantRows((rows) => rows.filter((_, i) => i !== index))}>Remove</button>
+                <button type="button" className="text-xs text-destructive" onClick={() => setVariantRows((rows) => rows.filter((item) => item.key !== row.key))}>Remove</button>
+              </div>
+              <Field label="Display label" htmlFor={`variant-label-${row.key}`} hint="Shown to customers when they choose this option.">
+                <Input id={`variant-label-${row.key}`} value={row.label} placeholder="e.g. Black · 256 GB" onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, label: e.target.value } : item))} maxLength={120} />
+              </Field>
+              <div className="space-y-2 rounded-md border border-dashed p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">What makes this option different?</p>
+                    <p className="text-xs text-muted-foreground">Add details such as Colour → Black or Size → Medium.</p>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setVariantRows((rows) => rows.map((item) => {
+                    if (item.key !== row.key) return item
+                    let nextName = 'Option ' + (Object.keys(item.options).length + 1)
+                    let suffix = 2
+                    while (Object.keys(item.options).some((name) => name.toLowerCase() === nextName.toLowerCase())) {
+                      nextName = 'Option ' + suffix++
+                    }
+                    return { ...item, options: { ...item.options, [nextName]: '' } }
+                  }))}>Add detail</Button>
+                </div>
+                {Object.entries(row.options).map(([name, value], detailIndex) => (
+                  <div key={detailIndex} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] items-end gap-2">
+                    <Field label="Detail" htmlFor={`variant-detail-name-${row.key}-${detailIndex}`}>
+                      <Input id={`variant-detail-name-${row.key}-${detailIndex}`} list={`variant-detail-suggestions-${row.key}`} value={name} onChange={(e) => {
+                        const nextName = e.target.value
+                        setVariantRows((rows) => rows.map((item) => {
+                          if (item.key !== row.key) return item
+                          if (Object.keys(item.options).some((existing) => existing !== name && existing.toLowerCase() === nextName.trim().toLowerCase())) return item
+                          const options = { ...item.options }
+                          delete options[name]
+                          options[nextName] = value
+                          return { ...item, options }
+                        }))
+                      }} maxLength={60} />
+                    </Field>
+                    <Field label="Value" htmlFor={`variant-detail-value-${row.key}-${detailIndex}`}>
+                      <Input id={`variant-detail-value-${row.key}-${detailIndex}`} value={value} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, options: { ...item.options, [name]: e.target.value } } : item))} maxLength={80} />
+                    </Field>
+                    <button type="button" className="mb-1 text-xs text-destructive" aria-label={`Remove ${name || 'detail'}`} onClick={() => setVariantRows((rows) => rows.map((item) => {
+                      if (item.key !== row.key) return item
+                      const options = { ...item.options }
+                      delete options[name]
+                      return { ...item, options }
+                    }))}>Remove</button>
+                  </div>
+                ))}
+                <datalist id={`variant-detail-suggestions-${row.key}`}>
+                  {['Colour', 'Size', 'Storage', 'Material', 'Fit', 'Pack size', 'Weight', 'Volume', 'Model', 'Flavour', 'Style'].map((name) => <option key={name} value={name} />)}
+                </datalist>
+                {Object.keys(row.options).length === 0 ? <p className="text-xs text-muted-foreground">No details added yet.</p> : null}
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <Field label="Display label" htmlFor={`variant-label-${index}`}>
-                  <Input id={`variant-label-${index}`} value={row.label} placeholder="e.g. Black · 256 GB" onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, label: e.target.value } : item))} maxLength={120} />
+                <Field label="SKU (optional)" htmlFor={`variant-sku-${row.key}`}>
+                  <Input id={`variant-sku-${row.key}`} value={row.sku} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, sku: e.target.value } : item))} maxLength={64} autoComplete="off" />
                 </Field>
-                <Field label="Options (Name=Value)" htmlFor={`variant-options-${index}`} hint="Separate multiple with commas">
-                  <Input id={`variant-options-${index}`} value={row.optionsText} placeholder="Colour=Black, Storage=256 GB" onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, optionsText: e.target.value } : item))} />
-                </Field>
-                <Field label="SKU (optional)" htmlFor={`variant-sku-${index}`}>
-                  <Input id={`variant-sku-${index}`} value={row.sku} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, sku: e.target.value } : item))} maxLength={64} />
-                </Field>
-                <Field label={`Price (${form.currency}) · blank uses product price`} htmlFor={`variant-price-${index}`}>
-                  <Input id={`variant-price-${index}`} type="number" min="0" max="100000000" step={currencyDef(form.currency).zeroDecimal ? '1' : '0.01'} value={row.price} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, price: e.target.value } : item))} />
+                <Field label={`Price (${form.currency}) · blank uses product price`} htmlFor={`variant-price-${row.key}`}>
+                  <Input id={`variant-price-${row.key}`} type="number" inputMode="numeric" min="1" max="100000000" step="1" value={row.price} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, price: e.target.value } : item))} />
                 </Field>
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={row.trackInventory} onCheckedChange={(checked) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, trackInventory: checked === true } : item))} />
-                Track stock for this option
+                <Checkbox checked={row.trackInventory} onCheckedChange={(checked) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, trackInventory: checked === true } : item))} />
+                Track seller-reported quantity for this option
               </label>
               {row.trackInventory ? (
-                <Field label="Units in stock" htmlFor={`variant-stock-${index}`}>
-                  <Input id={`variant-stock-${index}`} type="number" min="0" step={quantityStep} value={row.stockQuantity} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, stockQuantity: e.target.value } : item))} />
+                <Field label={`Units in stock (${selectedUnitLabel || 'product unit'})`} htmlFor={`variant-stock-${row.key}`}>
+                  <Input id={`variant-stock-${row.key}`} type="number" inputMode="decimal" min="0" step={quantityStep} value={row.stockQuantity} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, stockQuantity: e.target.value } : item))} />
+                  <p className="text-xs text-muted-foreground">This option count is separate from your private stock and sales records.</p>
                 </Field>
-              ) : (
-                <Field label="Availability (seller reported)" htmlFor={`variant-status-${index}`}>
-                  <select id={`variant-status-${index}`} value={row.availabilityStatus} onChange={(e) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, availabilityStatus: e.target.value as VariantEditorRow['availabilityStatus'] } : item))} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
-                    <option value="UNKNOWN">Not confirmed</option>
-                    <option value="IN_STOCK">In stock</option>
-                    <option value="AVAILABLE_ON_ORDER">Available on order</option>
-                    <option value="OUT_OF_STOCK">Out of stock</option>
-                  </select>
-                </Field>
-              )}
-              <Field label="Option photos" htmlFor={`variant-photos-${index}`} hint="Optional · up to 4">
-                <PhotoPicker value={row.photos} onChange={(photos) => setVariantRows((rows) => rows.map((item, i) => i === index ? { ...item, photos } : item))} max={4} />
+              ) : null}
+              <Field label="Availability (seller reported)" htmlFor={`variant-status-${row.key}`}>
+                <select id={`variant-status-${row.key}`} value={row.availabilityStatus} onChange={(e) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, availabilityStatus: e.target.value as VariantEditorRow['availabilityStatus'] } : item))} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="UNKNOWN">Not confirmed</option>
+                  <option value="IN_STOCK">In stock</option>
+                  <option value="AVAILABLE_ON_ORDER">Available on order</option>
+                  <option value="OUT_OF_STOCK">Out of stock</option>
+                </select>
+              </Field>
+              <Field label="Option photos" htmlFor={`variant-photos-${row.key}`} hint="Optional · up to 4">
+                <PhotoPicker value={row.photos} onChange={(photos) => setVariantRows((rows) => rows.map((item) => item.key === row.key ? { ...item, photos } : item))} max={4} />
               </Field>
             </div>
           ))}
