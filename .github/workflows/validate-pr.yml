@@ -130,6 +130,9 @@ jobs:
       - name: Test merchant product taxonomy coverage
         run: bun test src/lib/product-taxonomy.test.mjs
 
+      - name: Test MVP reward money precision
+        run: bun test src/lib/mvp-affiliates.test.mjs
+
       - name: Test read-only listing expiry visibility
         run: npm run test:listing-visibility
 
