@@ -163,7 +163,7 @@ export const listingVariantInputSchema = z.object({
   label: z.string().trim().min(1).max(120),
   options: z.record(z.string(), z.string().trim().min(1).max(80)).refine((value) => Object.keys(value).length > 0),
   sku: z.string().trim().min(1).max(64).nullable().optional(),
-  price: priceSchema.nullable().optional(),
+  price: z.number().int('Enter a whole amount in Ugandan shillings').min(1).max(100_000_000).nullable().optional(),
   stockQuantity: z.number().finite().min(0).nullable().optional()
     .refine((value) => value == null || toScaledInteger(value, 3) !== null, 'Stock quantity must have at most three decimal places'),
   trackInventory: z.boolean().default(false),
