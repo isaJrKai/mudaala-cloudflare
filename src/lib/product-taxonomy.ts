@@ -84,6 +84,8 @@ export const PRODUCT_TAXONOMY: readonly TaxonomyNode[] = [
   { id: 'scrap-metals', label: 'Metal Scrap', parentId: 'scrap-recyclables', attributes: [{ key: 'material', label: 'Metal type', type: 'enum', options: ['Copper', 'Brass', 'Aluminium', 'Steel', 'Iron', 'Lead', 'Mixed metals'] }, { key: 'form', label: 'Form', type: 'text', options: ['Sheet', 'Wire', 'Pipe', 'Offcuts', 'Turnings', 'Mixed'] }, { key: 'grade', label: 'Grade', type: 'text' }, { key: 'weight', label: 'Weight', type: 'text' }] },
   { id: 'scrap-plastics', label: 'Plastic Recyclables', parentId: 'scrap-recyclables', attributes: [{ key: 'material', label: 'Plastic type', type: 'text', options: ['PET', 'HDPE', 'PVC', 'LDPE', 'PP', 'PS', 'Mixed'] }, { key: 'form', label: 'Form', type: 'text', options: ['Bottles', 'Containers', 'Film', 'Crates', 'Offcuts', 'Mixed'] }, { key: 'colour', label: 'Colour', type: 'text' }, { key: 'weight', label: 'Weight', type: 'text' }] },
   { id: 'scrap-paper', label: 'Paper & Cartons', parentId: 'scrap-recyclables', attributes: [{ key: 'material', label: 'Material', type: 'text', options: ['Cardboard', 'Corrugated carton', 'Newspaper', 'Office paper', 'Mixed paper'] }, { key: 'grade', label: 'Grade', type: 'text' }, { key: 'form', label: 'Form', type: 'text', options: ['Bales', 'Loose', 'Bundles', 'Sheets'] }, { key: 'weight', label: 'Weight', type: 'text' }] },
+  { id: 'other', label: 'Other', parentId: null },
+  { id: 'other-products', label: 'Other Products', parentId: 'other' },
   { id: 'services', label: 'Services', parentId: null },
   { id: 'services-home', label: 'Home & Repair Services', parentId: 'services' },
   { id: 'services-professional', label: 'Professional Services', parentId: 'services' },

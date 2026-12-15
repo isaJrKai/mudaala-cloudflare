@@ -127,6 +127,9 @@ jobs:
       - name: Test listing variant schema and atomic edit payload
         run: bun test src/lib/listing-variants.test.mjs
 
+      - name: Test merchant product taxonomy coverage
+        run: bun test src/lib/product-taxonomy.test.mjs
+
       - name: Test read-only listing expiry visibility
         run: npm run test:listing-visibility
 
