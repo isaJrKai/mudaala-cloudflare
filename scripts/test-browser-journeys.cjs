@@ -505,8 +505,7 @@ async function verifyListingLifecycle(browser) {
     await page.locator('#p-title').fill(title);
     await page.locator('#p-desc').fill('Temporary regression fixture for listing creation, editing, and deletion.');
     await page.locator('#p-price').fill('20000');
-    await page.locator('#p-unit').click();
-    await page.getByRole('option', { name: /per kg/i }).click();
+    await page.locator('#p-unit').fill('kg');
     await page.locator('#p-phone').fill(phone);
     await page.locator('#p-wa').fill(phone);
 
