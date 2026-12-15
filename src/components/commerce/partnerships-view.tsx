@@ -600,7 +600,20 @@ function RetailerRelationshipCard({ application, onUpdated }: { application: Ret
             <div key={item.id} className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2"><Label htmlFor={application.id + item.id}>{item.title}</Label><span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">{item.importance === 'REQUIRED' ? 'Required' : 'Preferred'}</span></div>
               {item.description ? <p className="text-xs text-muted-foreground">{item.description}</p> : null}
-              <Textarea id={application.id + item.id} rows={2} value={answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')} onChange={(e) => setAnswers((all) => ({ ...all, [item.id]: e.target.value }))} placeholder="Your answer" />
+              {item.evidenceType === 'ACKNOWLEDGEMENT' ? (
+                <label htmlFor={application.id + item.id} className="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm">
+                  <input
+                    id={application.id + item.id}
+                    type="checkbox"
+                    checked={(answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')) === 'CONFIRMED'}
+                    onChange={(event) => setAnswers((all) => ({ ...all, [item.id]: event.target.checked ? 'CONFIRMED' : '' }))}
+                    className="size-4 shrink-0 accent-primary"
+                  />
+                  <span>I confirm this requirement.</span>
+                </label>
+              ) : (
+                <Textarea id={application.id + item.id} rows={2} value={answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')} onChange={(e) => setAnswers((all) => ({ ...all, [item.id]: e.target.value }))} placeholder="Your answer" />
+              )}
             </div>
           ))}
           <Button size="sm" disabled={busy || editableCriteria.some((item) => item.importance === 'REQUIRED' && !(answers[item.id] ?? ('response' in item ? item.response : existing.get(item.id) ?? '')).trim())} onClick={sendInformation}>{busy ? 'Sending…' : informationRequest ? 'Send updated information' : 'Complete first-order requirements'}</Button>

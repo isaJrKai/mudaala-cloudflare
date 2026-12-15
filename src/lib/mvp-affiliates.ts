@@ -19,6 +19,9 @@ export const mvpOfferCreateSchema = z.object({
   if (value.commissionType === 'PERCENT' && value.commissionValue > 50) {
     ctx.addIssue({ code: 'custom', path: ['commissionValue'], message: 'Percentage commission cannot exceed 50%' })
   }
+  if (value.commissionType === 'FIXED_PER_UNIT' && !Number.isInteger(value.commissionValue)) {
+    ctx.addIssue({ code: 'custom', path: ['commissionValue'], message: 'Fixed per-item rewards must be whole Ugandan shillings.' })
+  }
 })
 
 export const mvpProgrammeTermsAcceptanceSchema = z.object({
