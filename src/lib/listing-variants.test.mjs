@@ -22,9 +22,17 @@ describe('listing variants', () => {
     expect(listingVariantsSchema.safeParse([withoutStock]).success).toBe(false)
   })
 
-  test('rejects empty option combinations and duplicate-free identity is left to the API transaction', () => {
+  test('rejects empty option combinations, names and values', () => {
     expect(listingVariantsSchema.safeParse([{ ...validVariant, options: {} }]).success).toBe(false)
     expect(listingVariantsSchema.safeParse([{ ...validVariant, options: { Colour: '' } }]).success).toBe(false)
+    expect(listingVariantsSchema.safeParse([{ ...validVariant, options: { '': 'Black' } }]).success).toBe(false)
+  })
+
+  test('rejects option detail names that differ only by case', () => {
+    expect(listingVariantsSchema.safeParse([{
+      ...validVariant,
+      options: { Colour: 'Black', colour: 'Blue' },
+    }]).success).toBe(false)
   })
 
   test('rejects fractional UGX variant overrides', () => {
