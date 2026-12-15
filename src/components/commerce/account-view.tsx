@@ -227,6 +227,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [scheduleDays, setScheduleDays] = useState<string[]>([])
   const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [showCustomHours, setShowCustomHours] = useState(false)
   const [showPaymentDetails, setShowPaymentDetails] = useState(false)
   const [openingTime, setOpeningTime] = useState('09:00')
   const [closingTime, setClosingTime] = useState('17:00')
@@ -266,6 +267,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         setOpeningTime(savedSchedule.opening)
         setClosingTime(savedSchedule.closing)
       }
+      setShowCustomHours(Boolean(p?.hours && !savedSchedule))
       setHydratedUserId(user.id)
     }, 0)
     return () => window.clearTimeout(timer)
@@ -343,10 +345,15 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
       setHoursScheduleError('Choose at least one day, an opening time, and a closing time.')
       return
     }
+    if (closingTime <= openingTime) {
+      setHoursScheduleError('Closing time must be after opening time. Use the text option for overnight hours.')
+      return
+    }
     const dayLabel = formatScheduleDays(scheduleDays)
     set('hours', `${dayLabel}, ${formatScheduleTime(openingTime)} - ${formatScheduleTime(closingTime)}`)
     setHoursScheduleError('')
     setScheduleOpen(false)
+    setShowCustomHours(false)
   }
 
   // Radix Select fires onValueChange('') during hydration whenever the
@@ -518,15 +525,16 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
           </div>
         </div>
         <div className="space-y-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="bp-hours">Opening hours</Label>
-            <Input id="bp-hours" value={form.hours} onChange={(event) => { set('hours', event.target.value); setHoursScheduleError('') }} maxLength={120} placeholder="e.g. Mon-Sat, 7am-6pm" />
-            {errors.hours ? <p role="alert" className="text-sm text-destructive">{errors.hours}</p> : null}
-            <p className="text-xs text-muted-foreground">Type your own hours, or configure a weekly schedule. Buyers see this on your shop page.</p>
+          <p className="text-xs text-muted-foreground">Choose a weekly schedule once. Add a written note for split shifts or overnight hours.</p>
+          {form.hours && !showCustomHours ? <p className="rounded-md bg-secondary/30 px-3 py-2 text-sm" aria-live="polite">Current hours: {form.hours}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" className="h-8" aria-expanded={scheduleOpen} aria-controls="bp-weekly-schedule" onClick={() => setScheduleOpen((open) => !open)}>
+              {scheduleOpen ? 'Hide weekly schedule' : scheduleDays.length > 0 ? 'Edit weekly schedule' : 'Set weekly schedule'}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="h-8" aria-expanded={showCustomHours} aria-controls="bp-custom-hours" onClick={() => setShowCustomHours((open) => !open)}>
+              {showCustomHours ? 'Hide written hours' : 'Enter hours as text'}
+            </Button>
           </div>
-          <Button type="button" size="sm" variant="outline" className="h-8" aria-expanded={scheduleOpen} aria-controls="bp-weekly-schedule" onClick={() => setScheduleOpen((open) => !open)}>
-            {scheduleOpen ? 'Hide weekly schedule' : scheduleDays.length > 0 ? 'Edit weekly schedule' : 'Build a weekly schedule'}
-          </Button>
           {scheduleOpen ? (
             <fieldset id="bp-weekly-schedule" className="rounded-md border bg-secondary/20 p-3" aria-label="Weekly opening schedule">
               <legend className="px-1 text-sm font-semibold">Weekly opening schedule</legend>
@@ -553,6 +561,14 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
               <Button type="button" variant="secondary" className="mt-3 w-full sm:w-auto" onClick={applyOpeningHoursSchedule}>Use this schedule</Button>
             </fieldset>
           ) : null}
+          {showCustomHours ? (
+            <div id="bp-custom-hours" className="space-y-1.5 rounded-md border border-dashed p-3">
+              <Label htmlFor="bp-hours">Written opening hours</Label>
+              <Input id="bp-hours" value={form.hours} onChange={(event) => { set('hours', event.target.value); setHoursScheduleError('') }} maxLength={120} placeholder="e.g. Mon-Sat, 7am-6pm or evenings by appointment" />
+              {errors.hours ? <p role="alert" className="text-sm text-destructive">{errors.hours}</p> : null}
+            </div>
+          ) : null}
+          <p className="text-xs text-muted-foreground">Opening hours are optional and shown on your shop page when provided.</p>
         </div>
       </section>
 
