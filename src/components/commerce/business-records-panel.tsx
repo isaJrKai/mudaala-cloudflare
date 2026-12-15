@@ -70,6 +70,7 @@ export function BusinessRecordsPanel() {
   const [stockHistoryProductId, setStockHistoryProductId] = useState('')
   const [thresholdProductId, setThresholdProductId] = useState('')
   const [thresholdValue, setThresholdValue] = useState('0')
+  const [showStockDetails, setShowStockDetails] = useState(false)
   const [error, setError] = useState('')
 
   const productsQuery = useQuery({ queryKey: ['business-products'], queryFn: () => apiGet<{ products: Product[] }>('/api/my/business-products'), enabled: Boolean(user), staleTime: 15000 })
@@ -124,7 +125,7 @@ export function BusinessRecordsPanel() {
   const createProduct = useMutation({
     mutationFn: () => apiPost<{ product: Product }>('/api/my/business-products', { name, sku: sku.trim() || null, unit, currency: 'UGX', sellingPrice: Number(price), costPrice: cost.trim() ? Number(cost) : null, openingStock: Number(opening), reorderLevel: Number(reorderLevel), trackInventory: track }),
     onSuccess: async ({ product }) => {
-      setName(''); setSku(''); setPrice(''); setCost(''); setOpening('0'); setReorderLevel('0'); setError('')
+      setName(''); setSku(''); setPrice(''); setCost(''); setOpening('0'); setReorderLevel('0'); setShowStockDetails(false); setError('')
       await refresh()
       // The sale form reads from this query cache. Seed it with the product
       // returned by the successful create so it is selectable immediately,
@@ -331,9 +332,19 @@ export function BusinessRecordsPanel() {
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><PackagePlus className="size-5" aria-hidden /> Add a stock item</CardTitle></CardHeader><CardContent>
         <form className="space-y-3" onSubmit={submitProduct}>
           <div className="space-y-1.5"><Label htmlFor="business-product-name">Stock item name</Label><Input id="business-product-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="e.g. Blue school shirt" /></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-sku">SKU (optional)</Label><Input id="business-product-sku" value={sku} onChange={(e) => setSku(e.target.value)} maxLength={60} /></div><div className="space-y-1.5"><Label htmlFor="business-product-unit">Unit of sale / stock</Label><Input id="business-product-unit" list="business-product-unit-options" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={24} required placeholder="e.g. pair, kg, tray, metre" /><datalist id="business-product-unit-options">{UNITS.map((option) => <option key={option.key} value={option.key} />)}</datalist><p className="text-xs text-muted-foreground">One unit is what you price, restock and record as sold. You can also type your own.</p></div></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-price">Selling price (UGX)</Label><Input id="business-product-price" type="number" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} required /></div><div className="space-y-1.5"><Label htmlFor="business-product-cost">Cost per {unitLabel(unit)} (optional)</Label><Input id="business-product-cost" type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Leave blank if unknown" /></div></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="business-product-opening">Opening stock quantity ({unitLabel(unit)})</Label><Input id="business-product-opening" type="number" min="0" step={quantityStepForUnit(unit)} value={opening} onChange={(e) => setOpening(e.target.value)} required /></div><div className="space-y-1.5"><Label htmlFor="business-product-reorder">Low-stock alert at or below ({unitLabel(unit)})</Label><Input id="business-product-reorder" type="number" min="0" step={quantityStepForUnit(unit)} value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} required /><p className="text-xs text-muted-foreground">Enter 0 to turn the alert off.</p></div></div>
+          <div className="space-y-1.5"><Label htmlFor="business-product-unit">Unit of sale / stock</Label><Input id="business-product-unit" list="business-product-unit-options" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={24} autoComplete="off" required placeholder="e.g. pair, kg, tray, metre" /><datalist id="business-product-unit-options">{UNITS.map((option) => <option key={option.key} value={option.key} />)}</datalist><p className="text-xs text-muted-foreground">One unit is what you price, restock and record as sold. You can also type your own.</p></div>
+          <div className="space-y-1.5"><Label htmlFor="business-product-price">Selling price (UGX) per {unitLabel(unit)}</Label><Input id="business-product-price" type="number" inputMode="numeric" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} required /></div>
+          <button type="button" className="text-left text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" aria-expanded={showStockDetails} aria-controls="business-stock-details" onClick={() => setShowStockDetails((open) => !open)}>{showStockDetails ? 'Hide extra stock details' : 'Add SKU, cost or starting stock'}</button>
+          {showStockDetails ? (
+            <div id="business-stock-details" className="space-y-3 rounded-md border border-dashed p-3">
+              <div className="space-y-1.5"><Label htmlFor="business-product-sku">SKU (optional)</Label><Input id="business-product-sku" value={sku} onChange={(e) => setSku(e.target.value)} maxLength={60} autoComplete="off" /></div>
+              <div className="space-y-1.5"><Label htmlFor="business-product-cost">Cost per {unitLabel(unit)} (optional)</Label><Input id="business-product-cost" type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Leave blank if unknown" /></div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5"><Label htmlFor="business-product-opening">Starting quantity ({unitLabel(unit)})</Label><Input id="business-product-opening" type="number" inputMode="decimal" min="0" step={quantityStepForUnit(unit)} value={opening} onChange={(e) => setOpening(e.target.value)} required /></div>
+                <div className="space-y-1.5"><Label htmlFor="business-product-reorder">Low-stock alert at or below ({unitLabel(unit)})</Label><Input id="business-product-reorder" type="number" inputMode="decimal" min="0" step={quantityStepForUnit(unit)} value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} required /><p className="text-xs text-muted-foreground">Enter 0 to turn the alert off.</p></div>
+              </div>
+            </div>
+          ) : null}
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={track} onChange={(e) => setTrack(e.target.checked)} className="mt-1" /> Track stock and prevent recorded sales from taking stock below zero.</label>
           <Button type="submit" disabled={createProduct.isPending} className="w-full"><PlusCircle className="mr-2 size-4" aria-hidden />{createProduct.isPending ? 'Saving product…' : 'Save stock item'}</Button>
         </form>
