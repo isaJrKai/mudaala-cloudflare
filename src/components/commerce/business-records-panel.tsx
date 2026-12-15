@@ -433,10 +433,16 @@ export function BusinessRecordsPanel() {
             <Button variant="ghost" size="sm" disabled={archive.isPending} onClick={() => archive.mutate(p.id)}>Archive</Button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 text-xs text-muted-foreground">{p.listingId ? 'Linked to a public listing' : 'No public listing linked'}</span>
-            <Button type="button" variant="outline" size="sm" onClick={() => { setLinkingProductId((current) => current === p.id ? '' : p.id); setLinkListingId(p.listingId ?? '') }} disabled={listingsQuery.isLoading || listingsQuery.isError}>
-              {p.listingId ? 'Change listing link' : 'Link public listing'}
-            </Button>
+            <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+              {p.listingId
+                ? 'Linked to ' + (listingsQuery.data?.listings.find((listing) => listing.id === p.listingId)?.title ?? 'a public listing')
+                : 'No public listing linked'}
+            </span>
+            {listingsQuery.isError ? <Button type="button" variant="outline" size="sm" onClick={() => void listingsQuery.refetch()} disabled={listingsQuery.isFetching}>Retry listings</Button> : (
+              <Button type="button" variant="outline" size="sm" onClick={() => { setLinkingProductId((current) => current === p.id ? '' : p.id); setLinkListingId(p.listingId ?? '') }} disabled={listingsQuery.isLoading}>
+                {p.listingId ? 'Change listing link' : 'Link public listing'}
+              </Button>
+            )}
           </div>
           {linkingProductId === p.id ? (
             <form className="grid gap-2 rounded-md border border-dashed p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]" onSubmit={(event) => { event.preventDefault(); updateListingLink.mutate({ productId: p.id, listingId: linkListingId || null }) }}>
@@ -446,7 +452,7 @@ export function BusinessRecordsPanel() {
                   <option value="">No linked listing</option>
                   {compatibleListingsFor(p).map((listing) => <option key={listing.id} value={listing.id}>{listing.title}{listing.id === p.listingId && listing.status !== 'ACTIVE' ? ' · no longer active' : ''}</option>)}
                 </select>
-                {listingsQuery.isError ? <p role="alert" className="text-xs text-destructive">Your listings could not be loaded. Retry before changing this link.</p> : <p className="text-xs text-muted-foreground">This only links the records. It does not copy price, stock, sales or availability in either direction.</p>}
+                <p className="text-xs text-muted-foreground">This only links the records. It does not copy price, stock, sales or availability in either direction.</p>
               </div>
               <Button type="submit" size="sm" disabled={updateListingLink.isPending || linkListingId === (p.listingId ?? '')}>{updateListingLink.isPending ? 'Saving…' : 'Save link'}</Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setLinkingProductId('')}>Cancel</Button>
