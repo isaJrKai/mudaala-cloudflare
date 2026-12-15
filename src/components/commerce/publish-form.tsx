@@ -586,7 +586,7 @@ export function PublishForm() {
           <Input
             id="p-qty"
             type="number"
-            inputMode={quantityStep === 1 ? 'numeric' : 'decimal'}
+            inputMode={quantityStep === '1' ? 'numeric' : 'decimal'}
             min={quantityStep}
             step={quantityStep}
             value={form.quantity}
@@ -1188,7 +1188,7 @@ export function EditListingForm({ id }: { id: string }) {
           <Input
             id="e-qty"
             type="number"
-            inputMode={quantityStep === 1 ? 'numeric' : 'decimal'}
+            inputMode={quantityStep === '1' ? 'numeric' : 'decimal'}
             min={quantityStep}
             step={quantityStep}
             value={form.quantity}
