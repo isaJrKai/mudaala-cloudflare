@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -106,6 +106,13 @@ export function PublishForm() {
   const { user, isLoading: sessionLoading } = useSession()
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  const profileQuery = useQuery({
+    queryKey: ['profile', user?.id],
+    enabled: Boolean(user),
+    queryFn: () => apiGet<{ profile: { phone: string | null; whatsapp: string | null } | null }>('/api/profile'),
+    staleTime: 60_000,
+    retry: false,
+  })
 
   const [form, setForm] = useState<FormState>(() => requestPrefill
     ? { ...EMPTY_FORM, type: 'REQUEST', title: requestPrefill }
@@ -132,12 +139,15 @@ export function PublishForm() {
     const timer = window.setTimeout(() => {
       setForm((f) => ({
         ...f,
-        contactPhone: f.contactPhone === '' ? user.phone : f.contactPhone,
+        contactPhone: f.contactPhone === '' || f.contactPhone === user.phone
+          ? profileQuery.data?.profile?.phone || user.phone
+          : f.contactPhone,
+        contactWhatsapp: f.contactWhatsapp === '' ? profileQuery.data?.profile?.whatsapp ?? '' : f.contactWhatsapp,
         currency: f.currency === 'UGX' ? countryDef(user.country ?? 'UG').currency : f.currency,
       }))
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [user])
+  }, [user, profileQuery.data?.profile?.phone, profileQuery.data?.profile?.whatsapp])
 
   if (sessionLoading) {
     return <ListingListSkeleton count={3} />
