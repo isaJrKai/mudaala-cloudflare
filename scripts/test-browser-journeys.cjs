@@ -1099,6 +1099,8 @@ async function verifyBusinessInsights(browser) {
     await page.locator('#business-product-name').fill(oneName);
     await page.locator('#business-product-unit').fill('kg');
     await page.locator('#business-product-price').fill('5000');
+    await page.getByRole('button', { name: 'Add SKU, cost or starting stock', exact: true }).click();
+    await page.locator('#business-stock-details').waitFor({ state: 'visible', timeout });
     await page.locator('#business-product-cost').fill('3000');
     await page.locator('#business-product-opening').fill('2');
     await page.locator('#business-product-reorder').fill('1');
@@ -1113,6 +1115,8 @@ async function verifyBusinessInsights(browser) {
     await page.locator('#business-product-name').fill(twoName);
     await page.locator('#business-product-unit').fill('kg');
     await page.locator('#business-product-price').fill('4500');
+    await page.getByRole('button', { name: 'Add SKU, cost or starting stock', exact: true }).click();
+    await page.locator('#business-stock-details').waitFor({ state: 'visible', timeout });
     await page.locator('#business-product-cost').fill('2800');
     await page.locator('#business-product-opening').fill('6');
     await page.locator('#business-product-reorder').fill('1');
