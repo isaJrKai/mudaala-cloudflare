@@ -1665,13 +1665,13 @@ jobs:
           set -euo pipefail
           # Exercise the production migration from an upgrade state, not only
           # the Prisma-created schema used by the main behaviour suite.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           for role in anon authenticated; do
             exists="$(psql "$DATABASE_URL" -Atc "SELECT 1 FROM pg_roles WHERE rolname='$role'")"
             if [ "$exists" != "1" ]; then
               psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE $role NOLOGIN"
             fi
           done
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DROP TABLE IF EXISTS public."ListingExposureDaily";
           ALTER TABLE public."Listing" DROP COLUMN IF EXISTS "photoMetadata";
           SQL
