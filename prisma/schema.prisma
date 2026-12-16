@@ -1325,6 +1325,7 @@ model SavedProduct {
 
   @@unique([userId, listingId])
   @@unique([id, userId])
+  boardItems ProductBoardItem[]
   @@index([userId, createdAt])
   @@index([listingId])
 }
