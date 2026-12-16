@@ -69,6 +69,9 @@ export function pickMovers(
     const first = sorted[0]
     const last = sorted[sorted.length - 1]
     if (first.date === last.date) continue
+    // A delayed or failed daily sweep must not leave old market movements
+    // presented as current. The caller supplies a Kampala-day freshness cutoff.
+    if (latestSnapshotCutoff && last.date < latestSnapshotCutoff) continue
     if (first.sampleSize < MOVER_MIN_SAMPLE || last.sampleSize < MOVER_MIN_SAMPLE) continue
     // Zero-price offers are valid inputs elsewhere, but a percentage move
     // from a zero baseline is undefined and must never become market evidence.
