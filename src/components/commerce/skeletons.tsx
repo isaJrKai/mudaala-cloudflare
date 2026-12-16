@@ -44,8 +44,8 @@ function ListingBlockSkeleton() {
   )
 }
 
-// Same columns as the real grid (2 / 3) so the skeleton occupies exactly
-// the space the loaded blocks will.
+// Same columns as the real grid (2 / 3 / 4) so loading occupies the
+// space the loaded cards will.
 export function ListingGridSkeleton({ count = 8 }: { count?: number }) {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4" aria-hidden>
