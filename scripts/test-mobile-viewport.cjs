@@ -62,7 +62,9 @@ async function inspectRoute(browser, width, route) {
         throw new Error('Browse did not render a results grid or an explicit empty state');
       }
       if (browseLayout.kind === 'grids') {
-        const expectedColumns = width < 640 ? 2 : 3;
+        // Browse uses two compact columns on phones, three on tablet,
+        // and four on desktop to match the Gumtree-inspired discovery grid.
+        const expectedColumns = width < 640 ? 2 : width >= 1024 ? 4 : 3;
         const incorrect = browseLayout.columns.filter((columns) => columns !== expectedColumns);
         if (incorrect.length) {
           throw new Error(JSON.stringify({
