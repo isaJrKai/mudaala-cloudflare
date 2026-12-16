@@ -909,6 +909,23 @@ async function main() {
     const badPatch = await call('PATCH', `/api/listings/${discount.json.listing.id}`, { compareAtPrice: 100 }, alice)
     ok('PATCH old price below price → 400', badPatch.status === 400 && Boolean(badPatch.json?.fields?.compareAtPrice))
 
+    // The Daily Drop surface must be accepted by the P0 privacy-safe aggregate
+    // endpoint without any viewer/account identity in the event payload.
+    const dailyDropImpression = await call('POST', '/api/listings/impressions', {
+      events: [{ listingId: discount.json.listing.id, surface: 'daily-drop', posBucket: 0, kind: 'IMPRESSION' }],
+    })
+    ok('Daily Drop cards can record P0 impressions on the distinct surface',
+      dailyDropImpression.status === 200 && dailyDropImpression.json?.recorded === 1,
+      `status=${dailyDropImpression.status}; recorded=${String(dailyDropImpression.json?.recorded)}`,
+    )
+    const dailyDropOpen = await call('POST', '/api/listings/impressions', {
+      events: [{ listingId: discount.json.listing.id, surface: 'daily-drop', posBucket: 0, kind: 'OPEN' }],
+    })
+    ok('Daily Drop product opens use the same privacy-safe aggregate surface',
+      dailyDropOpen.status === 200 && dailyDropOpen.json?.recorded === 1,
+      `status=${dailyDropOpen.status}; recorded=${String(dailyDropOpen.json?.recorded)}`,
+    )
+
     // Public shop page: no sign-in, catalogue only from this shop, ACTIVE only.
     const shopAnon = await call('GET', `/api/shops/${alice.user?.id ?? ''}`)
     ok('shop page is public (no auth)', shopAnon.status === 200)
