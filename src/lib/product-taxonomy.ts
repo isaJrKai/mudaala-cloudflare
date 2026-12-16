@@ -147,11 +147,14 @@ export function displayTaxonomyAttributes(
       displayValue = String(raw)
     } else if (attribute.type === 'enum') {
       if (typeof raw !== 'string' || !attribute.options?.includes(raw)) return []
-      displayValue = raw
-        .toLowerCase()
-        .split('_')
-        .map((word) => word ? word[0]!.toUpperCase() + word.slice(1) : word)
-        .join(' ')
+      // Preserve catalogue option spelling (for example 128GB); only
+      // humanise internal enum tokens such as LIKE_NEW.
+      displayValue = raw.includes('_')
+        ? raw.toLowerCase()
+            .split('_')
+            .map((word) => word ? word[0]!.toUpperCase() + word.slice(1) : word)
+            .join(' ')
+        : raw
     } else {
       if (typeof raw !== 'string' || !raw.trim()) return []
       displayValue = raw.trim()
