@@ -139,3 +139,55 @@ describe('shop-diverse search ordering', () => {
     expect(diversifySearchResultsBySeller(ranked, (item) => item.shop)).toEqual(ranked)
   })
 })
+
+
+// Versioned synthetic query set built from everyday Uganda-market vocabulary.
+// These fixtures are not raw or anonymised buyer searches and contain no PII.
+const ugandaSearchBenchmarkV1 = {
+  catalog: [
+    { id: 'samsung-a54', title: 'Samsung Galaxy A54 smartphone', category: 'electronics', brand: 'Samsung', model: 'Galaxy A54' },
+    { id: 'nokia-105', title: 'Nokia feature phone', category: 'electronics', brand: 'Nokia', model: '105' },
+    { id: 'phone-charger', title: 'USB C phone charger', category: 'electronics' },
+    { id: 'smart-tv', title: 'Samsung smart television', category: 'electronics', brand: 'Samsung', model: 'Smart TV' },
+    { id: 'matooke-kalerwe', title: 'Fresh matooke bunches', category: 'farm-produce' },
+    { id: 'amatooke-masaka', title: 'Amatooke bunches', category: 'farm-produce' },
+    { id: 'dodo-greens', title: 'Amaranth greens (dodo)', category: 'farm-produce' },
+    { id: 'sukuma-wiki', title: 'Sukuma wiki greens', category: 'farm-produce' },
+    { id: 'collard-greens', title: 'Collard greens', category: 'farm-produce' },
+    { id: 'leather-shoes', title: 'Leather shoes', category: 'textiles-clothing' },
+    { id: 'ladies-sandals', title: 'Ladies sandals', category: 'textiles-clothing' },
+    { id: 'mens-shirts', title: 'Mens dress shirts', category: 'textiles-clothing' },
+    { id: 'perfume', title: 'Citrus body fragrance', category: 'beauty-personal-care' },
+    { id: 'skin-lotion', title: 'Moisturising skin lotion', category: 'beauty-personal-care' },
+    { id: 'rice-pack', title: 'Rice 2kg pack', category: 'food-groceries' },
+  ],
+  queries: [
+    { query: 'essimu', relevant: ['samsung-a54', 'nokia-105', 'phone-charger'] },
+    { query: 'amatooke', relevant: ['matooke-kalerwe', 'amatooke-masaka'] },
+    { query: 'engatto', relevant: ['leather-shoes', 'ladies-sandals'] },
+    { query: 'dodo', relevant: ['dodo-greens'] },
+    { query: 'sukuma wiki', relevant: ['sukuma-wiki', 'collard-greens'] },
+    { query: 'Samsung Galaxy A54', relevant: ['samsung-a54'] },
+  ],
+}
+
+describe('Uganda-style search relevance benchmark v1', () => {
+  it('finds a relevant product in the first three results for every benchmark query', () => {
+    const reciprocalRanks = ugandaSearchBenchmarkV1.queries.map((benchmark) => {
+      const relevant = new Set(benchmark.relevant)
+      const ranked = ugandaSearchBenchmarkV1.catalog
+        .map((listing) => ({
+          id: listing.id,
+          score: scoreListingSearch(listing, benchmark.query),
+        }))
+        .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+      const firstRelevant = ranked.findIndex((item) => relevant.has(item.id))
+      expect(firstRelevant, `No relevant result in top three for query: ${benchmark.query}`).toBeGreaterThanOrEqual(0)
+      expect(firstRelevant, `Relevant result fell below top three for query: ${benchmark.query}`).toBeLessThan(3)
+      return 1 / (firstRelevant + 1)
+    })
+
+    const meanReciprocalRank = reciprocalRanks.reduce((sum, value) => sum + value, 0) / reciprocalRanks.length
+    expect(meanReciprocalRank).toBeGreaterThanOrEqual(0.9)
+  })
+})
