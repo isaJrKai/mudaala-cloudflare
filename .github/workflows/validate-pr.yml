@@ -165,6 +165,9 @@ jobs:
           DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
 
+      - name: Test version-safe Next.js static asset union
+        run: node --test scripts/prepare-worker-static-assets.test.mjs
+
       - name: Build Cloudflare Worker bundle without production credentials
         run: npx @opennextjs/cloudflare build
         env:
