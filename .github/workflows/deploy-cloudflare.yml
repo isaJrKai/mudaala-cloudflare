@@ -142,6 +142,62 @@ jobs:
           echo "previous_version=$previous_version" >> "$GITHUB_OUTPUT"
           echo "Captured pre-deploy Worker version: $previous_version"
 
+
+      # First publish the previous app code with both generations of immutable
+      # Next.js chunks. This makes new chunks available even at locations still
+      # serving the old Worker during Cloudflare's deployment propagation.
+      - name: Deploy compatibility bridge with previous app code and union assets
+        id: bridge_deploy
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 7d45a3db16c2ce332bf146d34eb01687
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/mudaala-previous-production"
+          npx wrangler deploy --config wrangler.jsonc
+
+      - name: Smoke test compatibility bridge app and database (read-only)
+        if: \${{ steps.bridge_deploy.outcome == 'success' }}
+        env:
+          APP_URL: https://mudaala.store
+        run: |
+          set -euo pipefail
+          body="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 "$APP_URL/api/health")"
+          printf '%s' "$body" | node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              const health = JSON.parse(raw);
+              console.log(JSON.stringify({ app: health.app, database: health.database, ok: health.ok }));
+              if (health.ok !== true || health.app !== "up" || health.database !== "up") process.exit(1);
+            });
+          '
+
+      - name: Verify bridge serves every previous and current Next.js asset
+        id: bridge_assets
+        if: \${{ steps.bridge_deploy.outcome == 'success' }}
+        env:
+          APP_URL: https://mudaala.store
+          ASSET_VERIFY_STATIC_ROOT: \${{ runner.temp }}/mudaala-previous-production/.open-next/assets/_next/static
+          ASSET_VERIFY_ATTEMPTS: '30'
+          ASSET_VERIFY_DELAY_MS: '2000'
+        run: node scripts/verify-next-static-assets.cjs
+
+      - name: Capture verified compatibility bridge Worker version
+        id: capture_bridge
+        if: \${{ steps.bridge_assets.outcome == 'success' }}
+        env:
+          CF_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: 7d45a3db16c2ce332bf146d34eb01687
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --retry 3 \
+            "https://api.cloudflare.com/client/v4/accounts/\${ACCOUNT_ID}/workers/scripts/mudaala-cloudflare/deployments" \
+            -H "Authorization: Bearer \${CF_API_TOKEN}")"
+          bridge_version="$(printf '%s' "$response" | jq -er '.result.deployments[0].versions | max_by(.percentage) | .version_id')"
+          echo "bridge_version=$bridge_version" >> "$GITHUB_OUTPUT"
+          echo "Verified bridge Worker version captured."
+
       - name: Deploy to Cloudflare Workers
         id: deploy
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
@@ -179,6 +235,7 @@ jobs:
         if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           APP_URL: https://mudaala.store
+          ASSET_VERIFY_STATIC_ROOT: .open-next/assets/_next/static
           # Cloudflare can briefly route HTML and assets through different Worker
           # versions during propagation. Re-fetch the homepage and its full asset
           # set on every attempt; roll back if they do not converge.
@@ -331,22 +388,50 @@ jobs:
           }));
           NODE
 
+      - name: Record successfully deployed production source
+        if: \${{ success() }}
+        env:
+          GH_TOKEN: \${{ github.token }}
+          REPOSITORY: \${{ github.repository }}
+          SOURCE_SHA: \${{ github.sha }}
+        run: |
+          set -euo pipefail
+          endpoint="https://api.github.com/repos/\${REPOSITORY}/contents/ops/production-source-sha.txt"
+          current="$(curl --fail --silent --show-error "$endpoint?ref=main" -H "Authorization: Bearer \${GH_TOKEN}" -H "Accept: application/vnd.github+json")"
+          file_sha="$(printf '%s' "$current" | jq -er '.sha')"
+          encoded="$(printf '%s\n' "$SOURCE_SHA" | base64 -w0)"
+          payload="$(jq -n --arg message "Record successfully deployed production source [skip ci]" --arg content "$encoded" --arg sha "$file_sha" --arg branch "main" '{message:$message,content:$content,sha:$sha,branch:$branch}')"
+          curl --fail --silent --show-error --request PUT "$endpoint" \
+            -H "Authorization: Bearer \${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            --data "$payload" | jq -c '{commit:{sha:.commit.sha},content:{path:.content.path}}'
+          echo "Recorded \${SOURCE_SHA} as the last successful production source."
+
       - name: Roll back to the previous Worker version if deployment or health smoke fails
         id: rollback
         if: ${{ failure() && steps.capture_previous.outputs.previous_version != '' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT_ID: 7d45a3db16c2ce332bf146d34eb01687
-          PREVIOUS_VERSION: ${{ steps.capture_previous.outputs.previous_version }}
+          ORIGINAL_VERSION: ${{ steps.capture_previous.outputs.previous_version }}
+          BRIDGE_VERSION: ${{ steps.capture_bridge.outputs.bridge_version }}
         run: |
           set -euo pipefail
-          payload="$(jq -n --arg version "$PREVIOUS_VERSION" '{strategy:"percentage",versions:[{version_id:$version,percentage:100}],annotations:{"workers/message":"Automatic rollback after failed deployment or health smoke check"}}')"
+          rollback_version="$BRIDGE_VERSION"
+          if [[ -z "$rollback_version" ]]; then rollback_version="$ORIGINAL_VERSION"; fi
+          if [[ -z "$rollback_version" ]]; then
+            echo "No previously verified Worker version is available for rollback."
+            exit 1
+          fi
+          payload="$(jq -n --arg version "$rollback_version" '{strategy:"percentage",versions:[{version_id:$version,percentage:100}],annotations:{"workers/message":"Automatic rollback to last verified Worker version after failed deployment or health smoke check"}}')"
           response="$(curl --fail --silent --show-error --request POST \
             "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/mudaala-cloudflare/deployments" \
             -H "Authorization: Bearer ${CF_API_TOKEN}" \
             -H "Content-Type: application/json" \
             --data "$payload")"
           printf '%s' "$response" | jq -c '{success,errors,result}'
+          echo "Rolled production traffic back to verified Worker version $rollback_version."
 
       - name: Verify rollback health (read-only)
         if: ${{ always() && steps.rollback.outcome == 'success' }}
