@@ -13,7 +13,7 @@ export async function GET() {
       // Return IDs only. The shortlist view fetches current public details
       // separately and can label/remove unavailable products without leaking
       // seller-private or stale listing data in this account endpoint.
-      select: { listing: { select: { id: true } } },
+      select: { listingId: true },
       orderBy: { createdAt: 'desc' },
       take: 40,
     })
