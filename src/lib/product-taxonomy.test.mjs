@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { CATEGORIES } from './constants.ts'
-import { PRODUCT_TAXONOMY, findTaxonomyNode, isValidTaxonomyAttributes, taxonomyAncestors, taxonomyChildren } from './product-taxonomy.ts'
+import { PRODUCT_TAXONOMY, displayTaxonomyAttributes, findTaxonomyNode, isValidTaxonomyAttributes, taxonomyAncestors, taxonomyChildren } from './product-taxonomy.ts'
 
 describe('product taxonomy', () => {
   test('provides a root node for every supported listing category', () => {
@@ -37,5 +37,35 @@ describe('product taxonomy', () => {
     expect(taxonomyChildren('other').map((node) => node.id)).toContain('other-products')
     expect(isValidTaxonomyAttributes('other-products', { sellerSpecificField: 'value' })).toBe(false)
     expect(isValidTaxonomyAttributes('other-products', {})).toBe(true)
+  })
+
+  test('formats only populated, taxonomy-defined product attributes in their declared order', () => {
+    expect(displayTaxonomyAttributes('electronics-smartphones', {
+      brand: 'Tecno',
+      model: 'Camon 30',
+      storage: '128GB',
+      condition: 'LIKE_NEW',
+      network: '4G',
+      unexpected: 'must not render',
+    })).toEqual([
+      { key: 'brand', label: 'Brand', value: 'Tecno' },
+      { key: 'model', label: 'Model', value: 'Camon 30' },
+      { key: 'storage', label: 'Storage', value: '128GB' },
+      { key: 'condition', label: 'Condition', value: 'Like New' },
+      { key: 'network', label: 'Network', value: '4G' },
+    ])
+  })
+
+  test('preserves explicit false booleans and omits malformed or empty values', () => {
+    expect(displayTaxonomyAttributes('arts-handmade', {
+      handmade: false,
+      material: '  ',
+      dimensions: 42,
+      unexpected: 'ignore',
+    })).toEqual([
+      { key: 'handmade', label: 'Handmade', value: 'No' },
+    ])
+    expect(displayTaxonomyAttributes('arts-handmade', null)).toEqual([])
+    expect(displayTaxonomyAttributes('unknown-taxonomy', { handmade: true })).toEqual([])
   })
 })

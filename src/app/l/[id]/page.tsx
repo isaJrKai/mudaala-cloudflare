@@ -52,6 +52,7 @@ import {
 } from '@/lib/format'
 import { categoryLabel, countryDef, unitLabel, type ListingStatus, type ListingType } from '@/lib/constants'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
+import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
 
 export const dynamic = 'force-dynamic'
 
@@ -190,6 +191,8 @@ export default async function AdPage({ params, searchParams }: PageProps) {
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const priceLabel = priceLabelOf(listing)
   const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
+  const productAttributes = displayTaxonomyAttributes(listing.taxonomyId, listing.attributes)
+    .filter((attribute) => attribute.key !== 'brand' && attribute.key !== 'model')
   const shopDisplayName = owner.profile?.businessName?.trim() || owner.name
   const shopPhoto = owner.profile?.photoUrl ?? owner.profile?.coverPhotoUrl ?? null
   const activeSince = owner.profile?.createdAt ?? owner.createdAt
@@ -364,6 +367,12 @@ export default async function AdPage({ params, searchParams }: PageProps) {
                 <dd className="font-medium">{listing.model}</dd>
               </div>
             ) : null}
+            {productAttributes.map((attribute) => (
+              <div key={attribute.key} className="flex items-center gap-2">
+                <dt className="text-muted-foreground">{attribute.label}:</dt>
+                <dd className="font-medium">{attribute.value}</dd>
+              </div>
+            ))}
             {quantity ? (
               <div className="flex items-center gap-2">
                 <Package className="size-4 text-muted-foreground" aria-hidden />

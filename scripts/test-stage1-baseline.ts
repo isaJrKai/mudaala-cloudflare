@@ -141,7 +141,9 @@ async function reproduceF01(): Promise<void> {
 
   // The showroom editor is a guided flow: design selection precedes shop story.
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  const titleInput = page.getByPlaceholder('e.g. The new season collection')
+  // The guided editor keeps inactive steps mounted and hidden. Scope the
+  // locator to the visible title field so an earlier hidden step cannot win.
+  const titleInput = page.locator('input[placeholder="e.g. The new season collection"]:visible').first()
   await titleInput.waitFor({ state: 'visible', timeout: 30_000 })
   await assertMobileLayout('shop story')
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -155,8 +157,10 @@ async function reproduceF01(): Promise<void> {
   // The editor renders before its /api/showrooms request resolves. Wait for the
   // fixture's persisted title to hydrate so the test does not race the load effect.
   await page.waitForFunction(() => {
-    const input = document.querySelector('input[placeholder="e.g. The new season collection"]')
-    return input instanceof HTMLInputElement && input.value === 'Original showroom title'
+    return [...document.querySelectorAll('input[placeholder="e.g. The new season collection"]')]
+      .some((element) => element instanceof HTMLInputElement
+        && element.getClientRects().length > 0
+        && element.value === 'Original showroom title')
   }, { timeout: 30_000 })
   await titleInput.fill('Title-only edit ' + suffix)
   // Save controls are deliberately reserved for the final step of the guided flow.
