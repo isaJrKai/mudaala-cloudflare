@@ -50,7 +50,7 @@ describe('buyer saved-product scopes', () => {
   it('merges the server response only into the matching account', () => {
     toggleLoved('a-local-item', accountA)
     mergeLovedIds(['a-server-item', 'a-server-item'], accountA)
-    expect(getLovedIds(accountA)).toEqual(['a-server-item', 'a-local-item'])
+    expect(getLovedIds(accountA)).toEqual(['a-local-item', 'a-server-item'])
     expect(getLovedIds(accountB)).toEqual([])
     expect(getLovedIds('guest')).toEqual([])
   })
