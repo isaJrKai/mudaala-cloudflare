@@ -192,6 +192,7 @@ export default async function AdPage({ params, searchParams }: PageProps) {
   const priceLabel = priceLabelOf(listing)
   const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
   const productAttributes = displayTaxonomyAttributes(listing.taxonomyId, listing.attributes)
+    .filter((attribute) => attribute.key !== 'brand' && attribute.key !== 'model')
   const shopDisplayName = owner.profile?.businessName?.trim() || owner.name
   const shopPhoto = owner.profile?.photoUrl ?? owner.profile?.coverPhotoUrl ?? null
   const activeSince = owner.profile?.createdAt ?? owner.createdAt
