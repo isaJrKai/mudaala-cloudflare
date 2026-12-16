@@ -55,9 +55,9 @@ function ListingPhoto({ listing, className }: { listing: Listing; className?: st
   return <PlaceholderTile category={listing.category} className={className} />
 }
 
-// The heart - "I want to find this again". Stored on this phone like the
-// basket (buyers never sign in). The pop plays ONLY on a real love. Remounting
-// the icon via key replays the CSS bounce every single time.
+// The heart - "I want to find this again". Guest saves stay on this phone;
+// signed-in saves belong to that buyer's account. The pop plays only on a real
+// save. Remounting the icon via key replays the CSS bounce every single time.
 export function HeartButton({
   listingId,
   title,
