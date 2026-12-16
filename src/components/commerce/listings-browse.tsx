@@ -574,7 +574,7 @@ export function ListingsBrowse() {
       {lovedOnly ? (
         <LovedShelf
           scope={lovedScope}
-          onOpen={(id) => navigate({ name: 'listing', id })
+          onOpen={(id) => navigate({ name: 'listing', id })}
           onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
           onAdd={addToBasket}
           onBrowse={() => setLovedOnly(false)}
