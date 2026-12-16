@@ -190,6 +190,7 @@ async function main() {
   let fragranceListingId = ''
   let unicodeFragranceListingId = ''
   let phoneOnlyListingId = ''
+  let taxonomyListingId = ''
   let luxuryCologneListingId = ''
   console.log('\n== 1. Authentication ==')
   const alice: Jar = { cookie: '' }
@@ -493,6 +494,29 @@ async function main() {
     }, fragranceOwner)
     phoneOnlyListingId = phoneOnly.json?.listing?.id ?? ''
     ok('create phone-only fixture for multi-intent precision (201)', phoneOnly.status === 201 && Boolean(phoneOnlyListingId))
+
+    const structuredSmartphone = await call('POST', '/api/listings', {
+      ...validListing,
+      title: 'Android smartphone',
+      description: 'Unlocked Android smartphone in good condition with clear product details.',
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+      brand: 'Samsung',
+      model: 'Galaxy A55',
+      attributes: {
+        brand: 'Samsung',
+        model: 'Galaxy A55',
+        storage: '256GB',
+        ram: '8 GB',
+        condition: 'NEW',
+        network: '5G',
+      },
+      price: 650000,
+      unit: 'piece',
+      quantity: 1,
+    }, fragranceOwner)
+    taxonomyListingId = structuredSmartphone.json?.listing?.id ?? ''
+    ok('create structured smartphone fixture with canonical taxonomy values (201)', structuredSmartphone.status === 201 && Boolean(taxonomyListingId))
 
     const bottledJuice = await call('POST', '/api/listings', {
       ...validListing,
