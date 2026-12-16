@@ -14,6 +14,8 @@ import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListin
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
 import { isPulseRankingEnabled } from '@/lib/env-flags'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
+import { selectDailyDropCandidates } from '@/lib/daily-drop-selection'
+import { ugandaCalendarDay } from '@/lib/listing-analytics'
 
 function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000)
@@ -194,6 +196,61 @@ function searchWhereGroups(query: string, includeLocation = true): Prisma.Listin
  * Recently Added page. When a district is selected, its offers are exhausted
  * first; the same cursor then continues through the rest of Uganda.
  */
+/**
+ * A small public daily selection. Candidate selection uses only fresh, public,
+ * active offers and rotates within each seller. It never uses clicks, price,
+ * buyer identity or stock claims as a promotion signal.
+ */
+export async function getDailyDropListings(now: Date = new Date()): Promise<{
+  dayKey: string
+  items: Serialized<ListingWithShop>[]
+}> {
+  const dayKey = ugandaCalendarDay(now)
+  const freshSince = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000)
+  const eligibleWhere: Prisma.ListingWhereInput = {
+    AND: [
+      activePublicOfferWhere(now),
+      {
+        country: 'UG',
+        isSeed: false,
+        publishedAt: { gte: freshSince, lte: now },
+      },
+      { user: { is: { isSeed: false } } },
+    ],
+  }
+
+  // Read a bounded light candidate window. Full seller/listing data is fetched
+  // only for the selected IDs, not for every candidate in the window.
+  const candidates = await db.listing.findMany({
+    where: eligibleWhere,
+    orderBy: [{ publishedAt: 'desc' }, { id: 'asc' }],
+    take: 300,
+    select: { id: true, userId: true, category: true, publishedAt: true },
+  })
+  const ids = selectDailyDropCandidates(candidates, {
+    dayKey,
+    now,
+    freshnessDays: 14,
+    minimumShops: 3,
+    limit: 6,
+  }).map((item) => item.id)
+
+  if (ids.length === 0) return { dayKey, items: [] }
+
+  const fullRows = await db.listing.findMany({
+    where: { AND: [eligibleWhere, { id: { in: ids } }] },
+    include: SHOP_OWNER_INCLUDE,
+  })
+  const rowsById = new Map(fullRows.map((row) => [row.id, row]))
+  return {
+    dayKey,
+    items: ids.flatMap((id) => {
+      const row = rowsById.get(id)
+      return row ? [serializeListing(row)] : []
+    }),
+  }
+}
+
 export async function getRecentlyAddedListings(options: {
   county?: string
   limit: number
