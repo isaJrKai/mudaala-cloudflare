@@ -23,8 +23,8 @@ const staticRoot = process.env.ASSET_VERIFY_STATIC_ROOT
 const maxAttempts = Number.parseInt(process.env.ASSET_VERIFY_ATTEMPTS || '1', 10);
 const retryDelayMs = Number.parseInt(process.env.ASSET_VERIFY_DELAY_MS || '2000', 10);
 
-if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 30) {
-  throw new Error('ASSET_VERIFY_ATTEMPTS must be an integer between 1 and 30');
+if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 180) {
+  throw new Error('ASSET_VERIFY_ATTEMPTS must be an integer between 1 and 180');
 }
 if (!Number.isInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 10000) {
   throw new Error('ASSET_VERIFY_DELAY_MS must be an integer between 0 and 10000');
@@ -124,65 +124,118 @@ async function checkAsset(asset) {
 }
 
 async function main() {
-  let failures = []
-  let checkedAssets = 0
-  let previousAssetSet = null
-  let attemptsUsed = 0
+  const verified = new Set();
+  let failures = [];
+  let checkedAssets = 0;
+  let previousAssetSet = null;
+  let lastAssets = [];
+  let attemptsUsed = 0;
+  let hadFailures = false;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    attemptsUsed = attempt
+    attemptsUsed = attempt;
+    let assets;
+    let assetSetChanged = false;
+
     try {
-      // Re-fetch HTML on every attempt. During Worker version propagation, a
-      // homepage response and its later asset requests can be routed to
-      // different versions. Retrying only the same failed URL can therefore
-      // retry an asset that belongs to an older HTML response indefinitely.
-      const html = await readHomepage()
-      const assets = extractAssets(html)
-      checkedAssets = assets.length
-      const assetSet = assets.map(asset => asset.reference).sort().join("\n")
-      const assetSetChanged = previousAssetSet !== null && previousAssetSet !== assetSet
-      previousAssetSet = assetSet
-
-      const results = await Promise.all(assets.map(async asset => ({
-        asset,
-        failure: await checkAsset(asset),
-      })))
-      failures = results.filter(result => result.failure).map(result => result.failure)
-
-      console.log(JSON.stringify({
-        attempt,
-        maxAttempts,
-        checkedAssets,
-        passedAssets: checkedAssets - failures.length,
-        failedAssets: failures.length,
-        assetSetChanged,
-        failures,
-      }))
-
-      if (failures.length === 0) break
+      // Re-fetch HTML on every attempt because a request can still reach an
+      // older Worker while Cloudflare is propagating the bridge deployment.
+      const html = await readHomepage();
+      assets = extractAssets(html);
+      lastAssets = assets;
+      checkedAssets = assets.length;
+      const assetSet = assets.map(asset => asset.reference).sort().join('\n');
+      assetSetChanged = previousAssetSet !== null && previousAssetSet !== assetSet;
+      previousAssetSet = assetSet;
     } catch (error) {
       failures = [{
         stage: 'homepage',
         reason: error instanceof Error ? error.message : String(error),
-      }]
-      console.log(JSON.stringify({ attempt, maxAttempts, checkedAssets, failedAssets: 1, failures }))
+      }];
+      hadFailures = true;
+      console.log(JSON.stringify({
+        attempt,
+        maxAttempts,
+        checkedAssets,
+        attemptedAssets: 0,
+        passedAssets: verified.size,
+        failedAssets: failures.length,
+        assetSetChanged,
+        failures,
+      }));
+      if (attempt < maxAttempts && retryDelayMs > 0) {
+        await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+      }
+      continue;
     }
 
+    // Successful assets are remembered. During propagation, usually only the
+    // small set of newly introduced chunks is missing at an old edge. Retrying
+    // those files avoids thousands of redundant requests across a long window.
+    const pendingAssets = assets.filter(asset => !verified.has(asset.reference));
+    const pendingResults = await Promise.all(pendingAssets.map(async asset => ({
+      asset,
+      failure: await checkAsset(asset),
+    })));
+
+    failures = [];
+    for (const result of pendingResults) {
+      if (result.failure) failures.push(result.failure);
+      else verified.add(result.asset.reference);
+    }
+
+    let attemptedAssets = pendingAssets.length;
+    let finalSweep = false;
+
+    if (failures.length === 0 && hadFailures) {
+      // Once the edge starts serving all new files, perform one complete sweep
+      // to ensure the whole asset set is available together before promotion.
+      finalSweep = true;
+      const fullResults = await Promise.all(assets.map(async asset => ({
+        asset,
+        failure: await checkAsset(asset),
+      })));
+      attemptedAssets += assets.length;
+      failures = fullResults.filter(result => result.failure).map(result => result.failure);
+      for (const result of fullResults) {
+        if (result.failure) verified.delete(result.asset.reference);
+        else verified.add(result.asset.reference);
+      }
+    }
+
+    const passedAssets = assets.filter(asset => verified.has(asset.reference)).length;
+    console.log(JSON.stringify({
+      attempt,
+      maxAttempts,
+      checkedAssets,
+      attemptedAssets,
+      passedAssets,
+      failedAssets: failures.length,
+      assetSetChanged,
+      finalSweep,
+      failures,
+    }));
+
+    if (failures.length === 0 && lastAssets.every(asset => verified.has(asset.reference))) {
+      break;
+    }
+
+    hadFailures = true;
     if (attempt < maxAttempts && retryDelayMs > 0) {
-      await new Promise(resolve => setTimeout(resolve, retryDelayMs))
+      await new Promise(resolve => setTimeout(resolve, retryDelayMs));
     }
   }
 
-  if (failures.length > 0) {
-    throw new Error('Deployed Next.js HTML/assets did not converge after ' + maxAttempts + ' attempts: ' +
-      JSON.stringify(failures))
+  if (failures.length > 0 || lastAssets.some(asset => !verified.has(asset.reference))) {
+    throw new Error('Deployed Next.js HTML/assets did not converge after ' + attemptsUsed + ' attempts: ' +
+      JSON.stringify(failures));
   }
 
   console.log(JSON.stringify({
     nextJsAssets: 'pass',
     checkedAssets,
     attempts: attemptsUsed,
-  }))
+  }));
 }
 main().catch(error => {
   console.error(error instanceof Error ? error.stack || error.message : String(error));
