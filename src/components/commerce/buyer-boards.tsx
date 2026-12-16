@@ -238,6 +238,12 @@ export function BuyerBoards({ items, onOpen, onOpenShop, onAdd }: Props) {
         </div>
       ) : null}
 
+      {!selectedBoard && items.length === 0 ? (
+        <p className="rounded-md border px-4 py-5 text-center text-sm text-muted-foreground">
+          No loved products yet. Save products while browsing, then organise them into boards here.
+        </p>
+      ) : null}
+
       {available.length > 0 ? (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
           {available.map((listing) => (
