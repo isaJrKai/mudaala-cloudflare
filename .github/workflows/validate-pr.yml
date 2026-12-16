@@ -166,7 +166,7 @@ jobs:
 
 
       - name: Test version-safe Next.js static asset union and manifests
-        run: node --test scripts/prepare-worker-static-assets.test.mjs
+        run: node --test scripts/prepare-worker-static-assets.test.mjs scripts/verify-next-static-assets.test.mjs
 
       - name: Build Cloudflare Worker bundle without production credentials
         run: npx @opennextjs/cloudflare build

@@ -179,7 +179,7 @@ jobs:
         env:
           APP_URL: https://mudaala.store
           ASSET_VERIFY_STATIC_ROOT: ${{ runner.temp }}/mudaala-previous-production/.open-next/assets/_next/static
-          ASSET_VERIFY_ATTEMPTS: '30'
+          ASSET_VERIFY_ATTEMPTS: '180'
           ASSET_VERIFY_DELAY_MS: '2000'
         run: node scripts/verify-next-static-assets.cjs
 
