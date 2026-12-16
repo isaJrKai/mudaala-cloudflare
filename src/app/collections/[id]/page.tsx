@@ -136,6 +136,7 @@ export default async function PublicCollectionPage({ params }: Params) {
                       photo={photo ? absolutePhoto(photo) : null}
                       price={formatPrice(listing.price, listing.unit, listing.currency)}
                       meta={[shop.area, shop.county].filter(Boolean).join(', ')}
+                      footer={<span className="font-medium text-primary">View product</span>}
                       ariaLabel={`View ${listing.title}`}
                     />
                   </li>
