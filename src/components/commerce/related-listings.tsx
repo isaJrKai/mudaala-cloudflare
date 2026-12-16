@@ -113,7 +113,7 @@ export function RelatedListings({
       <section aria-label="Finding related products" className="space-y-3">
         <Skeleton className="h-6 w-44" />
         <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-44 rounded-lg" />)}
+          {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="aspect-[4/3] w-full rounded-md" />)}
         </div>
       </section>
     )
@@ -131,7 +131,7 @@ export function RelatedListings({
           Matched by product details, style, price and category, not category alone.
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
         {items.map((item) => {
           const photo = item.photos[0]
           const thumbnail = photo ? listingThumbnailUrl(photo) : null
