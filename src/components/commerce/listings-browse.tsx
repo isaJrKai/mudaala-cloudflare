@@ -1107,25 +1107,25 @@ function LovedShelf({
     },
   })
 
-  if (lovedIds.length === 0) {
+  if (lovedIds.length === 0 && scope === 'guest') {
     return (
       <EmptyState
         title={copy.browse.lovedEmptyTitle}
-        description={copy.browse.lovedEmptySub(scope !== 'guest')}
+        description={copy.browse.lovedEmptySub(false)}
         action={<Button onClick={onBrowse}>{copy.common.browseListings}</Button>}
       />
     )
   }
 
-  if (itemsQuery.isLoading) {
+  if (lovedIds.length > 0 && itemsQuery.isLoading) {
     return <ListingGridSkeleton />
   }
 
-  if (itemsQuery.isError || !itemsQuery.data) {
+  if (itemsQuery.isError || (lovedIds.length > 0 && !itemsQuery.data)) {
     return <ErrorState message="Could not load your loved items" onRetry={() => itemsQuery.refetch()} />
   }
 
-  const items = itemsQuery.data
+  const items = itemsQuery.data ?? []
 
   if (scope !== 'guest') {
     return (
