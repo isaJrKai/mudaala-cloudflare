@@ -427,7 +427,8 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     }), {
       now,
       category: query.category,
-      county: query.county,
+      area: query.rankArea,
+      county: query.rankCounty,
       limit: DISCOVERY_CANDIDATE_WINDOW,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
     })

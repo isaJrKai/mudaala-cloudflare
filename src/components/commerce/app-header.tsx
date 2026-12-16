@@ -31,6 +31,49 @@ export function AppHeader() {
   const signOut = useSignOut()
   const { toast } = useToast()
   const merchantWorkspace = isMerchantWorkspaceView(view.name, view.id)
+  const headerRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const header = headerRef.current
+    if (!header || typeof window === 'undefined') return
+    let lastY = window.scrollY
+    let scheduled = false
+    let hidden = false
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const setHidden = (next: boolean) => {
+      if (hidden === next) return
+      hidden = next
+      header.style.transform = next ? 'translateY(-110%)' : 'translateY(0)'
+      document.documentElement.style.setProperty('--mudaala-header-offset', next ? '0px' : '4rem')
+    }
+    document.documentElement.style.setProperty('--mudaala-header-offset', '4rem')
+    if (reducedMotion) return () => {
+      document.documentElement.style.removeProperty('--mudaala-header-offset')
+    }
+    const onFocusIn = () => setHidden(false)
+    const onScroll = () => {
+      if (scheduled) return
+      scheduled = true
+      window.requestAnimationFrame(() => {
+        const y = window.scrollY
+        const mobile = window.matchMedia('(max-width: 767px)').matches
+        const activeTag = (document.activeElement as HTMLElement | null)?.tagName
+        const typing = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT'
+        if (!merchantWorkspace && mobile && !typing && y > 140 && y > lastY + 4) setHidden(true)
+        else if (y < lastY - 4 || y <= 80 || !mobile || merchantWorkspace || typing) setHidden(false)
+        lastY = y
+        scheduled = false
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    document.addEventListener('focusin', onFocusIn)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      document.removeEventListener('focusin', onFocusIn)
+      header.style.transform = ''
+      document.documentElement.style.removeProperty('--mudaala-header-offset')
+    }
+  }, [merchantWorkspace])
 
   // The top bar belongs to the marketplace on every screen. The merchant
   // workspace adds a focused navigation rail below this shared header.
@@ -131,7 +174,7 @@ export function AppHeader() {
   }, [units])
 
   return (
-    <header className="mudaala-glass-header sticky top-0 z-40 border-b border-border/80 bg-background pt-[env(safe-area-inset-top)]">
+    <header ref={headerRef} className="mudaala-glass-header sticky top-0 z-40 border-b border-border/80 bg-background pt-[env(safe-area-inset-top)] transition-transform duration-200 motion-reduce:transition-none">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 mudaala-shell-gutter sm:gap-4">
         {user && merchantWorkspace ? <MerchantNavigationDrawer /> : null}
         <button type="button" onClick={() => navigate({ name: 'browse' })} className="flex shrink-0 items-center gap-1.5" aria-label="Mudaala home">

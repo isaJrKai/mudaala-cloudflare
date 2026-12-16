@@ -76,6 +76,14 @@ const NEARME_IDLE: NearMeState = { status: 'idle', lat: null, lng: null }
 // Browse - the primary user task: find who buys/sells what, nearby.
 export function ListingsBrowse() {
   const { filters, setFilters, resetFilters, navigate } = useAppStore()
+  const { user } = useSession()
+  const locationPreferenceQuery = useQuery({
+    queryKey: ['browse-location-preference', user?.id],
+    enabled: Boolean(user),
+    queryFn: () => apiGet<{ profile: { area?: string | null; county?: string | null } | null }>('/api/profile'),
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
   const { orderedCategories, recordCategorySelection } = useCategoryPreferences()
   const addToBasket = useAddToBasket()
   const lovedIds = useLovedIds()
@@ -166,9 +174,15 @@ export function ListingsBrowse() {
   // of the cache key so toggling Near me refetches in the new order.
   const nearParams =
     nearOn && nearMe.lat !== null && nearMe.lng !== null ? `&lat=${nearMe.lat}&lng=${nearMe.lng}` : ''
+  const preferenceParams = new URLSearchParams()
+  const preferredArea = locationPreferenceQuery.data?.profile?.area?.trim()
+  const preferredCounty = locationPreferenceQuery.data?.profile?.county?.trim()
+  if (preferredArea) preferenceParams.set('rankArea', preferredArea)
+  if (preferredCounty) preferenceParams.set('rankCounty', preferredCounty)
+  const rankedPreferenceParams = preferenceParams.toString() ? `&${preferenceParams.toString()}` : ''
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ['listings', query, nearParams],
-    queryFn: () => apiGet<ListingsPage>(`/api/listings?${query}${nearParams}`),
+    queryKey: ['listings', query, nearParams, rankedPreferenceParams],
+    queryFn: () => apiGet<ListingsPage>(`/api/listings?${query}${nearParams}${rankedPreferenceParams}`),
     // Retry transient transport/edge/server failures, not client errors such as
     // invalid filters or an expired session. This helps cold Browse loads recover
     // without forcing the user to refresh the whole page.
@@ -339,7 +353,7 @@ export function ListingsBrowse() {
 
   const renderListingGrid = (items: ListingsPage['items'], primary = false) => items.length > 0 ? (
     <div data-testid={primary ? 'listing-results-grid' : 'listing-feed-grid'} className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-      {items.map((listing) => (
+      {items.map((listing, index) => (
         <ListingBlock
           key={listing.id}
           listing={listing}
@@ -348,7 +362,8 @@ export function ListingsBrowse() {
           onOpen={(id) => navigate({ name: 'listing', id })}
           onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
           onAdd={addToBasket}
-          trackImpression
+          impressionSurface="browse"
+          impressionPosition={index}
         />
       ))}
     </div>
@@ -407,7 +422,7 @@ export function ListingsBrowse() {
 
   return (
     <div className="space-y-5">
-      <div className="sticky top-16 z-30 -mx-4 flex gap-2 border-b border-border/70 bg-background/95 px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+      <div style={{ top: 'var(--mudaala-header-offset, 4rem)' }} className="sticky z-30 -mx-4 flex gap-2 border-b border-border/70 bg-background/95 px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input

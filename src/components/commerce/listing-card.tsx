@@ -10,6 +10,7 @@
 
 import { useEffect, useRef } from 'react'
 import { Check, Heart, Plus, Store } from 'lucide-react'
+import { queueListingExposure } from '@/lib/listing-exposure-client'
 import { formatPrice, formatQuantity, timeAgo } from '@/lib/format'
 import { unitLabel } from '@/lib/constants'
 import { copy } from '@/lib/copy'
@@ -172,8 +173,10 @@ function MetaLine({
   quantity: string | null
   distanceLabel?: string
   showPublishedAt?: boolean
-  /** Records a privacy-safe feed impression when at least half the card is visible for one second. */
-  trackImpression?: boolean
+  /** Feed surface for privacy-safe impression and open aggregation. */
+  impressionSurface?: 'browse' | 'home' | 'related' | 'shop'
+  /** Zero-based position in the current rendered surface. */
+  impressionPosition?: number
 }) {
   const place = [listing.area, listing.county].filter(Boolean).join(', ')
   const timestamp = showPublishedAt ? listing.publishedAt : listing.refreshedAt
@@ -209,10 +212,11 @@ interface ListingBlockProps {
 // photo on phones, a compact photo-first BLOCK in desktop grids - the CSS
 // flips at sm. No nested buttons: the open affordance is a click LAYER under
 // the corner overlays.
-export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, trackImpression }: ListingBlockProps) {
+export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, impressionSurface, impressionPosition = 0 }: ListingBlockProps) {
   const rootRef = useRef<HTMLDivElement>(null)
+  const posBucket = impressionPosition < 4 ? 0 : impressionPosition < 12 ? 1 : impressionPosition < 24 ? 2 : 3
   useEffect(() => {
-    if (!trackImpression || typeof IntersectionObserver === 'undefined') return
+    if (!impressionSurface || typeof IntersectionObserver === 'undefined') return
     const node = rootRef.current
     if (!node) return
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -229,28 +233,8 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
       timer = setTimeout(() => {
         timer = null
         if (sent) return
-        let alreadySeen = false
-        try {
-          const key = 'mudaala:impression:v1:' + listing.id
-          alreadySeen = sessionStorage.getItem(key) === '1'
-          if (!alreadySeen) sessionStorage.setItem(key, '1')
-        } catch {
-          // Storage may be disabled; server rate limiting remains active.
-        }
-        if (alreadySeen) return
         sent = true
-        const payload = JSON.stringify({ listingIds: [listing.id] })
-        const beaconSent = typeof navigator.sendBeacon === 'function'
-          && navigator.sendBeacon('/api/listings/impressions', new Blob([payload], { type: 'application/json' }))
-        if (!beaconSent) {
-          void fetch('/api/listings/impressions', {
-            method: 'POST',
-            credentials: 'same-origin',
-            keepalive: true,
-            headers: { 'content-type': 'application/json' },
-            body: payload,
-          }).catch(() => undefined)
-        }
+        queueListingExposure({ listingId: listing.id, surface: impressionSurface, posBucket, kind: 'IMPRESSION' })
       }, 1000)
     }, { threshold: [0, 0.5] })
     observer.observe(node)
@@ -258,7 +242,13 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
       observer.disconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [listing.id, trackImpression])
+  }, [listing.id, impressionSurface, posBucket])
+  function openListing() {
+    if (impressionSurface) {
+      queueListingExposure({ listingId: listing.id, surface: impressionSurface, posBucket, kind: 'OPEN' })
+    }
+    onOpen(listing.id)
+  }
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const shop = listing.user
   const shopDisplayName = shopLabel ?? (shop?.profile?.businessName?.trim() || shop?.name)
@@ -273,7 +263,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
             it does not perform. */}
         <div className="relative aspect-[4/5] w-full overflow-hidden border-b bg-secondary">
           <ListingPhoto listing={listing} />
-          <button type="button" onClick={() => onOpen(listing.id)} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
+          <button type="button" onClick={openListing} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
             <TypeBadge type={listing.type} />
           </span>
@@ -311,7 +301,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
           ) : null}
         </div>
 
-        <button type="button" onClick={() => onOpen(listing.id)} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
+        <button type="button" onClick={openListing} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
           {/* pr-2.5 on the row so long titles stop at the card edge; on
               desktop the padding wraps all sides evenly. */}
           <div className="min-w-0 p-2 sm:p-2.5">

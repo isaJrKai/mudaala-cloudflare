@@ -297,6 +297,9 @@ export const listingQuerySchema = z.object({
   type: z.enum(LISTING_TYPES).optional(),
   category: z.string().trim().max(40).optional(),
   county: z.string().trim().max(30).optional(),
+  // Private buyer location hints are ranking context only; they never filter results or persist in saved searches.
+  rankArea: z.string().trim().max(80).optional(),
+  rankCounty: z.string().trim().max(30).optional(),
   minPrice: z.number().min(0).max(100_000_000).optional(),
   maxPrice: z.number().min(0).max(100_000_000).optional(),
   unit: unitSchema.nullable().optional(),
