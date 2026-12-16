@@ -82,9 +82,18 @@ export function SaleSticker({ percent, className }: { percent: number; className
         />
         <path d="M8.5 17h9v2.2a4.5 4.5 0 0 1-9 0V17Zm9 0h9v2.2a4.5 4.5 0 0 1-9 0V17Zm9 0h9v2.2a4.5 4.5 0 0 1-9 0V17Zm9 0h9v2.2a4.5 4.5 0 0 1-9 0V17Zm9 0h9v2.2a4.5 4.5 0 0 1-9 0V17Zm9 0h9v2.2a4.5 4.5 0 0 1-9 0V17Z" fill="#E9B824" />
 
+        {/* A miniature of the original Mudaala M mark sits on the bag itself. */}
+        <path
+          d="M48 42 43 27 36 35 29 27 24 42c0 7 24 7 24 0Z"
+          fill="none"
+          stroke="#F6F1E4"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
         <text
           x="36"
-          y="45"
+          y="55"
           fill="#FFFFFF"
           fontSize={percentSize}
           fontWeight="900"
@@ -96,11 +105,11 @@ export function SaleSticker({ percent, className }: { percent: number; className
         </text>
         <text
           x="36"
-          y="58"
+          y="65"
           fill="#E9B824"
-          fontSize="10"
+          fontSize="9"
           fontWeight="900"
-          letterSpacing="1"
+          letterSpacing="0.8"
           textAnchor="middle"
           fontFamily="Arial, sans-serif"
         >
