@@ -132,10 +132,10 @@ jobs:
         if: ${{ steps.deploy.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           APP_URL: https://mudaala.store
-          # Cloudflare can briefly route HTML and subsequent asset requests to
-          # different Worker versions during deployment propagation. Retry only
-          # failing bundles for a bounded window, then roll back if still broken.
-          ASSET_VERIFY_ATTEMPTS: '15'
+          # Cloudflare can briefly route HTML and assets through different Worker
+          # versions during propagation. Re-fetch the homepage and its full asset
+          # set on every attempt; roll back if they do not converge.
+          ASSET_VERIFY_ATTEMPTS: '30'
           ASSET_VERIFY_DELAY_MS: '2000'
         run: node scripts/verify-next-static-assets.cjs
 

@@ -90,54 +90,66 @@ async function checkAsset(asset) {
 }
 
 async function main() {
-  const html = await readHomepage();
-  const assets = extractAssets(html);
-  // Keep the original asset descriptors between retries. checkAsset returns
-  // diagnostics on failure; those diagnostics are not valid inputs for another
-  // fetch because they intentionally omit the URL and expected asset type.
-  let pendingAssets = assets;
-  let failures = [];
-  let attempt = 0;
+  let failures = []
+  let checkedAssets = 0
+  let previousAssetSet = null
+  let attemptsUsed = 0
 
-  while (attempt < maxAttempts) {
-    attempt += 1;
-    const results = await Promise.all(pendingAssets.map(async asset => ({
-      asset,
-      failure: await checkAsset(asset),
-    })));
-    failures = results.filter(result => result.failure);
-    pendingAssets = failures.map(result => result.asset);
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    attemptsUsed = attempt
+    try {
+      // Re-fetch HTML on every attempt. During Worker version propagation, a
+      // homepage response and its later asset requests can be routed to
+      // different versions. Retrying only the same failed URL can therefore
+      // retry an asset that belongs to an older HTML response indefinitely.
+      const html = await readHomepage()
+      const assets = extractAssets(html)
+      checkedAssets = assets.length
+      const assetSet = assets.map(asset => asset.reference).sort().join("\n")
+      const assetSetChanged = previousAssetSet !== null && previousAssetSet !== assetSet
+      previousAssetSet = assetSet
 
-    console.log(JSON.stringify({
-      attempt,
-      maxAttempts,
-      checkedAssets: assets.length,
-      attemptedAssets: results.length,
-      passedAssets: assets.length - pendingAssets.length,
-      failedAssets: failures.length,
-      failures: failures.map(result => result.failure),
-    }));
+      const results = await Promise.all(assets.map(async asset => ({
+        asset,
+        failure: await checkAsset(asset),
+      })))
+      failures = results.filter(result => result.failure).map(result => result.failure)
 
-    if (pendingAssets.length === 0) break;
+      console.log(JSON.stringify({
+        attempt,
+        maxAttempts,
+        checkedAssets,
+        passedAssets: checkedAssets - failures.length,
+        failedAssets: failures.length,
+        assetSetChanged,
+        failures,
+      }))
+
+      if (failures.length === 0) break
+    } catch (error) {
+      failures = [{
+        stage: 'homepage',
+        reason: error instanceof Error ? error.message : String(error),
+      }]
+      console.log(JSON.stringify({ attempt, maxAttempts, checkedAssets, failedAssets: 1, failures }))
+    }
+
     if (attempt < maxAttempts && retryDelayMs > 0) {
-      await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+      await new Promise(resolve => setTimeout(resolve, retryDelayMs))
     }
   }
 
   if (failures.length > 0) {
-    throw new Error('Deployed Next.js assets failed verification after ' + attempt + ' attempts: ' +
-      JSON.stringify(failures.map(result => result.failure)));
+    throw new Error('Deployed Next.js HTML/assets did not converge after ' + maxAttempts + ' attempts: ' +
+      JSON.stringify(failures))
   }
 
   console.log(JSON.stringify({
     nextJsAssets: 'pass',
-    javascriptBundles: assets.filter(asset => asset.type === 'js').length,
-    stylesheets: assets.filter(asset => asset.type === 'css').length,
-    checkedAssets: assets.length,
-    attempts: attempt,
-  }));
+    checkedAssets,
+    attempts: attemptsUsed,
+  }))
 }
-
 main().catch(error => {
   console.error(error instanceof Error ? error.stack || error.message : String(error));
   process.exitCode = 1;

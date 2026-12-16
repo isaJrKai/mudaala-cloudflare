@@ -52,3 +52,12 @@ Exact-head validation passed before merge:
 - CodeQL Security Analysis: run `49809791306` — success.
 
 The guarded Cloudflare production deployment is explicitly triggered by the release commit. The release is not considered live until the deployment and independent non-mutating production verification both pass.
+
+
+## Deployment safety incident and follow-up
+
+The first explicit P2.2 production release attempt uploaded Worker version `fae1aaa0-7624-41bf-811e-9c0e5814a50a` (version 674) and passed the live application/database health check. The release was then blocked because one referenced JavaScript asset, `/_next/static/chunks/3epwowgf6ml9b.js`, returned HTTP 404 after 15 retries. The workflow automatically restored the previous Worker version `5ae691b8-cef0-4ace-b9f9-5765908da3cb` (version 673); rollback health passed.
+
+Cloudflare documents that HTML and static asset requests can be routed to different Worker versions during deployment propagation, producing this exact class of version-skew failure. The previous verifier fetched the homepage once and retried only the same failed asset URL. The follow-up changes re-fetch the homepage and its complete JS/CSS asset set on every retry, for a bounded 60-second convergence window. This is a release-pipeline correction, not permission to ignore persistent 404s.
+
+Price Pulse remains merged but not live until a subsequent guarded deployment and independent live verification pass.
