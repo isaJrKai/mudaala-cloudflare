@@ -22,6 +22,7 @@ import { unlove, useLovedIds } from '@/lib/loved'
 import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
+import { DailyDropShelf } from './daily-drop-shelf'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
 import { PlaceholderTile } from './placeholder-tile'
@@ -656,6 +657,11 @@ export function ListingsBrowse() {
                   county={recentCounty}
                   onCountyChange={setRecentCounty}
                   onSeeAll={() => navigate({ name: 'recently-added', id: recentCounty || undefined })}
+                  onOpen={(id) => navigate({ name: 'listing', id })}
+                  onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
+                  onAdd={addToBasket}
+                />
+                <DailyDropShelf
                   onOpen={(id) => navigate({ name: 'listing', id })}
                   onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
                   onAdd={addToBasket}
