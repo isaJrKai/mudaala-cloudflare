@@ -93,8 +93,10 @@ async function main() {
   let failures = []
   let checkedAssets = 0
   let previousAssetSet = null
+  let attemptsUsed = 0
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    attemptsUsed = attempt
     try {
       // Re-fetch HTML on every attempt. During Worker version propagation, a
       // homepage response and its later asset requests can be routed to
@@ -145,7 +147,7 @@ async function main() {
   console.log(JSON.stringify({
     nextJsAssets: 'pass',
     checkedAssets,
-    attempts: maxAttempts,
+    attempts: attemptsUsed,
   }))
 }
 main().catch(error => {
