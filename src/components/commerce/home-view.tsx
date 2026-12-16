@@ -79,8 +79,9 @@ function dayGreeting(): string {
 
 // Short axis label "25 Sep" from an ISO date string.
 function shortDay(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`)
-  return d.toLocaleDateString('en', { day: 'numeric', month: 'short' })
+  // Snapshot dates are Africa/Kampala calendar days, not browser-local days.
+  const d = new Date(`${iso}T00:00:00Z`)
+  return d.toLocaleDateString('en', { timeZone: 'Africa/Kampala', day: 'numeric', month: 'short' })
 }
 
 // ---------------------------------------------------------------- shell
@@ -861,11 +862,22 @@ function buildChartConfig(series: { category: string; categoryLabel: string; uni
 // One row per day; a series with no snapshot that day leaves the cell null
 // and the line simply bridges it (connectNulls) - no invented numbers.
 function buildChartRows(series: { category: string; points: { date: string; medianPrice: number }[] }[]) {
+  // Build the seven-day axis in Kampala time so UTC/browser timezone changes
+  // cannot shift a snapshot onto the wrong calendar day.
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kampala',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const part = (type: string) => parts.find((value) => value.type === type)?.value ?? ''
+  const today = `${part('year')}-${part('month')}-${part('day')}`
+  const anchor = new Date(`${today}T00:00:00Z`)
   const days: string[] = []
   for (let i = 6; i >= 0; i--) {
-    const d = new Date()
-    d.setDate(d.getDate() - i)
-    days.push(d.toISOString().slice(0, 10))
+    const day = new Date(anchor)
+    day.setUTCDate(day.getUTCDate() - i)
+    days.push(day.toISOString().slice(0, 10))
   }
   return days.map((date) => {
     const row: Record<string, string | number | null> = { date: shortDay(date) }
