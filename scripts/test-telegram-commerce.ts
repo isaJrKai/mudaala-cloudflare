@@ -1165,6 +1165,15 @@ async function run() {
   assertStatus(boardDuplicateAdd.status, 200, 'adding the same product to a board is idempotent')
   const boardAfterAdd = await requestJson('/api/boards', {}, shopper.token)
   assert.deepEqual(boardAfterAdd.body.boards[0].listingIds, [savedListings[0]!.id], 'board stores only the saved listing reference')
+  for (const listing of savedListings.slice(1)) {
+    const fillBoard = await requestJson('/api/boards/' + encodeURIComponent(boardId) + '/items', {
+      method: 'POST',
+      body: JSON.stringify({ listingId: listing.id }),
+    }, shopper.token)
+    assertStatus(fillBoard.status, 201, 'board accepts saved products up to its 40-item limit')
+  }
+  const fullBoard = await requestJson('/api/boards', {}, shopper.token)
+  assert.equal(fullBoard.body.boards[0].itemCount, 40, 'board contains no more than 40 saved products')
 
   const strangerBoards = await requestJson('/api/boards', {}, stranger.token)
   assertStatus(strangerBoards.status, 200, 'another account can request only its own boards')
@@ -1194,6 +1203,16 @@ async function run() {
     body: JSON.stringify({ listingId: savedListings[0]!.id }),
   }, shopper.token)
   assertStatus(boardAddAgain.status, 201, 'shopper can add the saved product to the board again')
+
+  // An additional saved product fixture proves the board cap is enforced
+  // independently from the 40-item Loved cap.
+  await db.savedProduct.create({ data: { userId: shopper.id, listingId: extraListing.id } })
+  const overfullBoardAdd = await requestJson('/api/boards/' + encodeURIComponent(boardId) + '/items', {
+    method: 'POST',
+    body: JSON.stringify({ listingId: extraListing.id }),
+  }, shopper.token)
+  assertStatus(overfullBoardAdd.status, 409, '41st saved product is rejected by the board cap')
+
   const renameBoard = await requestJson('/api/boards/' + encodeURIComponent(boardId), {
     method: 'PATCH',
     body: JSON.stringify({ name: 'Gift ideas for later' }),
@@ -1222,6 +1241,19 @@ async function run() {
   assert.ok(await db.savedProduct.findUnique({
     where: { userId_listingId: { userId: shopper.id, listingId: savedListings[1]!.id } },
   }), 'deleting a board leaves the underlying Loved product saved')
+
+  for (let index = 1; index <= 11; index += 1) {
+    const board = await requestJson('/api/boards', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Board ' + index }),
+    }, shopper.token)
+    assertStatus(board.status, 201, 'buyer can create boards up to the 12-board limit')
+  }
+  const thirteenthBoard = await requestJson('/api/boards', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'One too many' }),
+  }, shopper.token)
+  assertStatus(thirteenthBoard.status, 409, '13th board is rejected')
 
   const strangerList = await requestJson('/api/saved-products', {}, stranger.token)
   assertStatus(strangerList.status, 200, 'stranger shortlist')
