@@ -21,3 +21,10 @@ export function prismaQueryLoggingEnabled(env: Record<string, string | undefined
   const raw = (env.PRISMA_LOG_QUERIES ?? '').trim().toLowerCase()
   return raw === '1' || raw === 'true'
 }
+
+
+// Experimental discovery ranking is opt-in. Keep this exact, fail-closed
+// check centralised so tests can prove an unset/typoed flag never changes Browse.
+export function isPulseRankingEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.PULSE_RANKING_ENABLED === 'true'
+}
