@@ -111,6 +111,47 @@ async function inspectRoute(browser, width, route) {
           return !button && empty;
         }, null, { timeout: 10000 });
       }
+      if (width === 390) {
+        const analyticsQueries: string[] = [];
+        page.on('request', (request) => {
+          if (request.method() !== 'POST') return;
+          try {
+            if (new URL(request.url()).pathname !== '/api/marketplace-search-analytics') return;
+            const payload = JSON.parse(request.postData() || '{}');
+            if (typeof payload.query === 'string') analyticsQueries.push(payload.query);
+          } catch { /* malformed requests are asserted by the zero/expected count below */ }
+        });
+        const search = page.getByPlaceholder('Search products, shops or MU-CODE');
+        await search.fill('H');
+        await page.waitForTimeout(400);
+        await search.fill('HP');
+        await page.waitForTimeout(400);
+        await search.fill('HP laptop');
+        await page.waitForTimeout(900);
+        if (analyticsQueries.length !== 0) {
+          throw new Error('Partial search prefixes were counted before the settle interval: ' + JSON.stringify(analyticsQueries));
+        }
+        await page.waitForTimeout(800);
+        if (JSON.stringify(analyticsQueries) !== JSON.stringify(['HP laptop'])) {
+          throw new Error('Only the final settled search should be recorded: ' + JSON.stringify(analyticsQueries));
+        }
+        // Clearing before the analytics timer expires must cancel it.
+        await search.fill('TV');
+        await page.waitForTimeout(400);
+        await page.waitForTimeout(200);
+        await search.fill('');
+        await page.waitForTimeout(450);
+        await page.waitForTimeout(1000);
+        if (JSON.stringify(analyticsQueries) !== JSON.stringify(['HP laptop'])) {
+          throw new Error('Clearing a query did not cancel its pending analytics event: ' + JSON.stringify(analyticsQueries));
+        }
+        // Two-character product/brand searches remain valid analytics terms.
+        await search.fill('HP');
+        await page.waitForTimeout(1700);
+        if (JSON.stringify(analyticsQueries) !== JSON.stringify(['HP laptop', 'HP'])) {
+          throw new Error('A settled two-character query was omitted or duplicated: ' + JSON.stringify(analyticsQueries));
+        }
+      }
     }
     await page.waitForTimeout(250);
 
