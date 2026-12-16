@@ -49,7 +49,11 @@ export const MOVER_MIN_PCT = 2
 // How many movers the card shows at most.
 export const MOVER_LIMIT = 6
 
-export function pickMovers(rows: MoverRow[], categoryLabel: (key: string) => string): PriceMover[] {
+export function pickMovers(
+  rows: MoverRow[],
+  categoryLabel: (key: string) => string,
+  latestSnapshotCutoff?: string,
+): PriceMover[] {
   const groups = new Map<string, MoverRow[]>()
   for (const row of rows) {
     const key = `${row.category}|${row.unit}|${row.currency}`
@@ -65,6 +69,9 @@ export function pickMovers(rows: MoverRow[], categoryLabel: (key: string) => str
     const first = sorted[0]
     const last = sorted[sorted.length - 1]
     if (first.date === last.date) continue
+    // A delayed or failed daily sweep must not leave old market movements
+    // presented as current. The caller supplies a Kampala-day freshness cutoff.
+    if (latestSnapshotCutoff && last.date < latestSnapshotCutoff) continue
     if (first.sampleSize < MOVER_MIN_SAMPLE || last.sampleSize < MOVER_MIN_SAMPLE) continue
     // Zero-price offers are valid inputs elsewhere, but a percentage move
     // from a zero baseline is undefined and must never become market evidence.

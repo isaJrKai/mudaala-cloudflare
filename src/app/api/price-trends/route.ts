@@ -56,7 +56,7 @@ export async function GET() {
 
     return jsonOk({
       series,
-      movers: pickMovers(moverRows, categoryLabel),
+      movers: pickMovers(moverRows, categoryLabel, ugandaCalendarDayOffset(2)),
       source: 'Based on eligible public Mudaala offers',
       priceBasis: 'Broad category asking-price indicator grouped by selling unit and currency. Each seller contributes one median. It is not a verified market-wide price and is never used for automatic repricing.',
       minSample: MIN_SAMPLE,
