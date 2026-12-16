@@ -477,6 +477,17 @@ export function ListingsBrowse() {
           {nearMe.status === 'locating' ? copy.browse.nearMeLocating : copy.browse.nearMe}
         </Button>
         <SaveSearchButton />
+        {hasCategoryPreferences ? (
+          <button
+            type="button"
+            data-testid="reset-category-preferences"
+            onClick={() => { void resetCategoryPreferences() }}
+            className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            aria-label="Reset personalised category suggestions"
+          >
+            Reset suggestions
+          </button>
+        ) : null}
         {/* Loved - the buyer's shortlist. Same family as Near me: an explicit
             mode chip, count visible at a glance, pressed state unambiguous. */}
         <Button
@@ -633,22 +644,9 @@ export function ListingsBrowse() {
                   </p>
                 ) : null}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {showDiscoverySections && hasCategoryPreferences ? (
-                  <button
-                    type="button"
-                    data-testid="reset-category-preferences"
-                    onClick={() => { void resetCategoryPreferences() }}
-                    className="text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    aria-label="Reset personalised category suggestions"
-                  >
-                    Reset suggestions
-                  </button>
-                ) : null}
-                <p className="text-xs text-muted-foreground" role="status">
-                  {copy.browse.resultsFound(data.total, data.pageCount > 1 ? { page: data.page, pageCount: data.pageCount } : undefined)}
-                </p>
-              </div>
+              <p className="shrink-0 text-xs text-muted-foreground" role="status">
+                {copy.browse.resultsFound(data.total, data.pageCount > 1 ? { page: data.page, pageCount: data.pageCount } : undefined)}
+              </p>
             </div>
             {showDiscoverySections ? (
               <>
