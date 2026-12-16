@@ -116,6 +116,17 @@ async function verifySavedSearch(browser) {
     }
     await browseSearch.waitFor({ state: 'visible', timeout });
 
+    // The public listings and shop-name search endpoints both cap queries at
+    // 80 characters. The Browse field should enforce that same contract before
+    // a buyer can submit a query the APIs will reject.
+    await browseSearch.fill('');
+    await browseSearch.focus();
+    await page.keyboard.type('x'.repeat(100));
+    const boundedSearch = await browseSearch.inputValue();
+    if (boundedSearch.length !== 80) {
+      throw new Error('Browse search input must stop at the 80-character API limit; received ' + boundedSearch.length);
+    }
+
     // Give the saved search meaningful filters so Apply is verified as a
     // state-restoring action, not merely a navigation to Browse.
     await browseSearch.fill(searchTerm);

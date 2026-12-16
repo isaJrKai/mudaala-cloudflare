@@ -190,6 +190,7 @@ async function main() {
   let fragranceListingId = ''
   let unicodeFragranceListingId = ''
   let phoneOnlyListingId = ''
+  let taxonomyListingId = ''
   let luxuryCologneListingId = ''
   console.log('\n== 1. Authentication ==')
   const alice: Jar = { cookie: '' }
@@ -494,6 +495,29 @@ async function main() {
     phoneOnlyListingId = phoneOnly.json?.listing?.id ?? ''
     ok('create phone-only fixture for multi-intent precision (201)', phoneOnly.status === 201 && Boolean(phoneOnlyListingId))
 
+    const structuredSmartphone = await call('POST', '/api/listings', {
+      ...validListing,
+      title: 'Android smartphone',
+      description: 'Unlocked Android smartphone in good condition with clear product details.',
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+      brand: 'Samsung',
+      model: 'Galaxy A55',
+      attributes: {
+        brand: 'Samsung',
+        model: 'Galaxy A55',
+        storage: '256GB',
+        ram: '8 GB',
+        condition: 'NEW',
+        network: '5G',
+      },
+      price: 650000,
+      unit: 'piece',
+      quantity: 1,
+    }, fragranceOwner)
+    taxonomyListingId = structuredSmartphone.json?.listing?.id ?? ''
+    ok('create structured smartphone fixture with canonical taxonomy values (201)', structuredSmartphone.status === 201 && Boolean(taxonomyListingId))
+
     const bottledJuice = await call('POST', '/api/listings', {
       ...validListing,
       title: 'Fresh bottled juice',
@@ -547,6 +571,11 @@ async function main() {
 
     const multiIntentSearch = await call('GET', '/api/listings?q=' + encodeURIComponent('phone charger'))
     ok('multi-product queries do not return a category-only false match', multiIntentSearch.status === 200 && !multiIntentSearch.json.items.some((l: any) => l.id === phoneOnlyListingId))
+
+    const structuredAttributeSearch = await call('GET', '/api/listings?q=' + encodeURIComponent('256GB'))
+    ok('Browse search finds a smartphone by its structured storage attribute', structuredAttributeSearch.status === 200 && structuredAttributeSearch.json.items.some((l: any) => l.id === taxonomyListingId))
+    const compoundAttributeSearch = await call('GET', '/api/listings?q=' + encodeURIComponent('Samsung Galaxy A55 256GB'))
+    ok('compound search combines dedicated brand/model fields with a structured storage attribute', compoundAttributeSearch.status === 200 && compoundAttributeSearch.json.items.some((l: any) => l.id === taxonomyListingId))
 
     const naturalLanguageSearch = await call('GET', '/api/listings?q=' + encodeURIComponent('find a perfume'))
     ok('shopping verbs and filler words do not block a product search', naturalLanguageSearch.status === 200 && naturalLanguageSearch.json.items.some((l: any) => l.id === fragranceListingId))
