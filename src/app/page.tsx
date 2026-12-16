@@ -59,10 +59,10 @@ function CommerceFrame() {
       }
 
       try {
-        const result = await apiFetch<{ products: Array<{ listing: { id: string } }> }>('/api/saved-products')
+        const result = await apiFetch<{ products: Array<{ listingId: string }> }>('/api/saved-products')
         if (!cancelled) {
           mergeLovedIds(
-            [...result.products.map((item) => item.listing.id), ...pendingGuestIds],
+            [...result.products.map((item) => item.listingId), ...pendingGuestIds],
             accountScope,
           )
         }
