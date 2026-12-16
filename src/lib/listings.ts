@@ -192,11 +192,6 @@ function searchWhereGroups(query: string, includeLocation = true): Prisma.Listin
 }
 
 /**
- * CPU-bounded, chronological public offer stream for the Browse shelf and
- * Recently Added page. When a district is selected, its offers are exhausted
- * first; the same cursor then continues through the rest of Uganda.
- */
-/**
  * A small public daily selection. Candidate selection uses only fresh, public,
  * active offers and rotates within each seller. It never uses clicks, price,
  * buyer identity or stock claims as a promotion signal.
@@ -251,6 +246,11 @@ export async function getDailyDropListings(now: Date = new Date()): Promise<{
   }
 }
 
+/**
+ * CPU-bounded, chronological public offer stream for the Browse shelf and
+ * Recently Added page. When a district is selected, its offers are exhausted
+ * first; the same cursor then continues through the rest of Uganda.
+ */
 export async function getRecentlyAddedListings(options: {
   county?: string
   limit: number
