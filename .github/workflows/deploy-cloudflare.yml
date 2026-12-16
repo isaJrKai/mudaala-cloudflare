@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mudaala-cloudflare-production
@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -56,7 +58,49 @@ jobs:
           SETTINGS_ENCRYPTION_KEY: build-only-placeholder-key-32chars
           ADMIN_PHONES: "+256700000000"
 
-      - name: Stage and verify complete Next.js static assets
+      - name: Resolve last successfully deployed production source
+        id: production_source
+        run: |
+          set -euo pipefail
+          previous_source_sha="$(tr -d '[:space:]' < ops/production-source-sha.txt)"
+          git cat-file -e "$previous_source_sha^{commit}"
+          echo "previous_source_sha=$previous_source_sha" >> "$GITHUB_OUTPUT"
+          echo "Previous production source: $previous_source_sha"
+
+      - name: Preserve current build assets for compatibility bridge
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mudaala-current-next-static"
+          cp -a .next/static/. "$RUNNER_TEMP/mudaala-current-next-static/"
+
+      - name: Build previous production Worker with current and previous assets
+        env:
+          PREVIOUS_SOURCE_SHA: \${{ steps.production_source.outputs.previous_source_sha }}
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          CRON_SECRET: build-only-placeholder
+          SETTINGS_ENCRYPTION_KEY: build-only-placeholder-key-32chars
+          ADMIN_PHONES: "+256700000000"
+        run: |
+          set -euo pipefail
+          previous_worktree="$RUNNER_TEMP/mudaala-previous-production"
+          git worktree add --detach "$previous_worktree" "$PREVIOUS_SOURCE_SHA"
+          (
+            cd "$previous_worktree"
+            npm ci
+            npm install --no-save https://pkg.pr.new/@opennextjs/cloudflare@64b3f6b5608c3835d31360f0bd602bbcbe90ae8d
+            grep -R -n -F 'resolvedPath === result.path' node_modules/@opennextjs/cloudflare
+            npx prisma validate
+            npx prisma generate
+            npx @opennextjs/cloudflare build
+            PREVIOUS_NEXT_STATIC_DIR="$RUNNER_TEMP/mudaala-current-next-static" \
+              node "$GITHUB_WORKSPACE/scripts/prepare-worker-static-assets.mjs"
+          )
+          echo "previous_worktree=$previous_worktree" >> "$GITHUB_ENV"
+
+      - name: Stage both generations of static assets in current Worker
+        env:
+          PREVIOUS_NEXT_STATIC_DIR: \${{ runner.temp }}/mudaala-previous-production/.next/static
         run: node scripts/prepare-worker-static-assets.mjs
 
       - name: Require moderation secret before production deployment
