@@ -357,9 +357,7 @@ export function ShopView({ id }: { id: string }) {
             }
           />
         ) : (
-          // Rows on the phone, compact blocks in a grid on desktop - the
-          // same card as the browse feed, so a shop feels like its own
-          // corner of the same market.
+          // The shared compact listing card keeps the catalogue aligned with Browse.
           <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
             {listings.map((listing, index) => (
               <ListingBlock
