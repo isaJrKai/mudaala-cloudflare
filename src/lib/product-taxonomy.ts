@@ -114,6 +114,53 @@ export function taxonomyAncestors(id: string): TaxonomyNode[] {
 }
 
 
+
+export interface DisplayTaxonomyAttribute {
+  key: string
+  label: string
+  value: string
+}
+
+/**
+ * Return only populated, taxonomy-defined values for a public product detail.
+ * Unknown keys and malformed values are omitted rather than guessed.
+ */
+export function displayTaxonomyAttributes(
+  taxonomyId: string | null | undefined,
+  value: unknown,
+): DisplayTaxonomyAttribute[] {
+  if (!taxonomyId || value === null || typeof value !== 'object' || Array.isArray(value)) return []
+  const node = findTaxonomyNode(taxonomyId)
+  if (!node?.attributes?.length) return []
+
+  const record = value as Record<string, unknown>
+  return node.attributes.flatMap((attribute) => {
+    const raw = record[attribute.key]
+    if (raw === null || raw === undefined) return []
+
+    let displayValue: string
+    if (attribute.type === 'boolean') {
+      if (typeof raw !== 'boolean') return []
+      displayValue = raw ? 'Yes' : 'No'
+    } else if (attribute.type === 'number') {
+      if (typeof raw !== 'number' || !Number.isFinite(raw)) return []
+      displayValue = String(raw)
+    } else if (attribute.type === 'enum') {
+      if (typeof raw !== 'string' || !attribute.options?.includes(raw)) return []
+      displayValue = raw
+        .toLowerCase()
+        .split('_')
+        .map((word) => word ? word[0]!.toUpperCase() + word.slice(1) : word)
+        .join(' ')
+    } else {
+      if (typeof raw !== 'string' || !raw.trim()) return []
+      displayValue = raw.trim()
+    }
+
+    return [{ key: attribute.key, label: attribute.label, value: displayValue }]
+  })
+}
+
 /** Validate only attributes defined by the selected leaf taxonomy node. */
 export function isValidTaxonomyAttributes(id: string, value: unknown): boolean {
   const node = findTaxonomyNode(id)
