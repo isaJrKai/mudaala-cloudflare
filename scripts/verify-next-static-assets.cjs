@@ -8,7 +8,15 @@
 const fs = process.getBuiltinModule('node:fs');
 const path = process.getBuiltinModule('node:path');
 
-const base = new URL(process.env.APP_URL || 'http://127.0.0.1:8791');
+const base = new URL(process.env.APP_URL || 'https://mudaala.store');
+const allowedOrigins = new Set([
+  'https://mudaala.store',
+  'http://127.0.0.1:8791',
+  'http://localhost:3000',
+]);
+if (!allowedOrigins.has(base.origin) || base.pathname !== '/' || base.search || base.hash) {
+  throw new Error('Asset verifier APP_URL must be the production host or an explicitly allowed local test host');
+}
 const staticRoot = process.env.ASSET_VERIFY_STATIC_ROOT
   ? path.resolve(process.env.ASSET_VERIFY_STATIC_ROOT)
   : null;
