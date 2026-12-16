@@ -14,6 +14,17 @@ async function inspectRoute(browser, width, route) {
   const page = await context.newPage();
 
   try {
+    if (route === 'browse' && width === 390) {
+      // Seed only this isolated guest browser context so the reset path is
+      // exercised without touching a real account or production preference.
+      await page.addInitScript(() => {
+        localStorage.setItem('mudaala:category-interests:guest', JSON.stringify([{
+          category: 'electronics',
+          score: 12,
+          lastSelectedAt: new Date().toISOString(),
+        }]));
+      });
+    }
     await page.goto(base + '/#/' + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.locator('main').waitFor({ state: 'visible', timeout: 15000 });
     let browseLayout = 'not-applicable';
@@ -71,6 +82,21 @@ async function inspectRoute(browser, width, route) {
             route, viewport: width, expectedColumns, actualColumns: browseLayout.columns,
           }));
         }
+      }
+      if (width === 390) {
+        const reset = page.getByTestId('reset-category-preferences');
+        await reset.waitFor({ state: 'visible', timeout: 10000 });
+        await reset.click();
+        await page.waitForFunction(() => {
+          const button = document.querySelector('[data-testid="reset-category-preferences"]');
+          const raw = localStorage.getItem('mudaala:category-interests:guest');
+          let empty = raw === null;
+          try {
+            const parsed = JSON.parse(raw || '[]');
+            empty = empty || (Array.isArray(parsed) && parsed.length === 0);
+          } catch { /* keep a corrupt value visible as a test failure */ }
+          return !button && empty;
+        }, null, { timeout: 10000 });
       }
     }
     await page.waitForTimeout(250);

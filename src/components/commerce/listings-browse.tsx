@@ -76,7 +76,7 @@ const NEARME_IDLE: NearMeState = { status: 'idle', lat: null, lng: null }
 // Browse - the primary user task: find who buys/sells what, nearby.
 export function ListingsBrowse() {
   const { filters, setFilters, resetFilters, navigate } = useAppStore()
-  const { orderedCategories, recordCategorySelection } = useCategoryPreferences()
+  const { orderedCategories, recordCategorySelection, resetCategoryPreferences, hasCategoryPreferences } = useCategoryPreferences()
   const addToBasket = useAddToBasket()
   const lovedIds = useLovedIds()
   const [lovedOnly, setLovedOnly] = useState(false)
@@ -477,6 +477,17 @@ export function ListingsBrowse() {
           {nearMe.status === 'locating' ? copy.browse.nearMeLocating : copy.browse.nearMe}
         </Button>
         <SaveSearchButton />
+        {hasCategoryPreferences ? (
+          <button
+            type="button"
+            data-testid="reset-category-preferences"
+            onClick={() => { void resetCategoryPreferences() }}
+            className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            aria-label="Reset personalised category suggestions"
+          >
+            Reset suggestions
+          </button>
+        ) : null}
         {/* Loved - the buyer's shortlist. Same family as Near me: an explicit
             mode chip, count visible at a glance, pressed state unambiguous. */}
         <Button
