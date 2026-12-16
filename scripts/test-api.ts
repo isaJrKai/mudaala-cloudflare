@@ -751,7 +751,14 @@ async function main() {
     const dailyDrop = await call('GET', '/api/listings/daily-drop')
     const dailyItems = dailyDrop.json?.items ?? []
     const dailyShopIds = dailyItems.map((item: any) => item.user?.id).filter(Boolean)
-    ok('Daily Drop is publicly readable without a buyer session', dailyDrop.status === 200 && /^\\d{4}-\\d{2}-\\d{2}$/.test(dailyDrop.json?.dayKey ?? '') && Array.isArray(dailyDrop.json?.items))
+    const dailyDayKey = dailyDrop.json?.dayKey
+    const validDailyDayKey = typeof dailyDayKey === 'string'
+      && dailyDayKey.length === 10
+      && dailyDayKey[4] === '-'
+      && dailyDayKey[7] === '-'
+      && Number.isFinite(Date.parse(dailyDayKey + 'T00:00:00.000Z'))
+    ok('Daily Drop is publicly readable without a buyer session', dailyDrop.status === 200, `status=${dailyDrop.status}; responseError=${dailyDrop.json?.error ?? 'none'}`)
+    ok('Daily Drop returns a Kampala day key and an items array', validDailyDayKey && Array.isArray(dailyDrop.json?.items), `dayKey=${String(dailyDayKey)}; itemsArray=${Array.isArray(dailyDrop.json?.items)}`)
     ok('Daily Drop never returns more than six products or repeats a shop', dailyItems.length <= 6 && new Set(dailyShopIds).size === dailyShopIds.length)
     ok('Daily Drop response is safe for shared public caching', /public/i.test(dailyDrop.cacheControl) && /s-maxage/i.test(dailyDrop.cacheControl))
 
