@@ -5,7 +5,13 @@
 // Worker versions while a new deployment propagates. Retry only failed asset
 // requests for a bounded window; persistent failures remain release-blocking.
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const base = new URL(process.env.APP_URL || 'http://127.0.0.1:8791');
+const staticRoot = process.env.ASSET_VERIFY_STATIC_ROOT
+  ? path.resolve(process.env.ASSET_VERIFY_STATIC_ROOT)
+  : null;
 const maxAttempts = Number.parseInt(process.env.ASSET_VERIFY_ATTEMPTS || '1', 10);
 const retryDelayMs = Number.parseInt(process.env.ASSET_VERIFY_DELAY_MS || '2000', 10);
 
@@ -37,7 +43,7 @@ function extractAssets(html) {
       .map(match => match[1].replace(/&amp;/g, '&')),
   )];
 
-  const assets = references.map(reference => {
+  const assets = [...references].map(reference => {
     const url = new URL(reference, base);
     if (url.origin !== base.origin) {
       throw new Error('Next.js asset has an unexpected origin: ' + url.origin);
