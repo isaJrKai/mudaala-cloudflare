@@ -37,6 +37,7 @@ import { ErrorState } from './listings-browse'
 import { copy } from '@/lib/copy'
 import { cn } from '@/lib/utils'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
+import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
 import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
 
@@ -183,6 +184,7 @@ export function ListingDetail({ id }: { id: string }) {
   }
 
   const quantity = formatQuantity(listing.quantity, listing.unit)
+  const productAttributes = displayTaxonomyAttributes(listing.taxonomyId, listing.attributes)
   const sharePriceLabel = listing.price !== null ? formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency) : null
   const priceSummary = listing.type === 'OFFER' && !selectedVariant
     ? getListingPriceSummary(listing.price, listing.compareAtPrice)
@@ -382,6 +384,12 @@ export function ListingDetail({ id }: { id: string }) {
 
           <h2 className="text-sm font-semibold">{copy.listing.details}</h2>
           <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            {productAttributes.map((attribute) => (
+              <div key={attribute.key} className="flex items-center gap-2">
+                <dt className="text-muted-foreground">{attribute.label}:</dt>
+                <dd className="font-medium">{attribute.value}</dd>
+              </div>
+            ))}
             {quantity ? (
               <div className="flex items-center gap-2">
                 <Package className="size-4 text-muted-foreground" aria-hidden />
