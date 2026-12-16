@@ -31,7 +31,7 @@ import { PlaceholderTile } from './placeholder-tile'
 import { HeartButton } from './listing-card'
 import { useAppStore } from '@/lib/store'
 import { useAddToBasket, useAddedFlash } from './basket-hooks'
-import { TypeBadge, StatusBadge } from './badges'
+import { TypeBadge, StatusBadge, SaleSticker } from './badges'
 import { ListingListSkeleton } from './skeletons'
 import { ErrorState } from './listings-browse'
 import { copy } from '@/lib/copy'
@@ -41,7 +41,7 @@ import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
 import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
 
-function PhotoGallery({ listing }: { listing: ListingDetailT }) {
+function PhotoGallery({ listing, discountPercent }: { listing: ListingDetailT; discountPercent: number | null }) {
   const galleryRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
 
@@ -74,6 +74,9 @@ function PhotoGallery({ listing }: { listing: ListingDetailT }) {
 
   return (
     <section className="relative" aria-label={copy.listing.photosOfAria(listing.title)}>
+      {discountPercent !== null ? (
+        <SaleSticker percent={discountPercent} className="absolute right-3 top-3 z-20 h-10 w-10 sm:right-4 sm:top-4 sm:h-11 sm:w-11" />
+      ) : null}
       <div
         ref={galleryRef}
         className="flex h-[min(70vh,560px)] min-h-72 snap-x snap-mandatory overflow-x-auto scroll-smooth scrollbar-slim bg-secondary/55 p-2 sm:p-4"
@@ -204,7 +207,11 @@ export function ListingDetail({ id }: { id: string }) {
       </Button>
 
       <article className="overflow-hidden rounded-lg border bg-card">
-        <PhotoGallery key={selectedVariant?.id ?? 'base'} listing={selectedVariant?.photos.length ? { ...listing, photos: selectedVariant.photos } : listing} />
+        <PhotoGallery
+          key={selectedVariant?.id ?? 'base'}
+          listing={selectedVariant?.photos.length ? { ...listing, photos: selectedVariant.photos } : listing}
+          discountPercent={listing.status === 'ACTIVE' && priceSummary?.isDiscounted ? priceSummary.discountPercent : null}
+        />
 
         <div className="p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
@@ -267,11 +274,6 @@ export function ListingDetail({ id }: { id: string }) {
                 <span className="text-sm text-muted-foreground line-through tabular-nums">
                   {copy.common.was} {formatPrice(listing.compareAtPrice, null, listing.currency)}
                 </span>
-                {priceSummary.discountPercent !== null ? (
-                  <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20 tabular-nums">
-                    {priceSummary.discountPercent}% off
-                  </span>
-                ) : null}
               </>
             ) : null}
             {listing.priceNegotiable ? <span className="text-sm text-muted-foreground">{copy.common.negotiable}</span> : null}

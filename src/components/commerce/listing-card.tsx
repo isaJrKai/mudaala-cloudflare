@@ -14,7 +14,7 @@ import { formatPrice, formatQuantity, timeAgo } from '@/lib/format'
 import { unitLabel } from '@/lib/constants'
 import { copy } from '@/lib/copy'
 import { PlaceholderTile } from './placeholder-tile'
-import { TypeBadge, FreshnessDot } from './badges'
+import { TypeBadge, FreshnessDot, SaleSticker } from './badges'
 import { useAddedFlash } from './basket-hooks'
 import { LOVED_CAP, isLoved, lovedScopeForUser, toggleLoved, useLovedIds } from '@/lib/loved'
 import { useToast } from '@/hooks/use-toast'
@@ -144,9 +144,6 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
                 <span className="text-muted-foreground line-through tabular-nums">
                   {formatPrice(listing.compareAtPrice, null, listing.currency)}
                 </span>
-                {priceSummary.discountPercent !== null ? (
-                  <span className="font-semibold text-emerald-800">{priceSummary.discountPercent}% off</span>
-                ) : null}
               </>
             ) : null}
             {listing.priceNegotiable ? (
@@ -261,6 +258,12 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
   const shop = listing.user
   const shopDisplayName = shopLabel ?? (shop?.profile?.businessName?.trim() || shop?.name)
   const shopPhoto = shop?.profile?.photoUrl ?? shop?.profile?.coverPhotoUrl ?? null
+  const discountSummary = listing.type === 'OFFER'
+    ? getListingPriceSummary(listing.price, listing.compareAtPrice)
+    : null
+  const discountPercent = listing.status === 'ACTIVE' && listing.photos.length > 0 && discountSummary?.isDiscounted
+    ? discountSummary.discountPercent
+    : null
   const [added, flashAdded] = useAddedFlash()
 
   return (
@@ -271,7 +274,11 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
           <ListingPhoto listing={listing} />
           <button type="button" onClick={openListing} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
-            <TypeBadge type={listing.type} />
+            {discountPercent !== null ? (
+              <SaleSticker percent={discountPercent} className="h-8 w-8 sm:h-9 sm:w-9" />
+            ) : (
+              <TypeBadge type={listing.type} />
+            )}
           </span>
           {listing.type === 'OFFER' ? (
             <HeartButton

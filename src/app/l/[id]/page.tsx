@@ -20,7 +20,7 @@ import { cache } from 'react'
 import { cookies, headers } from 'next/headers'
 import { MapPin, MessageCircle, Navigation, Package, Store } from 'lucide-react'
 import { PublicPhotoGallery } from '@/components/commerce/public-photo-gallery'
-import { StatusBadge, TypeBadge } from '@/components/commerce/badges'
+import { SaleSticker, StatusBadge, TypeBadge } from '@/components/commerce/badges'
 import { ShareAdRow } from '@/components/commerce/share-row'
 import { RelatedListings } from '@/components/commerce/related-listings'
 import { SafetyCard } from '@/components/commerce/safety-card'
@@ -259,8 +259,11 @@ export default async function AdPage({ params, searchParams }: PageProps) {
         ) : null}
         {/* Large, uncropped product images with the same arrow-based viewer as the in-app detail page. */}
         {photos.length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-border/80 bg-secondary/55 p-2 sm:p-3">
+          <div className="relative overflow-hidden rounded-lg border border-border/80 bg-secondary/55 p-2 sm:p-3">
             <PublicPhotoGallery photos={photos} title={listing.title} />
+            {priceSummary.isDiscounted && priceSummary.discountPercent !== null ? (
+              <SaleSticker percent={priceSummary.discountPercent} className="absolute right-3 top-3 z-20 h-10 w-10 sm:right-4 sm:top-4 sm:h-11 sm:w-11" />
+            ) : null}
           </div>
         ) : (
           // PLACEHOLDER RULE - neutral tile: flat grey, category name, a
@@ -294,11 +297,6 @@ export default async function AdPage({ params, searchParams }: PageProps) {
                 <span className="text-sm text-muted-foreground line-through">
                   was {formatPrice(listing.compareAtPrice, null, listing.currency)}
                 </span>
-                {priceSummary.discountPercent !== null ? (
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
-                    −{priceSummary.discountPercent}%
-                  </span>
-                ) : null}
               </>
             ) : null}
             {listing.priceNegotiable ? <span className="text-sm text-muted-foreground">Negotiable</span> : null}
