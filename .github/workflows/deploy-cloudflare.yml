@@ -56,6 +56,9 @@ jobs:
           SETTINGS_ENCRYPTION_KEY: build-only-placeholder-key-32chars
           ADMIN_PHONES: "+256700000000"
 
+      - name: Stage and verify complete Next.js static assets
+        run: node scripts/prepare-worker-static-assets.cjs
+
       - name: Require moderation secret before production deployment
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
