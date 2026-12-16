@@ -9,6 +9,7 @@ type DiscoveryProductCardProps = {
   href: string
   title: string
   category: string
+  placeholderTitle?: string
   photo?: string | null
   fallbackPhoto?: string | null
   details?: ReactNode
@@ -29,6 +30,7 @@ export function DiscoveryProductCard({
   href,
   title,
   category,
+  placeholderTitle,
   photo,
   fallbackPhoto,
   details,
@@ -61,7 +63,7 @@ export function DiscoveryProductCard({
             }}
           />
         ) : (
-          <PlaceholderTile category={category} className="size-full" />
+          <PlaceholderTile category={placeholderTitle ? undefined : category} title={placeholderTitle} className="size-full" />
         )}
       </div>
       <div className="min-w-0 px-0.5 pb-1 pt-2">
