@@ -49,7 +49,11 @@ export const MOVER_MIN_PCT = 2
 // How many movers the card shows at most.
 export const MOVER_LIMIT = 6
 
-export function pickMovers(rows: MoverRow[], categoryLabel: (key: string) => string): PriceMover[] {
+export function pickMovers(
+  rows: MoverRow[],
+  categoryLabel: (key: string) => string,
+  latestSnapshotCutoff?: string,
+): PriceMover[] {
   const groups = new Map<string, MoverRow[]>()
   for (const row of rows) {
     const key = `${row.category}|${row.unit}|${row.currency}`
