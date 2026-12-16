@@ -261,7 +261,9 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
   const discountSummary = listing.type === 'OFFER'
     ? getListingPriceSummary(listing.price, listing.compareAtPrice)
     : null
-  const discountPercent = discountSummary?.isDiscounted ? discountSummary.discountPercent : null
+  const discountPercent = listing.status === 'ACTIVE' && listing.photos.length > 0 && discountSummary?.isDiscounted
+    ? discountSummary.discountPercent
+    : null
   const [added, flashAdded] = useAddedFlash()
 
   return (
