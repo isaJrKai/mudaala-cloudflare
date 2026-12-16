@@ -746,6 +746,15 @@ async function main() {
     const seededWithShop = browse.json.items.find((l: any) => l.user?.profile?.businessName)
     ok('named shop (businessName) surfaces on browse', Boolean(seededWithShop))
 
+    // Daily Drop is a shared public selection; it is bounded, seller-diverse,
+    // and deliberately empty when the eligible market has too few shops.
+    const dailyDrop = await call('GET', '/api/listings/daily-drop')
+    const dailyItems = dailyDrop.json?.items ?? []
+    const dailyShopIds = dailyItems.map((item: any) => item.user?.id).filter(Boolean)
+    ok('Daily Drop is publicly readable without a buyer session', dailyDrop.status === 200 && /^\\d{4}-\\d{2}-\\d{2}$/.test(dailyDrop.json?.dayKey ?? '') && Array.isArray(dailyDrop.json?.items))
+    ok('Daily Drop never returns more than six products or repeats a shop', dailyItems.length <= 6 && new Set(dailyShopIds).size === dailyShopIds.length)
+    ok('Daily Drop response is safe for shared public caching', /public/i.test(dailyDrop.cacheControl) && /s-maxage/i.test(dailyDrop.cacheControl))
+
     // Shop profile photo round-trip.
     const profilePut = await call('PUT', '/api/profile', {
       businessName: `Alice Test Shop ${RUN_TAG}`,
