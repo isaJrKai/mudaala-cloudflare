@@ -814,6 +814,110 @@ async function main() {
       publicShopAfterSave.status === 200 && publicShopAfterSave.json?.shop?.coverPhotoUrl === (photoUrl ?? null),
     )
 
+    // Shop follows: public visibility, buyer isolation, idempotency, and exact active-listing counts.
+    const followShopOwner: Jar = { cookie: '' }
+    const followShopOwnerRegistration = await register(followShopOwner, uniquePhone(), 'Follow Target Owner', 'password321')
+    const followShopOwnerId = followShopOwner.user?.id ?? ''
+    const followShopProfile = await call('PUT', '/api/profile', {
+      businessName: `Follow Target ${RUN_TAG}`,
+      photoUrl: null,
+      category: 'other',
+      description: 'Disposable shop-follow API fixture.',
+      county: 'Kampala',
+      area: 'Test Area',
+      phone: followShopOwner.user?.phone,
+      whatsapp: null,
+      hours: null,
+    }, followShopOwner)
+    ok('follow target fixture has a public shop profile', followShopOwnerRegistration.status === 201 && followShopProfile.status === 200 && Boolean(followShopOwnerId))
+
+    // Go beyond the old 200-ID fetch cap to prove the visible count is exact,
+    // while creating disposable rows directly in the isolated integration DB.
+    const followListingCount = 205
+    const followListingExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    const followListings = await db.listing.createMany({
+      data: Array.from({ length: followListingCount }, (_, index) => ({
+        id: `follow-count-${RUN_TAG}-${index}`,
+        userId: followShopOwnerId,
+        type: 'OFFER',
+        title: `Follow count fixture ${index + 1}`,
+        description: 'Disposable active listing used to verify the followed-shop count.',
+        category: 'other',
+        price: 1000,
+        currency: 'UGX',
+        priceNegotiable: false,
+        unit: 'piece',
+        quantity: 1,
+        county: 'Kampala',
+        country: 'UG',
+        area: 'Test Area',
+        contactPhone: followShopOwner.user!.phone,
+        status: 'ACTIVE',
+        expiresAt: followListingExpiry,
+      })),
+    })
+    ok('follow target fixture creates more than 200 disposable active listings', followListings.count === followListingCount)
+
+    const followPath = `/api/shops/${encodeURIComponent(followShopOwnerId)}/follow`
+    const guestFollowState = await call('GET', followPath)
+    ok('guest can read only public follow state and aggregate count', guestFollowState.status === 200 && guestFollowState.json?.signedIn === false && guestFollowState.json?.following === false && guestFollowState.json?.ownShop === false && Number.isInteger(guestFollowState.json?.followerCount))
+    ok('guest cannot create or remove a follow', (await call('POST', followPath)).status === 401 && (await call('DELETE', followPath)).status === 401)
+
+    const ownFollowState = await call('GET', followPath, undefined, followShopOwner)
+    const ownFollowAttempt = await call('POST', followPath, {}, followShopOwner)
+    const ownUnfollowAttempt = await call('DELETE', followPath, undefined, followShopOwner)
+    ok('shop owner sees own-shop state and cannot follow or unfollow themselves', ownFollowState.status === 200 && ownFollowState.json?.ownShop === true && ownFollowAttempt.status === 400 && ownUnfollowAttempt.status === 400)
+
+    const followBefore = guestFollowState.json.followerCount as number
+    const followCreated = await call('POST', followPath, {}, alice)
+    const followRepeated = await call('POST', followPath, {}, alice)
+    const followReadBack = await call('GET', followPath, undefined, alice)
+    ok('buyer follow is persisted and repeated POST is idempotent', followCreated.status === 200 && followRepeated.status === 200 && followCreated.json?.followerCount === followBefore + 1 && followRepeated.json?.followerCount === followBefore + 1)
+    ok('buyer follow state is private to the authenticated viewer', followReadBack.status === 200 && followReadBack.json?.following === true && followReadBack.json?.signedIn === true && followReadBack.json?.ownShop === false)
+
+    const followingAfterCreate = await call('GET', '/api/following', undefined, alice)
+    const followedShop = followingAfterCreate.json?.shops?.find((shop: any) => shop.id === followShopOwnerId)
+    ok('Following contains only the buyer’s own followed shop', followingAfterCreate.status === 200 && Boolean(followedShop))
+    ok('followed shop reports the complete active listing count, not a capped sample', followedShop?.activeListings === followListingCount)
+    ok('Following response omits private seller and follower identity fields', followedShop && Object.keys(followedShop).sort().join(',') === 'activeListings,area,county,description,followedAt,id,name,photoUrl')
+
+    const followShopProfileRow = await db.businessProfile.findUnique({ where: { userId: followShopOwnerId }, select: { id: true } })
+    if (!followShopProfileRow) throw new Error('Follow target profile disappeared before visibility checks.')
+    await db.businessProfile.update({ where: { id: followShopProfileRow.id }, data: { retailStorefrontEnabled: false } })
+    const disabledFollowRead = await call('GET', followPath)
+    const disabledFollowCreate = await call('POST', followPath, {}, alice)
+    const disabledFollowingList = await call('GET', '/api/following', undefined, alice)
+    ok('supplier-only storefront cannot expose a public follower count or accept new follows', disabledFollowRead.status === 404 && disabledFollowCreate.status === 404)
+    ok('supplier-only storefront is absent from the buyer Following list', disabledFollowingList.status === 200 && !disabledFollowingList.json.shops.some((shop: any) => shop.id === followShopOwnerId))
+    await db.businessProfile.update({ where: { id: followShopProfileRow.id }, data: { retailStorefrontEnabled: true } })
+
+    await db.businessProfile.update({ where: { id: followShopProfileRow.id }, data: { moderationStatus: 'HIDDEN' } })
+    const hiddenFollowRead = await call('GET', followPath)
+    const hiddenFollowCreate = await call('POST', followPath, {}, alice)
+    const hiddenFollowingList = await call('GET', '/api/following', undefined, alice)
+    ok('moderated shop cannot reveal follower totals or accept new follows', hiddenFollowRead.status === 404 && hiddenFollowCreate.status === 404)
+    ok('moderated shop is omitted from the buyer Following list', hiddenFollowingList.status === 200 && !hiddenFollowingList.json.shops.some((shop: any) => shop.id === followShopOwnerId))
+    const hiddenUnfollow = await call('DELETE', followPath, undefined, alice)
+    ok('buyer can remove a stale follow without learning a hidden shop’s follower total', hiddenUnfollow.status === 200 && hiddenUnfollow.json?.following === false && hiddenUnfollow.json?.followerCount === 0)
+    await db.businessProfile.update({ where: { id: followShopProfileRow.id }, data: { moderationStatus: 'ACTIVE' } })
+
+    await db.user.update({ where: { id: followShopOwnerId }, data: { suspendedAt: new Date() } })
+    const suspendedFollowRead = await call('GET', followPath)
+    const suspendedFollowCreate = await call('POST', followPath, {}, alice)
+    const suspendedFollowingList = await call('GET', '/api/following', undefined, alice)
+    ok('suspended shop owner cannot expose follower totals or accept new follows', suspendedFollowRead.status === 404 && suspendedFollowCreate.status === 404)
+    ok('suspended shop owner is omitted from the buyer Following list', suspendedFollowingList.status === 200 && !suspendedFollowingList.json.shops.some((shop: any) => shop.id === followShopOwnerId))
+    await db.user.update({ where: { id: followShopOwnerId }, data: { suspendedAt: null } })
+
+    const restoredFollowing = await call('GET', '/api/following', undefined, alice)
+    ok('restoring a public shop does not resurrect a follow the buyer removed', restoredFollowing.status === 200 && !restoredFollowing.json.shops.some((shop: any) => shop.id === followShopOwnerId))
+    const followAgain = await call('POST', followPath, {}, alice)
+    const normalUnfollow = await call('DELETE', followPath, undefined, alice)
+    const repeatedUnfollow = await call('DELETE', followPath, undefined, alice)
+    const followingAfterRemoval = await call('GET', '/api/following', undefined, alice)
+    ok('buyer can unfollow a public shop and repeated DELETE stays idempotent', followAgain.status === 200 && normalUnfollow.status === 200 && repeatedUnfollow.status === 200 && normalUnfollow.json?.following === false && repeatedUnfollow.json?.following === false)
+    ok('unfollow removes only this shop from the buyer’s Following list', followingAfterRemoval.status === 200 && !followingAfterRemoval.json.shops.some((shop: any) => shop.id === followShopOwnerId))
+
     const legacySeller = await call('GET', `/api/sellers/${alice.user!.id}`)
     const legacyProfile = legacySeller.json?.profile
     const privateProfileKeys = ['id', 'userId', 'verified', 'isSeed', 'createdAt', 'updatedAt']
