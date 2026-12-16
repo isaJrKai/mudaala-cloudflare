@@ -274,6 +274,120 @@ async function verifySavedSearch(browser) {
   }
 }
 
+
+async function verifyBuyerBoards(browser) {
+  const fixture = reusableBrowserAccounts.retailer;
+  if (!fixture) throw new Error('Buyer Boards journey requires the disposable account created by the saved-search browser journey.');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(() => {
+    try { localStorage.setItem('mudaala_shop_setup_dismissed', '1') } catch { /* storage may be unavailable */ }
+  });
+  const page = await context.newPage();
+
+  try {
+    const login = await context.request.post(base + '/api/auth/login', {
+      data: { phone: fixture.phone, password: fixture.password },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (login.status() !== 200) {
+      throw new Error('Could not sign in for Buyer Boards browser test: HTTP ' + login.status());
+    }
+    await syncSessionCookie(context, login);
+
+    const sessionResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'GET'
+        && new URL(response.url()).pathname === '/api/auth/me';
+    }, { timeout });
+    const profileResponsePromise = page.waitForResponse((response) => {
+      return new URL(response.url()).pathname === '/api/profile';
+    }, { timeout });
+    await page.goto(base + '/#/browse', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const [sessionResponse, profileResponse] = await Promise.all([sessionResponsePromise, profileResponsePromise]);
+    if (!sessionResponse.ok()) throw new Error('Buyer Boards session failed: HTTP ' + sessionResponse.status());
+    if (!profileResponse.ok()) throw new Error('Buyer Boards profile request failed: HTTP ' + profileResponse.status());
+
+    const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    const accountButton = page.getByRole('button', { name: new RegExp(fixture.name, 'i') });
+    await shopSetupDialog.or(accountButton).first().waitFor({ state: 'visible', timeout });
+    if (await shopSetupDialog.isVisible().catch(() => false)) {
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
+    const browseSearch = page.getByPlaceholder('Search products, shops or MU-CODE');
+    await browseSearch.waitFor({ state: 'visible', timeout });
+
+    const lovedToggle = page.getByRole('button', { name: /show your loved items/i });
+    await lovedToggle.waitFor({ state: 'visible', timeout });
+    await lovedToggle.click();
+    await page.getByRole('button', { name: 'New board', exact: true }).waitFor({ state: 'visible', timeout });
+
+    const createDialog = page.getByRole('dialog');
+    const createResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'POST'
+        && new URL(response.url()).pathname === '/api/boards';
+    }, { timeout });
+    await page.getByRole('button', { name: 'New board', exact: true }).click();
+    await createDialog.waitFor({ state: 'visible', timeout });
+    await createDialog.getByLabel('Board name').fill('Browser board ideas');
+    await createDialog.getByRole('button', { name: 'Create board', exact: true }).click();
+    const createResponse = await createResponsePromise;
+    if (createResponse.status() !== 201) {
+      throw new Error('Buyer Board creation failed: HTTP ' + createResponse.status() + ' ' + (await createResponse.text()).slice(0, 300));
+    }
+    await page.getByRole('button', { name: /Browser board ideas/ }).waitFor({ state: 'visible', timeout });
+    await page.getByText('This board is empty', { exact: true }).waitFor({ state: 'visible', timeout });
+
+    const renameResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'PATCH'
+        && new URL(response.url()).pathname.startsWith('/api/boards/');
+    }, { timeout });
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    const renameDialog = page.getByRole('dialog');
+    await renameDialog.getByLabel('Board name').fill('Browser board renamed');
+    await renameDialog.getByRole('button', { name: 'Save name', exact: true }).click();
+    const renameResponse = await renameResponsePromise;
+    if (!renameResponse.ok()) {
+      throw new Error('Buyer Board rename failed: HTTP ' + renameResponse.status() + ' ' + (await renameResponse.text()).slice(0, 300));
+    }
+    await page.getByRole('button', { name: /Browser board renamed/ }).waitFor({ state: 'visible', timeout });
+
+    const deleteResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'DELETE'
+        && /^\/api\/boards\/[^/]+$/.test(new URL(response.url()).pathname);
+    }, { timeout });
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const deleteDialog = page.getByRole('dialog').filter({ hasText: /Delete this board\?/i });
+    await deleteDialog.waitFor({ state: 'visible', timeout });
+    await deleteDialog.getByRole('button', { name: 'Delete board', exact: true }).click();
+    const deleteResponse = await deleteResponsePromise;
+    if (!deleteResponse.ok()) {
+      throw new Error('Buyer Board deletion failed: HTTP ' + deleteResponse.status() + ' ' + (await deleteResponse.text()).slice(0, 300));
+    }
+    await page.getByRole('button', { name: 'New board', exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('button', { name: /Browser board renamed/ }).waitFor({ state: 'detached', timeout });
+
+    const viewport = await page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    if (viewport.scrollWidth > viewport.width + 1) {
+      throw new Error('Buyer Boards overflows the 390px mobile viewport: ' + JSON.stringify(viewport));
+    }
+
+    console.log(JSON.stringify({
+      buyerBoardsBrowser: 'pass',
+      create: 'private board created and selected',
+      rename: 'board name persisted',
+      delete: 'board removed without affecting Loved',
+      emptyState: 'empty board remains accessible',
+      mobile: '390px viewport, no horizontal overflow',
+    }, null, 2));
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyAccountDropdown(browser) {
   const fixture = reusableBrowserAccounts.retailer;
   if (!fixture) throw new Error('Account dropdown journey requires the disposable retailer account created by the saved-search browser journey.');
@@ -1752,6 +1866,7 @@ async function verifyWholesalePartnerships(browser) {
   const browser = await chromium.launch({ headless: true });
   try {
     await verifySavedSearch(browser);
+    await verifyBuyerBoards(browser);
     await verifyAccountDropdown(browser);
     await verifyTelegramMiniAppJourney(browser);
     await verifyListingLifecycle(browser);
