@@ -205,6 +205,10 @@ interface ListingBlockProps {
   distanceLabel?: string
   /** Use the original publication timestamp for chronological new-arrival feeds. */
   showPublishedAt?: boolean
+  /** Feed surface for privacy-safe impression and open aggregates. */
+  impressionSurface?: 'browse' | 'home' | 'related' | 'shop'
+  /** Zero-based position in the rendered surface. */
+  impressionPosition?: number
 }
 
 // The same listing as a card for grid surfaces (browse feed, shop catalogue,
