@@ -112,56 +112,6 @@ export function clearLovedScope(scope: string): void {
   stores.delete(scope)
 }
 
-const pendingStorageKey = (userId: string) => `mudaala.loved.pending.v2.${encodeURIComponent(userId)}`
-
-function readPendingLovedIds(userId: string): string[] {
-  try {
-    const raw = window.localStorage.getItem(pendingStorageKey(userId))
-    if (!raw) return EMPTY
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return EMPTY
-    return [...new Set(parsed.filter((id): id is string => typeof id === 'string' && id.length > 0))].slice(0, LOVED_CAP)
-  } catch {
-    return EMPTY
-  }
-}
-
-/** Move guest saves into a retry queue owned by this account before syncing. */
-export function claimGuestLovedIds(userId: string): string[] {
-  const key = pendingStorageKey(userId)
-  const pending = readPendingLovedIds(userId)
-  const guestIds = getLovedIds(GUEST_LOVED_SCOPE)
-  const merged = [...new Set([...pending, ...guestIds])].slice(0, LOVED_CAP)
-  try {
-    window.localStorage.setItem(key, JSON.stringify(merged))
-  } catch {
-    // Do not migrate guest saves when their account ownership cannot be persisted safely.
-    return EMPTY
-  }
-  const claimed = new Set(merged)
-  for (const id of guestIds) {
-    if (claimed.has(id)) unlove(id, GUEST_LOVED_SCOPE)
-  }
-  return merged
-}
-
-/** Account-scoped retry queue; another signed-in buyer cannot read these IDs. */
-export function getPendingLovedIds(userId: string): string[] {
-  return readPendingLovedIds(userId)
-}
-
-/** Remove a pending import only after the account API confirms the save or removal. */
-export function completePendingLovedId(userId: string, listingId: string): void {
-  const key = pendingStorageKey(userId)
-  const remaining = readPendingLovedIds(userId).filter((id) => id !== listingId)
-  try {
-    if (remaining.length > 0) window.localStorage.setItem(key, JSON.stringify(remaining))
-    else window.localStorage.removeItem(key)
-  } catch {
-    // A stale pending ID is harmless: future sync is idempotent.
-  }
-}
-
 /** The old v1 key combined guest and account saves, so it cannot be migrated safely. */
 export function discardLegacyLovedStorage(): void {
   try {
