@@ -30,16 +30,32 @@ function mergeStaticTree(from, label) {
       throw new Error('Static asset path escaped destination: ' + relative);
     }
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    if (fs.existsSync(target)) {
-      if (!fs.statSync(target).isFile() || !fs.readFileSync(target).equals(fs.readFileSync(file))) {
-        conflicts.push(relative);
-      } else {
-        identical += 1;
+    try {
+      // COPYFILE_EXCL creates the destination atomically and never overwrites it.
+      fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL);
+      copied += 1;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+
+      // Read the already-existing file through a no-follow descriptor. This
+      // avoids a check-then-open race and refuses symlinks or non-file targets.
+      const descriptor = fs.openSync(
+        target,
+        fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+      );
+      let existing;
+      try {
+        if (!fs.fstatSync(descriptor).isFile()) {
+          throw new Error('Existing static asset target is not a regular file: ' + relative);
+        }
+        existing = fs.readFileSync(descriptor);
+      } finally {
+        fs.closeSync(descriptor);
       }
-      continue;
+
+      if (!existing.equals(fs.readFileSync(file))) conflicts.push(relative);
+      else identical += 1;
     }
-    fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL);
-    copied += 1;
   }
   if (conflicts.length > 0) {
     throw new Error(label + ' static assets collide with different contents: ' + JSON.stringify(conflicts));
