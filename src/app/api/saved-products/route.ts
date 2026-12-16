@@ -10,19 +10,14 @@ export async function GET() {
     const user = await requireUser()
     const saved = await db.savedProduct.findMany({
       where: { userId: user.id },
-      include: {
-        listing: {
-          select: {
-            id: true, title: true, price: true, currency: true, county: true,
-            area: true, photos: true, status: true, expiresAt: true,
-            user: { select: { profile: { select: { businessName: true } } } },
-          },
-        },
-      },
+      // Return IDs only. The shortlist view fetches current public details
+      // separately and can label/remove unavailable products without leaking
+      // seller-private or stale listing data in this account endpoint.
+      select: { listingId: true },
       orderBy: { createdAt: 'desc' },
       take: 40,
     })
-    return jsonOk({ products: saved.filter((item) => item.listing.status === 'ACTIVE' && item.listing.expiresAt > new Date()) })
+    return jsonOk({ products: saved })
   })
 }
 

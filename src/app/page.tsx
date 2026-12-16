@@ -9,44 +9,45 @@ import { ShopSetupDialog } from '@/components/commerce/shop-setup-dialog'
 import { SiteFooter } from '@/components/commerce/site-footer'
 import { RailShell } from '@/components/commerce/cart-dock'
 import { useAppStore } from '@/lib/store'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useSession } from '@/hooks/use-session'
-import { apiFetch, apiPost } from '@/lib/client'
-import { mergeLovedIds, useLovedIds } from '@/lib/loved'
+import { apiFetch } from '@/lib/client'
+import {
+  clearLovedScope,
+  discardLegacyLovedStorage,
+  lovedScopeForUser,
+  mergeLovedIds,
+} from '@/lib/loved'
 
 function CommerceFrame() {
   const { view } = useAppStore()
-  const { user } = useSession()
+  const { user, isLoading: sessionLoading } = useSession()
   const userId = user?.id
-  const lovedIds = useLovedIds()
-  const lovedIdsRef = useRef(lovedIds)
-
-  // Keep the latest guest shortlist available to the account-sync effect
-  // without reading or writing refs during render.
+  // The old v1 browser key mixed guest and account saves and cannot be
+  // safely attributed. Restore account saves from the server instead.
   useEffect(() => {
-    lovedIdsRef.current = lovedIds
-  }, [lovedIds])
-
-  // Restore account-saved products on every device. Also upload this device's
-  // guest shortlist once the account is known, then merge the server truth.
-  useEffect(() => {
+    if (sessionLoading) return
+    discardLegacyLovedStorage()
     if (!userId) return
+
     let cancelled = false
+    const accountScope = lovedScopeForUser(userId)
+
     async function syncShortlist() {
       try {
-        const guestIds = lovedIdsRef.current.slice(0, 40)
-        for (const listingId of guestIds) {
-          await apiPost('/api/saved-products', { listingId }).catch(() => null)
-        }
-        const result = await apiFetch<{ products: Array<{ listing: { id: string } }> }>('/api/saved-products')
-        if (!cancelled) mergeLovedIds(result.products.map((item) => item.listing.id))
+        const result = await apiFetch<{ products: Array<{ listingId: string }> }>('/api/saved-products')
+        if (!cancelled) mergeLovedIds(result.products.map((item) => item.listingId), accountScope)
       } catch {
-        // Keep the local shortlist available when offline or signed out.
+        // Account saves remain private and restore when the API is available.
       }
     }
+
     void syncShortlist()
-    return () => { cancelled = true }
-  }, [userId])
+    return () => {
+      cancelled = true
+      clearLovedScope(accountScope)
+    }
+  }, [sessionLoading, userId])
   const workspace = isMerchantWorkspaceView(view.name, view.id)
 
   return (

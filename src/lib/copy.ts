@@ -134,11 +134,15 @@ export const copy = {
     featuredShop: 'From these results',
     featuredCallAria: (shop: string) => `Call ${shop}`,
     featuredCodeHint: 'Scan, or type the code in search, to see the whole shop.',
-    lovedShelfCount: (n: number) =>
-      `Your shortlist · ${n} ${n === 1 ? 'item' : 'items'}, newest first. It lives on this phone.`,
+    lovedShelfCount: (n: number, account = false) =>
+      account
+        ? `Your shortlist · ${n} ${n === 1 ? 'item' : 'items'}, newest first. Saved to your account.`
+        : `Your shortlist · ${n} ${n === 1 ? 'item' : 'items'}, newest first. It lives on this phone.`,
     lovedEmptyTitle: 'Nothing loved yet',
-    lovedEmptySub:
-      'Tap the heart on any item and it waits here for later. The shortlist lives on this phone, just like the basket.',
+    lovedEmptySub: (account = false) =>
+      account
+        ? 'Tap the heart on any item and it will be saved to your account for later.'
+        : 'Tap the heart on any item and it waits here for later. The shortlist lives on this phone, just like the basket.',
     lovedUnavailable: (n: number) =>
       n === 1 ? '1 loved item is no longer available:' : `${n} loved items are no longer available:`,
     lovedForget: 'tap the heart to forget it',

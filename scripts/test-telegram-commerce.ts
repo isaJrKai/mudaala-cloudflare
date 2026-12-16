@@ -1182,6 +1182,22 @@ async function run() {
     where: { userId: merchant.id, type: 'PRODUCT_LIKED', listingId: likedListing.id },
   }), 0, 'repeated save remains private and does not notify the seller')
 
+  // Inactive saved products remain addressable in the buyer's private list
+  // so the Loved shelf can label them unavailable and let the buyer remove them.
+  await db.listing.update({ where: { id: likedListing.id }, data: { status: 'FULFILLED' } })
+  const unavailableSaved = await requestJson('/api/saved-products', {}, shopper.token)
+  assertStatus(unavailableSaved.status, 200, 'shortlist still returns inactive saved product IDs')
+  assert.deepEqual(
+    unavailableSaved.body.products.find((item: { listingId: string }) => item.listingId === likedListing.id),
+    { listingId: likedListing.id },
+    'saved-product endpoint returns only the saved listing ID',
+  )
+  const removeUnavailable = await requestJson('/api/saved-products', {
+    method: 'DELETE',
+    body: JSON.stringify({ listingId: likedListing.id }),
+  }, shopper.token)
+  assertStatus(removeUnavailable.status, 200, 'buyer can remove an inactive saved product')
+
   console.log('Telegram commerce tests passed: account-bound contact, one-to-one Telegram linking, identity revocation, /unlink, seller opt-in, enquiry privacy, shortlist cap and private saved products.')
 }
 

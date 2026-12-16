@@ -15,7 +15,7 @@ import { copy } from '@/lib/copy'
 import { PlaceholderTile } from './placeholder-tile'
 import { TypeBadge, FreshnessDot } from './badges'
 import { useAddedFlash } from './basket-hooks'
-import { LOVED_CAP, isLoved, toggleLoved, useLovedIds } from '@/lib/loved'
+import { LOVED_CAP, isLoved, lovedScopeForUser, toggleLoved, useLovedIds } from '@/lib/loved'
 import { useToast } from '@/hooks/use-toast'
 import { useSession } from '@/hooks/use-session'
 import { apiFetch } from '@/lib/client'
@@ -55,9 +55,9 @@ function ListingPhoto({ listing, className }: { listing: Listing; className?: st
   return <PlaceholderTile category={listing.category} className={className} />
 }
 
-// The heart - "I want to find this again". Stored on this phone like the
-// basket (buyers never sign in). The pop plays ONLY on a real love. Remounting
-// the icon via key replays the CSS bounce every single time.
+// The heart - "I want to find this again". Guest saves stay on this phone;
+// signed-in saves belong to that buyer's account. The pop plays only on a real
+// save. Remounting the icon via key replays the CSS bounce every single time.
 export function HeartButton({
   listingId,
   title,
@@ -70,23 +70,24 @@ export function HeartButton({
   onPhoto?: boolean
   className?: string
 }) {
-  const lovedIds = useLovedIds()
-  const loved = isLoved(lovedIds, listingId)
   const { toast } = useToast()
   const { user } = useSession()
+  const scope = lovedScopeForUser(user?.id)
+  const lovedIds = useLovedIds(scope)
+  const loved = isLoved(lovedIds, listingId)
 
   async function handleToggle() {
-    const result = toggleLoved(listingId)
+    const result = toggleLoved(listingId, scope)
     if (user && (result === 'loved' || result === 'unloved')) {
       try {
         await apiFetch('/api/saved-products', {
           method: result === 'loved' ? 'POST' : 'DELETE',
           body: JSON.stringify({ listingId }),
         })
+        // Guest saves remain device-local; account saves remain account-owned.
       } catch {
         // Keep the local state consistent with the account source of truth.
-        // A failed remove must not look successful and then reappear on reload.
-        toggleLoved(listingId)
+        toggleLoved(listingId, scope)
         toast({ title: 'Could not update your shortlist', description: 'Your account shortlist was not changed. Please try again.' })
       }
     }
