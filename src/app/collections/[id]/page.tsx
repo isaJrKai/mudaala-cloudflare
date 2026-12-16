@@ -10,6 +10,7 @@ import { absolutePhoto, photosOf } from '@/lib/ad-page'
 import { formatPrice } from '@/lib/format'
 import { siteUrl } from '@/lib/site'
 import { publicCollectionVisibilityWhere } from '@/lib/collection-visibility'
+import { DiscoveryProductCard } from '@/components/commerce/discovery-product-card'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,7 +46,7 @@ const loadCollection = cache(async (id: string) => withRequestDb(async () => {
     take: 100,
     select: {
       id: true,
-      listing: { select: { id: true, title: true, description: true, photos: true, price: true, currency: true, unit: true } },
+      listing: { select: { id: true, title: true, description: true, photos: true, price: true, currency: true, unit: true, category: true } },
     },
   })
   const { userId, user, ...publicCollection } = collection
@@ -95,9 +96,9 @@ export default async function PublicCollectionPage({ params }: Params) {
     <main className="min-h-screen bg-background">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:py-10">
         <Link href="/" className="font-display text-xl font-bold lowercase tracking-tight text-foreground">mudaala</Link>
-        <header className="mt-6 overflow-hidden rounded-2xl border bg-card">
-          {cover ? <img src={cover} alt="" className="max-h-80 w-full object-cover" /> : null}
-          <div className="p-5 sm:p-8">
+        <header className="mt-6">
+          {cover ? <img src={cover} alt="" className="max-h-80 w-full rounded-md object-cover" /> : null}
+          <div className="pt-5 sm:pt-7">
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><Layers3 className="size-4" aria-hidden /> Product collection</div>
             <h1 className="mt-2 break-words text-2xl font-bold tracking-tight sm:text-3xl">{collection.title}</h1>
             {collection.description ? <p className="mt-3 max-w-3xl whitespace-pre-wrap text-sm text-muted-foreground sm:text-base">{collection.description}</p> : null}
@@ -115,7 +116,7 @@ export default async function PublicCollectionPage({ params }: Params) {
           </div>
         </header>
 
-        <section className="mt-8" aria-labelledby="collection-products-title">
+        <section className="mt-8 border-t border-border/50 pt-6" aria-labelledby="collection-products-title">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <h2 id="collection-products-title" className="text-lg font-semibold">Products in this collection</h2>
@@ -123,29 +124,30 @@ export default async function PublicCollectionPage({ params }: Params) {
             </div>
           </div>
           {items.length ? (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
               {items.map(({ id: itemId, listing }) => {
-                const photo = photosOf(listing.photos).filter((value) => !value.includes('/uploads/seed/'))[0]
+                const photo = photosOf(listing.photos).find((value) => !value.includes('/uploads/seed/')) ?? null
                 return (
-                  <li key={itemId} className="overflow-hidden rounded-xl border bg-card">
-                    <Link href={`/l/${listing.id}`} className="block h-full hover:bg-accent/20">
-                      {photo ? <img src={absolutePhoto(photo)} alt="" loading="lazy" className="aspect-square w-full object-cover" /> : <div className="flex aspect-square items-center justify-center bg-secondary text-sm text-muted-foreground">No photo</div>}
-                      <div className="p-3">
-                        <h3 className="line-clamp-2 min-h-10 text-sm font-semibold">{listing.title}</h3>
-                        <p className="mt-2 text-sm font-medium">{formatPrice(listing.price, listing.unit, listing.currency)}</p>
-                        <span className="mt-3 inline-block text-xs font-medium text-primary">View product →</span>
-                      </div>
-                    </Link>
+                  <li key={itemId} className="min-w-0">
+                    <DiscoveryProductCard
+                      href={`/l/${listing.id}`}
+                      title={listing.title}
+                      category={listing.category}
+                      photo={photo ? absolutePhoto(photo) : null}
+                      price={formatPrice(listing.price, listing.unit, listing.currency)}
+                      meta={[shop.area, shop.county].filter(Boolean).join(', ')}
+                      ariaLabel={`View ${listing.title}`}
+                    />
                   </li>
                 )
               })}
             </ul>
           ) : (
-            <div className="rounded-xl border p-6 text-sm text-muted-foreground">There are no active products in this collection right now. Visit the shop to see other listings.</div>
+            <p className="py-5 text-sm text-muted-foreground">There are no active products in this collection right now. Visit the shop to see other listings.</p>
           )}
         </section>
 
-        <section className="mt-8 rounded-xl border p-4 sm:p-5">
+        <section className="mt-8 border-t border-border/50 pt-5">
           <ShareAdRow title={collection.title} url={shareUrl} noun="collection" label="Share this collection" />
         </section>
         <p className="mt-5 text-xs text-muted-foreground">Product availability and prices can change. Confirm details with the seller before paying.</p>
