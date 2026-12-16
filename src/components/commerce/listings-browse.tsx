@@ -18,7 +18,7 @@ import { getSearchTermGroups, parseSearchIntent } from '@/lib/search'
 import { useAppStore, filtersToQuery, DEFAULT_FILTERS } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { useCategoryPreferences } from '@/hooks/use-category-preferences'
-import { completePendingLovedId, lovedScopeForUser, unlove, useLovedIds } from '@/lib/loved'
+import { lovedScopeForUser, unlove, useLovedIds } from '@/lib/loved'
 import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
@@ -574,7 +574,6 @@ export function ListingsBrowse() {
       {lovedOnly ? (
         <LovedShelf
           scope={lovedScope}
-          userId={user?.id}
           onOpen={(id) => navigate({ name: 'listing', id })}
           onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
           onAdd={addToBasket}
@@ -1057,14 +1056,12 @@ function FeaturedShopPanel({ items }: { items: ListingsPage['items'] }) {
 // really there right now: sold-out items say so instead of pretending.
 function LovedShelf({
   scope,
-  userId,
   onOpen,
   onOpenShop,
   onAdd,
   onBrowse,
 }: {
   scope: string
-  userId?: string
   onOpen: (id: string) => void
   onOpenShop: (shopId: string) => void
   // Same shape ListingBlock hands every caller - blocks may come back from
@@ -1096,8 +1093,7 @@ function LovedShelf({
                   method: 'DELETE',
                   body: JSON.stringify({ listingId: id }),
                 })
-                if (userId) completePendingLovedId(userId, id)
-                unlove(id, 'guest')
+                // Guest storage is independent from the signed-in account.
               }
               unlove(id, scope)
               return null
