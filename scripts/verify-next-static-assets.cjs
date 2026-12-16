@@ -147,6 +147,7 @@ async function main() {
       const assetSet = assets.map(asset => asset.reference).sort().join('\n');
       assetSetChanged = previousAssetSet !== null && previousAssetSet !== assetSet;
       previousAssetSet = assetSet;
+      if (assetSetChanged) hadFailures = true;
     } catch (error) {
       failures = [{
         stage: 'homepage',
