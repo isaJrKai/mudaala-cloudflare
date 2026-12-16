@@ -275,7 +275,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
           <button type="button" onClick={openListing} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
             {discountPercent !== null ? (
-              <SaleSticker percent={discountPercent} className="h-8 w-8 sm:h-9 sm:w-9" />
+              <SaleSticker percent={discountPercent} className="h-9 w-9 sm:h-10 sm:w-10" />
             ) : (
               <TypeBadge type={listing.type} />
             )}

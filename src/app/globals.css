@@ -209,6 +209,31 @@
   animation: heart-pop 340ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+/* A quiet lift makes the Mudaala sale mark feel like a small physical sticker.
+   It rests most of the time and gives one short zoom/puff instead of flashing. */
+@keyframes mudaala-sale-pulse {
+  0%, 74%, 100% {
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 1px 1px rgb(11 46 36 / 28%));
+  }
+  82% {
+    transform: translateY(-1px) scale(1.075);
+    filter: drop-shadow(0 4px 3px rgb(11 46 36 / 34%));
+  }
+  88% {
+    transform: translateY(0) scale(0.99);
+    filter: drop-shadow(0 1px 1px rgb(11 46 36 / 26%));
+  }
+  94% {
+    transform: translateY(0) scale(1.025);
+    filter: drop-shadow(0 2px 2px rgb(11 46 36 / 30%));
+  }
+}
+.mudaala-sale-sticker {
+  transform-origin: 50% 58%;
+  animation: mudaala-sale-pulse 4.8s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+
 /* The seller's "it worked" number: the expiry label of a freshly refreshed
    listing flashes green, then eases back to its settled muted color - the
    same cue family as the buyer's subtotal flash, mirrored onto the seller's
@@ -254,6 +279,10 @@
   }
   .heart-pop {
     animation: none;
+  }
+  .mudaala-sale-sticker {
+    animation: none;
+    filter: drop-shadow(0 1px 1px rgb(11 46 36 / 28%));
   }
   /* Color-only: the state change stays, the fade away is dropped. */
   .flash-good {

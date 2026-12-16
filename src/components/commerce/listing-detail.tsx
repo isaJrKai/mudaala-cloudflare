@@ -75,7 +75,7 @@ function PhotoGallery({ listing, discountPercent }: { listing: ListingDetailT; d
   return (
     <section className="relative" aria-label={copy.listing.photosOfAria(listing.title)}>
       {discountPercent !== null ? (
-        <SaleSticker percent={discountPercent} className="absolute right-3 top-3 z-20 h-10 w-10 sm:right-4 sm:top-4 sm:h-11 sm:w-11" />
+        <SaleSticker percent={discountPercent} className="absolute right-3 top-3 z-20 h-11 w-11 sm:right-4 sm:top-4 sm:h-12 sm:w-12" />
       ) : null}
       <div
         ref={galleryRef}
@@ -215,7 +215,7 @@ export function ListingDetail({ id }: { id: string }) {
 
         <div className="p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <TypeBadge type={listing.type} />
+            {listing.type === 'REQUEST' ? <TypeBadge type="REQUEST" /> : null}
             <StatusBadge status={listing.status} />
             {selectedVariant ? (
               <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
