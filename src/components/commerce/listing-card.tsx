@@ -15,7 +15,7 @@ import { copy } from '@/lib/copy'
 import { PlaceholderTile } from './placeholder-tile'
 import { TypeBadge, FreshnessDot } from './badges'
 import { useAddedFlash } from './basket-hooks'
-import { LOVED_CAP, isLoved, lovedScopeForUser, toggleLoved, unlove, useLovedIds } from '@/lib/loved'
+import { completePendingLovedId, LOVED_CAP, isLoved, lovedScopeForUser, toggleLoved, unlove, useLovedIds } from '@/lib/loved'
 import { useToast } from '@/hooks/use-toast'
 import { useSession } from '@/hooks/use-session'
 import { apiFetch } from '@/lib/client'
@@ -84,7 +84,8 @@ export function HeartButton({
           method: result === 'loved' ? 'POST' : 'DELETE',
           body: JSON.stringify({ listingId }),
         })
-        // Account saves must not remain in the guest stash after sign-out.
+        // Completed saves must not remain in the guest or retry queues.
+        completePendingLovedId(user.id, listingId)
         unlove(listingId, 'guest')
       } catch {
         // Keep the local state consistent with the account source of truth.
