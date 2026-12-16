@@ -5,8 +5,8 @@
 // Worker versions while a new deployment propagates. Retry only failed asset
 // requests for a bounded window; persistent failures remain release-blocking.
 
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = process.getBuiltinModule('node:fs');
+const path = process.getBuiltinModule('node:path');
 
 const base = new URL(process.env.APP_URL || 'http://127.0.0.1:8791');
 const staticRoot = process.env.ASSET_VERIFY_STATIC_ROOT
