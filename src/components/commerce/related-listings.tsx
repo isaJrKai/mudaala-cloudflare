@@ -112,7 +112,7 @@ export function RelatedListings({
     return (
       <section aria-label="Finding related products" className="space-y-3">
         <Skeleton className="h-6 w-44" />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-44 rounded-lg" />)}
         </div>
       </section>
@@ -140,7 +140,7 @@ export function RelatedListings({
             <a
               key={item.id}
               href={`${linkPrefix}${item.id}`}
-              className="group min-w-0 overflow-hidden rounded-lg border bg-card transition-colors hover:border-primary/40 hover:bg-accent/20"
+              className="group min-w-0 overflow-hidden rounded-md bg-transparent transition-colors hover:bg-secondary/25"
               aria-label={`View ${item.title}, ${formatPrice(item.price, item.unit ? unitLabel(item.unit) : null, item.currency)}`}
             >
               <div className="aspect-[4/3] overflow-hidden bg-muted">
@@ -159,8 +159,8 @@ export function RelatedListings({
                   <PlaceholderTile category={item.category} className="size-full" />
                 )}
               </div>
-              <div className="space-y-1.5 p-3">
-                <p className="line-clamp-2 min-h-10 text-sm font-semibold leading-snug">{item.title}</p>
+              <div className="space-y-1 px-1 pb-1 pt-2">
+                <p className="line-clamp-2 min-h-[2.75em] text-[12px] font-semibold leading-snug sm:text-[13px]">{item.title}</p>
                 <p className="text-xs text-muted-foreground">{categoryLabel(item.category)}</p>
                 <p className="text-sm font-bold text-primary tabular-nums">
                   {formatPrice(item.price, item.unit ? unitLabel(item.unit) : null, item.currency)}
