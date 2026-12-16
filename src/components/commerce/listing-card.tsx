@@ -15,7 +15,7 @@ import { copy } from '@/lib/copy'
 import { PlaceholderTile } from './placeholder-tile'
 import { TypeBadge, FreshnessDot } from './badges'
 import { useAddedFlash } from './basket-hooks'
-import { LOVED_CAP, isLoved, toggleLoved, useLovedIds } from '@/lib/loved'
+import { LOVED_CAP, isLoved, lovedScopeForUser, toggleLoved, unlove, useLovedIds } from '@/lib/loved'
 import { useToast } from '@/hooks/use-toast'
 import { useSession } from '@/hooks/use-session'
 import { apiFetch } from '@/lib/client'
@@ -70,23 +70,25 @@ export function HeartButton({
   onPhoto?: boolean
   className?: string
 }) {
-  const lovedIds = useLovedIds()
-  const loved = isLoved(lovedIds, listingId)
   const { toast } = useToast()
   const { user } = useSession()
+  const scope = lovedScopeForUser(user?.id)
+  const lovedIds = useLovedIds(scope)
+  const loved = isLoved(lovedIds, listingId)
 
   async function handleToggle() {
-    const result = toggleLoved(listingId)
+    const result = toggleLoved(listingId, scope)
     if (user && (result === 'loved' || result === 'unloved')) {
       try {
         await apiFetch('/api/saved-products', {
           method: result === 'loved' ? 'POST' : 'DELETE',
           body: JSON.stringify({ listingId }),
         })
+        // Account saves must not remain in the guest stash after sign-out.
+        unlove(listingId, 'guest')
       } catch {
         // Keep the local state consistent with the account source of truth.
-        // A failed remove must not look successful and then reappear on reload.
-        toggleLoved(listingId)
+        toggleLoved(listingId, scope)
         toast({ title: 'Could not update your shortlist', description: 'Your account shortlist was not changed. Please try again.' })
       }
     }
