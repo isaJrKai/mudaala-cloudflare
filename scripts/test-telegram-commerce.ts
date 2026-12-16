@@ -1140,6 +1140,89 @@ async function run() {
   assertStatus(shopperList.status, 200, 'shopper shortlist')
   assert.equal(shopperList.body.products.length, 40, 'shopper sees exactly their 40 saved products')
 
+  // Boards organise SavedProduct rows; they never copy listing data or expose
+  // a buyer's private shortlist to merchants or other accounts.
+  const createdBoard = await requestJson('/api/boards', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Gift ideas' }),
+  }, shopper.token)
+  assertStatus(createdBoard.status, 201, 'shopper creates a private board')
+  const boardId = createdBoard.body.board.id as string
+  const boardList = await requestJson('/api/boards', {}, shopper.token)
+  assertStatus(boardList.status, 200, 'shopper lists private boards')
+  assert.equal(boardList.body.boards.length, 1, 'shopper sees their own board')
+  assert.deepEqual(boardList.body.boards[0].listingIds, [], 'new board contains no copied products')
+
+  const boardAdd = await requestJson('/api/boards/' + encodeURIComponent(boardId) + '/items', {
+    method: 'POST',
+    body: JSON.stringify({ listingId: savedListings[0]!.id }),
+  }, shopper.token)
+  assertStatus(boardAdd.status, 201, 'shopper adds an already-saved product to a board')
+  const boardDuplicateAdd = await requestJson('/api/boards/' + encodeURIComponent(boardId) + '/items', {
+    method: 'POST',
+    body: JSON.stringify({ listingId: savedListings[0]!.id }),
+  }, shopper.token)
+  assertStatus(boardDuplicateAdd.status, 200, 'adding the same product to a board is idempotent')
+  const boardAfterAdd = await requestJson('/api/boards', {}, shopper.token)
+  assert.deepEqual(boardAfterAdd.body.boards[0].listingIds, [savedListings[0]!.id], 'board stores only the saved listing reference')
+
+  const strangerBoards = await requestJson('/api/boards', {}, stranger.token)
+  assertStatus(strangerBoards.status, 200, 'another account can request only its own boards')
+  assert.equal(strangerBoards.body.boards.length, 0, 'another account cannot see the shopper board')
+  const strangerBoardAdd = await requestJson('/api/boards/' + encodeURIComponent(boardId) + '/items', {
+    method: 'POST',
+    body: JSON.stringify({ listingId: savedListings[0]!.id }),
+  }, stranger.token)
+  assertStatus(strangerBoardAdd.status, 404, 'another account cannot add items to a foreign board')
+  const unsavedBoardAdd = await requestJson('/api/boards/' + encodeURIComponent(boardId) + '/items', {
+    method: 'POST',
+    body: JSON.stringify({ listingId: extraListing.id }),
+  }, shopper.token)
+  assertStatus(unsavedBoardAdd.status, 404, 'a product must already be saved before it can be placed on a board')
+
+  const boardRemove = await requestJson('/api/boards/' + encodeURIComponent(boardId) + '/items', {
+    method: 'DELETE',
+    body: JSON.stringify({ listingId: savedListings[0]!.id }),
+  }, shopper.token)
+  assertStatus(boardRemove.status, 200, 'shopper removes a product from a board')
+  assert.ok(await db.savedProduct.findUnique({
+    where: { userId_listingId: { userId: shopper.id, listingId: savedListings[0]!.id } },
+  }), 'removing a product from a board does not remove it from Loved')
+
+  const boardAddAgain = await requestJson('/api/boards/' + encodeURIComponent(boardId) + '/items', {
+    method: 'POST',
+    body: JSON.stringify({ listingId: savedListings[0]!.id }),
+  }, shopper.token)
+  assertStatus(boardAddAgain.status, 201, 'shopper can add the saved product to the board again')
+  const renameBoard = await requestJson('/api/boards/' + encodeURIComponent(boardId), {
+    method: 'PATCH',
+    body: JSON.stringify({ name: 'Gift ideas for later' }),
+  }, shopper.token)
+  assertStatus(renameBoard.status, 200, 'shopper renames their board')
+  assert.equal(renameBoard.body.board.name, 'Gift ideas for later', 'board rename is persisted')
+  const duplicateBoardName = await requestJson('/api/boards', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'gift IDEAS FOR LATER' }),
+  }, shopper.token)
+  assertStatus(duplicateBoardName.status, 409, 'board names are unique per account ignoring case')
+
+  const disposableBoard = await requestJson('/api/boards', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Temporary board' }),
+  }, shopper.token)
+  assertStatus(disposableBoard.status, 201, 'shopper can create a second board')
+  const disposableBoardId = disposableBoard.body.board.id as string
+  const disposableBoardAdd = await requestJson('/api/boards/' + encodeURIComponent(disposableBoardId) + '/items', {
+    method: 'POST',
+    body: JSON.stringify({ listingId: savedListings[1]!.id }),
+  }, shopper.token)
+  assertStatus(disposableBoardAdd.status, 201, 'shopper adds a second saved product to another board')
+  const deleteBoard = await requestJson('/api/boards/' + encodeURIComponent(disposableBoardId), { method: 'DELETE' }, shopper.token)
+  assertStatus(deleteBoard.status, 200, 'shopper deletes their board')
+  assert.ok(await db.savedProduct.findUnique({
+    where: { userId_listingId: { userId: shopper.id, listingId: savedListings[1]!.id } },
+  }), 'deleting a board leaves the underlying Loved product saved')
+
   const strangerList = await requestJson('/api/saved-products', {}, stranger.token)
   assertStatus(strangerList.status, 200, 'stranger shortlist')
   assert.equal(strangerList.body.products.length, 0, 'another account cannot see saved products')
@@ -1161,6 +1244,9 @@ async function run() {
   assertStatus(remove.status, 200, 'shopper removes own saved product')
   const afterRemove = await requestJson('/api/saved-products', {}, shopper.token)
   assert.equal(afterRemove.body.products.length, 39, 'shortlist count updates after removal')
+
+  const boardsAfterUnlove = await requestJson('/api/boards', {}, shopper.token)
+  assert.equal(boardsAfterUnlove.body.boards.find((board: { id: string }) => board.id === boardId)?.listingIds.includes(savedListings[0]!.id), false, 'unloving a product cascades its board membership')
 
   // A saved product is a private buyer shortlist entry, not a seller signal.
   // Saving or repeating the save must never create a notification or push alert.
@@ -1198,7 +1284,7 @@ async function run() {
   }, shopper.token)
   assertStatus(removeUnavailable.status, 200, 'buyer can remove an inactive saved product')
 
-  console.log('Telegram commerce tests passed: account-bound contact, one-to-one Telegram linking, identity revocation, /unlink, seller opt-in, enquiry privacy, shortlist cap and private saved products.')
+  console.log('Telegram commerce tests passed: account-bound contact, enquiry privacy, private shortlists, buyer board ownership, board item integrity and account isolation.')
 }
 
 run()
