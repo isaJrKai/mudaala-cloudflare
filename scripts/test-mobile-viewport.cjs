@@ -82,6 +82,37 @@ async function inspectRoute(browser, width, route) {
             route, viewport: width, expectedColumns, actualColumns: browseLayout.columns,
           }));
         }
+
+        // Shared discovery cards keep a consistent 4:3 photo crop across
+        // Browse, home shelves, recent offers and saved-product surfaces.
+        const cardLayout = await page.evaluate(() => {
+          const roots = [...document.querySelectorAll(
+            '[data-testid="listing-results-grid"], [data-testid="listing-feed-grid"]',
+          )].flatMap((grid) => [...grid.querySelectorAll('.group.flex.h-full.flex-col')]);
+          const ratios = roots.map((card) => {
+            const photo = card.querySelector('div[class*="aspect-[4/3]"]');
+            if (!photo) return null;
+            const rect = photo.getBoundingClientRect();
+            return rect.height > 0 ? rect.width / rect.height : null;
+          }).filter((ratio) => ratio !== null);
+          const heartTargets = roots.flatMap((card) =>
+            [...card.querySelectorAll('button[aria-label^="Love "], button[aria-label^="Remove "]')]
+              .map((button) => {
+                const rect = button.getBoundingClientRect();
+                return { width: rect.width, height: rect.height };
+              }),
+          );
+          return { cardCount: roots.length, ratios, heartTargets };
+        });
+        const incorrectRatios = cardLayout.ratios.filter((ratio) => Math.abs(ratio - 4 / 3) > 0.04);
+        const undersizedHearts = cardLayout.heartTargets.filter((target) =>
+          target.width < 44 || target.height < 44,
+        );
+        if (cardLayout.cardCount > 0 && (incorrectRatios.length || undersizedHearts.length)) {
+          throw new Error(JSON.stringify({
+            route, viewport: width, cardLayout, incorrectRatios, undersizedHearts,
+          }));
+        }
       }
       const dailyDropGrid = page.locator('[data-testid="daily-drop-grid"]');
       if (await dailyDropGrid.count()) {
