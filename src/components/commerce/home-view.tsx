@@ -832,7 +832,7 @@ function PriceTrendsCard({ className }: { className?: string }) {
                     stroke={TREND_COLORS[i % TREND_COLORS.length]}
                     strokeWidth={2}
                     dot={false}
-                    connectNulls
+                    connectNulls={false}
                   />
                 ))}
               </LineChart>
@@ -859,8 +859,7 @@ function buildChartConfig(series: { category: string; categoryLabel: string; uni
   return config
 }
 
-// One row per day; a series with no snapshot that day leaves the cell null
-// and the line simply bridges it (connectNulls) - no invented numbers.
+// One row per day; a missing snapshot stays a visible gap, never an interpolated point.
 function buildChartRows(series: { category: string; points: { date: string; medianPrice: number }[] }[]) {
   // Build the seven-day axis in Kampala time so UTC/browser timezone changes
   // cannot shift a snapshot onto the wrong calendar day.
