@@ -64,7 +64,10 @@ export function DailyDropShelf({
         </div>
         <span className="shrink-0 text-[11px] text-muted-foreground">Today</span>
       </div>
-      <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6">
+      <div
+        data-testid="daily-drop-grid"
+        className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4"
+      >
         {query.data.items.map((listing, index) => (
           <ListingBlock
             key={listing.id}
