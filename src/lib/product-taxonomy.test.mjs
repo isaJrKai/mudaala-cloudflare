@@ -56,17 +56,16 @@ describe('product taxonomy', () => {
     ])
   })
 
-  test('preserves explicit false boolean values and omits malformed or empty values', () => {
+  test('preserves explicit false booleans and omits malformed or empty values', () => {
     expect(displayTaxonomyAttributes('arts-handmade', {
       handmade: false,
       material: '  ',
       dimensions: 42,
       unexpected: 'ignore',
     })).toEqual([
-      { key: 'material', label: 'Material', value: '  ' },
-    ].filter((attribute) => attribute.value.trim().length > 0))
-    expect(displayTaxonomyAttributes('arts-handmade', { handmade: false })).toEqual([
       { key: 'handmade', label: 'Handmade', value: 'No' },
     ])
+    expect(displayTaxonomyAttributes('arts-handmade', null)).toEqual([])
+    expect(displayTaxonomyAttributes('unknown-taxonomy', { handmade: true })).toEqual([])
   })
 })
