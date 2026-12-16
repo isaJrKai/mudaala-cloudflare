@@ -2,8 +2,11 @@
 // @ts-nocheck
 import { beforeEach, describe, expect, it } from 'bun:test'
 import {
+  claimGuestLovedIds,
   clearLovedScope,
+  completePendingLovedId,
   getLovedIds,
+  getPendingLovedIds,
   LOVED_CAP,
   mergeLovedIds,
   toggleLoved,
@@ -63,6 +66,30 @@ describe('buyer saved-product scopes', () => {
     clearLovedScope(accountA)
     expect(getLovedIds(accountA)).toEqual([])
     expect(getLovedIds('guest')).toEqual(['guest-item'])
+  })
+
+  it('claims guest saves into a retry queue owned only by the signing-in account', () => {
+    toggleLoved('guest-one')
+    toggleLoved('guest-two')
+
+    expect(claimGuestLovedIds('buyer-a')).toEqual(['guest-two', 'guest-one'])
+    expect(getLovedIds('guest')).toEqual([])
+    expect(getPendingLovedIds('buyer-a')).toEqual(['guest-two', 'guest-one'])
+    expect(getPendingLovedIds('buyer-b')).toEqual([])
+    expect(values.has('mudaala.loved.pending.v2.buyer-a')).toBe(true)
+
+    clearLovedScope('account:buyer-a')
+    expect(getPendingLovedIds('buyer-a')).toEqual(['guest-two', 'guest-one'])
+  })
+
+  it('removes only the account import confirmed by the API', () => {
+    toggleLoved('guest-one')
+    toggleLoved('guest-two')
+    claimGuestLovedIds('buyer-a')
+    completePendingLovedId('buyer-a', 'guest-two')
+
+    expect(getPendingLovedIds('buyer-a')).toEqual(['guest-one'])
+    expect(getPendingLovedIds('buyer-b')).toEqual([])
   })
 
   it('enforces the 40-item cap separately for each account', () => {
