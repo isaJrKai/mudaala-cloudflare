@@ -120,6 +120,9 @@ async function reproduceF01(): Promise<void> {
   const [showroomsResponse, productsResponse] = await showroomResponses
   assert.equal(showroomsResponse.status(), 200, 'showroom editor must load the owner showroom list')
   assert.equal(productsResponse.status(), 200, 'showroom editor must load the owner product list')
+  // The owner showroom card is only rendered after the data effect commits,
+  // so this confirms the client has hydrated and applied the response state.
+  await page.getByRole('heading', { name: 'Your showrooms', exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
   // Check the existing template filter and the whole guided editor at phone width.
   await page.setViewportSize({ width: 390, height: 844 })
   const templateFilter = page.getByLabel('Filter showroom designs by shop type')
