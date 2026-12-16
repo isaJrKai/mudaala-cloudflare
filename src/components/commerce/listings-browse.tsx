@@ -76,7 +76,7 @@ const NEARME_IDLE: NearMeState = { status: 'idle', lat: null, lng: null }
 // Browse - the primary user task: find who buys/sells what, nearby.
 export function ListingsBrowse() {
   const { filters, setFilters, resetFilters, navigate } = useAppStore()
-  const { orderedCategories, recordCategorySelection } = useCategoryPreferences()
+  const { orderedCategories, recordCategorySelection, resetCategoryPreferences, hasCategoryPreferences } = useCategoryPreferences()
   const addToBasket = useAddToBasket()
   const lovedIds = useLovedIds()
   const [lovedOnly, setLovedOnly] = useState(false)
@@ -633,9 +633,22 @@ export function ListingsBrowse() {
                   </p>
                 ) : null}
               </div>
-              <p className="shrink-0 text-xs text-muted-foreground" role="status">
-                {copy.browse.resultsFound(data.total, data.pageCount > 1 ? { page: data.page, pageCount: data.pageCount } : undefined)}
-              </p>
+              <div className="flex shrink-0 items-center gap-2">
+                {showDiscoverySections && hasCategoryPreferences ? (
+                  <button
+                    type="button"
+                    data-testid="reset-category-preferences"
+                    onClick={() => { void resetCategoryPreferences() }}
+                    className="text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    aria-label="Reset personalised category suggestions"
+                  >
+                    Reset suggestions
+                  </button>
+                ) : null}
+                <p className="text-xs text-muted-foreground" role="status">
+                  {copy.browse.resultsFound(data.total, data.pageCount > 1 ? { page: data.page, pageCount: data.pageCount } : undefined)}
+                </p>
+              </div>
             </div>
             {showDiscoverySections ? (
               <>
