@@ -5,9 +5,9 @@ import { apiGet } from '@/lib/client'
 import { categoryLabel, unitLabel } from '@/lib/constants'
 import { formatPrice } from '@/lib/format'
 import { listingThumbnailUrl } from '@/lib/image'
-import { PlaceholderTile } from './placeholder-tile'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CATEGORIES } from '@/lib/constants'
+import { DiscoveryProductCard } from './discovery-product-card'
 import { preferredCategoryFromInterests, GUEST_CATEGORY_INTEREST_KEY, type CategoryInterestRecord } from '@/lib/category-interest'
 
 interface RecommendationItem {
@@ -133,46 +133,27 @@ export function RelatedListings({
       </div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
         {items.map((item) => {
-          const photo = item.photos[0]
+          const photo = item.photos[0] ?? null
           const thumbnail = photo ? listingThumbnailUrl(photo) : null
           const location = [item.area, item.county].filter(Boolean).join(', ')
+          const priceLabel = formatPrice(item.price, item.unit ? unitLabel(item.unit) : null, item.currency)
+          const reason = preferredCategory === item.category
+            ? `Because you explored ${categoryLabel(item.category)}`
+            : item.reason
           return (
-            <a
+            <DiscoveryProductCard
               key={item.id}
               href={`${linkPrefix}${item.id}`}
-              className="group min-w-0 overflow-hidden rounded-md bg-transparent transition-colors hover:bg-secondary/25"
-              aria-label={`View ${item.title}, ${formatPrice(item.price, item.unit ? unitLabel(item.unit) : null, item.currency)}`}
-            >
-              <div className="aspect-[4/3] overflow-hidden bg-muted">
-                {thumbnail && photo ? (
-                  <img
-                    src={thumbnail}
-                    alt={item.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="size-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                    onError={(event) => {
-                      if (event.currentTarget.src.includes('.thumb.webp')) event.currentTarget.src = photo
-                    }}
-                  />
-                ) : (
-                  <PlaceholderTile category={item.category} className="size-full" />
-                )}
-              </div>
-              <div className="space-y-1 px-1 pb-1 pt-2">
-                <p className="line-clamp-2 min-h-[2.75em] text-[12px] font-semibold leading-snug sm:text-[13px]">{item.title}</p>
-                <p className="text-xs text-muted-foreground">{categoryLabel(item.category)}</p>
-                <p className="text-sm font-bold text-primary tabular-nums">
-                  {formatPrice(item.price, item.unit ? unitLabel(item.unit) : null, item.currency)}
-                </p>
-                <p className="line-clamp-1 text-xs text-muted-foreground">{location}</p>
-                <p className="pt-1 text-[11px] font-medium text-emerald-800">
-                  {preferredCategory === item.category
-                    ? `Because you explored ${categoryLabel(item.category)}`
-                    : item.reason}
-                </p>
-              </div>
-            </a>
+              title={item.title}
+              category={item.category}
+              photo={thumbnail}
+              fallbackPhoto={photo}
+              details={categoryLabel(item.category)}
+              price={priceLabel}
+              meta={location}
+              footer={<span className="font-medium text-emerald-800">{reason}</span>}
+              ariaLabel={`View ${item.title}, ${priceLabel}`}
+            />
           )
         })}
       </div>

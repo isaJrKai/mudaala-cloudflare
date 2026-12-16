@@ -1,8 +1,8 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { shopProductMatchesQuery } from '@/lib/shop-search-terms'
+import { DiscoveryProductCard } from './discovery-product-card'
 
 export type ShopBrowserProduct = {
   id: string
@@ -126,7 +126,7 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="space-y-3 rounded-lg border bg-card p-3">
+      <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <label htmlFor="shop-product-search" className="text-sm font-semibold">Search this shop</label>
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{filtered.length} of {products.length}</span>
@@ -140,11 +140,11 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
           className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
         {hasUsefulFilters ? (
-          <div className="grid grid-cols-2 gap-2 border-t pt-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {groups.length > 1 ? (
               <label className="space-y-1 text-xs text-muted-foreground">
                 Product type
-                <select value={group} onChange={(event) => { setGroup(event.target.value); setAttributes({}) }} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground">
+                <select value={group} onChange={(event) => { setGroup(event.target.value); setAttributes({}) }} className="min-h-10 w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <option value="">All types</option>
                   {groups.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
@@ -153,7 +153,7 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
             {brands.length > 1 ? (
               <label className="space-y-1 text-xs text-muted-foreground">
                 Brand
-                <select value={brand} onChange={(event) => { setBrand(event.target.value); setAttributes({}) }} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground">
+                <select value={brand} onChange={(event) => { setBrand(event.target.value); setAttributes({}) }} className="min-h-10 w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <option value="">All brands</option>
                   {brands.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
@@ -162,14 +162,14 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
             {filterableAttributes.map((item) => (
               <label key={item.key} className="space-y-1 text-xs text-muted-foreground">
                 {item.label}
-                <select value={attributes[item.key] ?? ''} onChange={(event) => setAttributes((current) => ({ ...current, [item.key]: event.target.value }))} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground">
+                <select value={attributes[item.key] ?? ''} onChange={(event) => setAttributes((current) => ({ ...current, [item.key]: event.target.value }))} className="min-h-10 w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <option value="">Any {item.label.toLowerCase()}</option>
                   {item.options.map((option) => <option key={option} value={option}>{option}</option>)}
                 </select>
               </label>
             ))}
             {priced.length > 1 && ceiling > floor ? (
-              <div className="col-span-2 space-y-2 border-t pt-3">
+              <div className="col-span-2 space-y-2 pt-1">
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex items-center gap-2 text-sm font-medium">
                     <input type="checkbox" checked={priceActive} onChange={(event) => setPriceActive(event.target.checked)} className="size-4 accent-primary" />
@@ -180,10 +180,10 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
                 {priceActive ? (
                   <div className="grid grid-cols-2 gap-2">
                     <label className="space-y-1 text-xs text-muted-foreground">Minimum
-                      <input type="number" min={floor} max={maxPrice} value={minPrice} onChange={(event) => setMinPrice(Math.min(maxPrice, Math.max(floor, Number(event.target.value) || 0)))} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground" />
+                      <input type="number" min={floor} max={maxPrice} value={minPrice} onChange={(event) => setMinPrice(Math.min(maxPrice, Math.max(floor, Number(event.target.value) || 0)))} className="min-h-10 w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                     </label>
                     <label className="space-y-1 text-xs text-muted-foreground">Maximum
-                      <input type="number" min={minPrice} max={ceiling} value={maxPrice} onChange={(event) => setMaxPrice(Math.max(minPrice, Math.min(ceiling, Number(event.target.value) || 0)))} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground" />
+                      <input type="number" min={minPrice} max={ceiling} value={maxPrice} onChange={(event) => setMaxPrice(Math.max(minPrice, Math.min(ceiling, Number(event.target.value) || 0)))} className="min-h-10 w-full rounded-md border bg-background px-2.5 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                     </label>
                   </div>
                 ) : null}
@@ -198,42 +198,35 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
 
       {filtered.length ? (
         [...grouped.entries()].map(([type, brandGroups]) => (
-          <section key={type} className="space-y-3">
+          <section key={type} className="space-y-4">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="font-semibold">{type}</h3>
               <span className="text-xs text-muted-foreground">{[...brandGroups.values()].reduce((count, items) => count + items.length, 0)} products</span>
             </div>
             {[...brandGroups.entries()].map(([brandName, items]) => (
-              <div key={brandName} className="space-y-2">
+              <div key={brandName} className="space-y-2.5">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{brandName}{brandName !== 'Other products' && items.some((item) => item.model) ? ' · ' + [...new Set(items.map((item) => item.model).filter(Boolean))].join(', ') : ''}</h4>
-                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
                   {items.map((product) => {
                     const highlights = Object.entries(product.attributes ?? {})
                       .filter(([key, value]) => key !== 'brand' && key !== 'model' && value !== '' && value !== null && value !== undefined)
                       .slice(0, 2)
+                    const details = [
+                      product.model,
+                      ...highlights.map(([key, value]) => `${key.replace(/([A-Z])/g, ' $1')}: ${String(value)}`),
+                    ].filter(Boolean).join(' · ')
                     return (
-                      <Link key={product.id} href={product.href} className="group min-w-0 overflow-hidden border border-border/80 bg-card transition-colors hover:border-primary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        <div className="p-2 sm:p-2.5">
-                          <div className="relative aspect-[4/5] overflow-hidden border border-border/70 bg-secondary/60">
-                            {product.photo ? (
-                              <img src={product.photo} alt={product.title} className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" loading="lazy" />
-                            ) : (
-                              <div className="flex size-full items-center justify-center px-3 text-center text-xs text-muted-foreground">{type} · photo not supplied</div>
-                            )}
-                          </div>
-                        </div>
-                        <div className="space-y-1.5 px-3 pb-3 pt-1">
-                          <p className="line-clamp-2 min-h-[2.5rem] text-sm font-medium leading-snug">{product.title}</p>
-                          {product.model ? <p className="truncate text-[11px] text-muted-foreground">{product.model}</p> : null}
-                          {highlights.length ? (
-                            <p className="line-clamp-1 text-[10px] text-muted-foreground">
-                              {highlights.map(([key, value]) => `${key.replace(/([A-Z])/g, ' $1')}: ${String(value)}`).join(' · ')}
-                            </p>
-                          ) : null}
-                          <p className="border-t border-border/70 pt-2 text-sm font-semibold tabular-nums text-foreground">{product.priceLabel}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">{product.place}</p>
-                        </div>
-                      </Link>
+                      <DiscoveryProductCard
+                        key={product.id}
+                        href={product.href}
+                        title={product.title}
+                        category="other"
+                        placeholderTitle={type}
+                        photo={product.photo}
+                        details={details || undefined}
+                        price={product.priceLabel}
+                        meta={product.place}
+                      />
                     )
                   })}
                 </div>
@@ -242,7 +235,7 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
           </section>
         ))
       ) : (
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">No products match that search. Try another word or clear the filters.</p>
+        <p className="py-4 text-sm text-muted-foreground">No products match that search. Try another word or clear the filters.</p>
       )}
     </div>
   )
