@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -140,7 +140,7 @@ export function BuyerBoards({ items, onOpen, onOpenShop, onAdd }: Props) {
     setDialogMode('rename')
   }
 
-  function saveBoardName(event: React.FormEvent<HTMLFormElement>) {
+  function saveBoardName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const name = boardName.trim()
     if (!name) return
@@ -247,7 +247,7 @@ export function BuyerBoards({ items, onOpen, onOpenShop, onAdd }: Props) {
             </div>
           ))}
         </div>
-      ) : selectedBoard ? (
+      ) : selectedBoard && unavailable.length === 0 ? (
         <div className="rounded-md border px-4 py-6 text-center">
           <p className="text-sm font-medium">This board is empty</p>
           <p className="mt-1 text-xs text-muted-foreground">Return to All loved and add saved products to this board.</p>
@@ -265,7 +265,7 @@ export function BuyerBoards({ items, onOpen, onOpenShop, onAdd }: Props) {
               <li key={listing.id} className="flex flex-wrap items-center gap-2 text-sm">
                 <button type="button" onClick={() => onOpen(listing.id)} className="min-w-0 flex-1 truncate text-left hover:underline">{listing.title}</button>
                 <HeartButton listingId={listing.id} title={listing.title} className="size-7 shrink-0 border-0 bg-transparent hover:bg-transparent" />
-                {selectedBoard ? boardAction(listing.id) : null}
+                {boardAction(listing.id)}
                 <span className="shrink-0 text-xs text-amber-800">{copy.browse.lovedForget}</span>
               </li>
             ))}
