@@ -437,7 +437,9 @@ async function reproduceF05(): Promise<void> {
       country: 'UG',
       county: 'Kampala',
       contactPhone: seller.phone,
-      photos: '[]',
+      // A real-photo fixture is required to exercise the deliberately
+      // photo-bound tote sticker; the image URL itself is not fetched here.
+      photos: JSON.stringify(['/uploads/stage1-sale-sticker.webp']),
       status: 'ACTIVE',
       expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
     },
@@ -452,14 +454,14 @@ async function reproduceF05(): Promise<void> {
   const normalizedPublicHtml = publicHtml.replaceAll('<!-- -->', '')
   const sharedSummary = getListingPriceSummary(14_900, 20_000)
   assert.equal(sharedSummary.discountPercent, 25)
-  assert.ok(normalizedPublicHtml.includes('−25%'), 'public product page shows the shared floor discount percentage')
-  assert.ok(!normalizedPublicHtml.includes('−26%'), 'public product page never rounds the discount up')
+  assert.ok(normalizedPublicHtml.includes('aria-label="25% off"'), 'public product page renders the accessible Mudaala sale sticker with the shared floor percentage')
+  assert.ok(!normalizedPublicHtml.includes('aria-label="26% off"'), 'public product page never rounds the discount up')
   report('F02_PASSED', {
     currentPrice: 14_900,
     referencePrice: 20_000,
     sharedPricingHelperPercent: sharedSummary.discountPercent,
-    publicPageShows25Percent: normalizedPublicHtml.includes('−25%'),
-    publicPageShows26Percent: normalizedPublicHtml.includes('−26%'),
+    publicPageShows25PercentSticker: normalizedPublicHtml.includes('aria-label="25% off"'),
+    publicPageShows26PercentSticker: normalizedPublicHtml.includes('aria-label="26% off"'),
   })
 
   const clientMessageId = randomUUID()
