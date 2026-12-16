@@ -43,14 +43,14 @@ describe('product taxonomy', () => {
     expect(displayTaxonomyAttributes('electronics-smartphones', {
       brand: 'Tecno',
       model: 'Camon 30',
-      storage: '128GB',
+      storage: '128gb',
       condition: 'LIKE_NEW',
       network: '4G',
       unexpected: 'must not render',
     })).toEqual([
       { key: 'brand', label: 'Brand', value: 'Tecno' },
       { key: 'model', label: 'Model', value: 'Camon 30' },
-      { key: 'storage', label: 'Storage', value: '128GB' },
+      { key: 'storage', label: 'Storage', value: '128gb' },
       { key: 'condition', label: 'Condition', value: 'Like New' },
       { key: 'network', label: 'Network', value: '4G' },
     ])
