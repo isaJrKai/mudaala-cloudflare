@@ -29,3 +29,19 @@ describe('market price mover evidence', () => {
     expect(movers).toEqual([])
   })
 })
+
+it('hides movers whose latest observation is stale', () => {
+  const movers = pickMovers([
+    { category: 'produce', unit: 'kg', currency: 'UGX', date: '2026-11-16', medianPrice: 1000, sampleSize: 8 },
+    { category: 'produce', unit: 'kg', currency: 'UGX', date: '2026-11-23', medianPrice: 1200, sampleSize: 8 },
+  ], label, '2026-11-24')
+  expect(movers).toEqual([])
+})
+
+it('keeps movers when the latest observation meets the freshness cutoff', () => {
+  const movers = pickMovers([
+    { category: 'produce', unit: 'kg', currency: 'UGX', date: '2026-11-16', medianPrice: 1000, sampleSize: 8 },
+    { category: 'produce', unit: 'kg', currency: 'UGX', date: '2026-11-23', medianPrice: 1200, sampleSize: 8 },
+  ], label, '2026-11-23')
+  expect(movers).toHaveLength(1)
+})
