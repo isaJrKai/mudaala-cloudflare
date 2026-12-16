@@ -1110,7 +1110,7 @@ function LovedShelf({
     return (
       <EmptyState
         title={copy.browse.lovedEmptyTitle}
-        description={copy.browse.lovedEmptySub}
+        description={copy.browse.lovedEmptySub(scope !== 'guest')}
         action={<Button onClick={onBrowse}>{copy.common.browseListings}</Button>}
       />
     )
@@ -1131,7 +1131,7 @@ function LovedShelf({
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground" role="status">
-        {copy.browse.lovedShelfCount(items.length)}
+        {copy.browse.lovedShelfCount(items.length, scope !== 'guest')}
       </p>
 
       {available.length > 0 ? (
