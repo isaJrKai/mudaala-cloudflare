@@ -8,6 +8,7 @@ import type { ShopShowroomItemT } from '@/lib/client'
 import { categoryLabel } from '@/lib/constants'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
+import { PlaceholderTile } from './placeholder-tile'
 
 type Availability = ShopShowroomItemT['availability']
 
@@ -70,9 +71,7 @@ export function ShopShowroom({
           {item.photoUrl ? (
             <img src={item.photoUrl} alt={item.title} loading="lazy" className="aspect-[4/3] w-full object-cover" />
           ) : (
-            <div className="flex aspect-[4/3] items-center justify-center bg-secondary text-sm text-muted-foreground">
-              No product photo
-            </div>
+            <PlaceholderTile category={item.category} className="aspect-[4/3]" />
           )}
           <div className="space-y-1.5 px-1 pb-1 pt-2">
             <div className="flex flex-wrap items-center gap-1.5">
