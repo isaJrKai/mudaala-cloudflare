@@ -202,12 +202,19 @@ export async function priceTrendsForUser(params: {
       orderBy: { date: 'asc' },
       select: { date: true, medianPrice: true, sampleSize: true },
     })
+    // A technically valid snapshot can still be too old to describe the
+    // current market. Hide the whole series when the latest observation is
+    // more than two Kampala calendar days old; never present stale data as live.
+    const latestPoint = points[points.length - 1]
+    const isFresh = Boolean(latestPoint && latestPoint.date >= ugandaCalendarDayOffset(2))
     series.push({
       category,
       categoryLabel: params.categoryLabel(category),
       unit: chosen.unit,
       currency: chosen.currency,
-      points: points.map((p) => ({ date: p.date, medianPrice: p.medianPrice, sampleSize: p.sampleSize })),
+      points: isFresh
+        ? points.map((p) => ({ date: p.date, medianPrice: p.medianPrice, sampleSize: p.sampleSize }))
+        : [],
     })
   }
   return { series }
