@@ -210,7 +210,7 @@ export function ListingDetail({ id }: { id: string }) {
         <PhotoGallery
           key={selectedVariant?.id ?? 'base'}
           listing={selectedVariant?.photos.length ? { ...listing, photos: selectedVariant.photos } : listing}
-          discountPercent={priceSummary?.isDiscounted ? priceSummary.discountPercent : null}
+          discountPercent={listing.status === 'ACTIVE' && priceSummary?.isDiscounted ? priceSummary.discountPercent : null}
         />
 
         <div className="p-4 sm:p-5">
