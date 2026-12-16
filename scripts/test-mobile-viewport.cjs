@@ -112,7 +112,7 @@ async function inspectRoute(browser, width, route) {
         }, null, { timeout: 10000 });
       }
       if (width === 390) {
-        const analyticsQueries: string[] = [];
+        const analyticsQueries = [];
         page.on('request', (request) => {
           if (request.method() !== 'POST') return;
           try {
