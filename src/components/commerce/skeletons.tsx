@@ -33,9 +33,9 @@ export function ListingListSkeleton({ count = 5 }: { count?: number }) {
 // text lines under it - same proportions as the loaded blocks.
 function ListingBlockSkeleton() {
   return (
-    <div className="overflow-hidden rounded-lg border bg-card">
+    <div className="overflow-hidden rounded-md bg-transparent">
       <Skeleton className="aspect-[4/3] w-full rounded-none" />
-      <div className="space-y-2 p-2.5">
+      <div className="space-y-2 px-1 pb-1 pt-2">
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-2/3" />
         <Skeleton className="h-3 w-3/4" />
@@ -48,7 +48,7 @@ function ListingBlockSkeleton() {
 // the space the loaded blocks will.
 export function ListingGridSkeleton({ count = 8 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3" aria-hidden>
+    <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4" aria-hidden>
       {Array.from({ length: count }).map((_, i) => (
         <ListingBlockSkeleton key={i} />
       ))}
