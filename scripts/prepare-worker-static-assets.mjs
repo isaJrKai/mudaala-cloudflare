@@ -87,8 +87,11 @@ const missingCopies = sourceFiles.filter((file) => {
 
 const missingManifestAssets = [];
 for (const [reference, manifest] of manifestReferences) {
-  const sourceFile = path.resolve(source, reference);
-  const destinationFile = path.resolve(destination, reference);
+  // Manifest paths are rooted at /_next and therefore begin with "static/".
+  // The source directory already is .next/static, so strip that prefix once.
+  const assetRelative = reference.replace(/^static\\//, '');
+  const sourceFile = path.resolve(source, assetRelative);
+  const destinationFile = path.resolve(destination, assetRelative);
   if (!sourceFile.startsWith(source + path.sep) || !fs.existsSync(sourceFile) ||
       !fs.statSync(sourceFile).isFile()) {
     missingManifestAssets.push({ reference, manifest, missingFrom: 'next-static' });
