@@ -118,6 +118,7 @@ export interface Listing {
   contactPhone: string
   contactWhatsapp: string | null
   photos: string[]
+  photoMetadata?: { url: string; width: number; height: number; dominantColor: string }[]
   status: ListingStatus
   availabilityStatus?: 'UNKNOWN' | 'IN_STOCK' | 'AVAILABLE_ON_ORDER' | 'OUT_OF_STOCK'
   availabilityUpdatedAt?: string | null

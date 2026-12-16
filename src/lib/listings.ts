@@ -95,7 +95,8 @@ export type ListingWithShop = Prisma.ListingGetPayload<{ include: typeof SHOP_OW
 
 // A listing as it leaves the API: the stored JSON photos string becomes a
 // real array.
-type Serialized<L extends { photos: string }> = Omit<L, 'photos'> & { photos: string[] }
+export interface ListingPhotoMetadata { url: string; width: number; height: number; dominantColor: string }
+type Serialized<L extends { photos: string; photoMetadata: string }> = Omit<L, 'photos' | 'photoMetadata'> & { photos: string[]; photoMetadata: ListingPhotoMetadata[] }
 
 // Stored photos are a JSON array of URL strings; corrupt data degrades to [].
 function parsePhotos(raw: string | null | undefined): string[] {
@@ -128,10 +129,38 @@ export function sanitizePhotos(input: unknown): string[] {
   return out
 }
 
-// Serialize a listing for the API: photos become a real array.
-export function serializeListing<T extends { photos: string }>(listing: T): Serialized<T> {
-  const { photos, ...rest } = listing
-  return { ...rest, photos: parsePhotos(photos) }
+export function sanitizePhotoMetadata(input: unknown, photoUrls: readonly string[]): ListingPhotoMetadata[] {
+  if (!Array.isArray(input)) return []
+  const allowedUrls = new Set(photoUrls)
+  const output: ListingPhotoMetadata[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const value = item as Record<string, unknown>
+    const url = typeof value.url === 'string' ? value.url.trim() : ''
+    const width = value.width
+    const height = value.height
+    const dominantColor = value.dominantColor
+    if (!allowedUrls.has(url) ||
+      !Number.isInteger(width) || (width as number) < 1 || (width as number) > 20_000 ||
+      !Number.isInteger(height) || (height as number) < 1 || (height as number) > 20_000 ||
+      typeof dominantColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(dominantColor)) continue
+    if (output.some((entry) => entry.url === url)) continue
+    output.push({ url, width: width as number, height: height as number, dominantColor: dominantColor.toLowerCase() })
+    if (output.length >= 4) break
+  }
+  return output
+}
+
+function parsePhotoMetadata(raw: string | null | undefined, photoUrls: readonly string[]): ListingPhotoMetadata[] {
+  if (!raw) return []
+  try { return sanitizePhotoMetadata(JSON.parse(raw), photoUrls) } catch { return [] }
+}
+
+// Serialize a listing for the API: URLs and safe layout metadata become arrays.
+export function serializeListing<T extends { photos: string; photoMetadata: string }>(listing: T): Serialized<T> {
+  const { photos, photoMetadata, ...rest } = listing
+  const urls = parsePhotos(photos)
+  return { ...rest, photos: urls, photoMetadata: parsePhotoMetadata(photoMetadata, urls) }
 }
 
 function searchWhereGroups(query: string, includeLocation = true): Prisma.ListingWhereInput[] {
@@ -324,19 +353,21 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // to rank an ordinary feed page; that adds database work and can stall Worker
   // requests as the catalogue grows.
   if (effectiveSort === 'discovery' && !searchText) {
-    // Rank only this page's candidate window. The previous implementation
-    // loaded every eligible listing and its analytics into Worker memory on
-    // each Browse request, even though it returned only pageSize rows.
     const pageStart = (page - 1) * pageSize
+    // P0 only instruments current discovery. The experimental 300-candidate
+    // scoring context stays off until a randomized, measured ranking test.
+    const pulseRankingEnabled = process.env.PULSE_RANKING_ENABLED === 'true'
+    const DISCOVERY_CANDIDATE_WINDOW = 300
     const [candidates, total] = await Promise.all([
       db.listing.findMany({
         where,
         orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
-        skip: pageStart,
-        take: pageSize,
+        skip: pulseRankingEnabled ? undefined : pageStart,
+        take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true,
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
+          user: { select: { createdAt: true, profile: { select: { createdAt: true } } } },
         },
       }),
       db.listing.count({ where }),
@@ -351,7 +382,6 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(since)
 
-    // Analytics aggregation is now bounded to at most this page's listing IDs.
     const analytics = candidates.length
       ? await db.listingDailyAnalytics.groupBy({
           by: ['listingId'],
@@ -359,6 +389,17 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
           _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
         })
       : []
+    const exposureRows = pulseRankingEnabled && candidates.length
+      ? await db.listingExposureDaily.groupBy({
+          by: ['listingId'],
+          where: { listingId: { in: candidates.map((item) => item.id) }, day: { gte: sinceDay } },
+          _sum: { impressions: true },
+        })
+      : []
+    const exposureByListing = new Map<string, number>()
+    for (const row of exposureRows) {
+      if (row.listingId) exposureByListing.set(row.listingId, row._sum.impressions ?? 0)
+    }
     const engagementByListing = new Map<string, { views: number; calls: number; whatsapp: number; shares: number }>()
     for (const event of analytics) {
       if (!event.listingId) continue
@@ -372,8 +413,21 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const ranked = rankDiscoveryCandidates(candidates.map((candidate) => {
       const engagement = engagementByListing.get(candidate.id)
       return {
-        ...candidate,
+        id: candidate.id,
+        userId: candidate.userId,
+        title: candidate.title,
+        description: candidate.description,
+        category: candidate.category,
+        county: candidate.county,
+        area: candidate.area,
+        publishedAt: candidate.publishedAt,
+        refreshedAt: candidate.refreshedAt,
+        viewCount: candidate.viewCount,
         views7d: engagement?.views,
+        exposureCount7d: pulseRankingEnabled ? exposureByListing.get(candidate.id) ?? 0 : undefined,
+        isNewShop: pulseRankingEnabled
+          ? (candidate.user.profile?.createdAt ?? candidate.user.createdAt).getTime() >= now.getTime() - 14 * 24 * 60 * 60 * 1000
+          : undefined,
         callClicks7d: engagement?.calls ?? 0,
         whatsappClicks7d: engagement?.whatsapp ?? 0,
         shareClicks7d: engagement?.shares ?? 0,
@@ -381,10 +435,13 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     }), {
       now,
       category: query.category,
-      limit: pageSize,
+      area: pulseRankingEnabled ? query.rankArea : undefined,
+      county: pulseRankingEnabled ? query.rankCounty : undefined,
+      limit: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
     })
-    const visibleIds = ranked.map((entry) => entry.candidate.id)
+    const visibleIds = (pulseRankingEnabled ? ranked.slice(pageStart, pageStart + pageSize) : ranked)
+      .map((entry) => entry.candidate.id)
     const fullRows = visibleIds.length
       ? await db.listing.findMany({ where: { AND: [where, { id: { in: visibleIds } }] }, include: SHOP_OWNER_INCLUDE })
       : []

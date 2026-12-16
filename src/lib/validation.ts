@@ -220,6 +220,12 @@ const listingBaseSchema = z.object({
   contactPhone: rawPhone,
   contactWhatsapp: rawPhone.nullable(),
   photos: z.array(z.string().trim().max(500)).max(4).optional(),
+  photoMetadata: z.array(z.object({
+    url: z.string().trim().max(500),
+    width: z.number().int().min(1).max(20_000),
+    height: z.number().int().min(1).max(20_000),
+    dominantColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  })).max(4).optional(),
 })
 
 export function listingNeedsUnit(category: string, price: number | null | undefined): boolean {
@@ -291,6 +297,9 @@ export const listingQuerySchema = z.object({
   type: z.enum(LISTING_TYPES).optional(),
   category: z.string().trim().max(40).optional(),
   county: z.string().trim().max(30).optional(),
+  // Private buyer location hints are ranking context only; they never filter results or persist in saved searches.
+  rankArea: z.string().trim().max(80).optional(),
+  rankCounty: z.string().trim().max(30).optional(),
   minPrice: z.number().min(0).max(100_000_000).optional(),
   maxPrice: z.number().min(0).max(100_000_000).optional(),
   unit: unitSchema.nullable().optional(),

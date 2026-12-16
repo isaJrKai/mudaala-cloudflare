@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import { route, jsonOk, requireSeller, ApiError } from '@/lib/api'
 import { listingUpdateSchema, listingStatusSchema, isTransitionAllowed, fieldErrors, listingNeedsUnit, normalizePhone, type CountryKey } from '@/lib/validation'
 import { db } from '@/lib/db'
-import { expireOverdueListings, getOwnedListingOr404, sanitizePhotos, serializeListing } from '@/lib/listings'
+import { expireOverdueListings, getOwnedListingOr404, sanitizePhotos, sanitizePhotoMetadata, serializeListing } from '@/lib/listings'
 import { LISTING_ACTIVE_DAYS, countryDef, findProhibitedItem } from '@/lib/constants'
 import { getSessionUser } from '@/lib/auth'
 import { isAdminUser } from '@/lib/admin'
@@ -216,6 +216,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       })
     }
 
+    const mergedPhotos = 'photos' in data
+      ? sanitizePhotos(data.photos)
+      : sanitizePhotos(JSON.parse(listing.photos || '[]'))
+    let storedPhotoMetadata: unknown = []
+    try { storedPhotoMetadata = JSON.parse(listing.photoMetadata || '[]') } catch { storedPhotoMetadata = [] }
+
     const merged = {
       title: data.title ?? listing.title,
       description: data.description ?? listing.description,
@@ -234,7 +240,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       area: 'area' in data ? data.area : listing.area,
       contactPhone,
       contactWhatsapp,
-      photos: 'photos' in data ? JSON.stringify(sanitizePhotos(data.photos)) : listing.photos,
+      photos: JSON.stringify(mergedPhotos),
+      photoMetadata: JSON.stringify(sanitizePhotoMetadata(data.photoMetadata ?? storedPhotoMetadata, mergedPhotos)),
     }
 
     if (merged.taxonomyId && (findTaxonomyNode(merged.taxonomyId) === undefined || taxonomyAncestors(merged.taxonomyId)[0]?.id !== merged.category)) {

@@ -20,7 +20,7 @@ import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { ErrorState } from './listings-browse'
 import { ListingListSkeleton } from './skeletons'
-import { PhotoPicker } from './photo-picker'
+import { PhotoPicker, type PhotoMetadata } from './photo-picker'
 import { cn } from '@/lib/utils'
 import { copy } from '@/lib/copy'
 import { quantityStepForUnit } from '@/lib/quantity-policy'
@@ -63,6 +63,7 @@ interface FormState {
   contactPhone: string
   contactWhatsapp: string
   photos: string[]
+  photoMetadata: PhotoMetadata[]
 }
 
 const CUSTOM_UNIT_VALUE = '__custom__'
@@ -120,6 +121,7 @@ const EMPTY_FORM: FormState = {
   contactPhone: '',
   contactWhatsapp: '',
   photos: [],
+  photoMetadata: [],
 }
 
 function listingPriceMode(form: FormState): 'FIXED' | 'NEGOTIABLE' | 'QUOTE' {
@@ -270,6 +272,7 @@ export function PublishForm() {
       contactPhone: form.contactPhone,
       contactWhatsapp: form.contactWhatsapp.trim() === '' ? null : form.contactWhatsapp.trim(),
       photos: form.photos,
+      photoMetadata: form.photoMetadata,
     }
   }
 
@@ -498,7 +501,17 @@ export function PublishForm() {
       </Field>
 
       <Field label={copy.publish.photos} htmlFor="p-photos" hint={copy.publish.photosHint}>
-        <PhotoPicker value={form.photos} onChange={(photos) => set('photos', photos)} max={4} />
+        <PhotoPicker
+          value={form.photos}
+          onChange={(photos) => setForm((current) => ({
+            ...current,
+            photos,
+            photoMetadata: current.photoMetadata.filter((item) => photos.includes(item.url)),
+          }))}
+          photoMetadata={form.photoMetadata}
+          onPhotoMetadataChange={(photoMetadata) => set('photoMetadata', photoMetadata)}
+          max={4}
+        />
       </Field>
 
       <div className="rounded-lg border bg-secondary/30 p-3.5">
@@ -741,6 +754,7 @@ export function EditListingForm({ id }: { id: string }) {
           contactPhone: listing.contactPhone,
           contactWhatsapp: listing.contactWhatsapp ?? '',
           photos: listing.photos ?? [],
+          photoMetadata: listing.photoMetadata ?? [],
         })
       })
       .catch((err) => setLoadError(err instanceof Error ? err.message : 'Could not load listing'))

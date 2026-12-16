@@ -17,7 +17,9 @@ import { cn } from '@/lib/utils'
 // Normalize photos in the browser before upload. This works on mobile browsers
 // without native image libraries in Cloudflare Workers, strips EXIF/GPS metadata,
 // and keeps downloads manageable for customers on slow connections.
-async function preparePhoto(file: File): Promise<File> {
+export type PhotoMetadata = { url: string; width: number; height: number; dominantColor: string }
+
+async function preparePhoto(file: File): Promise<{ file: File; width: number; height: number; dominantColor: string }> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Choose an image from your gallery.')
   }
@@ -78,8 +80,38 @@ async function preparePhoto(file: File): Promise<File> {
     const blob = await canvasToBlob(canvas, 'image/jpeg', 0.86)
     if (blob.type !== 'image/jpeg') throw new Error('Could not prepare this photo. Please try again.')
 
+    const sample = document.createElement('canvas')
+    sample.width = 8
+    sample.height = 8
+    const sampleContext = sample.getContext('2d', { willReadFrequently: true })
+    let dominantColor = '#e5e7eb'
+    if (sampleContext) {
+      sampleContext.drawImage(canvas, 0, 0, 8, 8)
+      const pixels = sampleContext.getImageData(0, 0, 8, 8).data
+      let red = 0
+      let green = 0
+      let blue = 0
+      let count = 0
+      for (let index = 0; index < pixels.length; index += 4) {
+        if ((pixels[index + 3] ?? 0) < 24) continue
+        red += pixels[index] ?? 0
+        green += pixels[index + 1] ?? 0
+        blue += pixels[index + 2] ?? 0
+        count++
+      }
+      if (count > 0) {
+        dominantColor = '#' + [red, green, blue]
+          .map((channel) => Math.round(channel / count).toString(16).padStart(2, '0'))
+          .join('')
+      }
+    }
     const stem = file.name.replace(/\.[^.]+$/, '') || 'photo'
-    return new File([blob], `${stem}.jpg`, { type: 'image/jpeg', lastModified: Date.now() })
+    return {
+      file: new File([blob], `${stem}.jpg`, { type: 'image/jpeg', lastModified: Date.now() }),
+      width,
+      height,
+      dominantColor,
+    }
   } finally {
     bitmap?.close()
     if (objectUrl) URL.revokeObjectURL(objectUrl)
@@ -164,9 +196,11 @@ interface PhotoPickerProps {
   /** Wide preview and replace controls for a shop cover image. */
   cover?: boolean
   label?: string
+  photoMetadata?: PhotoMetadata[]
+  onPhotoMetadataChange?: (metadata: PhotoMetadata[]) => void
 }
 
-export function PhotoPicker({ value, onChange, max = 4, single = false, cover = false, label }: PhotoPickerProps) {
+export function PhotoPicker({ value, onChange, max = 4, single = false, cover = false, label, photoMetadata = [], onPhotoMetadataChange }: PhotoPickerProps) {
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -178,19 +212,23 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
 
   const full = value.length >= max
 
-  async function prepareAndUpload(file: File): Promise<{ url: string; retryFile: File }> {
+  async function prepareAndUpload(file: File): Promise<{ url: string; retryFile: File; metadata: PhotoMetadata }> {
     const prepared = await preparePhoto(file)
-    const thumbnail = await prepareThumbnail(prepared)
+    const thumbnail = await prepareThumbnail(prepared.file)
     // Send photo bytes to our authenticated Worker. This avoids a
     // cross-origin browser PUT to Supabase, which can fail at CORS/preflight.
     const form = new FormData()
-    form.append('file', prepared, prepared.name)
+    form.append('file', prepared.file, prepared.file.name)
     if (thumbnail) form.append('thumbnail', thumbnail, thumbnail.name)
     const uploaded = await apiFetch<{ url: string }>('/api/upload/local', {
       method: 'POST',
       body: form,
     })
-    return { url: uploaded.url, retryFile: prepared }
+    return {
+      url: uploaded.url,
+      retryFile: prepared.file,
+      metadata: { url: uploaded.url, width: prepared.width, height: prepared.height, dominantColor: prepared.dominantColor },
+    }
   }
 
   async function uploadFile(file: File) {
@@ -204,6 +242,9 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
       const result = await prepareAndUpload(file)
       retryFile = result.retryFile
       onChange(single ? [result.url] : [...value, result.url].slice(0, max))
+      onPhotoMetadataChange?.(single
+        ? [result.metadata]
+        : [...photoMetadata.filter((item) => item.url !== result.url), result.metadata].slice(-max))
       setFailedPhoto(null)
       setUploadError('')
     } catch (err) {
@@ -241,13 +282,18 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
     setUploadError('')
     try {
       let nextPhotos = [...value]
+      let nextMetadata = [...photoMetadata]
       for (const file of queue) {
         let retryFile = file
         try {
           const result = await prepareAndUpload(file)
           retryFile = result.retryFile
           nextPhotos = single ? [result.url] : [...nextPhotos, result.url].slice(0, max)
+          nextMetadata = single
+            ? [result.metadata]
+            : [...nextMetadata.filter((item) => item.url !== result.url), result.metadata].slice(-max)
           onChange(nextPhotos)
+          onPhotoMetadataChange?.(nextMetadata)
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Choose a JPG, PNG or WebP photo under 8 MB.'
           setFailedPhoto(retryFile)
@@ -268,6 +314,7 @@ export function PhotoPicker({ value, onChange, max = 4, single = false, cover = 
 
   function remove(url: string) {
     onChange(value.filter((v) => v !== url))
+    onPhotoMetadataChange?.(photoMetadata.filter((item) => item.url !== url))
   }
 
   return (

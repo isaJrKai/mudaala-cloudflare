@@ -5,7 +5,7 @@ import { ApiError } from '@/lib/api'
 import { hit, PUBLISH_DAY_MAX, PUBLISH_WINDOW_MS } from '@/lib/rate-limit'
 import { listingCreateSchema, normalizePhone, type CountryKey } from '@/lib/validation'
 import { db } from '@/lib/db'
-import { notifySavedSearchMatches, sanitizePhotos } from '@/lib/listings'
+import { notifySavedSearchMatches, sanitizePhotos, sanitizePhotoMetadata } from '@/lib/listings'
 import { LISTING_ACTIVE_DAYS, countryDef, currencyDef, findProhibitedItem } from '@/lib/constants'
 import type { z } from 'zod'
 
@@ -65,6 +65,7 @@ export async function publishListingForSeller(input: {
 
   const now = new Date()
   const photos = sanitizePhotos(data.photos)
+  const photoMetadata = sanitizePhotoMetadata(data.photoMetadata, photos)
   const listingData = {
     userId: seller.id,
     type: data.type,
@@ -87,6 +88,7 @@ export async function publishListingForSeller(input: {
     contactPhone,
     contactWhatsapp,
     photos: JSON.stringify(photos),
+    photoMetadata: JSON.stringify(photoMetadata),
     status: 'ACTIVE' as const,
     publishedAt: now,
     refreshedAt: now,

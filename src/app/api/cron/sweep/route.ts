@@ -58,6 +58,27 @@ export async function POST() {
           where: { id: { in: expiredMarketplaceSearchTerms.map((row) => row.id) } },
         })
       : { count: 0 }
+    // Exposure counters are short-lived diagnostics, not a user history.
+    // Delete at most 500 expired aggregates per sweep to keep this work bounded.
+    const expiredExposureRows = await db.listingExposureDaily.findMany({
+      where: { day: { lt: ugandaCalendarDayOffset(90) } },
+      orderBy: [{ day: 'asc' }, { listingId: 'asc' }],
+      take: 500,
+      select: { listingId: true, day: true, surface: true, posBucket: true },
+    })
+    const listingExposurePruned = expiredExposureRows.length
+      ? await db.listingExposureDaily.deleteMany({
+          where: {
+            OR: expiredExposureRows.map((row) => ({
+              listingId: row.listingId,
+              day: row.day,
+              surface: row.surface,
+              posBucket: row.posBucket,
+            })),
+          },
+        })
+      : { count: 0 }
+
     let telegramIntakeExpired = 0
     let telegramIntakeCleanupError = false
     try {
@@ -66,6 +87,6 @@ export async function POST() {
       telegramIntakeCleanupError = true
       console.error('[cron] Telegram intake cleanup failed:', error instanceof Error ? error.name : 'unknown error')
     }
-    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries, marketplaceSearchTermsPruned: marketplaceSearchTermsPruned.count, telegramIntakeExpired, telegramIntakeCleanupError })
+    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries, marketplaceSearchTermsPruned: marketplaceSearchTermsPruned.count, listingExposurePruned: listingExposurePruned.count, telegramIntakeExpired, telegramIntakeCleanupError })
   })
 }

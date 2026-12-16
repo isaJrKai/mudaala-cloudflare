@@ -8,7 +8,9 @@
 // missing photo shows the neutral grey tile (category name + camera icon),
 // never a stock or generated image. Buyers open the product to start a Mudaala enquiry.
 
+import { useEffect, useRef } from 'react'
 import { Check, Heart, Plus, Store } from 'lucide-react'
+import { queueListingExposure } from '@/lib/listing-exposure-client'
 import { formatPrice, formatQuantity, timeAgo } from '@/lib/format'
 import { unitLabel } from '@/lib/constants'
 import { copy } from '@/lib/copy'
@@ -30,6 +32,7 @@ function ListingPhoto({ listing, className }: { listing: Listing; className?: st
   if (listing.photos.length > 0) {
     const original = listing.photos[0]
     const thumbnail = listingThumbnailUrl(original)
+    const photoMetadata = listing.photoMetadata?.find((item) => item.url === original)
     return (
       <img
         src={thumbnail}
@@ -37,6 +40,10 @@ function ListingPhoto({ listing, className }: { listing: Listing; className?: st
         loading="lazy"
         decoding="async"
         className={cn('size-full object-cover', className)}
+        style={photoMetadata ? {
+          backgroundColor: photoMetadata.dominantColor,
+          aspectRatio: String(Math.min(1, Math.max(0.75, photoMetadata.width / photoMetadata.height))),
+        } : undefined}
         onError={(event) => {
           // Older photos and browsers that could not create a thumbnail remain
           // visible: retry the original once instead of leaving a broken tile.
@@ -122,7 +129,7 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
     const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
     return (
       <div className="mt-1.5 min-w-0 space-y-0.5">
-        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-sm' : 'text-base')}>
+        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-base' : 'text-base')}>
           {formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
         </p>
         {priceSummary.isDiscounted || listing.priceNegotiable ? (
@@ -166,12 +173,16 @@ function MetaLine({
   quantity: string | null
   distanceLabel?: string
   showPublishedAt?: boolean
+  /** Feed surface for privacy-safe impression and open aggregation. */
+  impressionSurface?: 'browse' | 'home' | 'related' | 'shop'
+  /** Zero-based position in the current rendered surface. */
+  impressionPosition?: number
 }) {
   const place = [listing.area, listing.county].filter(Boolean).join(', ')
   const timestamp = showPublishedAt ? listing.publishedAt : listing.refreshedAt
   const parts = [place, quantity, distanceLabel, timeAgo(timestamp)].filter(Boolean)
   return (
-    <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[10px] text-muted-foreground tabular-nums">
+    <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[11px] text-muted-foreground tabular-nums">
       <span className="truncate">{parts.join(' · ')}</span>
       <FreshnessDot refreshedAt={timestamp} />
     </p>
@@ -194,6 +205,10 @@ interface ListingBlockProps {
   distanceLabel?: string
   /** Use the original publication timestamp for chronological new-arrival feeds. */
   showPublishedAt?: boolean
+  /** Feed surface for privacy-safe impression and open aggregates. */
+  impressionSurface?: 'browse' | 'home' | 'related' | 'shop'
+  /** Zero-based position in the rendered surface. */
+  impressionPosition?: number
 }
 
 // The same listing as a card for grid surfaces (browse feed, shop catalogue,
@@ -201,7 +216,43 @@ interface ListingBlockProps {
 // photo on phones, a compact photo-first BLOCK in desktop grids - the CSS
 // flips at sm. No nested buttons: the open affordance is a click LAYER under
 // the corner overlays.
-export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt }: ListingBlockProps) {
+export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, impressionSurface, impressionPosition = 0 }: ListingBlockProps) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const posBucket = impressionPosition < 4 ? 0 : impressionPosition < 12 ? 1 : impressionPosition < 24 ? 2 : 3
+  useEffect(() => {
+    if (!impressionSurface || typeof IntersectionObserver === 'undefined') return
+    const node = rootRef.current
+    if (!node) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let sent = false
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0]
+      const visible = Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.5)
+      if (!visible) {
+        if (timer) clearTimeout(timer)
+        timer = null
+        return
+      }
+      if (sent || timer) return
+      timer = setTimeout(() => {
+        timer = null
+        if (sent) return
+        sent = true
+        queueListingExposure({ listingId: listing.id, surface: impressionSurface, posBucket, kind: 'IMPRESSION' })
+      }, 1000)
+    }, { threshold: [0, 0.5] })
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      if (timer) clearTimeout(timer)
+    }
+  }, [listing.id, impressionSurface, posBucket])
+  function openListing() {
+    if (impressionSurface) {
+      queueListingExposure({ listingId: listing.id, surface: impressionSurface, posBucket, kind: 'OPEN' })
+    }
+    onOpen(listing.id)
+  }
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const shop = listing.user
   const shopDisplayName = shopLabel ?? (shop?.profile?.businessName?.trim() || shop?.name)
@@ -209,14 +260,14 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
   const [added, flashAdded] = useAddedFlash()
 
   return (
-    <div className="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-[border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-primary/[0.03] hover:shadow-md">
+    <div ref={rootRef} className="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-[border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-primary/[0.03] hover:shadow-md">
       <div className="block min-w-0">
         {/* Photo: a bordered 96px tile beside the text on phones, the card's
             full-width top on desktop. No zoom-on-hover - the picture sells,
             it does not perform. */}
-        <div className="relative aspect-[4/3] w-full overflow-hidden border-b bg-secondary">
+        <div className="relative aspect-[4/5] w-full overflow-hidden border-b bg-secondary">
           <ListingPhoto listing={listing} />
-          <button type="button" onClick={() => onOpen(listing.id)} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
+          <button type="button" onClick={openListing} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
             <TypeBadge type={listing.type} />
           </span>
@@ -229,7 +280,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
               // the heart lives on the desktop block and the detail page.
               // sm:inline-flex (not sm:block): the chip needs flex centering
               // or the heart hugs the left edge of the box.
-              className="absolute right-1 top-1 z-20 hidden sm:right-1.5 sm:top-1.5 sm:inline-flex"
+              className="absolute right-1 top-1 z-20 size-11 rounded-full sm:right-1.5 sm:top-1.5"
             />
           ) : null}
           {listing.photos.length > 1 ? (
@@ -254,7 +305,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
           ) : null}
         </div>
 
-        <button type="button" onClick={() => onOpen(listing.id)} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
+        <button type="button" onClick={openListing} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
           {/* pr-2.5 on the row so long titles stop at the card edge; on
               desktop the padding wraps all sides evenly. */}
           <div className="min-w-0 p-2 sm:p-2.5">

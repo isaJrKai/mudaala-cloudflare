@@ -339,7 +339,7 @@ export function ListingsBrowse() {
 
   const renderListingGrid = (items: ListingsPage['items'], primary = false) => items.length > 0 ? (
     <div data-testid={primary ? 'listing-results-grid' : 'listing-feed-grid'} className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-      {items.map((listing) => (
+      {items.map((listing, index) => (
         <ListingBlock
           key={listing.id}
           listing={listing}
@@ -348,6 +348,8 @@ export function ListingsBrowse() {
           onOpen={(id) => navigate({ name: 'listing', id })}
           onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
           onAdd={addToBasket}
+          impressionSurface="browse"
+          impressionPosition={index}
         />
       ))}
     </div>
@@ -406,7 +408,7 @@ export function ListingsBrowse() {
 
   return (
     <div className="space-y-5">
-      <div className="sticky top-16 z-30 -mx-4 flex gap-2 border-b border-border/70 bg-background/95 px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+      <div style={{ top: 'var(--mudaala-header-offset, 4rem)' }} className="sticky z-30 -mx-4 flex gap-2 border-b border-border/70 bg-background/95 px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input

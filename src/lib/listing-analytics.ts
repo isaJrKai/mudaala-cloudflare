@@ -51,6 +51,37 @@ export async function recordListingDailyEvent(input: {
   })
 }
 
+export type ListingExposureSurface = 'browse' | 'home' | 'related' | 'shop'
+export type ListingExposureKind = 'IMPRESSION' | 'OPEN'
+
+/** Store only a Kampala-day aggregate by listing, surface and coarse position. */
+export async function recordListingExposure(input: {
+  listingId: string
+  surface: ListingExposureSurface
+  posBucket: number
+  kind: ListingExposureKind
+  occurredAt?: Date
+}) {
+  const day = ugandaCalendarDay(input.occurredAt)
+  const identity = {
+    listingId: input.listingId,
+    day,
+    surface: input.surface,
+    posBucket: input.posBucket,
+  }
+  return db.listingExposureDaily.upsert({
+    where: { listingId_day_surface_posBucket: identity },
+    create: {
+      ...identity,
+      impressions: input.kind === 'IMPRESSION' ? 1 : 0,
+      opens: input.kind === 'OPEN' ? 1 : 0,
+    },
+    update: input.kind === 'IMPRESSION'
+      ? { impressions: { increment: 1 } }
+      : { opens: { increment: 1 } },
+  })
+}
+
 export type ShopEngagementEvent = 'SHOP_VIEW' | 'CALL_CLICK' | 'WHATSAPP_CLICK' | 'SHARE_CLICK'
 
 export async function recordShopDailyEvent(input: {
