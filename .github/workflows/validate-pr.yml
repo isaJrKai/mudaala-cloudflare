@@ -993,7 +993,7 @@ jobs:
       - name: Apply and verify Telegram commerce migration in disposable PostgreSQL
         run: |
           set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."EnquiryContactToken", public."EnquiryMessage", public."Enquiry", public."SavedProduct" CASCADE;'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."ProductBoardItem", public."ProductBoard", public."EnquiryContactToken", public."EnquiryMessage", public."Enquiry", public."SavedProduct" CASCADE;'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."Listing" DROP COLUMN IF EXISTS "availabilityStatus", DROP COLUMN IF EXISTS "availabilityUpdatedAt";'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261115180000_telegram_enquiries_saved_products/migration.sql
           token_fk_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname IN ('EnquiryContactToken_listingId_fkey','EnquiryContactToken_merchantId_fkey','EnquiryContactToken_shopperId_fkey')")
@@ -1765,6 +1765,26 @@ jobs:
             exit 1
           fi
           echo "Sender-global enquiry migration passed: all existing messages preserved, nullable fingerprint installed, sender/client key is globally unique."
+
+      - name: Apply and verify private buyer boards migration and RLS in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261216140000_private_buyer_boards/migration.sql
+          table_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('ProductBoard','ProductBoardItem')")"
+          rls_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('ProductBoard','ProductBoardItem') AND c.relrowsecurity AND c.relforcerowsecurity")"
+          policy_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('ProductBoard','ProductBoardItem') AND policyname IN ('deny_direct_api_clients','mudaala_runtime_access')")"
+          runtime_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('ProductBoard','ProductBoardItem') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")"
+          direct_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('ProductBoard','ProductBoardItem') AND grantee IN ('anon','authenticated') AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")"
+          saved_product_owner_key="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='SavedProduct' AND indexname='SavedProduct_id_userId_key'")"
+          owner_fks="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname IN ('ProductBoard_ownerId_fkey','ProductBoardItem_boardId_ownerId_fkey','ProductBoardItem_savedProductId_ownerId_fkey')")"
+          if [ "$table_count" != "2" ] || [ "$rls_count" != "2" ] || [ "$policy_count" != "4" ] || [ "$runtime_grants" != "8" ] || [ "$direct_grants" != "0" ] || [ "$saved_product_owner_key" != "1" ] || [ "$owner_fks" != "3" ]; then
+            echo "Buyer board migration security check failed: tables=$table_count rls=$rls_count policies=$policy_count runtime_grants=$runtime_grants direct_grants=$direct_grants saved_product_owner_key=$saved_product_owner_key owner_fks=$owner_fks"
+            exit 1
+          fi
+          echo "Buyer board migration passed: composite owner foreign keys, FORCE RLS, direct API denial and restricted runtime grants verified."
+
       
       - name: Verify public listing pages in production-mode Next
         run: |

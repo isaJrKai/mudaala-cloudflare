@@ -23,6 +23,7 @@ import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
 import { DailyDropShelf } from './daily-drop-shelf'
+import { BuyerBoards } from './buyer-boards'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
 import { PlaceholderTile } from './placeholder-tile'
@@ -1106,25 +1107,37 @@ function LovedShelf({
     },
   })
 
-  if (lovedIds.length === 0) {
+  if (lovedIds.length === 0 && scope === 'guest') {
     return (
       <EmptyState
         title={copy.browse.lovedEmptyTitle}
-        description={copy.browse.lovedEmptySub(scope !== 'guest')}
+        description={copy.browse.lovedEmptySub(false)}
         action={<Button onClick={onBrowse}>{copy.common.browseListings}</Button>}
       />
     )
   }
 
-  if (itemsQuery.isLoading) {
+  if (lovedIds.length > 0 && itemsQuery.isLoading) {
     return <ListingGridSkeleton />
   }
 
-  if (itemsQuery.isError || !itemsQuery.data) {
+  if (itemsQuery.isError || (lovedIds.length > 0 && !itemsQuery.data)) {
     return <ErrorState message="Could not load your loved items" onRetry={() => itemsQuery.refetch()} />
   }
 
-  const items = itemsQuery.data
+  const items = itemsQuery.data ?? []
+
+  if (scope !== 'guest') {
+    return (
+      <BuyerBoards
+        items={items}
+        onOpen={onOpen}
+        onOpenShop={onOpenShop}
+        onAdd={onAdd}
+      />
+    )
+  }
+
   const available = items.filter((l) => l.status === 'ACTIVE')
   const unavailable = items.filter((l) => l.status !== 'ACTIVE')
 

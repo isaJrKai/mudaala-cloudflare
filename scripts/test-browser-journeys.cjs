@@ -177,8 +177,7 @@ async function verifySavedSearch(browser) {
               tag: hit.tagName,
               text: (hit.textContent || '').trim().slice(0, 120),
               ariaLabel: hit.getAttribute('aria-label'),
-              className: typeof hit.className === 'string' ? hit.className.slice(0, 180) : '',
-            } : null,
+              className: typeof hit.className === 'string' ? hit.className.slice(0, 180) : '',            } : null,
           };
         }).filter(b => b.visible).slice(0, 80),
         bodyText: document.body.innerText.slice(0, 3000),
@@ -268,6 +267,120 @@ async function verifySavedSearch(browser) {
       reload: 'record persisted',
       apply: 'returned to Browse',
       remove: 'absent after reload',
+    }, null, 2));
+  } finally {
+    await context.close();
+  }
+}
+
+
+async function verifyBuyerBoards(browser) {
+  const fixture = reusableBrowserAccounts.retailer;
+  if (!fixture) throw new Error('Buyer Boards journey requires the disposable account created by the saved-search browser journey.');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(() => {
+    try { localStorage.setItem('mudaala_shop_setup_dismissed', '1') } catch { /* storage may be unavailable */ }
+  });
+  const page = await context.newPage();
+
+  try {
+    const login = await context.request.post(base + '/api/auth/login', {
+      data: { phone: fixture.phone, password: fixture.password },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (login.status() !== 200) {
+      throw new Error('Could not sign in for Buyer Boards browser test: HTTP ' + login.status());
+    }
+    await syncSessionCookie(context, login);
+
+    const sessionResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'GET'
+        && new URL(response.url()).pathname === '/api/auth/me';
+    }, { timeout });
+    const profileResponsePromise = page.waitForResponse((response) => {
+      return new URL(response.url()).pathname === '/api/profile';
+    }, { timeout });
+    await page.goto(base + '/#/browse', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const [sessionResponse, profileResponse] = await Promise.all([sessionResponsePromise, profileResponsePromise]);
+    if (!sessionResponse.ok()) throw new Error('Buyer Boards session failed: HTTP ' + sessionResponse.status());
+    if (!profileResponse.ok()) throw new Error('Buyer Boards profile request failed: HTTP ' + profileResponse.status());
+
+    // The session and profile endpoints above are the authoritative auth checks.
+    // First-run onboarding is optional and may not render for an account that has
+    // already completed setup; do not wait for either UI branch to appear.
+    const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    if (await shopSetupDialog.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)) {
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
+    const browseSearch = page.getByPlaceholder('Search products, shops or MU-CODE');
+    await browseSearch.waitFor({ state: 'visible', timeout });
+
+    const lovedToggle = page.getByRole('button', { name: /show your loved items/i });
+    await lovedToggle.waitFor({ state: 'visible', timeout });
+    await lovedToggle.click();
+    await page.getByRole('button', { name: 'New board', exact: true }).waitFor({ state: 'visible', timeout });
+
+    const createDialog = page.getByRole('dialog');
+    const createResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'POST'
+        && new URL(response.url()).pathname === '/api/boards';
+    }, { timeout });
+    await page.getByRole('button', { name: 'New board', exact: true }).click();
+    await createDialog.waitFor({ state: 'visible', timeout });
+    await createDialog.getByLabel('Board name').fill('Browser board ideas');
+    await createDialog.getByRole('button', { name: 'Create board', exact: true }).click();
+    const createResponse = await createResponsePromise;
+    if (createResponse.status() !== 201) {
+      throw new Error('Buyer Board creation failed: HTTP ' + createResponse.status() + ' ' + (await createResponse.text()).slice(0, 300));
+    }
+    await page.getByRole('button', { name: /Browser board ideas/ }).waitFor({ state: 'visible', timeout });
+    await page.getByText('This board is empty', { exact: true }).waitFor({ state: 'visible', timeout });
+
+    const renameResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'PATCH'
+        && new URL(response.url()).pathname.startsWith('/api/boards/');
+    }, { timeout });
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    const renameDialog = page.getByRole('dialog');
+    await renameDialog.getByLabel('Board name').fill('Browser board renamed');
+    await renameDialog.getByRole('button', { name: 'Save name', exact: true }).click();
+    const renameResponse = await renameResponsePromise;
+    if (!renameResponse.ok()) {
+      throw new Error('Buyer Board rename failed: HTTP ' + renameResponse.status() + ' ' + (await renameResponse.text()).slice(0, 300));
+    }
+    await page.getByRole('button', { name: /Browser board renamed/ }).waitFor({ state: 'visible', timeout });
+
+    const deleteResponsePromise = page.waitForResponse((response) => {
+      return response.request().method() === 'DELETE'
+        && /^\/api\/boards\/[^/]+$/.test(new URL(response.url()).pathname);
+    }, { timeout });
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const deleteDialog = page.getByRole('dialog').filter({ hasText: /Delete this board\?/i });    await deleteDialog.waitFor({ state: 'visible', timeout });
+    await deleteDialog.getByRole('button', { name: 'Delete board', exact: true }).click();
+    const deleteResponse = await deleteResponsePromise;
+    if (!deleteResponse.ok()) {
+      throw new Error('Buyer Board deletion failed: HTTP ' + deleteResponse.status() + ' ' + (await deleteResponse.text()).slice(0, 300));
+    }
+    await page.getByRole('button', { name: 'New board', exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('button', { name: /Browser board renamed/ }).waitFor({ state: 'detached', timeout });
+
+    const viewport = await page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    if (viewport.scrollWidth > viewport.width + 1) {
+      throw new Error('Buyer Boards overflows the 390px mobile viewport: ' + JSON.stringify(viewport));
+    }
+
+    console.log(JSON.stringify({
+      buyerBoardsBrowser: 'pass',
+      create: 'private board created and selected',
+      rename: 'board name persisted',
+      delete: 'board removed without affecting Loved',
+      emptyState: 'empty board remains accessible',
+      mobile: '390px viewport, no horizontal overflow',
     }, null, 2));
   } finally {
     await context.close();
@@ -423,8 +536,7 @@ async function verifyTelegramMiniAppJourney(browser) {
       mobile: 'pass (390px viewport, no horizontal overflow)',
     }, null, 2));
   } finally {
-    await context.close();
-  }
+    await context.close();  }
 }
 
 async function verifyListingLifecycle(browser) {
@@ -603,8 +715,7 @@ async function verifyListingLifecycle(browser) {
     // This seller intentionally has no profile photo but does have a cover image.
     const listingRoute = new URL(page.url()).hash;
     const publicShopResponse = await context.request.get(base + '/s/' + encodeURIComponent(publicShopCode), {
-      headers: { origin: base, referer: base + '/' },
-      timeout,
+      headers: { origin: base, referer: base + '/' },      timeout,
     });
     if (!publicShopResponse.ok()) throw new Error('Public MU-CODE shop page failed: HTTP ' + publicShopResponse.status());
     await page.goto(base + '/s/' + encodeURIComponent(publicShopCode), { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -783,8 +894,7 @@ async function verifyListingLifecycle(browser) {
     if (!deleteResponse.ok()) {
       throw new Error('Listing deletion failed: HTTP ' + deleteResponse.status() + ' ' + deleteBody.slice(0, 500));
     }
-    await card.waitFor({ state: 'detached', timeout });
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await card.waitFor({ state: 'detached', timeout });    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.getByText(editedTitle, { exact: true }).waitFor({ state: 'detached', timeout });
 
     console.log(JSON.stringify({
@@ -963,8 +1073,7 @@ async function verifyMobileCart(browser) {
             rect: { x: box.x, y: box.y, width: box.width, height: box.height },
           };
         };
-        const ancestors = (node) => {
-          const result = [];
+        const ancestors = (node) => {          const result = [];
           let current = node;
           while (current instanceof HTMLElement && result.length < 8) {
             result.push(describe(current));
@@ -1143,7 +1252,6 @@ async function verifyBusinessInsights(browser) {
     if (await productSelects.count() !== 2) throw new Error('Multi-line sale did not render exactly two item selectors');
     await productSelects.nth(0).selectOption(one.product.id);
     await productSelects.nth(1).selectOption(two.product.id);
-
     const multiSaleResponsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === '/api/my/sales' && response.request().method() === 'POST';
@@ -1323,8 +1431,7 @@ async function verifyProductCollections(browser) {
     await bottomNavigation.waitFor({ state: 'visible', timeout });
     await bottomNavigation.getByRole('button', { name: 'Overview', exact: true }).click();
     const drawerTrigger = page.getByRole('button', { name: 'Open business navigation' });
-    await drawerTrigger.waitFor({ state: 'visible', timeout });
-    await drawerTrigger.click();
+    await drawerTrigger.waitFor({ state: 'visible', timeout });    await drawerTrigger.click();
     const navigationDrawer = page.getByRole('dialog', { name: 'Business navigation' });
     await navigationDrawer.waitFor({ state: 'visible', timeout });
     for (const destination of ['Sales & stock', 'Sell Wholesale', 'MVP programme']) {
@@ -1503,8 +1610,7 @@ async function verifyWholesalePartnerships(browser) {
         county: 'Kampala',
         area: 'Nakawa',
         phone,
-        whatsapp: null,
-        hours: null,
+        whatsapp: null,        hours: null,
       },
       headers: { origin: base, referer: base + '/' },
       timeout,
@@ -1683,8 +1789,7 @@ async function verifyWholesalePartnerships(browser) {
     if (!retailerApplicationsResponse.ok()) {
       throw new Error('Retailer supplier-connections API failed: HTTP ' + retailerApplicationsResponse.status());
     }
-    const retailerApplications = (await retailerApplicationsResponse.json()).applications ?? [];
-    const retailerApplication = retailerApplications.find((item) => item.id === applicationId);
+    const retailerApplications = (await retailerApplicationsResponse.json()).applications ?? [];    const retailerApplication = retailerApplications.find((item) => item.id === applicationId);
     if (!retailerApplication) throw new Error('Retailer supplier-connections API did not return the submitted application.');
     if (retailerApplication.supplier?.name !== supplierName) {
       throw new Error('Retailer supplier-connections API returned the wrong supplier name. Expected "' + supplierName + '", received "' + (retailerApplication.supplier?.name ?? 'null') + '".');
@@ -1752,6 +1857,7 @@ async function verifyWholesalePartnerships(browser) {
   const browser = await chromium.launch({ headless: true });
   try {
     await verifySavedSearch(browser);
+    await verifyBuyerBoards(browser);
     await verifyAccountDropdown(browser);
     await verifyTelegramMiniAppJourney(browser);
     await verifyListingLifecycle(browser);

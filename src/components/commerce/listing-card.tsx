@@ -7,6 +7,7 @@
 // never a stock or generated image. Buyers open the product to start a Mudaala enquiry.
 
 import { useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, Heart, Plus, Store } from 'lucide-react'
 import { queueListingExposure } from '@/lib/listing-exposure-client'
 import { formatPrice, formatQuantity, timeAgo } from '@/lib/format'
@@ -71,6 +72,7 @@ export function HeartButton({
   className?: string
 }) {
   const { toast } = useToast()
+  const queryClient = useQueryClient()
   const { user } = useSession()
   const scope = lovedScopeForUser(user?.id)
   const lovedIds = useLovedIds(scope)
@@ -84,6 +86,10 @@ export function HeartButton({
           method: result === 'loved' ? 'POST' : 'DELETE',
           body: JSON.stringify({ listingId }),
         })
+        // Removing a Loved product also cascades its private board memberships.
+        if (result === 'unloved') {
+          await queryClient.invalidateQueries({ queryKey: ['buyer-boards'] })
+        }
         // Guest saves remain device-local; account saves remain account-owned.
       } catch {
         // Keep the local state consistent with the account source of truth.

@@ -53,6 +53,7 @@ model User {
   sessions       Session[]
   listings       Listing[]
   savedProducts  SavedProduct[]
+  productBoards  ProductBoard[]
   shopperEnquiries Enquiry[] @relation("EnquiryShopper")
   merchantEnquiries Enquiry[] @relation("EnquiryMerchant")
   sentEnquiryMessages EnquiryMessage[] @relation("EnquiryMessageSender")
@@ -1323,8 +1324,40 @@ model SavedProduct {
   createdAt DateTime @default(now())
 
   @@unique([userId, listingId])
+  @@unique([id, userId])
+  boardItems ProductBoardItem[]
   @@index([userId, createdAt])
   @@index([listingId])
+}
+
+// Private buyer-owned groupings of already-saved products. Boards contain
+// references to SavedProduct rows, never copies of listing or seller data.
+model ProductBoard {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String   @db.VarChar(48)
+  nameKey   String   @db.VarChar(64)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  items     ProductBoardItem[]
+
+  @@unique([id, ownerId])
+  @@unique([ownerId, nameKey])
+  @@index([ownerId, updatedAt])
+}
+
+model ProductBoardItem {
+  id             String       @id @default(cuid())
+  boardId        String
+  ownerId        String
+  savedProductId String
+  createdAt      DateTime     @default(now())
+  board          ProductBoard @relation(fields: [boardId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  savedProduct   SavedProduct @relation(fields: [savedProductId, ownerId], references: [id, userId], onDelete: Cascade)
+
+  @@unique([boardId, savedProductId])
+  @@index([ownerId, boardId, createdAt])
 }
 
 // A buyer-initiated conversation about one exact listing and one merchant.
