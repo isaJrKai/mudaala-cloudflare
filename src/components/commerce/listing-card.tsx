@@ -15,7 +15,7 @@ import { copy } from '@/lib/copy'
 import { PlaceholderTile } from './placeholder-tile'
 import { TypeBadge, FreshnessDot } from './badges'
 import { useAddedFlash } from './basket-hooks'
-import { completePendingLovedId, LOVED_CAP, isLoved, lovedScopeForUser, toggleLoved, unlove, useLovedIds } from '@/lib/loved'
+import { LOVED_CAP, isLoved, lovedScopeForUser, toggleLoved, useLovedIds } from '@/lib/loved'
 import { useToast } from '@/hooks/use-toast'
 import { useSession } from '@/hooks/use-session'
 import { apiFetch } from '@/lib/client'
@@ -84,9 +84,7 @@ export function HeartButton({
           method: result === 'loved' ? 'POST' : 'DELETE',
           body: JSON.stringify({ listingId }),
         })
-        // Completed saves must not remain in the guest or retry queues.
-        completePendingLovedId(user.id, listingId)
-        unlove(listingId, 'guest')
+        // Guest saves remain device-local; account saves remain account-owned.
       } catch {
         // Keep the local state consistent with the account source of truth.
         toggleLoved(listingId, scope)
