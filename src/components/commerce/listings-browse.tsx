@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
-import { apiGet, apiPost } from '@/lib/client'
+import { apiFetch, apiGet, apiPost } from '@/lib/client'
 import type { ListingsPage, ShopLookupResponse, ShopNameSearchResponse, ListingDetail as ListingDetailT, Listing, ListingShopOwner as ListingShopOwnerT, ShopPage as ShopPageT } from '@/lib/client'
 import { normalizeShopName, normalizeShopCode } from '@/lib/format'
 import { haversineMeters, formatDistance } from '@/lib/geo'
@@ -18,7 +18,7 @@ import { getSearchTermGroups, parseSearchIntent } from '@/lib/search'
 import { useAppStore, filtersToQuery, DEFAULT_FILTERS } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { useCategoryPreferences } from '@/hooks/use-category-preferences'
-import { unlove, useLovedIds } from '@/lib/loved'
+import { lovedScopeForUser, unlove, useLovedIds } from '@/lib/loved'
 import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
@@ -79,7 +79,9 @@ export function ListingsBrowse() {
   const { filters, setFilters, resetFilters, navigate } = useAppStore()
   const { orderedCategories, recordCategorySelection, resetCategoryPreferences, hasCategoryPreferences } = useCategoryPreferences()
   const addToBasket = useAddToBasket()
-  const lovedIds = useLovedIds()
+  const { user } = useSession()
+  const lovedScope = lovedScopeForUser(user?.id)
+  const lovedIds = useLovedIds(lovedScope)
   const [lovedOnly, setLovedOnly] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [searchInput, setSearchInput] = useState(filters.q)
@@ -571,7 +573,8 @@ export function ListingsBrowse() {
           mode (search, filters, code punch all wait their turn). */}
       {lovedOnly ? (
         <LovedShelf
-          onOpen={(id) => navigate({ name: 'listing', id })}
+          scope={lovedScope}
+          onOpen={(id) => navigate({ name: 'listing', id })
           onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
           onAdd={addToBasket}
           onBrowse={() => setLovedOnly(false)}
@@ -1052,11 +1055,13 @@ function FeaturedShopPanel({ items }: { items: ListingsPage['items'] }) {
 // opens (the heart stores only an id), so what the buyer sees is what is
 // really there right now: sold-out items say so instead of pretending.
 function LovedShelf({
+  scope,
   onOpen,
   onOpenShop,
   onAdd,
   onBrowse,
 }: {
+  scope: string
   onOpen: (id: string) => void
   onOpenShop: (shopId: string) => void
   // Same shape ListingBlock hands every caller - blocks may come back from
@@ -1064,10 +1069,10 @@ function LovedShelf({
   onAdd: (listing: Listing & { user?: ListingShopOwnerT }) => boolean | void
   onBrowse: () => void
 }) {
-  const lovedIds = useLovedIds()
+  const lovedIds = useLovedIds(scope)
 
   const itemsQuery = useQuery({
-    queryKey: ['loved-items', lovedIds.join(',')],
+    queryKey: ['loved-items', scope, lovedIds.join(',')],
     enabled: lovedIds.length > 0,
     retry: false,
     staleTime: 15_000,
@@ -1081,7 +1086,16 @@ function LovedShelf({
             // A 404 means the seller deleted it - a heart on a ghost is
             // clutter that also eats a shortlist slot, so it unloves itself.
             if (err instanceof Error && /404|does not exist|removed/i.test(err.message)) {
-              unlove(id)
+              // A no-longer-public listing must release its account shortlist
+              // slot as well as disappear from this device.
+              if (scope !== 'guest') {
+                await apiFetch('/api/saved-products', {
+                  method: 'DELETE',
+                  body: JSON.stringify({ listingId: id }),
+                })
+                unlove(id, 'guest')
+              }
+              unlove(id, scope)
               return null
             }
             throw err
