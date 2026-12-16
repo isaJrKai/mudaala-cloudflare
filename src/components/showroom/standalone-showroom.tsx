@@ -3,6 +3,8 @@
 import Image from 'next/image'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { getShowroomTemplate } from '@/lib/showroom/templates'
+import { getListingPriceSummary } from '@/lib/listing-pricing'
+import { SaleSticker } from '@/components/commerce/badges'
 
 type Product = {
   id: string; title: string; description: string; category: string; brand: string | null
@@ -113,6 +115,7 @@ function ProductCard({ product, layout, accent, templateId }: { product: Product
   const imageRatio = imageRatios[templateId] || 'aspect-[4/5]'
   const titleStyle = templateId === 'tech-index' ? 'font-mono' : ['atelier-edit','the-collection','maison-noir','skin-notes','living-spaces','small-treasures','home-rituals','the-pantry','made-by-hand','the-footnote'].includes(templateId) ? 'font-serif' : 'font-medium'
   const eyebrow = [product.brand, product.category].filter(Boolean).join(' · ')
+  const priceSummary = getListingPriceSummary(product.price, product.compareAtPrice)
   return (
     <a
       href={`/l/${encodeURIComponent(product.id)}`}
@@ -125,6 +128,9 @@ function ProductCard({ product, layout, accent, templateId }: { product: Product
           ) : (
             <div className="absolute inset-0 grid place-items-center px-3 text-center text-xs opacity-70">Product photo not supplied</div>
           )}
+          {image && priceSummary.isDiscounted && priceSummary.discountPercent !== null ? (
+            <SaleSticker percent={priceSummary.discountPercent} className="absolute right-1.5 top-1.5 z-10 h-8 w-8 sm:right-2 sm:top-2 sm:h-9 sm:w-9" />
+          ) : null}
           {product.availabilityStatus === 'OUT_OF_STOCK' && (
             <span className="absolute bottom-2 left-2 border border-current/20 bg-black/65 px-2 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-white">Unavailable</span>
           )}
