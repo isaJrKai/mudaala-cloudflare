@@ -5,6 +5,18 @@ type ExposureEvent = { listingId: string; surface: ExposureSurface; posBucket: n
 const pending: ExposureEvent[] = []
 const queued = new Set<string>()
 let flushTimer: ReturnType<typeof setTimeout> | null = null
+let exitHandlersInstalled = false
+
+function flushOnVisibilityChange() {
+  if (document.visibilityState === 'hidden') flushExposureBatch()
+}
+
+function installExitFlushHandlers() {
+  if (exitHandlersInstalled || typeof window === 'undefined') return
+  exitHandlersInstalled = true
+  window.addEventListener('pagehide', flushExposureBatch)
+  document.addEventListener('visibilitychange', flushOnVisibilityChange)
+}
 
 function eventKey(event: ExposureEvent): string {
   return `mudaala:pulse:v1:${event.kind}:${event.listingId}:${event.surface}:${event.posBucket}`
@@ -34,6 +46,7 @@ function flushExposureBatch() {
 /** Queue a privacy-safe listing impression/open and flush a bounded batch. */
 export function queueListingExposure(event: ExposureEvent): void {
   if (typeof window === 'undefined') return
+  installExitFlushHandlers()
   const normalized = { ...event, posBucket: Math.max(0, Math.min(3, Math.trunc(event.posBucket))) }
   const key = eventKey(normalized)
   if (queued.has(key)) return

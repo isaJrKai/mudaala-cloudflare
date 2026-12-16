@@ -108,6 +108,11 @@ async function inspectPhoto(photoUrl: string): Promise<PhotoMetadata | null> {
   const image = sharp(bytes, { limitInputPixels: 50_000_000 })
   const metadata = await image.metadata()
   if (!metadata.width || !metadata.height || metadata.width > 20_000 || metadata.height > 20_000) return null
+  // EXIF orientations 5-8 rotate the display axes; the browser's upload path
+  // already reports the oriented dimensions, so legacy backfill must match it.
+  const swapsAxes = metadata.orientation !== undefined && metadata.orientation >= 5 && metadata.orientation <= 8
+  const width = swapsAxes ? metadata.height : metadata.width
+  const height = swapsAxes ? metadata.width : metadata.height
 
   const sample = await image
     .resize(8, 8, { fit: 'fill' })
@@ -130,8 +135,8 @@ async function inspectPhoto(photoUrl: string): Promise<PhotoMetadata | null> {
     .join('')
   return {
     url: photoUrl,
-    width: metadata.width,
-    height: metadata.height,
+    width,
+    height,
     dominantColor: '#' + hex,
   }
 }
