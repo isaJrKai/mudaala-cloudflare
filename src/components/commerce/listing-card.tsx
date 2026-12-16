@@ -172,7 +172,7 @@ function MetaLine({
   distanceLabel?: string
   showPublishedAt?: boolean
   /** Feed surface for privacy-safe impression and open aggregation. */
-  impressionSurface?: 'browse' | 'home' | 'related' | 'shop'
+  impressionSurface?: 'browse' | 'home' | 'related' | 'shop' | 'daily-drop'
   /** Zero-based position in the current rendered surface. */
   impressionPosition?: number
 }) {
@@ -204,7 +204,7 @@ interface ListingBlockProps {
   /** Use the original publication timestamp for chronological new-arrival feeds. */
   showPublishedAt?: boolean
   /** Feed surface for privacy-safe impression and open aggregates. */
-  impressionSurface?: 'browse' | 'home' | 'related' | 'shop'
+  impressionSurface?: 'browse' | 'home' | 'related' | 'shop' | 'daily-drop'
   /** Zero-based position in the rendered surface. */
   impressionPosition?: number
 }
