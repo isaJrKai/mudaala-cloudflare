@@ -111,6 +111,57 @@ async function inspectRoute(browser, width, route) {
           return !button && empty;
         }, null, { timeout: 10000 });
       }
+
+      // Search intent must wait for the final stable input, independently of
+      // the faster 350ms filter debounce. Observe requests without relying on
+      // timing-sensitive server aggregates.
+      const analyticsQueries = [];
+      page.on('request', request => {
+        if (request.method() !== 'POST') return;
+        try {
+          if (new URL(request.url()).pathname !== '/api/marketplace-search-analytics') return;
+          analyticsQueries.push(JSON.parse(request.postData() || '{}').query);
+        } catch { /* malformed requests are still caught by the missing assertion */ }
+      });
+      const search = page.locator('input[type="search"]');
+      await search.fill('ph');
+      await page.waitForTimeout(450);
+      await search.fill('phone');
+      await page.waitForTimeout(450);
+      await search.fill('phone charger');
+      await page.waitForTimeout(700);
+      if (analyticsQueries.length !== 0) {
+        throw new Error('Partial search prefixes were measured before the final query settled: ' + JSON.stringify(analyticsQueries));
+      }
+      await page.waitForTimeout(700);
+      if (JSON.stringify(analyticsQueries) !== JSON.stringify(['phone charger'])) {
+        throw new Error('Expected exactly one settled full-query event: ' + JSON.stringify(analyticsQueries));
+      }
+      await page.waitForTimeout(300);
+      if (analyticsQueries.length !== 1) {
+        throw new Error('A Browse rerender duplicated the settled search event: ' + JSON.stringify(analyticsQueries));
+      }
+
+      // Two-character product/brand terms remain eligible for measurement.
+      await search.fill('HP');
+      await page.waitForTimeout(1300);
+      if (JSON.stringify(analyticsQueries) !== JSON.stringify(['phone charger', 'HP'])) {
+        throw new Error('A legitimate two-character term was dropped or duplicated: ' + JSON.stringify(analyticsQueries));
+      }
+      await search.fill('TV');
+      await page.waitForTimeout(1300);
+      if (JSON.stringify(analyticsQueries) !== JSON.stringify(['phone charger', 'HP', 'TV'])) {
+        throw new Error('A legitimate two-character term was dropped or duplicated: ' + JSON.stringify(analyticsQueries));
+      }
+
+      // Clearing before the settle interval must cancel the pending event.
+      await search.fill('copper scrap');
+      await page.waitForTimeout(500);
+      await search.fill('');
+      await page.waitForTimeout(1400);
+      if (JSON.stringify(analyticsQueries) !== JSON.stringify(['phone charger', 'HP', 'TV'])) {
+        throw new Error('Clearing Browse search failed to cancel pending intent: ' + JSON.stringify(analyticsQueries));
+      }
     }
     await page.waitForTimeout(250);
 
