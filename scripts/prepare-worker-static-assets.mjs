@@ -89,7 +89,8 @@ const missingManifestAssets = [];
 for (const [reference, manifest] of manifestReferences) {
   // Manifest paths are rooted at /_next and therefore begin with "static/".
   // The source directory already is .next/static, so strip that prefix once.
-  const assetRelative = reference.startsWith('static/') ? reference.slice('static/'.length) : reference;
+  let assetRelative = reference;
+  if (assetRelative.startsWith('static/')) assetRelative = assetRelative.slice('static/'.length);
   const sourceFile = path.resolve(source, assetRelative);
   const destinationFile = path.resolve(destination, assetRelative);
   if (!sourceFile.startsWith(source + path.sep) || !fs.existsSync(sourceFile) ||
