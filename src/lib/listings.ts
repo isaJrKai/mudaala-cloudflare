@@ -353,19 +353,17 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // to rank an ordinary feed page; that adds database work and can stall Worker
   // requests as the catalogue grows.
   if (effectiveSort === 'discovery' && !searchText) {
-    // Rank only this page's candidate window. The previous implementation
-    // loaded every eligible listing and its analytics into Worker memory on
-    // each Browse request, even though it returned only pageSize rows.
     const pageStart = (page - 1) * pageSize
-    // Rank across a bounded market-wide candidate window, not only the
-    // current 20-row page. The same stable window feeds every page so a buyer
-    // can page without the ranking silently changing between requests.
+    // P0 only instruments current discovery. The experimental 300-candidate
+    // scoring context stays off until a randomized, measured ranking test.
+    const pulseRankingEnabled = process.env.PULSE_RANKING_ENABLED === 'true'
     const DISCOVERY_CANDIDATE_WINDOW = 300
     const [candidates, total] = await Promise.all([
       db.listing.findMany({
         where,
         orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
-        take: DISCOVERY_CANDIDATE_WINDOW,
+        skip: pulseRankingEnabled ? undefined : pageStart,
+        take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true,
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
@@ -384,7 +382,6 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(since)
 
-    // Analytics aggregation is now bounded to at most this page's listing IDs.
     const analytics = candidates.length
       ? await db.listingDailyAnalytics.groupBy({
           by: ['listingId'],
@@ -392,7 +389,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
           _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
         })
       : []
-    const exposureRows = candidates.length
+    const exposureRows = pulseRankingEnabled && candidates.length
       ? await db.listingExposureDaily.groupBy({
           by: ['listingId'],
           where: { listingId: { in: candidates.map((item) => item.id) }, day: { gte: sinceDay } },
@@ -416,10 +413,21 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const ranked = rankDiscoveryCandidates(candidates.map((candidate) => {
       const engagement = engagementByListing.get(candidate.id)
       return {
-        ...candidate,
+        id: candidate.id,
+        userId: candidate.userId,
+        title: candidate.title,
+        description: candidate.description,
+        category: candidate.category,
+        county: candidate.county,
+        area: candidate.area,
+        publishedAt: candidate.publishedAt,
+        refreshedAt: candidate.refreshedAt,
+        viewCount: candidate.viewCount,
         views7d: engagement?.views,
-        exposureCount7d: exposureByListing.get(candidate.id) ?? 0,
-        isNewShop: (candidate.user.profile?.createdAt ?? candidate.user.createdAt).getTime() >= now.getTime() - 14 * 24 * 60 * 60 * 1000,
+        exposureCount7d: pulseRankingEnabled ? exposureByListing.get(candidate.id) ?? 0 : undefined,
+        isNewShop: pulseRankingEnabled
+          ? (candidate.user.profile?.createdAt ?? candidate.user.createdAt).getTime() >= now.getTime() - 14 * 24 * 60 * 60 * 1000
+          : undefined,
         callClicks7d: engagement?.calls ?? 0,
         whatsappClicks7d: engagement?.whatsapp ?? 0,
         shareClicks7d: engagement?.shares ?? 0,
@@ -427,13 +435,12 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     }), {
       now,
       category: query.category,
-      area: query.rankArea,
-      county: query.rankCounty,
-      limit: DISCOVERY_CANDIDATE_WINDOW,
+      area: pulseRankingEnabled ? query.rankArea : undefined,
+      county: pulseRankingEnabled ? query.rankCounty : undefined,
+      limit: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
     })
-    const visibleIds = ranked
-      .slice(pageStart, pageStart + pageSize)
+    const visibleIds = (pulseRankingEnabled ? ranked.slice(pageStart, pageStart + pageSize) : ranked)
       .map((entry) => entry.candidate.id)
     const fullRows = visibleIds.length
       ? await db.listing.findMany({ where: { AND: [where, { id: { in: visibleIds } }] }, include: SHOP_OWNER_INCLUDE })
