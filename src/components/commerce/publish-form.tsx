@@ -35,7 +35,6 @@ type VariantEditorRow = {
   trackInventory: boolean
   availabilityStatus: 'UNKNOWN' | 'IN_STOCK' | 'AVAILABLE_ON_ORDER' | 'OUT_OF_STOCK'
   photos: string[]
-  photoMetadata: PhotoMetadata[]
 }
 
 type TaxonomyFormDraft = {
@@ -64,6 +63,7 @@ interface FormState {
   contactPhone: string
   contactWhatsapp: string
   photos: string[]
+  photoMetadata: PhotoMetadata[]
 }
 
 const CUSTOM_UNIT_VALUE = '__custom__'
