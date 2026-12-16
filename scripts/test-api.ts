@@ -4433,7 +4433,7 @@ async function main() {
       ? await db.businessProfile.findMany({ where: { userId: { in: ids } }, select: { id: true } })
       : []
     const ownedListingIds = ownedListings.map((listing) => listing.id)
-    const targetIds = [...ownedListingIds, ...ownedShops].map((r) => r.id)
+    const targetIds = [...ownedListingIds, ...ownedShops.map((shop) => shop.id)]
 
     // ListingExposureDaily intentionally has no listing FK: its 90-day
     // aggregate is retained independently of listing deletion in production.
