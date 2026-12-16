@@ -92,7 +92,7 @@ export function RecentlyAddedView({ county: initialCounty }: { county?: string }
             <p className="text-[11px] text-muted-foreground">Ordered by original publish time</p>
           </div>
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-            {items.map((listing) => (
+            {items.map((listing, index) => (
               <ListingBlock
                 key={listing.id}
                 listing={listing}
@@ -100,6 +100,8 @@ export function RecentlyAddedView({ county: initialCounty }: { county?: string }
                 onOpen={(id) => navigate({ name: 'listing', id })}
                 onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
                 onAdd={addToBasket}
+                impressionSurface="browse"
+                impressionPosition={index}
               />
             ))}
           </div>

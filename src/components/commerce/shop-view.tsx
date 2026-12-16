@@ -361,12 +361,14 @@ export function ShopView({ id }: { id: string }) {
           // same card as the browse feed, so a shop feels like its own
           // corner of the same market.
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
-            {listings.map((listing) => (
+            {listings.map((listing, index) => (
               <ListingBlock
                 key={listing.id}
                 listing={{ ...listing, user: shopOwnerFrom(shop) }}
                 onOpen={(lid) => navigate({ name: 'listing', id: lid })}
                 onAdd={addToBasket}
+                impressionSurface="shop"
+                impressionPosition={index}
               />
             ))}
           </div>

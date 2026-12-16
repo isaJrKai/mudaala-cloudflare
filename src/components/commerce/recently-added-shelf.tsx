@@ -67,7 +67,7 @@ export function RecentlyAddedShelf({
         </div>
       ) : query.data?.items.length ? (
         <div className="-mx-1 flex min-w-0 gap-3 overflow-x-auto px-1 pb-2 scrollbar-slim">
-          {query.data.items.map((listing) => (
+          {query.data.items.map((listing, index) => (
             <div key={listing.id} className="w-[min(78vw,15rem)] shrink-0">
               <ListingBlock
                 listing={listing}
@@ -75,6 +75,8 @@ export function RecentlyAddedShelf({
                 onOpen={onOpen}
                 onOpenShop={onOpenShop}
                 onAdd={onAdd}
+                impressionSurface="home"
+                impressionPosition={index}
               />
             </div>
           ))}

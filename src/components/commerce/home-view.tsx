@@ -10,6 +10,7 @@
 // rectangles - this is a functional surface, no curves.
 
 import { useEffect, useRef, useState } from 'react'
+import { queueListingExposure } from '@/lib/listing-exposure-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDownUp,
@@ -410,8 +411,14 @@ function BestOffers({ location }: { location: HomeData['location'] }) {
               No offers in {chosen.county}; showing offers from the wider market.
             </p>
           ) : null}
-          {displayedOffers!.items.map((listing) => (
-            <OfferRow key={listing.id} listing={listing} refSpot={showingWiderMarket ? null : refSpot} onOpen={(id) => navigate({ name: 'listing', id })} />
+          {displayedOffers!.items.map((listing, index) => (
+            <OfferRow
+              key={listing.id}
+              listing={listing}
+              refSpot={showingWiderMarket ? null : refSpot}
+              onOpen={(id) => navigate({ name: 'listing', id })}
+              impressionPosition={index}
+            />
           ))}
         </div>
       )}
@@ -446,11 +453,45 @@ function OfferRow({
   listing,
   refSpot,
   onOpen,
+  impressionPosition,
 }: {
   listing: ListingsPage['items'][number]
   refSpot: { lat: number; lng: number } | null
   onOpen: (id: string) => void
+  impressionPosition: number
 }) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const posBucket = impressionPosition < 4 ? 0 : impressionPosition < 12 ? 1 : impressionPosition < 24 ? 2 : 3
+  useEffect(() => {
+    const node = rowRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let sent = false
+    const observer = new IntersectionObserver((entries) => {
+      const visible = Boolean(entries[0]?.isIntersecting && entries[0]?.intersectionRatio >= 0.5)
+      if (!visible) {
+        if (timer) clearTimeout(timer)
+        timer = null
+        return
+      }
+      if (sent || timer) return
+      timer = setTimeout(() => {
+        timer = null
+        if (sent) return
+        sent = true
+        queueListingExposure({ listingId: listing.id, surface: 'home', posBucket, kind: 'IMPRESSION' })
+      }, 1000)
+    }, { threshold: [0, 0.5] })
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      if (timer) clearTimeout(timer)
+    }
+  }, [listing.id, posBucket])
+  function openListing() {
+    queueListingExposure({ listingId: listing.id, surface: 'home', posBucket, kind: 'OPEN' })
+    onOpen(listing.id)
+  }
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const shopDisplayName = shopName(listing.user ?? { name: '', profile: null })
   const spot = listing.user?.profile?.lat !== null && listing.user?.profile?.lat !== undefined &&
@@ -462,10 +503,10 @@ function OfferRow({
   const photo = listing.photos[0]
 
   return (
-    <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
+    <div ref={rowRef} className="flex items-center gap-3 rounded-lg border bg-card p-3">
       <button
         type="button"
-        onClick={() => onOpen(listing.id)}
+        onClick={openListing}
         className="relative size-16 shrink-0 overflow-hidden rounded-md border bg-secondary/30 sm:size-20"
         aria-label={`Open ${listing.title}`}
       >
@@ -482,7 +523,7 @@ function OfferRow({
         <p className="truncate text-xs text-muted-foreground">{shopDisplayName}</p>
         <button
           type="button"
-          onClick={() => onOpen(listing.id)}
+          onClick={openListing}
           className="block w-full truncate text-left text-sm font-bold hover:underline"
         >
           {listing.title}

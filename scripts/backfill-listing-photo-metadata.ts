@@ -54,7 +54,9 @@ function metadataFromStoredValue(raw: string): PhotoMetadata[] {
 function safePhotoUrl(value: string): string | null {
   try {
     const url = new URL(value, appOrigin)
-    if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname.toLowerCase())) return null
+    const knownPhotoPath = url.pathname.startsWith('/uploads/')
+      || url.pathname.startsWith('/storage/v1/object/public/mudaala-photos/')
+    if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname.toLowerCase()) || !knownPhotoPath) return null
     return url.toString()
   } catch {
     return null
@@ -65,15 +67,43 @@ async function inspectPhoto(photoUrl: string): Promise<PhotoMetadata | null> {
   const safeUrl = safePhotoUrl(photoUrl)
   if (!safeUrl) return null
 
-  const response = await fetch(safeUrl, {
-    signal: AbortSignal.timeout(12_000),
-    headers: { accept: 'image/jpeg,image/png,image/webp' },
-  })
-  if (!response.ok) return null
+  let currentUrl = safeUrl
+  let response: Response | null = null
+  for (let redirects = 0; redirects <= 3; redirects++) {
+    response = await fetch(currentUrl, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(12_000),
+      headers: { accept: 'image/jpeg,image/png,image/webp' },
+    })
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location')
+      if (!location || redirects === 3) return null
+      const redirectedUrl = safePhotoUrl(new URL(location, currentUrl).toString())
+      if (!redirectedUrl) return null
+      currentUrl = redirectedUrl
+      continue
+    }
+    break
+  }
+  if (!response?.ok || !/^image\/(jpeg|png|webp)$/i.test(response.headers.get('content-type') || '')) return null
   const declaredLength = Number(response.headers.get('content-length') || 0)
   if (declaredLength > 8 * 1024 * 1024) return null
-  const bytes = Buffer.from(await response.arrayBuffer())
-  if (bytes.length === 0 || bytes.length > 8 * 1024 * 1024) return null
+  const reader = response.body?.getReader()
+  if (!reader) return null
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+  while (true) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    totalBytes += chunk.value.byteLength
+    if (totalBytes > 8 * 1024 * 1024) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(chunk.value)
+  }
+  if (totalBytes === 0) return null
+  const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), totalBytes)
 
   const image = sharp(bytes, { limitInputPixels: 50_000_000 })
   const metadata = await image.metadata()
