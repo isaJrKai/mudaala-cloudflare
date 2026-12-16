@@ -95,7 +95,8 @@ export type ListingWithShop = Prisma.ListingGetPayload<{ include: typeof SHOP_OW
 
 // A listing as it leaves the API: the stored JSON photos string becomes a
 // real array.
-type Serialized<L extends { photos: string }> = Omit<L, 'photos'> & { photos: string[] }
+export interface ListingPhotoMetadata { url: string; width: number; height: number; dominantColor: string }
+type Serialized<L extends { photos: string; photoMetadata: string }> = Omit<L, 'photos' | 'photoMetadata'> & { photos: string[]; photoMetadata: ListingPhotoMetadata[] }
 
 // Stored photos are a JSON array of URL strings; corrupt data degrades to [].
 function parsePhotos(raw: string | null | undefined): string[] {
@@ -128,10 +129,38 @@ export function sanitizePhotos(input: unknown): string[] {
   return out
 }
 
-// Serialize a listing for the API: photos become a real array.
-export function serializeListing<T extends { photos: string }>(listing: T): Serialized<T> {
-  const { photos, ...rest } = listing
-  return { ...rest, photos: parsePhotos(photos) }
+export function sanitizePhotoMetadata(input: unknown, photoUrls: readonly string[]): ListingPhotoMetadata[] {
+  if (!Array.isArray(input)) return []
+  const allowedUrls = new Set(photoUrls)
+  const output: ListingPhotoMetadata[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const value = item as Record<string, unknown>
+    const url = typeof value.url === 'string' ? value.url.trim() : ''
+    const width = value.width
+    const height = value.height
+    const dominantColor = value.dominantColor
+    if (!allowedUrls.has(url) ||
+      !Number.isInteger(width) || (width as number) < 1 || (width as number) > 20_000 ||
+      !Number.isInteger(height) || (height as number) < 1 || (height as number) > 20_000 ||
+      typeof dominantColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(dominantColor)) continue
+    if (output.some((entry) => entry.url === url)) continue
+    output.push({ url, width: width as number, height: height as number, dominantColor: dominantColor.toLowerCase() })
+    if (output.length >= 4) break
+  }
+  return output
+}
+
+function parsePhotoMetadata(raw: string | null | undefined, photoUrls: readonly string[]): ListingPhotoMetadata[] {
+  if (!raw) return []
+  try { return sanitizePhotoMetadata(JSON.parse(raw), photoUrls) } catch { return [] }
+}
+
+// Serialize a listing for the API: URLs and safe layout metadata become arrays.
+export function serializeListing<T extends { photos: string; photoMetadata: string }>(listing: T): Serialized<T> {
+  const { photos, photoMetadata, ...rest } = listing
+  const urls = parsePhotos(photos)
+  return { ...rest, photos: urls, photoMetadata: parsePhotoMetadata(photoMetadata, urls) }
 }
 
 function searchWhereGroups(query: string, includeLocation = true): Prisma.ListingWhereInput[] {
