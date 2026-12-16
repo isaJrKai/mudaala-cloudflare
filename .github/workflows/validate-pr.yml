@@ -1660,6 +1660,44 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify Pulse exposure and photo metadata migration in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          # Exercise the production migration from an upgrade state, not only
+          # the Prisma-created schema used by the main behaviour suite.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+          END
+          $;
+          DROP TABLE IF EXISTS public."ListingExposureDaily";
+          ALTER TABLE public."Listing" DROP COLUMN IF EXISTS "photoMetadata";
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261216090000_discovery_pulse_impressions/migration.sql
+          rls_enabled="$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity FROM pg_class WHERE oid='public.\"ListingExposureDaily\"'::regclass")"
+          runtime_policy="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename='ListingExposureDaily' AND policyname='mudaala_runtime_access'")"
+          deny_policy="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename='ListingExposureDaily' AND policyname='deny_direct_api_clients'")"
+          runtime_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name='ListingExposureDaily' AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")"
+          anon_select="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('anon','public.\"ListingExposureDaily\"','SELECT')")"
+          authenticated_select="$(psql "$DATABASE_URL" -Atc "SELECT has_table_privilege('authenticated','public.\"ListingExposureDaily\"','SELECT')")"
+          photo_default="$(psql "$DATABASE_URL" -Atc "SELECT column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='Listing' AND column_name='photoMetadata'")"
+          if [ "$rls_enabled" != "t" ] || [ "$runtime_policy" != "1" ] || [ "$deny_policy" != "1" ] || [ "$runtime_grants" != "4" ] || [ "$anon_select" != "f" ] || [ "$authenticated_select" != "f" ] || [ "$photo_default" != "'[]'::text" ]; then
+            echo "Pulse migration verification failed: rls=$rls_enabled runtime_policy=$runtime_policy deny_policy=$deny_policy runtime_grants=$runtime_grants anon_select=$anon_select authenticated_select=$authenticated_select photo_default=$photo_default"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE mudaala_runtime;
+          INSERT INTO public."ListingExposureDaily" ("listingId","day","surface","posBucket","impressions","opens")
+          VALUES ('pulse-migration-fixture','2026-12-16','browse',0,1,0);
+          SELECT count(*) FROM public."ListingExposureDaily";
+          RESET ROLE;
+          SQL
+          echo "Pulse migration passed: aggregate RLS, restricted runtime grants, direct API denial, and photoMetadata default."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Verify feedback and policy-violation migrations in disposable PostgreSQL
         run: |
           # db:push created the current schema for the behaviour suite. Recreate
