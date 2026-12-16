@@ -456,6 +456,7 @@ async function reproduceF05(): Promise<void> {
   assert.equal(sharedSummary.discountPercent, 25)
   assert.ok(normalizedPublicHtml.includes('aria-label="25% off"'), 'public product page renders the accessible Mudaala sale sticker with the shared floor percentage')
   assert.ok(!normalizedPublicHtml.includes('aria-label="26% off"'), 'public product page never rounds the discount up')
+  assert.ok(!normalizedPublicHtml.includes('>OFFER</span>'), 'public product detail does not expose the internal OFFER type label')
   report('F02_PASSED', {
     currentPrice: 14_900,
     referencePrice: 20_000,

@@ -129,7 +129,7 @@ function ProductCard({ product, layout, accent, templateId }: { product: Product
             <div className="absolute inset-0 grid place-items-center px-3 text-center text-xs opacity-70">Product photo not supplied</div>
           )}
           {image && priceSummary.isDiscounted && priceSummary.discountPercent !== null ? (
-            <SaleSticker percent={priceSummary.discountPercent} className="absolute right-1.5 top-1.5 z-10 h-8 w-8 sm:right-2 sm:top-2 sm:h-9 sm:w-9" />
+            <SaleSticker percent={priceSummary.discountPercent} className="absolute right-1.5 top-1.5 z-10 h-9 w-9 sm:right-2 sm:top-2 sm:h-10 sm:w-10" />
           ) : null}
           {product.availabilityStatus === 'OUT_OF_STOCK' && (
             <span className="absolute bottom-2 left-2 border border-current/20 bg-black/65 px-2 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-white">Unavailable</span>
