@@ -12,41 +12,71 @@ import { useAppStore } from '@/lib/store'
 import { useEffect, useRef } from 'react'
 import { useSession } from '@/hooks/use-session'
 import { apiFetch, apiPost } from '@/lib/client'
-import { mergeLovedIds, useLovedIds } from '@/lib/loved'
+import {
+  clearLovedScope,
+  discardLegacyLovedStorage,
+  LOVED_CAP,
+  lovedScopeForUser,
+  mergeLovedIds,
+  unlove,
+  useLovedIds,
+} from '@/lib/loved'
 
 function CommerceFrame() {
   const { view } = useAppStore()
-  const { user } = useSession()
+  const { user, isLoading: sessionLoading } = useSession()
   const userId = user?.id
-  const lovedIds = useLovedIds()
-  const lovedIdsRef = useRef(lovedIds)
+  const guestLovedIds = useLovedIds('guest')
+  const guestLovedIdsRef = useRef(guestLovedIds)
 
-  // Keep the latest guest shortlist available to the account-sync effect
-  // without reading or writing refs during render.
   useEffect(() => {
-    lovedIdsRef.current = lovedIds
-  }, [lovedIds])
+    guestLovedIdsRef.current = guestLovedIds
+  }, [guestLovedIds])
 
-  // Restore account-saved products on every device. Also upload this device's
-  // guest shortlist once the account is known, then merge the server truth.
+  // The old v1 browser key mixed guest and account saves and cannot be
+  // safely attributed. Restore account saves from the server instead.
   useEffect(() => {
+    if (sessionLoading) return
+    discardLegacyLovedStorage()
     if (!userId) return
+
     let cancelled = false
+    const accountScope = lovedScopeForUser(userId)
+
     async function syncShortlist() {
-      try {
-        const guestIds = lovedIdsRef.current.slice(0, 40)
-        for (const listingId of guestIds) {
-          await apiPost('/api/saved-products', { listingId }).catch(() => null)
+      const pendingGuestIds: string[] = []
+      const guestIds = guestLovedIdsRef.current.slice(0, LOVED_CAP)
+
+      for (const listingId of guestIds) {
+        if (cancelled) return
+        try {
+          await apiPost('/api/saved-products', { listingId })
+          if (!cancelled) unlove(listingId, 'guest')
+        } catch {
+          // Keep failed guest uploads locally so they can be retried.
+          pendingGuestIds.push(listingId)
         }
+      }
+
+      try {
         const result = await apiFetch<{ products: Array<{ listing: { id: string } }> }>('/api/saved-products')
-        if (!cancelled) mergeLovedIds(result.products.map((item) => item.listing.id))
+        if (!cancelled) {
+          mergeLovedIds(
+            [...result.products.map((item) => item.listing.id), ...pendingGuestIds],
+            accountScope,
+          )
+        }
       } catch {
-        // Keep the local shortlist available when offline or signed out.
+        // Never expose guest saves as an account list when the server is down.
       }
     }
+
     void syncShortlist()
-    return () => { cancelled = true }
-  }, [userId])
+    return () => {
+      cancelled = true
+      clearLovedScope(accountScope)
+    }
+  }, [sessionLoading, userId])
   const workspace = isMerchantWorkspaceView(view.name, view.id)
 
   return (
