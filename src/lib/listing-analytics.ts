@@ -51,28 +51,34 @@ export async function recordListingDailyEvent(input: {
   })
 }
 
-/**
- * Feed exposure is a separate signal from opening a listing detail page.
- * Only daily listing totals are persisted; no viewer, device, session or IP
- * identifier is written to the analytics row.
- */
-export async function recordListingImpression(input: {
+export type ListingExposureSurface = 'browse' | 'home' | 'related' | 'shop'
+export type ListingExposureKind = 'IMPRESSION' | 'OPEN'
+
+/** Store only a Kampala-day aggregate by listing, surface and coarse position. */
+export async function recordListingExposure(input: {
   listingId: string
-  ownerId: string
-  listingTitle: string
+  surface: ListingExposureSurface
+  posBucket: number
+  kind: ListingExposureKind
   occurredAt?: Date
 }) {
   const day = ugandaCalendarDay(input.occurredAt)
-  return db.listingDailyAnalytics.upsert({
-    where: { listingId_day: { listingId: input.listingId, day } },
+  const identity = {
+    listingId: input.listingId,
+    day,
+    surface: input.surface,
+    posBucket: input.posBucket,
+  }
+  return db.listingExposureDaily.upsert({
+    where: { listingId_day_surface_posBucket: identity },
     create: {
-      listingId: input.listingId,
-      ownerId: input.ownerId,
-      listingTitle: input.listingTitle,
-      day,
-      impressions: 1,
+      ...identity,
+      impressions: input.kind === 'IMPRESSION' ? 1 : 0,
+      opens: input.kind === 'OPEN' ? 1 : 0,
     },
-    update: { impressions: { increment: 1 } },
+    update: input.kind === 'IMPRESSION'
+      ? { impressions: { increment: 1 } }
+      : { opens: { increment: 1 } },
   })
 }
 

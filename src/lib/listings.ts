@@ -389,15 +389,25 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       ? await db.listingDailyAnalytics.groupBy({
           by: ['listingId'],
           where: { listingId: { in: candidates.map((item) => item.id) }, day: { gte: sinceDay } },
-          _sum: { views: true, impressions: true, callClicks: true, whatsappClicks: true, shareClicks: true },
+          _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
         })
       : []
-    const engagementByListing = new Map<string, { views: number; impressions: number; calls: number; whatsapp: number; shares: number }>()
+    const exposureRows = candidates.length
+      ? await db.listingExposureDaily.groupBy({
+          by: ['listingId'],
+          where: { listingId: { in: candidates.map((item) => item.id) }, day: { gte: sinceDay } },
+          _sum: { impressions: true },
+        })
+      : []
+    const exposureByListing = new Map<string, number>()
+    for (const row of exposureRows) {
+      if (row.listingId) exposureByListing.set(row.listingId, row._sum.impressions ?? 0)
+    }
+    const engagementByListing = new Map<string, { views: number; calls: number; whatsapp: number; shares: number }>()
     for (const event of analytics) {
       if (!event.listingId) continue
       engagementByListing.set(event.listingId, {
         views: event._sum.views ?? 0,
-        impressions: event._sum.impressions ?? 0,
         calls: event._sum.callClicks ?? 0,
         whatsapp: event._sum.whatsappClicks ?? 0,
         shares: event._sum.shareClicks ?? 0,
@@ -408,7 +418,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       return {
         ...candidate,
         views7d: engagement?.views,
-        exposureCount7d: engagement?.impressions ?? 0,
+        exposureCount7d: exposureByListing.get(candidate.id) ?? 0,
         isNewShop: (candidate.user.profile?.createdAt ?? candidate.user.createdAt).getTime() >= now.getTime() - 14 * 24 * 60 * 60 * 1000,
         callClicks7d: engagement?.calls ?? 0,
         whatsappClicks7d: engagement?.whatsapp ?? 0,

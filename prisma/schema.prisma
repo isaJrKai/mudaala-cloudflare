@@ -299,6 +299,19 @@ model ProductCollectionItem {
   @@index([collectionId, sortOrder])
 }
 
+model ListingExposureDaily {
+  listingId   String
+  day         String   // Kampala calendar day
+  surface     String   // browse | home | related | shop
+  posBucket   Int      // 0: 1-4, 1: 5-12, 2: 13-24, 3: 25+
+  impressions Int      @default(0)
+  opens       Int      @default(0)
+
+  @@id([listingId, day, surface, posBucket])
+  @@index([listingId, day])
+  @@index([day])
+}
+
 model ListingDailyAnalytics {
   id            String   @id @default(cuid())
   listingId     String?
@@ -308,7 +321,6 @@ model ListingDailyAnalytics {
   listingTitle  String   // snapshot remains useful if the listing is removed
   day           String   // local Uganda calendar date: YYYY-MM-DD
   views         Int      @default(0)
-  impressions   Int      @default(0)
   callClicks    Int      @default(0)
   whatsappClicks Int     @default(0)
   shareClicks   Int      @default(0)
