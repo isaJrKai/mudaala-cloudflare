@@ -572,6 +572,11 @@ async function main() {
     const multiIntentSearch = await call('GET', '/api/listings?q=' + encodeURIComponent('phone charger'))
     ok('multi-product queries do not return a category-only false match', multiIntentSearch.status === 200 && !multiIntentSearch.json.items.some((l: any) => l.id === phoneOnlyListingId))
 
+    const structuredAttributeSearch = await call('GET', '/api/listings?q=' + encodeURIComponent('256GB'))
+    ok('Browse search finds a smartphone by its structured storage attribute', structuredAttributeSearch.status === 200 && structuredAttributeSearch.json.items.some((l: any) => l.id === taxonomyListingId))
+    const compoundAttributeSearch = await call('GET', '/api/listings?q=' + encodeURIComponent('Samsung Galaxy A55 256GB'))
+    ok('compound search combines dedicated brand/model fields with a structured storage attribute', compoundAttributeSearch.status === 200 && compoundAttributeSearch.json.items.some((l: any) => l.id === taxonomyListingId))
+
     const naturalLanguageSearch = await call('GET', '/api/listings?q=' + encodeURIComponent('find a perfume'))
     ok('shopping verbs and filler words do not block a product search', naturalLanguageSearch.status === 200 && naturalLanguageSearch.json.items.some((l: any) => l.id === fragranceListingId))
 
