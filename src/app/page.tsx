@@ -44,6 +44,7 @@ function CommerceFrame() {
     const accountScope = lovedScopeForUser(userId)
 
     async function syncShortlist() {
+      const syncedGuestIds: string[] = []
       const pendingGuestIds: string[] = []
       const guestIds = guestLovedIdsRef.current.slice(0, LOVED_CAP)
 
@@ -51,7 +52,10 @@ function CommerceFrame() {
         if (cancelled) return
         try {
           await apiPost('/api/saved-products', { listingId })
-          if (!cancelled) unlove(listingId, 'guest')
+          if (!cancelled) {
+            unlove(listingId, 'guest')
+            syncedGuestIds.push(listingId)
+          }
         } catch {
           // Keep failed guest uploads locally so they can be retried.
           pendingGuestIds.push(listingId)
@@ -67,7 +71,9 @@ function CommerceFrame() {
           )
         }
       } catch {
-        // Never expose guest saves as an account list when the server is down.
+        // POST-confirmed saves belong to this account even if the follow-up
+        // refresh is unavailable. Failed guest imports stay guest-scoped.
+        if (!cancelled) mergeLovedIds(syncedGuestIds, accountScope)
       }
     }
 
