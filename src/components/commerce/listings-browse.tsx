@@ -99,8 +99,10 @@ export function ListingsBrowse() {
     return () => clearTimeout(t)
   }, [searchInput, filters.q, setFilters])
 
-  // Count one marketplace search event after the debounced query settles.
-  // The API keeps only bounded word aggregates, never the full phrase or buyer.
+  // Type-ahead filtering stays fast; marketplace analytics waits for a
+  // deliberate pause so partial typing prefixes are not counted as searches.
+  // The API still stores only bounded word aggregates, never the raw phrase or
+  // any buyer, session, device or IP identifier.
   const lastTrackedSearch = useRef('')
   useEffect(() => {
     const query = filters.q.trim()
@@ -109,8 +111,12 @@ export function ListingsBrowse() {
       return
     }
     if (lastTrackedSearch.current === query) return
-    lastTrackedSearch.current = query
-    void apiPost('/api/marketplace-search-analytics', { query }).catch(() => undefined)
+    const timer = window.setTimeout(() => {
+      if (lastTrackedSearch.current === query) return
+      lastTrackedSearch.current = query
+      void apiPost('/api/marketplace-search-analytics', { query }).catch(() => undefined)
+    }, 1200)
+    return () => window.clearTimeout(timer)
   }, [filters.q])
 
   // Location is requested ONLY on this tap - never on app open, so nobody is
