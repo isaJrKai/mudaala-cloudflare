@@ -9,30 +9,23 @@ import { ShopSetupDialog } from '@/components/commerce/shop-setup-dialog'
 import { SiteFooter } from '@/components/commerce/site-footer'
 import { RailShell } from '@/components/commerce/cart-dock'
 import { useAppStore } from '@/lib/store'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useSession } from '@/hooks/use-session'
 import { apiFetch, apiPost } from '@/lib/client'
 import {
+  claimGuestLovedIds,
   clearLovedScope,
+  completePendingLovedId,
   discardLegacyLovedStorage,
-  LOVED_CAP,
+  getPendingLovedIds,
   lovedScopeForUser,
   mergeLovedIds,
-  unlove,
-  useLovedIds,
 } from '@/lib/loved'
 
 function CommerceFrame() {
   const { view } = useAppStore()
   const { user, isLoading: sessionLoading } = useSession()
   const userId = user?.id
-  const guestLovedIds = useLovedIds('guest')
-  const guestLovedIdsRef = useRef(guestLovedIds)
-
-  useEffect(() => {
-    guestLovedIdsRef.current = guestLovedIds
-  }, [guestLovedIds])
-
   // The old v1 browser key mixed guest and account saves and cannot be
   // safely attributed. Restore account saves from the server instead.
   useEffect(() => {
@@ -44,21 +37,19 @@ function CommerceFrame() {
     const accountScope = lovedScopeForUser(userId)
 
     async function syncShortlist() {
-      const syncedGuestIds: string[] = []
-      const pendingGuestIds: string[] = []
-      const guestIds = guestLovedIdsRef.current.slice(0, LOVED_CAP)
+      const pendingGuestIds = claimGuestLovedIds(userId)
+      const confirmedGuestIds: string[] = []
 
-      for (const listingId of guestIds) {
+      for (const listingId of pendingGuestIds) {
         if (cancelled) return
         try {
           await apiPost('/api/saved-products', { listingId })
-          if (!cancelled) {
-            unlove(listingId, 'guest')
-            syncedGuestIds.push(listingId)
-          }
+          // The queue is account-keyed, so this remains safe even if the
+          // session changes while the request is in flight.
+          completePendingLovedId(userId, listingId)
+          confirmedGuestIds.push(listingId)
         } catch {
-          // Keep failed guest uploads locally so they can be retried.
-          pendingGuestIds.push(listingId)
+          // Keep failed imports in this account's retry queue, never guest scope.
         }
       }
 
@@ -66,14 +57,14 @@ function CommerceFrame() {
         const result = await apiFetch<{ products: Array<{ listingId: string }> }>('/api/saved-products')
         if (!cancelled) {
           mergeLovedIds(
-            [...result.products.map((item) => item.listingId), ...pendingGuestIds],
+            [...result.products.map((item) => item.listingId), ...getPendingLovedIds(userId)],
             accountScope,
           )
         }
       } catch {
         // POST-confirmed saves belong to this account even if the follow-up
         // refresh is unavailable. Failed guest imports stay guest-scoped.
-        if (!cancelled) mergeLovedIds(syncedGuestIds, accountScope)
+        if (!cancelled) mergeLovedIds(confirmedGuestIds, accountScope)
       }
     }
 
