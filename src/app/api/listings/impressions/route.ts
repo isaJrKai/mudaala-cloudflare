@@ -11,7 +11,7 @@ import { recordListingExposure, type ListingExposureKind, type ListingExposureSu
 const MAX_EVENTS_PER_BEACON = 24
 const MAX_BEACONS_PER_IP_PER_HOUR = 180
 const WINDOW_MS = 60 * 60 * 1000
-const SURFACES = new Set<ListingExposureSurface>(['browse', 'home', 'related', 'shop'])
+const SURFACES = new Set<ListingExposureSurface>(['browse', 'home', 'related', 'shop', 'daily-drop'])
 const MAX_BODY_BYTES = 16 * 1024
 
 async function readBoundedJson(request: Request): Promise<unknown> {

@@ -83,6 +83,19 @@ async function inspectRoute(browser, width, route) {
           }));
         }
       }
+      const dailyDropGrid = page.locator('[data-testid="daily-drop-grid"]');
+      if (await dailyDropGrid.count()) {
+        const dropColumns = await dailyDropGrid.first().evaluate((element) =>
+          getComputedStyle(element).gridTemplateColumns.split(' ').length,
+        );
+        const expectedDropColumns = width < 640 ? 2 : width >= 1024 ? 4 : 3;
+        if (dropColumns !== expectedDropColumns) {
+          throw new Error(JSON.stringify({
+            route, viewport: width, expectedDailyDropColumns: expectedDropColumns, actualDailyDropColumns: dropColumns,
+          }));
+        }
+      }
+
       if (width === 390) {
         const reset = page.getByTestId('reset-category-preferences');
         await reset.waitFor({ state: 'visible', timeout: 10000 });

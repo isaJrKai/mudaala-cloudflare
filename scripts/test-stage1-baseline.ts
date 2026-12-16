@@ -104,13 +104,29 @@ async function reproduceF01(): Promise<void> {
   context = await browser.newContext({ viewport: { width: 1365, height: 900 } })
   await context.addCookies([{ name: 'mudaala_session', value: sessions.find((item) => item.userId === owner.id)!.rawToken, url: BASE }])
   const page = await context.newPage()
+  // The design selector is present in the server-rendered shell before its
+  // client state is hydrated. Wait for both authenticated data requests that
+  // the page starts from its React effect before interacting with the
+  // controlled filter, otherwise the first change can be overwritten by
+  // hydration and make this acceptance check flaky.
+  const showroomResponses = Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/api/showrooms', { timeout: 60_000 }),
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/api/showrooms/products', { timeout: 60_000 }),
+  ])
   await page.goto(BASE + '/seller/showrooms?edit=' + encodeURIComponent(showroom.id), {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   })
+  const [showroomsResponse, productsResponse] = await showroomResponses
+  assert.equal(showroomsResponse.status(), 200, 'showroom editor must load the owner showroom list')
+  assert.equal(productsResponse.status(), 200, 'showroom editor must load the owner product list')
+  // The owner showroom card is only rendered after the data effect commits,
+  // so this confirms the client has hydrated and applied the response state.
+  await page.getByRole('heading', { name: 'Your showrooms', exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
   // Check the existing template filter and the whole guided editor at phone width.
   await page.setViewportSize({ width: 390, height: 844 })
   const templateFilter = page.getByLabel('Filter showroom designs by shop type')
+  await templateFilter.waitFor({ state: 'visible', timeout: 30_000 })
   await templateFilter.selectOption('food')
   await page.getByText('Showing 1 of 20 designs', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
   await templateFilter.selectOption('all')

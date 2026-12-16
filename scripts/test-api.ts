@@ -746,6 +746,22 @@ async function main() {
     const seededWithShop = browse.json.items.find((l: any) => l.user?.profile?.businessName)
     ok('named shop (businessName) surfaces on browse', Boolean(seededWithShop))
 
+    // Daily Drop is a shared public selection; it is bounded, seller-diverse,
+    // and deliberately empty when the eligible market has too few shops.
+    const dailyDrop = await call('GET', '/api/listings/daily-drop')
+    const dailyItems = dailyDrop.json?.items ?? []
+    const dailyShopIds = dailyItems.map((item: any) => item.user?.id).filter(Boolean)
+    const dailyDayKey = dailyDrop.json?.dayKey
+    const validDailyDayKey = typeof dailyDayKey === 'string'
+      && dailyDayKey.length === 10
+      && dailyDayKey[4] === '-'
+      && dailyDayKey[7] === '-'
+      && Number.isFinite(Date.parse(dailyDayKey + 'T00:00:00.000Z'))
+    ok('Daily Drop is publicly readable without a buyer session', dailyDrop.status === 200, `status=${dailyDrop.status}; responseError=${dailyDrop.json?.error ?? 'none'}`)
+    ok('Daily Drop returns a Kampala day key and an items array', validDailyDayKey && Array.isArray(dailyDrop.json?.items), `dayKey=${String(dailyDayKey)}; itemsArray=${Array.isArray(dailyDrop.json?.items)}`)
+    ok('Daily Drop never returns more than six products or repeats a shop', dailyItems.length <= 6 && new Set(dailyShopIds).size === dailyShopIds.length)
+    ok('Daily Drop response is safe for shared public caching', /public/i.test(dailyDrop.cacheControl) && /s-maxage/i.test(dailyDrop.cacheControl))
+
     // Shop profile photo round-trip.
     const profilePut = await call('PUT', '/api/profile', {
       businessName: `Alice Test Shop ${RUN_TAG}`,
@@ -892,6 +908,23 @@ async function main() {
     ok('PATCH sets old price (900)', reDiscount.status === 200 && reDiscount.json?.listing?.compareAtPrice === 900)
     const badPatch = await call('PATCH', `/api/listings/${discount.json.listing.id}`, { compareAtPrice: 100 }, alice)
     ok('PATCH old price below price → 400', badPatch.status === 400 && Boolean(badPatch.json?.fields?.compareAtPrice))
+
+    // The Daily Drop surface must be accepted by the P0 privacy-safe aggregate
+    // endpoint without any viewer/account identity in the event payload.
+    const dailyDropImpression = await call('POST', '/api/listings/impressions', {
+      events: [{ listingId: discount.json.listing.id, surface: 'daily-drop', posBucket: 0, kind: 'IMPRESSION' }],
+    })
+    ok('Daily Drop cards can record P0 impressions on the distinct surface',
+      dailyDropImpression.status === 200 && dailyDropImpression.json?.recorded === 1,
+      `status=${dailyDropImpression.status}; recorded=${String(dailyDropImpression.json?.recorded)}`,
+    )
+    const dailyDropOpen = await call('POST', '/api/listings/impressions', {
+      events: [{ listingId: discount.json.listing.id, surface: 'daily-drop', posBucket: 0, kind: 'OPEN' }],
+    })
+    ok('Daily Drop product opens use the same privacy-safe aggregate surface',
+      dailyDropOpen.status === 200 && dailyDropOpen.json?.recorded === 1,
+      `status=${dailyDropOpen.status}; recorded=${String(dailyDropOpen.json?.recorded)}`,
+    )
 
     // Public shop page: no sign-in, catalogue only from this shop, ACTIVE only.
     const shopAnon = await call('GET', `/api/shops/${alice.user?.id ?? ''}`)
@@ -1085,6 +1118,24 @@ async function main() {
     const doraItem = both.find((l: any) => l.id === doraListing.json?.listing?.id)
     ok('browse returns both same-name shops with their areas',
       caraItem?.user?.profile?.area === 'Ntinda' && doraItem?.user?.profile?.area === 'Bukoto')
+
+    // Exercise a non-empty Daily Drop against three real temporary sellers.
+    // Alice's offer is added here so the test does not depend on demo/seed data.
+    const aliceDailyDropListing = await call('POST', '/api/listings', {
+      ...validListing, title: 'Daily Drop Alice fresh offer',
+    }, alice)
+    const dailyDropWithThreeShops = await call('GET', '/api/listings/daily-drop')
+    const dailyDropFixtureItems = dailyDropWithThreeShops.json?.items ?? []
+    const dailyDropFixtureShops = dailyDropFixtureItems.map((item: any) => item.user?.id).filter(Boolean)
+    ok('Daily Drop returns at least three fresh offers from independent public shops',
+      aliceDailyDropListing.status === 201
+      && dailyDropWithThreeShops.status === 200
+      && dailyDropFixtureItems.length >= 3
+      && dailyDropFixtureItems.length <= 6
+      && new Set(dailyDropFixtureShops).size === dailyDropFixtureItems.length,
+      `status=${dailyDropWithThreeShops.status}; items=${dailyDropFixtureItems.length}; shops=${new Set(dailyDropFixtureShops).size}`,
+    )
+    await call('DELETE', `/api/listings/${aliceDailyDropListing.json?.listing?.id}`, undefined, alice)
 
     // check-name now flags the twin name for a third party.
     const twinCheck = await call('GET', `/api/shops/check-name?name=${encodeURIComponent(`Twin Name Market ${RUN_TAG}`)}`)
@@ -4381,7 +4432,15 @@ async function main() {
     const ownedShops = ids.length
       ? await db.businessProfile.findMany({ where: { userId: { in: ids } }, select: { id: true } })
       : []
-    const targetIds = [...ownedListings, ...ownedShops].map((r) => r.id)
+    const ownedListingIds = ownedListings.map((listing) => listing.id)
+    const targetIds = [...ownedListingIds, ...ownedShops.map((shop) => shop.id)]
+
+    // ListingExposureDaily intentionally has no listing FK: its 90-day
+    // aggregate is retained independently of listing deletion in production.
+    // Remove only the exact temporary listing IDs created by this test run.
+    const delExposureRows = ownedListingIds.length
+      ? await db.listingExposureDaily.deleteMany({ where: { listingId: { in: ownedListingIds } } })
+      : { count: 0 }
 
 // Sections with their own hermetic cleanup already removed some users -
     // the sweep must remove every fixture STILL ALIVE at this point.
@@ -4394,6 +4453,9 @@ async function main() {
         ],
       },
     })
+    const exposureLeftovers = ownedListingIds.length
+      ? await db.listingExposureDaily.count({ where: { listingId: { in: ownedListingIds } } })
+      : 0
     const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
     // Notifications ABOUT deleted fixture listings (recipients may be real
     // users) and any other notification whose listing no longer exists.
@@ -4406,8 +4468,9 @@ async function main() {
       '22.1 every fixture still alive at sweep time was removed (users, reports, alerts)',
       delUsers.count === aliveBefore,
     )
+    ok('22.1b no P0 exposure aggregates remain for deleted test listings', exposureLeftovers === 0)
     console.log(
-      `swept: ${delUsers.count} user(s), ${delReports.count} report(s), audit history retained, ${delDangling.count} dangling notification(s)`,
+      `swept: ${delUsers.count} user(s), ${delReports.count} report(s), ${delExposureRows.count} exposure aggregate(s), audit history retained, ${delDangling.count} dangling notification(s)`,
     )
     const leftovers = ids.length ? await db.user.count({ where: { id: { in: ids } } }) : 0
     ok('22.2 zero users from this run remain', leftovers === 0)
