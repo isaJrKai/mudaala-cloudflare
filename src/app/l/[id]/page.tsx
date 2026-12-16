@@ -50,7 +50,7 @@ import {
   expiryLabel,
   mapsSearchUrl,
 } from '@/lib/format'
-import { categoryLabel, countryDef, unitLabel, type ListingStatus, type ListingType } from '@/lib/constants'
+import { categoryLabel, countryDef, unitLabel, type ListingStatus } from '@/lib/constants'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
 
