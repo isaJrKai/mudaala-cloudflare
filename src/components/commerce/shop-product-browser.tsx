@@ -220,7 +220,8 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
                         key={product.id}
                         href={product.href}
                         title={product.title}
-                        category={type}
+                        category="other"
+                        placeholderTitle={type}
                         photo={product.photo}
                         details={details || undefined}
                         price={product.priceLabel}
