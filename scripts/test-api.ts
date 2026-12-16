@@ -1119,6 +1119,24 @@ async function main() {
     ok('browse returns both same-name shops with their areas',
       caraItem?.user?.profile?.area === 'Ntinda' && doraItem?.user?.profile?.area === 'Bukoto')
 
+    // Exercise a non-empty Daily Drop against three real temporary sellers.
+    // Alice's offer is added here so the test does not depend on demo/seed data.
+    const aliceDailyDropListing = await call('POST', '/api/listings', {
+      ...validListing, title: 'Daily Drop Alice fresh offer',
+    }, alice)
+    const dailyDropWithThreeShops = await call('GET', '/api/listings/daily-drop')
+    const dailyDropFixtureItems = dailyDropWithThreeShops.json?.items ?? []
+    const dailyDropFixtureShops = dailyDropFixtureItems.map((item: any) => item.user?.id).filter(Boolean)
+    ok('Daily Drop returns at least three fresh offers from independent public shops',
+      aliceDailyDropListing.status === 201
+      && dailyDropWithThreeShops.status === 200
+      && dailyDropFixtureItems.length >= 3
+      && dailyDropFixtureItems.length <= 6
+      && new Set(dailyDropFixtureShops).size === dailyDropFixtureItems.length,
+      `status=${dailyDropWithThreeShops.status}; items=${dailyDropFixtureItems.length}; shops=${new Set(dailyDropFixtureShops).size}`,
+    )
+    await call('DELETE', `/api/listings/${aliceDailyDropListing.json?.listing?.id}`, undefined, alice)
+
     // check-name now flags the twin name for a third party.
     const twinCheck = await call('GET', `/api/shops/check-name?name=${encodeURIComponent(`Twin Name Market ${RUN_TAG}`)}`)
     ok('check-name sees the duplicated name', twinCheck.json?.taken === true && twinCheck.json.matches.length >= 2)
