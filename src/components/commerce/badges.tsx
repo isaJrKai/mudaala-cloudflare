@@ -84,7 +84,7 @@ export function SaleSticker({ percent, className }: { percent: number; className
 
         {/* A miniature of the original Mudaala M mark sits on the bag itself. */}
         <path
-          d="M48 42 43 27 36 35 29 27 24 42c0 7 24 7 24 0Z"
+          d="M48 33 43 22 36 29 29 22 24 33c0 5 24 5 24 0Z"
           fill="none"
           stroke="#F6F1E4"
           strokeWidth="2.5"
