@@ -129,7 +129,7 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
     const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
     return (
       <div className="mt-1.5 min-w-0 space-y-0.5">
-        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-base' : 'text-base')}>
+        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-sm' : 'text-sm')}>
           {formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
         </p>
         {priceSummary.isDiscounted || listing.priceNegotiable ? (
@@ -260,12 +260,12 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
   const [added, flashAdded] = useAddedFlash()
 
   return (
-    <div ref={rootRef} className="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-[border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-primary/[0.03] hover:shadow-md">
+    <div ref={rootRef} className="group flex h-full flex-col overflow-hidden rounded-md bg-transparent transition-colors duration-200 hover:bg-secondary/25">
       <div className="block min-w-0">
         {/* Photo: a bordered 96px tile beside the text on phones, the card's
             full-width top on desktop. No zoom-on-hover - the picture sells,
             it does not perform. */}
-        <div className="relative aspect-[4/5] w-full overflow-hidden border-b bg-secondary">
+        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-secondary">
           <ListingPhoto listing={listing} />
           <button type="button" onClick={openListing} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
@@ -308,10 +308,10 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
         <button type="button" onClick={openListing} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
           {/* pr-2.5 on the row so long titles stop at the card edge; on
               desktop the padding wraps all sides evenly. */}
-          <div className="min-w-0 p-2 sm:p-2.5">
+          <div className="min-w-0 px-0.5 pb-1 pt-2 sm:px-1">
             {/* Exactly two lines of title keep every card in a row the same
                 height - a 1-line title leaves room, a 5-line one gets cut. */}
-            <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug sm:text-sm">{listing.title}</h3>
+            <h3 className="line-clamp-2 min-h-[2.75em] text-[12px] font-semibold leading-snug sm:text-[13px]">{listing.title}</h3>
             <PriceLead listing={listing} compact />
             <MetaLine listing={listing} quantity={quantity} distanceLabel={distanceLabel} showPublishedAt={showPublishedAt} />
           </div>
@@ -320,7 +320,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
 
       {onOpenShop && shop && shopDisplayName ? (
         // Buyer bar identifies the seller without exposing an off-platform contact shortcut.
-        <div className="mt-auto border-t px-1.5 py-1.5 sm:px-2 sm:py-2">
+        <div className="mt-auto px-0.5 py-1 sm:px-1">
           <button
             type="button"
             onClick={() => onOpenShop(shop.id)}
