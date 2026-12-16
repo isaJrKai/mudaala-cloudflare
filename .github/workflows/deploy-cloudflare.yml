@@ -57,7 +57,7 @@ jobs:
           ADMIN_PHONES: "+256700000000"
 
       - name: Stage and verify complete Next.js static assets
-        run: node scripts/prepare-worker-static-assets.cjs
+        run: node scripts/prepare-worker-static-assets.mjs
 
       - name: Require moderation secret before production deployment
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
