@@ -37,11 +37,32 @@ async function readHomepage() {
   return html;
 }
 
+function listFiles(root) {
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+    throw new Error('Static asset verification directory is missing: ' + root);
+  }
+  return fs.readdirSync(root, { withFileTypes: true }).flatMap(entry => {
+    const absolute = path.join(root, entry.name);
+    return entry.isDirectory() ? listFiles(absolute) : entry.isFile() ? [absolute] : [];
+  });
+}
+
 function extractAssets(html) {
-  const references = [...new Set(
+  const references = new Set(
     [...html.matchAll(/["']([^"'\s]*\/_next\/static\/[^"'\s]+\.(?:js|css)(?:\?[^"'\s]*)?)["']/g)]
       .map(match => match[1].replace(/&amp;/g, '&')),
-  )];
+  );
+
+  // Homepage HTML does not expose lazy-loaded chunks. Verify the complete
+  // staged JS/CSS set too, especially during the compatibility bridge rollout.
+  if (staticRoot) {
+    for (const file of listFiles(staticRoot)) {
+      const extension = path.extname(file).toLowerCase();
+      if (extension !== '.js' && extension !== '.css') continue;
+      const relative = path.relative(staticRoot, file).split(path.sep).join('/');
+      references.add('/_next/static/' + relative);
+    }
+  }
 
   const assets = [...references].map(reference => {
     const url = new URL(reference, base);
@@ -61,7 +82,6 @@ function extractAssets(html) {
   }
   return assets;
 }
-
 async function checkAsset(asset) {
   try {
     const response = await fetch(asset.url, {
