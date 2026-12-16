@@ -1213,6 +1213,10 @@ async function run() {
   }, shopper.token)
   assertStatus(overfullBoardAdd.status, 409, '41st saved product is rejected by the board cap')
 
+  await db.savedProduct.deleteMany({
+    where: { userId: shopper.id, listingId: extraListing.id },
+  })
+
   const renameBoard = await requestJson('/api/boards/' + encodeURIComponent(boardId), {
     method: 'PATCH',
     body: JSON.stringify({ name: 'Gift ideas for later' }),
