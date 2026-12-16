@@ -422,6 +422,7 @@ export function ListingsBrowse() {
             type="search"
             placeholder="Search products, shops or MU-CODE"
             className="h-11 min-w-0 pl-9 text-sm"
+            maxLength={80}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             aria-label={copy.browse.searchLabel}
