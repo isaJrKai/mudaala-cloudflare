@@ -9,6 +9,60 @@ const assetsRoot = path.resolve('.open-next/assets');
 const nextRoot = path.resolve('.next');
 const appServerRoot = path.resolve('.next/server/app');
 
+const preservedSource = process.env.PREVIOUS_NEXT_STATIC_DIR
+  ? path.resolve(process.env.PREVIOUS_NEXT_STATIC_DIR)
+  : null;
+
+function mergeStaticTree(from, label) {
+  if (!fs.existsSync(from) || !fs.statSync(from).isDirectory()) {
+    throw new Error(label + ' Next.js static directory is missing: ' + from);
+  }
+  const files = listFiles(from);
+  if (files.length === 0) throw new Error(label + ' Next.js static directory is empty');
+
+  let copied = 0;
+  let identical = 0;
+  const conflicts = [];
+  for (const file of files) {
+    const relative = path.relative(from, file);
+    const target = path.resolve(destination, relative);
+    if (!target.startsWith(destination + path.sep)) {
+      throw new Error('Static asset path escaped destination: ' + relative);
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    try {
+      // COPYFILE_EXCL creates the destination atomically and never overwrites it.
+      fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL);
+      copied += 1;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+
+      // Read the already-existing file through a no-follow descriptor. This
+      // avoids a check-then-open race and refuses symlinks or non-file targets.
+      const descriptor = fs.openSync(
+        target,
+        fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+      );
+      let existing;
+      try {
+        if (!fs.fstatSync(descriptor).isFile()) {
+          throw new Error('Existing static asset target is not a regular file: ' + relative);
+        }
+        existing = fs.readFileSync(descriptor);
+      } finally {
+        fs.closeSync(descriptor);
+      }
+
+      if (!existing.equals(fs.readFileSync(file))) conflicts.push(relative);
+      else identical += 1;
+    }
+  }
+  if (conflicts.length > 0) {
+    throw new Error(label + ' static assets collide with different contents: ' + JSON.stringify(conflicts));
+  }
+  return { files: files.length, copied, identical };
+}
+
 function listFiles(root) {
   if (!fs.existsSync(root)) return [];
   return fs.readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
@@ -77,7 +131,8 @@ if (manifestReferences.size === 0) {
 }
 
 fs.mkdirSync(destination, { recursive: true });
-fs.cpSync(source, destination, { recursive: true, force: true });
+const currentAssets = mergeStaticTree(source, 'Current build');
+const previousAssets = preservedSource ? mergeStaticTree(preservedSource, 'Previous production') : null;
 
 const sourceFiles = listFiles(source);
 const missingCopies = sourceFiles.filter((file) => {
@@ -134,7 +189,11 @@ for (const file of htmlFiles) {
 
 console.log(JSON.stringify({
   nextStaticAssets: 'staged',
-  copiedFiles: sourceFiles.length,
+  currentBuildFiles: currentAssets.files,
+  previousProductionFiles: previousAssets?.files ?? 0,
+  copiedFiles: currentAssets.copied + (previousAssets?.copied ?? 0),
+  identicalFiles: currentAssets.identical + (previousAssets?.identical ?? 0),
+  totalStagedFiles: listFiles(destination).length,
   clientReferenceManifests: clientReferenceManifests.length,
   additionalManifests: additionalManifests.length,
   manifestAssetReferences: manifestReferences.size,
