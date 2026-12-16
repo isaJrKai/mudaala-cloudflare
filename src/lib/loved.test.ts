@@ -1,3 +1,5 @@
+// Bun executes this test file in CI; Bun's ambient test types are not part of the Next.js TypeScript build.
+// @ts-nocheck
 import { beforeEach, describe, expect, it } from 'bun:test'
 import {
   clearLovedScope,
