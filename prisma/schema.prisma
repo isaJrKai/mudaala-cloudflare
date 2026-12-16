@@ -307,6 +307,7 @@ model ListingDailyAnalytics {
   listingTitle  String   // snapshot remains useful if the listing is removed
   day           String   // local Uganda calendar date: YYYY-MM-DD
   views         Int      @default(0)
+  impressions   Int      @default(0)
   callClicks    Int      @default(0)
   whatsappClicks Int     @default(0)
   shareClicks   Int      @default(0)

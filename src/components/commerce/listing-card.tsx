@@ -8,6 +8,7 @@
 // missing photo shows the neutral grey tile (category name + camera icon),
 // never a stock or generated image. Buyers open the product to start a Mudaala enquiry.
 
+import { useEffect, useRef } from 'react'
 import { Check, Heart, Plus, Store } from 'lucide-react'
 import { formatPrice, formatQuantity, timeAgo } from '@/lib/format'
 import { unitLabel } from '@/lib/constants'
@@ -122,7 +123,7 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
     const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
     return (
       <div className="mt-1.5 min-w-0 space-y-0.5">
-        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-sm' : 'text-base')}>
+        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-base' : 'text-base')}>
           {formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
         </p>
         {priceSummary.isDiscounted || listing.priceNegotiable ? (
@@ -166,12 +167,14 @@ function MetaLine({
   quantity: string | null
   distanceLabel?: string
   showPublishedAt?: boolean
+  /** Records a privacy-safe feed impression when at least half the card is visible for one second. */
+  trackImpression?: boolean
 }) {
   const place = [listing.area, listing.county].filter(Boolean).join(', ')
   const timestamp = showPublishedAt ? listing.publishedAt : listing.refreshedAt
   const parts = [place, quantity, distanceLabel, timeAgo(timestamp)].filter(Boolean)
   return (
-    <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[10px] text-muted-foreground tabular-nums">
+    <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[11px] text-muted-foreground tabular-nums">
       <span className="truncate">{parts.join(' · ')}</span>
       <FreshnessDot refreshedAt={timestamp} />
     </p>
@@ -201,7 +204,56 @@ interface ListingBlockProps {
 // photo on phones, a compact photo-first BLOCK in desktop grids - the CSS
 // flips at sm. No nested buttons: the open affordance is a click LAYER under
 // the corner overlays.
-export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt }: ListingBlockProps) {
+export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, trackImpression }: ListingBlockProps) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!trackImpression || typeof IntersectionObserver === 'undefined') return
+    const node = rootRef.current
+    if (!node) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let sent = false
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0]
+      const visible = Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.5)
+      if (!visible) {
+        if (timer) clearTimeout(timer)
+        timer = null
+        return
+      }
+      if (sent || timer) return
+      timer = setTimeout(() => {
+        timer = null
+        if (sent) return
+        let alreadySeen = false
+        try {
+          const key = 'mudaala:impression:v1:' + listing.id
+          alreadySeen = sessionStorage.getItem(key) === '1'
+          if (!alreadySeen) sessionStorage.setItem(key, '1')
+        } catch {
+          // Storage may be disabled; server rate limiting remains active.
+        }
+        if (alreadySeen) return
+        sent = true
+        const payload = JSON.stringify({ listingIds: [listing.id] })
+        const beaconSent = typeof navigator.sendBeacon === 'function'
+          && navigator.sendBeacon('/api/listings/impressions', new Blob([payload], { type: 'application/json' }))
+        if (!beaconSent) {
+          void fetch('/api/listings/impressions', {
+            method: 'POST',
+            credentials: 'same-origin',
+            keepalive: true,
+            headers: { 'content-type': 'application/json' },
+            body: payload,
+          }).catch(() => undefined)
+        }
+      }, 1000)
+    }, { threshold: [0, 0.5] })
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      if (timer) clearTimeout(timer)
+    }
+  }, [listing.id, trackImpression])
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const shop = listing.user
   const shopDisplayName = shopLabel ?? (shop?.profile?.businessName?.trim() || shop?.name)
@@ -209,12 +261,12 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
   const [added, flashAdded] = useAddedFlash()
 
   return (
-    <div className="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-[border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-primary/[0.03] hover:shadow-md">
+    <div ref={rootRef} className="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-[border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-primary/[0.03] hover:shadow-md">
       <div className="block min-w-0">
         {/* Photo: a bordered 96px tile beside the text on phones, the card's
             full-width top on desktop. No zoom-on-hover - the picture sells,
             it does not perform. */}
-        <div className="relative aspect-[4/3] w-full overflow-hidden border-b bg-secondary">
+        <div className="relative aspect-[4/5] w-full overflow-hidden border-b bg-secondary">
           <ListingPhoto listing={listing} />
           <button type="button" onClick={() => onOpen(listing.id)} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
@@ -229,7 +281,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
               // the heart lives on the desktop block and the detail page.
               // sm:inline-flex (not sm:block): the chip needs flex centering
               // or the heart hugs the left edge of the box.
-              className="absolute right-1 top-1 z-20 hidden sm:right-1.5 sm:top-1.5 sm:inline-flex"
+              className="absolute right-1 top-1 z-20 size-11 rounded-full sm:right-1.5 sm:top-1.5"
             />
           ) : null}
           {listing.photos.length > 1 ? (

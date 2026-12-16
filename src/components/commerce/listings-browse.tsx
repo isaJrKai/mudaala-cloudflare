@@ -348,6 +348,7 @@ export function ListingsBrowse() {
           onOpen={(id) => navigate({ name: 'listing', id })}
           onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
           onAdd={addToBasket}
+          trackImpression
         />
       ))}
     </div>

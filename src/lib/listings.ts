@@ -328,15 +328,19 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // loaded every eligible listing and its analytics into Worker memory on
     // each Browse request, even though it returned only pageSize rows.
     const pageStart = (page - 1) * pageSize
+    // Rank across a bounded market-wide candidate window, not only the
+    // current 20-row page. The same stable window feeds every page so a buyer
+    // can page without the ranking silently changing between requests.
+    const DISCOVERY_CANDIDATE_WINDOW = 300
     const [candidates, total] = await Promise.all([
       db.listing.findMany({
         where,
         orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
-        skip: pageStart,
-        take: pageSize,
+        take: DISCOVERY_CANDIDATE_WINDOW,
         select: {
           id: true, userId: true, title: true, description: true, category: true,
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
+          user: { select: { createdAt: true, profile: { select: { createdAt: true } } } },
         },
       }),
       db.listing.count({ where }),
@@ -356,14 +360,15 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       ? await db.listingDailyAnalytics.groupBy({
           by: ['listingId'],
           where: { listingId: { in: candidates.map((item) => item.id) }, day: { gte: sinceDay } },
-          _sum: { views: true, callClicks: true, whatsappClicks: true, shareClicks: true },
+          _sum: { views: true, impressions: true, callClicks: true, whatsappClicks: true, shareClicks: true },
         })
       : []
-    const engagementByListing = new Map<string, { views: number; calls: number; whatsapp: number; shares: number }>()
+    const engagementByListing = new Map<string, { views: number; impressions: number; calls: number; whatsapp: number; shares: number }>()
     for (const event of analytics) {
       if (!event.listingId) continue
       engagementByListing.set(event.listingId, {
         views: event._sum.views ?? 0,
+        impressions: event._sum.impressions ?? 0,
         calls: event._sum.callClicks ?? 0,
         whatsapp: event._sum.whatsappClicks ?? 0,
         shares: event._sum.shareClicks ?? 0,
@@ -374,6 +379,8 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       return {
         ...candidate,
         views7d: engagement?.views,
+        exposureCount7d: engagement?.impressions ?? 0,
+        isNewShop: (candidate.user.profile?.createdAt ?? candidate.user.createdAt).getTime() >= now.getTime() - 14 * 24 * 60 * 60 * 1000,
         callClicks7d: engagement?.calls ?? 0,
         whatsappClicks7d: engagement?.whatsapp ?? 0,
         shareClicks7d: engagement?.shares ?? 0,
@@ -381,10 +388,13 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     }), {
       now,
       category: query.category,
-      limit: pageSize,
+      county: query.county,
+      limit: DISCOVERY_CANDIDATE_WINDOW,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
     })
-    const visibleIds = ranked.map((entry) => entry.candidate.id)
+    const visibleIds = ranked
+      .slice(pageStart, pageStart + pageSize)
+      .map((entry) => entry.candidate.id)
     const fullRows = visibleIds.length
       ? await db.listing.findMany({ where: { AND: [where, { id: { in: visibleIds } }] }, include: SHOP_OWNER_INCLUDE })
       : []
