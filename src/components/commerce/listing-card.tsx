@@ -172,7 +172,7 @@ function MetaLine({
   distanceLabel?: string
   showPublishedAt?: boolean
   /** Feed surface for privacy-safe impression and open aggregation. */
-  impressionSurface?: 'browse' | 'home' | 'related' | 'shop'
+  impressionSurface?: 'browse' | 'home' | 'related' | 'shop' | 'daily-drop'
   /** Zero-based position in the current rendered surface. */
   impressionPosition?: number
 }) {
