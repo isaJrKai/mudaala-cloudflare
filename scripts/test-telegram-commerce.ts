@@ -1188,8 +1188,8 @@ async function run() {
   const unavailableSaved = await requestJson('/api/saved-products', {}, shopper.token)
   assertStatus(unavailableSaved.status, 200, 'shortlist still returns inactive saved product IDs')
   assert.deepEqual(
-    unavailableSaved.body.products.find((item: { listing: { id: string } }) => item.listing.id === likedListing.id),
-    { listing: { id: likedListing.id } },
+    unavailableSaved.body.products.find((item: { listingId: string }) => item.listingId === likedListing.id),
+    { listingId: likedListing.id },
     'saved-product endpoint returns only the saved listing ID',
   )
   const removeUnavailable = await requestJson('/api/saved-products', {
