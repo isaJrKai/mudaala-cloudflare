@@ -2,6 +2,7 @@
 // @ts-nocheck
 import { describe, expect, it } from 'bun:test'
 import { rankDiscoveryCandidates } from './discovery-ranking'
+import { isPulseRankingEnabled } from './env-flags'
 import { findTaxonomyNode, isValidTaxonomyAttributes, isValidTaxonomyPath, taxonomyAncestors, taxonomyChildren } from './product-taxonomy'
 
 const now = new Date('2026-11-17T12:00:00.000Z')
@@ -101,5 +102,146 @@ describe('discovery ranking', () => {
       candidate({ id: 'b1', userId: 'seller-b' }),
     ], { now, limit: 3 })
     expect(result.slice(0, 2).map((item) => item.candidate.userId)).toEqual(['seller-a', 'seller-b'])
+  })
+})
+
+
+// Synthetic, human-reviewed Uganda-style fixtures. These are invented catalogue
+// records, not copied from buyer accounts or production listing data.
+const benchmarkNow = new Date('2026-11-17T12:00:00.000Z')
+function benchmarkCandidate(
+  id: string,
+  userId: string,
+  category: string,
+  title: string,
+  county: string,
+  area: string,
+  ageHours: number,
+  signals: Record<string, unknown> = {},
+) {
+  const refreshedAt = new Date(benchmarkNow.getTime() - ageHours * 60 * 60 * 1000)
+  return candidate({
+    id,
+    userId,
+    category,
+    title,
+    description: null,
+    county,
+    area,
+    publishedAt: refreshedAt,
+    refreshedAt,
+    viewCount: 0,
+    callClicks7d: 0,
+    whatsappClicks7d: 0,
+    shareClicks7d: 0,
+    exposureCount7d: 0,
+    isNewShop: false,
+    ...signals,
+  })
+}
+
+function precisionAtK(results: ReturnType<typeof rankDiscoveryCandidates>, relevantIds: Set<string>, k: number): number {
+  const top = results.slice(0, k)
+  return top.length === 0 ? 0 : top.filter((item) => relevantIds.has(item.candidate.id)).length / top.length
+}
+
+function ndcgAtK(results: ReturnType<typeof rankDiscoveryCandidates>, relevantIds: Set<string>, k: number): number {
+  const gain = (position: number) => 1 / Math.log2(position + 2)
+  const top = results.slice(0, k)
+  const dcg = top.reduce((sum, item, index) => sum + (relevantIds.has(item.candidate.id) ? gain(index) : 0), 0)
+  const idealLength = Math.min(k, relevantIds.size, results.length)
+  const ideal = Array.from({ length: idealLength }, (_, index) => gain(index)).reduce((sum, value) => sum + value, 0)
+  return ideal === 0 ? 0 : dcg / ideal
+}
+
+describe('Pulse P1 baseline benchmark (synthetic catalogue)', () => {
+  it('keeps Kampala produce/category/locality results relevant in the top five', () => {
+    const items = [
+      benchmarkCandidate('matooke-kalerwe', 'seller-a', 'farm-produce', 'Fresh matooke bunches', 'Kampala', 'Kalerwe', 2, {
+        viewCount: 6, callClicks7d: 1, whatsappClicks7d: 3, shareClicks7d: 1, exposureCount7d: 2,
+      }),
+      benchmarkCandidate('tomatoes-kalerwe', 'seller-a', 'farm-produce', 'Fresh tomatoes', 'Kampala', 'Kalerwe', 3, {
+        viewCount: 1, exposureCount7d: 3,
+      }),
+      benchmarkCandidate('dodo-wandegeya', 'seller-b', 'farm-produce', 'Fresh dodo greens', 'Kampala', 'Wandegeya', 24, {
+        viewCount: 10, whatsappClicks7d: 2, exposureCount7d: 1,
+      }),
+      benchmarkCandidate('bananas-ntinda', 'seller-c', 'farm-produce', 'Sweet bananas', 'Kampala', 'Ntinda', 3, {
+        isNewShop: true,
+      }),
+      benchmarkCandidate('matooke-masaka', 'seller-d', 'farm-produce', 'Matooke bunches', 'Masaka', 'Masaka Central', 1, {
+        viewCount: 30, callClicks7d: 2, whatsappClicks7d: 5, exposureCount7d: 3,
+      }),
+      benchmarkCandidate('rice-jinja', 'seller-f', 'farm-produce', 'Rice bag', 'Jinja', 'Main Street', 10, {
+        viewCount: 5, whatsappClicks7d: 1, exposureCount7d: 2,
+      }),
+      benchmarkCandidate('phone-kalerwe', 'seller-e', 'electronics', 'Samsung phone', 'Kampala', 'Kalerwe', 0.5, {
+        viewCount: 250, callClicks7d: 3, whatsappClicks7d: 10, shareClicks7d: 2, exposureCount7d: 100,
+      }),
+    ]
+    const relevant = new Set(['matooke-kalerwe', 'tomatoes-kalerwe', 'dodo-wandegeya', 'bananas-ntinda', 'matooke-masaka', 'rice-jinja'])
+    const results = rankDiscoveryCandidates(items, {
+      now: benchmarkNow, category: 'farm-produce', county: 'Kampala', area: 'Kalerwe', limit: 5,
+    })
+    expect(precisionAtK(results, relevant, 5)).toBeGreaterThanOrEqual(0.9)
+    expect(ndcgAtK(results, relevant, 5)).toBeGreaterThanOrEqual(0.9)
+    expect(new Set(results.slice(0, 5).map((item) => item.candidate.userId)).size).toBeGreaterThanOrEqual(4)
+  })
+
+  it('keeps relevant electronics above an unrelated high-engagement listing', () => {
+    const items = [
+      benchmarkCandidate('galaxy-ntinda', 'seller-a', 'electronics', 'Samsung Galaxy phone', 'Kampala', 'Ntinda', 2, {
+        viewCount: 10, callClicks7d: 1, whatsappClicks7d: 2, exposureCount7d: 2, isNewShop: true,
+      }),
+      benchmarkCandidate('charger-ntinda', 'seller-a', 'electronics', 'USB-C charger', 'Kampala', 'Ntinda', 1, {}),
+      benchmarkCandidate('laptop-ntinda', 'seller-b', 'electronics', 'HP laptop', 'Kampala', 'Ntinda', 24, {
+        viewCount: 10, callClicks7d: 2, whatsappClicks7d: 3, exposureCount7d: 8,
+      }),
+      benchmarkCandidate('tablet-ntinda', 'seller-f', 'electronics', 'Android tablet', 'Kampala', 'Ntinda', 12, {
+        isNewShop: true,
+      }),
+      benchmarkCandidate('phone-mukono', 'seller-d', 'electronics', 'Tecno phone', 'Mukono', 'Mukono', 0.5, {
+        viewCount: 50, callClicks7d: 3, whatsappClicks7d: 7, exposureCount7d: 4,
+      }),
+      benchmarkCandidate('tv-kampala', 'seller-c', 'electronics', 'Smart television', 'Kampala', 'Central', 5, {
+        viewCount: 20, callClicks7d: 1, whatsappClicks7d: 1, exposureCount7d: 20,
+      }),
+      benchmarkCandidate('shoes-ntinda', 'seller-e', 'fashion-clothing', "Men's shoes", 'Kampala', 'Ntinda', 0.5, {
+        viewCount: 900, callClicks7d: 10, whatsappClicks7d: 12, shareClicks7d: 8,
+      }),
+    ]
+    const relevant = new Set(['galaxy-ntinda', 'charger-ntinda', 'laptop-ntinda', 'tablet-ntinda', 'phone-mukono', 'tv-kampala'])
+    const results = rankDiscoveryCandidates(items, {
+      now: benchmarkNow, category: 'electronics', county: 'Kampala', area: 'Ntinda', limit: 5,
+    })
+    expect(precisionAtK(results, relevant, 5)).toBe(1)
+    expect(ndcgAtK(results, relevant, 5)).toBeGreaterThanOrEqual(0.9)
+  })
+
+  it('keeps exposure fairness bounded and returns repeatable results', () => {
+    const items = [
+      benchmarkCandidate('new-shop-item', 'seller-new', 'farm-produce', 'Fresh oranges', 'Kampala', 'Kalerwe', 2, {
+        isNewShop: true, exposureCount7d: 0,
+      }),
+      benchmarkCandidate('established-item', 'seller-established', 'farm-produce', 'Fresh avocados', 'Kampala', 'Kalerwe', 2, {
+        exposureCount7d: 500,
+      }),
+    ]
+    const context = { now: benchmarkNow, category: 'farm-produce', county: 'Kampala', area: 'Kalerwe', limit: 2, rotationBucket: 20261117 }
+    const first = rankDiscoveryCandidates(items, context)
+    const second = rankDiscoveryCandidates(items, context)
+    expect(first.map((item) => item.candidate.id)).toEqual(second.map((item) => item.candidate.id))
+    const newItem = first.find((item) => item.candidate.id === 'new-shop-item')!
+    const establishedItem = first.find((item) => item.candidate.id === 'established-item')!
+    expect(newItem.scoreBreakdown.exposureBalance).toBeGreaterThan(establishedItem.scoreBreakdown.exposureBalance)
+    expect(newItem.scoreBreakdown.exposureBalance - establishedItem.scoreBreakdown.exposureBalance).toBeLessThanOrEqual(10)
+  })
+
+  it('keeps experimental Pulse ranking fail-closed unless the exact opt-in value is set', () => {
+    expect(isPulseRankingEnabled({})).toBe(false)
+    expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: 'false' })).toBe(false)
+    expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: 'TRUE' })).toBe(false)
+    expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: ' true ' })).toBe(false)
+    expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: 'true' })).toBe(true)
   })
 })
