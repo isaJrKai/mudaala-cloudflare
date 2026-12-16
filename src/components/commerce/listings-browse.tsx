@@ -99,19 +99,25 @@ export function ListingsBrowse() {
     return () => clearTimeout(t)
   }, [searchInput, filters.q, setFilters])
 
-  // Count one marketplace search event after the debounced query settles.
-  // The API keeps only bounded word aggregates, never the full phrase or buyer.
-  const lastTrackedSearch = useRef('')
+  // Search filtering stays responsive at 350ms; intent measurement waits
+  // until the actual input has been unchanged for 1.2s. This prevents paused
+  // typing prefixes from becoming separate demand events. Clearing or changing
+  // the input cancels the pending timer immediately.
+  const trackedSearches = useRef(new Set<string>())
   useEffect(() => {
-    const query = filters.q.trim()
-    if (query.length < 2) {
-      lastTrackedSearch.current = ''
-      return
-    }
-    if (lastTrackedSearch.current === query) return
-    lastTrackedSearch.current = query
-    void apiPost('/api/marketplace-search-analytics', { query }).catch(() => undefined)
-  }, [filters.q])
+    const query = searchInput.trim()
+    if (query.length < 2 || trackedSearches.current.has(query)) return
+
+    const timer = setTimeout(() => {
+      if (trackedSearches.current.has(query)) return
+      trackedSearches.current.add(query)
+      // The endpoint stores only bounded word aggregates, never the phrase
+      // or buyer identity. Telemetry must never block Browse filtering.
+      void apiPost('/api/marketplace-search-analytics', { query }).catch(() => undefined)
+    }, 1200)
+
+    return () => clearTimeout(timer)
+  }, [searchInput])
 
   // Location is requested ONLY on this tap - never on app open, so nobody is
   // greeted by a permission wall. Denial keeps the whole feed usable.
