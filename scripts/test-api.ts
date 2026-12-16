@@ -4432,7 +4432,15 @@ async function main() {
     const ownedShops = ids.length
       ? await db.businessProfile.findMany({ where: { userId: { in: ids } }, select: { id: true } })
       : []
-    const targetIds = [...ownedListings, ...ownedShops].map((r) => r.id)
+    const ownedListingIds = ownedListings.map((listing) => listing.id)
+    const targetIds = [...ownedListingIds, ...ownedShops].map((r) => r.id)
+
+    // ListingExposureDaily intentionally has no listing FK: its 90-day
+    // aggregate is retained independently of listing deletion in production.
+    // Remove only the exact temporary listing IDs created by this test run.
+    const delExposureRows = ownedListingIds.length
+      ? await db.listingExposureDaily.deleteMany({ where: { listingId: { in: ownedListingIds } } })
+      : { count: 0 }
 
 // Sections with their own hermetic cleanup already removed some users -
     // the sweep must remove every fixture STILL ALIVE at this point.
@@ -4445,6 +4453,9 @@ async function main() {
         ],
       },
     })
+    const exposureLeftovers = ownedListingIds.length
+      ? await db.listingExposureDaily.count({ where: { listingId: { in: ownedListingIds } } })
+      : 0
     const delUsers = await db.user.deleteMany({ where: { id: { in: ids } } })
     // Notifications ABOUT deleted fixture listings (recipients may be real
     // users) and any other notification whose listing no longer exists.
@@ -4457,8 +4468,9 @@ async function main() {
       '22.1 every fixture still alive at sweep time was removed (users, reports, alerts)',
       delUsers.count === aliveBefore,
     )
+    ok('22.1b no P0 exposure aggregates remain for deleted test listings', exposureLeftovers === 0)
     console.log(
-      `swept: ${delUsers.count} user(s), ${delReports.count} report(s), audit history retained, ${delDangling.count} dangling notification(s)`,
+      `swept: ${delUsers.count} user(s), ${delReports.count} report(s), ${delExposureRows.count} exposure aggregate(s), audit history retained, ${delDangling.count} dangling notification(s)`,
     )
     const leftovers = ids.length ? await db.user.count({ where: { id: { in: ids } } }) : 0
     ok('22.2 zero users from this run remain', leftovers === 0)
