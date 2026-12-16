@@ -1324,6 +1324,7 @@ model SavedProduct {
   createdAt DateTime @default(now())
 
   @@unique([userId, listingId])
+  @@unique([id, userId])
   @@index([userId, createdAt])
   @@index([listingId])
 }
