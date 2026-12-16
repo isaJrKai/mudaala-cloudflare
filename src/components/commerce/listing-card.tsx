@@ -31,6 +31,7 @@ function ListingPhoto({ listing, className }: { listing: Listing; className?: st
   if (listing.photos.length > 0) {
     const original = listing.photos[0]
     const thumbnail = listingThumbnailUrl(original)
+    const photoMetadata = listing.photoMetadata?.find((item) => item.url === original)
     return (
       <img
         src={thumbnail}
@@ -38,6 +39,10 @@ function ListingPhoto({ listing, className }: { listing: Listing; className?: st
         loading="lazy"
         decoding="async"
         className={cn('size-full object-cover', className)}
+        style={photoMetadata ? {
+          backgroundColor: photoMetadata.dominantColor,
+          aspectRatio: String(Math.min(1, Math.max(0.75, photoMetadata.width / photoMetadata.height))),
+        } : undefined}
         onError={(event) => {
           // Older photos and browsers that could not create a thumbnail remain
           // visible: retry the original once instead of leaving a broken tile.
