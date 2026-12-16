@@ -73,12 +73,12 @@ const htmlFiles = listFiles(assetsRoot).filter((file) => file.endsWith('.html'))
 const referenced = new Set();
 for (const file of htmlFiles) {
   const html = fs.readFileSync(file, 'utf8');
-  for (const match of html.matchAll(/["']([^"'\\s]*\\/_next\\/static\\/[^"'\\s]+\\.(?:js|css)(?:\\?[^"'\\s]*)?)["']/g)) {
+  for (const match of html.matchAll(/["']([^"'\s]*\/_next\/static\/[^"'\s]+\.(?:js|css)(?:\?[^"'\s]*)?)["']/g)) {
     const url = new URL(match[1], 'https://mudaala.store');
     if (url.origin !== 'https://mudaala.store') {
       throw new Error('Unexpected external Next.js asset origin in ' + path.relative(assetsRoot, file));
     }
-    const relative = url.pathname.replace(/^\\/_next\\/static\\//, '');
+    const relative = url.pathname.replace(/^\/_next\/static\//, '');
     const target = path.resolve(destination, relative);
     if (!target.startsWith(destination + path.sep) || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
       throw new Error('Prerendered HTML references a missing Next.js asset: ' + url.pathname);
