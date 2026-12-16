@@ -237,13 +237,19 @@ export async function getDailyDropListings(now: Date = new Date()): Promise<{
     include: SHOP_OWNER_INCLUDE,
   })
   const rowsById = new Map(fullRows.map((row) => [row.id, row]))
-  return {
-    dayKey,
-    items: ids.flatMap((id) => {
-      const row = rowsById.get(id)
-      return row ? [serializeListing(row)] : []
-    }),
+  const items = ids.flatMap((id) => {
+    const row = rowsById.get(id)
+    return row ? [serializeListing(row)] : []
+  })
+
+  // Re-check the minimum after the second read: a listing can be hidden,
+  // expired or a seller suspended between candidate selection and hydration.
+  // Never render a partial shelf that no longer meets the independent-shop rule.
+  if (new Set(items.map((item) => item.userId)).size < 3) {
+    return { dayKey, items: [] }
   }
+
+  return { dayKey, items }
 }
 
 /**
