@@ -12,6 +12,7 @@ import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseS
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
+import { isPulseRankingEnabled } from '@/lib/env-flags'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 
 function addDays(date: Date, days: number): Date {
@@ -356,7 +357,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     const pageStart = (page - 1) * pageSize
     // P0 only instruments current discovery. The experimental 300-candidate
     // scoring context stays off until a randomized, measured ranking test.
-    const pulseRankingEnabled = process.env.PULSE_RANKING_ENABLED === 'true'
+    const pulseRankingEnabled = isPulseRankingEnabled()
     const DISCOVERY_CANDIDATE_WINDOW = 300
     const [candidates, total] = await Promise.all([
       db.listing.findMany({
