@@ -23,6 +23,7 @@ import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
 import { DailyDropShelf } from './daily-drop-shelf'
+import { BuyerBoards } from './buyer-boards'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
 import { PlaceholderTile } from './placeholder-tile'
@@ -1125,6 +1126,18 @@ function LovedShelf({
   }
 
   const items = itemsQuery.data
+
+  if (scope !== 'guest') {
+    return (
+      <BuyerBoards
+        items={items}
+        onOpen={onOpen}
+        onOpenShop={onOpenShop}
+        onAdd={onAdd}
+      />
+    )
+  }
+
   const available = items.filter((l) => l.status === 'ACTIVE')
   const unavailable = items.filter((l) => l.status !== 'ACTIVE')
 
