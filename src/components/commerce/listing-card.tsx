@@ -321,9 +321,9 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
             aria-label={copy.card.visitShopAria(shopDisplayName)}
           >
             {shopPhoto ? (
-              <img src={shopPhoto} alt="" className="size-4 shrink-0 rounded border object-cover" />
+              <img src={shopPhoto} alt="" className="size-4 shrink-0 rounded-full object-cover" />
             ) : (
-              <span className="flex size-4 shrink-0 items-center justify-center rounded bg-accent text-[8px] font-bold text-accent-foreground">
+              <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-accent text-[8px] font-bold text-accent-foreground">
                 {shopDisplayName.charAt(0).toUpperCase()}
               </span>
             )}
