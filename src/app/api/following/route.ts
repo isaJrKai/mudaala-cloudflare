@@ -16,14 +16,13 @@ export async function GET() {
             profile: {
               select: {
                 businessName: true,
-              moderationStatus: true,
                 photoUrl: true,
                 area: true,
                 county: true,
                 description: true,
               },
             },
-            listings: { where: { status: 'ACTIVE' }, select: { id: true }, take: 200 },
+            _count: { select: { listings: { where: { status: 'ACTIVE' } } } },
           },
         },
       },
@@ -37,7 +36,7 @@ export async function GET() {
         area: follow.shopOwner.profile?.area ?? null,
         county: follow.shopOwner.profile?.county ?? null,
         description: follow.shopOwner.profile?.description ?? null,
-        activeListings: follow.shopOwner.listings.length,
+        activeListings: follow.shopOwner._count.listings,
         followedAt: follow.createdAt.toISOString(),
       })),
     })
