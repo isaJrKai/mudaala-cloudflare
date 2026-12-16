@@ -391,13 +391,13 @@ function BestOffers({ location }: { location: HomeData['location'] }) {
         Boolean(chosen.county) &&
         marketOffersQuery.isLoading
       ) ? (
-        <div className="space-y-2" aria-label="Loading offers" aria-busy="true">
+        <div className="space-y-4" aria-label="Loading offers" aria-busy="true">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-20 rounded-lg" />
           ))}
         </div>
       ) : (displayedOffers?.items.length ?? 0) === 0 ? (
-        <div className="rounded-lg border bg-card px-4 py-10 text-center">
+        <div className="px-2 py-8 text-center">
           <p className="text-sm font-medium">{copy.home.noOffersTitle}</p>
           <p className="mt-1 text-xs text-muted-foreground">{copy.home.noOffersIn(chosen.county)}</p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => navigate({ name: 'browse' })}>
@@ -405,7 +405,7 @@ function BestOffers({ location }: { location: HomeData['location'] }) {
           </Button>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-4">
           {showingWiderMarket ? (
             <p className="text-xs text-muted-foreground" role="status">
               No offers in {chosen.county}; showing offers from the wider market.
@@ -503,11 +503,11 @@ function OfferRow({
   const photo = listing.photos[0]
 
   return (
-    <div ref={rowRef} className="flex items-center gap-3 rounded-lg border bg-card p-3">
+    <div ref={rowRef} className="flex items-center gap-3 px-1 py-2">
       <button
         type="button"
         onClick={openListing}
-        className="relative size-16 shrink-0 overflow-hidden rounded-md border bg-secondary/30 sm:size-20"
+        className="relative size-16 shrink-0 overflow-hidden rounded-md bg-secondary/30 sm:size-20"
         aria-label={`Open ${listing.title}`}
       >
         {photo ? (

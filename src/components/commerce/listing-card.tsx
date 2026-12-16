@@ -1,11 +1,9 @@
 'use client'
 
-// One listing, scannable at a glance. The card LEADS with the item name and
-// price in large bold type; area, quantity and time posted sit on one plain
-// meta line ("Nakasero · 20 min ago"). On phones the card is a ROW with a
-// small photo on the side; in desktop grids it stacks into a compact block.
-// Photos: object-fit cover, one outer card boundary, no inner photo frame or shadows. A
-// missing photo shows the neutral grey tile (category name + camera icon),
+// One listing, scannable at a glance. Product name, price and plain metadata
+// use the same left edge across the grid. A consistent landscape photo and
+// whitespace create hierarchy without nested card borders or shadows.
+// A missing photo shows the neutral grey tile (category name + camera icon),
 // never a stock or generated image. Buyers open the product to start a Mudaala enquiry.
 
 import { useEffect, useRef } from 'react'
@@ -129,7 +127,7 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
     const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
     return (
       <div className="mt-1.5 min-w-0 space-y-0.5">
-        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-base' : 'text-base')}>
+        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-sm' : 'text-sm')}>
           {formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
         </p>
         {priceSummary.isDiscounted || listing.priceNegotiable ? (
@@ -211,11 +209,10 @@ interface ListingBlockProps {
   impressionPosition?: number
 }
 
-// The same listing as a card for grid surfaces (browse feed, shop catalogue,
-// loved shelf). One component serves both shapes: a ROW with a small side
-// photo on phones, a compact photo-first BLOCK in desktop grids - the CSS
-// flips at sm. No nested buttons: the open affordance is a click LAYER under
-// the corner overlays.
+// The same listing card serves Browse, shop catalogues, recent listings and
+// saved-product shelves. A consistent 4:3 photo and fixed two-line title keep
+// grid rows aligned. No nested buttons: the open affordance is a click layer
+// under the photo overlays.
 export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, impressionSurface, impressionPosition = 0 }: ListingBlockProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const posBucket = impressionPosition < 4 ? 0 : impressionPosition < 12 ? 1 : impressionPosition < 24 ? 2 : 3
@@ -260,12 +257,10 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
   const [added, flashAdded] = useAddedFlash()
 
   return (
-    <div ref={rootRef} className="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-[border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-primary/[0.03] hover:shadow-md">
+    <div ref={rootRef} className="group flex h-full flex-col overflow-hidden rounded-md bg-transparent transition-colors duration-200 hover:bg-secondary/25">
       <div className="block min-w-0">
-        {/* Photo: a bordered 96px tile beside the text on phones, the card's
-            full-width top on desktop. No zoom-on-hover - the picture sells,
-            it does not perform. */}
-        <div className="relative aspect-[4/5] w-full overflow-hidden border-b bg-secondary">
+        {/* Consistent landscape image height keeps cards compact and aligned. */}
+        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-secondary">
           <ListingPhoto listing={listing} />
           <button type="button" onClick={openListing} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
@@ -306,12 +301,10 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
         </div>
 
         <button type="button" onClick={openListing} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
-          {/* pr-2.5 on the row so long titles stop at the card edge; on
-              desktop the padding wraps all sides evenly. */}
-          <div className="min-w-0 p-2 sm:p-2.5">
-            {/* Exactly two lines of title keep every card in a row the same
-                height - a 1-line title leaves room, a 5-line one gets cut. */}
-            <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug sm:text-sm">{listing.title}</h3>
+          {/* Shared inset keeps title, price and metadata aligned across cards. */}
+          <div className="min-w-0 px-0.5 pb-1 pt-2 sm:px-1">
+            {/* Two-line title clamp keeps price and metadata aligned in every row. */}
+            <h3 className="line-clamp-2 min-h-[2.75em] text-[12px] font-semibold leading-snug sm:text-[13px]">{listing.title}</h3>
             <PriceLead listing={listing} compact />
             <MetaLine listing={listing} quantity={quantity} distanceLabel={distanceLabel} showPublishedAt={showPublishedAt} />
           </div>
@@ -320,7 +313,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
 
       {onOpenShop && shop && shopDisplayName ? (
         // Buyer bar identifies the seller without exposing an off-platform contact shortcut.
-        <div className="mt-auto border-t px-1.5 py-1.5 sm:px-2 sm:py-2">
+        <div className="mt-auto px-0.5 py-1 sm:px-1">
           <button
             type="button"
             onClick={() => onOpenShop(shop.id)}
@@ -328,9 +321,9 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
             aria-label={copy.card.visitShopAria(shopDisplayName)}
           >
             {shopPhoto ? (
-              <img src={shopPhoto} alt="" className="size-4 shrink-0 rounded border object-cover" />
+              <img src={shopPhoto} alt="" className="size-4 shrink-0 rounded-full object-cover" />
             ) : (
-              <span className="flex size-4 shrink-0 items-center justify-center rounded bg-accent text-[8px] font-bold text-accent-foreground">
+              <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-accent text-[8px] font-bold text-accent-foreground">
                 {shopDisplayName.charAt(0).toUpperCase()}
               </span>
             )}

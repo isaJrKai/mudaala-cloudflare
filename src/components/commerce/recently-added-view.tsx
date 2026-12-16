@@ -91,7 +91,7 @@ export function RecentlyAddedView({ county: initialCounty }: { county?: string }
             </p>
             <p className="text-[11px] text-muted-foreground">Ordered by original publish time</p>
           </div>
-          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
             {items.map((listing, index) => (
               <ListingBlock
                 key={listing.id}

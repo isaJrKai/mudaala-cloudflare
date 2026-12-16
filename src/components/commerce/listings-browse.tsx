@@ -338,7 +338,7 @@ export function ListingsBrowse() {
   }, [discoveryCategoryGroups, discoveryShops, orderedCategories])
 
   const renderListingGrid = (items: ListingsPage['items'], primary = false) => items.length > 0 ? (
-    <div data-testid={primary ? 'listing-results-grid' : 'listing-feed-grid'} className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+    <div data-testid={primary ? 'listing-results-grid' : 'listing-feed-grid'} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
       {items.map((listing, index) => (
         <ListingBlock
           key={listing.id}
@@ -389,7 +389,7 @@ export function ListingsBrowse() {
         </p>
       )}
       {group.shops.length > 0 ? (
-        <div className="space-y-3 border-t border-border/60 pt-3">
+        <div className="space-y-4 pt-1">
           <ExploreShopsSection
             shops={group.shops}
             loading={discoveryQuery.isLoading}
@@ -408,7 +408,7 @@ export function ListingsBrowse() {
 
   return (
     <div className="space-y-5">
-      <div style={{ top: 'var(--mudaala-header-offset, 4rem)' }} className="sticky z-30 -mx-4 flex gap-2 border-b border-border/70 bg-background/95 px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+      <div style={{ top: 'var(--mudaala-header-offset, 4rem)' }} className="sticky z-30 -mx-4 flex gap-2 bg-background/95 px-4 py-3 sm:static sm:mx-0 sm:bg-transparent sm:p-0">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
@@ -463,7 +463,6 @@ export function ListingsBrowse() {
           </SelectContent>
         </Select>
         </div>
-        <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border" />
         <div role="group" aria-label="Discovery preferences" className="flex shrink-0 items-center gap-2">
         <Button
           type="button"
