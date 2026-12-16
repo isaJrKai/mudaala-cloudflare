@@ -44,4 +44,11 @@ Project: Mudaala production Supabase project `xuzdkfqahshokenlgvjh`.
 
 ## Verification
 
-CI and production release verification are tracked on the PR. A successful merge alone is not deployment evidence; the guarded Cloudflare production deployment and independent live verification must both pass before this work is called live.
+PR #581 was merged as `54249723c9025dd65200b6ea9a9293fb1b1e3ed3`.
+
+Exact-head validation passed before merge:
+- Validate Mudaala pull requests: run `49809791272` — success.
+- Verify shop, listing and public response changes: run `49809791291` — success.
+- CodeQL Security Analysis: run `49809791306` — success.
+
+The guarded Cloudflare production deployment is explicitly triggered by the release commit. The release is not considered live until the deployment and independent non-mutating production verification both pass.
