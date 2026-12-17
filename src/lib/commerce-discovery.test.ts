@@ -141,6 +141,26 @@ describe('buyer affinity personalisation', () => {
     expect(result.reasons).toContain('Similar to products you have saved')
   })
 
+  it('caps the combined affinity adjustment across all dimensions', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [{ category: 'electronics', score: 100, lastSelectedAt: affinityNow }],
+      savedProducts: Array.from({ length: 40 }, () => ({
+        ...savedPhone,
+        createdAt: affinityNow,
+      })),
+      followedShopIds: ['seller-1'],
+      now: affinityNow,
+    })
+    const result = scoreBuyerAffinity(candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB', ram: '8GB', condition: 'USED' },
+    }), profile)
+
+    expect(result.score).toBe(8.5)
+  })
+
   it('does not let long-term affinity override an explicit search or category choice', () => {
     const profile = buildBuyerAffinityProfile({
       categoryInterests: [{ category: 'electronics', score: 15, lastSelectedAt: affinityNow }],
