@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import { route, jsonError, jsonOk } from '@/lib/api'
 import { db } from '@/lib/db'
 import { getClientIp } from '@/lib/client-ip'
