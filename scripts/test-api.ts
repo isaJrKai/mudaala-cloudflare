@@ -39,6 +39,7 @@ import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRat
 import { businessProfileSchema, MOMO_NETWORKS } from '../src/lib/validation'
 import { hashResetCode, resetCodeMatches, hashPhoneForVerification } from '../src/lib/sms'
 import { auditActorRef } from '../src/lib/audit'
+import { createTotpCodeForTest } from '../src/lib/admin-mfa'
 import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
 const BASE = 'http://localhost:3000'
@@ -1767,6 +1768,21 @@ async function main() {
     admin.token = adminLogin.json?.sessionToken
     admin.user = adminLogin.json?.user
     ok('admin phone signs in (precondition)', adminLogin.status === 200)
+
+    const mfaSetup = adminLogin.status === 200 && admin.user?.id
+      ? await call('POST', '/api/admin/mfa/enroll', {}, admin)
+      : { status: 0, json: {} }
+    const mfaConfirmation = mfaSetup.status === 200 && typeof mfaSetup.json?.secret === 'string'
+      ? await call('POST', '/api/admin/mfa/confirm', { code: createTotpCodeForTest(mfaSetup.json.secret) }, admin)
+      : { status: 0, json: {} }
+    storeCookie(admin, mfaConfirmation)
+    ok(
+      'admin must enroll an authenticator and receives ten one-time recovery codes',
+      mfaSetup.status === 200 &&
+        mfaConfirmation.status === 200 &&
+        mfaConfirmation.json?.enabled === true &&
+        mfaConfirmation.json?.recoveryCodes?.length === 10,
+    )
 
     // ---- Account restrictions: suspend, revoke every session, then reinstate ----
     const restrictedUserId = alice.user?.id ?? ''
