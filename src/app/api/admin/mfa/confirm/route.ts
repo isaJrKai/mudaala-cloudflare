@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { route, jsonError, jsonOk, parseBody } from '@/lib/api'
 import { db } from '@/lib/db'
 import { getCurrentSessionToken, setSessionCookie } from '@/lib/auth'
-import { hashSessionToken } from '@/lib/session-token'
 import { auditActorRef } from '@/lib/audit'
 import { requireAdminMfaSetupSession } from '@/lib/admin'
 import {
