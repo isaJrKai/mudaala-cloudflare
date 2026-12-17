@@ -537,6 +537,56 @@ describe('buyer affinity personalisation', () => {
     expect(match).toBeGreaterThan(1)
   })
 
+  it('does not infer model, facet or price matches without a taxonomy leaf', () => {
+    const snapshot = createBuyerAffinitySnapshot({
+      category: 'electronics',
+      taxonomyId: null,
+      brand: null,
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ affinitySnapshot: snapshot, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const broadCandidate = candidate({
+      taxonomyId: null,
+      brand: null,
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const noSubsetEvidence = candidate({
+      taxonomyId: null,
+      brand: null,
+      model: null,
+      attributes: null,
+      price: null,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const exactLeafCandidate = candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+
+    expect(scoreBuyerAffinity(broadCandidate, profile).score).toBe(scoreBuyerAffinity(noSubsetEvidence, profile).score)
+    expect(scoreBuyerAffinity(exactLeafCandidate, profile).score).toBeCloseTo(scoreBuyerAffinity(noSubsetEvidence, profile).score)
+    expect(profile.priceAnchors.size).toBe(0)
+  })
+
   it('lets saved price preference decay with the age of its evidence', () => {
     const snapshot = createBuyerAffinitySnapshot({
       category: 'electronics',
