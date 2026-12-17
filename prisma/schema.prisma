@@ -171,7 +171,7 @@ model AdminMfaRecoveryCode {
 
 model AdminMfaChallenge {
   tokenHash String   @id
-  userId    String
+  userId    String   @unique
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
