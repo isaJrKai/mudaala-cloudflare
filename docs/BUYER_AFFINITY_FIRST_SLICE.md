@@ -58,7 +58,7 @@ The existing deterministic ranker still owns:
 - Freshness, measured engagement and coarse locality.
 - Exposure balancing and seller interleaving.
 
-Buyer/product affinity is capped at 7 points and shop-niche fit at 1.5 points; together they remain capped at 8.5. Separate from personalisation, a small service-fit signal uses only explicit listing availability and taxonomy-defined service/coverage-area attributes. It rewards IN_STOCK or AVAILABLE_ON_ORDER declarations modestly, marks OUT_OF_STOCK down, and only matches coverage when the buyer's supplied area/county is explicitly listed. A separate listing-level outcome signal (maximum 1.6 points) uses authenticated buyer enquiries and completed sales with explicit buyer confirmation in the preceding 90 days. Confirmed purchases outweigh enquiry counts. All dimensions remain bounded and are returned as internal score components; they do not establish seller verification or guaranteed service quality.
+Buyer/product affinity is capped at 7 points and shop-niche fit at 1.5 points; together they remain capped at 8.5. Separate from personalisation, Pulse-only operational signals are capped independently: availability/service-area fit is bounded to +0.8 / -0.8, and authenticated buyer enquiry plus buyer-confirmed completed-sale evidence is capped at +1.6. They use only explicit listing availability, taxonomy-defined service/coverage-area attributes and authenticated commerce records. Buyer-confirmed sales require a CONFIRMED sale-confirmation outcome linked to the buyer's own enquiry. These signals apply to OFFER listings only and are disabled unless Pulse ranking is explicitly enabled. They do not establish seller verification or guaranteed service quality.
 
 Long-term affinity is deliberately not applied when the buyer has entered a text query or selected a category filter. Those explicit choices remain authoritative.
 
@@ -104,7 +104,8 @@ The existing commerce-discovery test suite gains coverage for:
 - Ignoring array, object and boolean product attributes.
 - Snapshot normalization, taxonomy path and shop-owner capture, price/currency/unit preservation, and the 32-attribute bound.
 - Exact-leaf preference matching, weaker sibling/parent transfer and category-specific facet isolation.
-- Multi-niche shop profiles, minimum evidence threshold, specialist-vs-general shop comparison and per-shop ranking contribution.\n- Exact-area availability/service fit, category/currency/unit-scoped price similarity, authenticated buyer enquiry evidence and buyer-confirmed completed-sale evidence.
+- Multi-niche shop profiles, minimum evidence threshold, specialist-vs-general shop comparison and per-shop ranking contribution.
+- Exact-area availability/service fit, category/currency/unit-scoped price similarity, authenticated buyer enquiry evidence, buyer-confirmed completed-sale evidence, Pulse fail-closed gating and exclusion of REQUEST listings.
 - Save-time evidence remaining independent of later listing edits.
 - Legacy saves without snapshots contributing no inferred product affinity.
 - Fail-closed behaviour unless both exact feature flags are set.
