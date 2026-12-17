@@ -9,7 +9,7 @@ export interface DiscoveryCandidate {
   id: string
   userId: string
   category: string
-  type?: 'OFFER' | 'REQUEST'
+  type?: string
   title: string
   description?: string | null
   brand?: string | null
