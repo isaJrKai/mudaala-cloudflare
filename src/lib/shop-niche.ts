@@ -28,6 +28,7 @@ export interface ShopNicheScore {
 }
 
 const MIN_CATALOGUE_FOR_NICHE_PROFILE = 3
+const MIN_OFFERS_IN_NICHE = 2
 const FULL_CATALOGUE_CONFIDENCE_AT = 6
 const SHOP_NICHE_SCORE_CAP = 1.5
 
@@ -125,7 +126,8 @@ export function scoreShopNicheAffinity(
   const candidateCount = candidate.taxonomyId
     ? shop.leafTaxonomyCounts.get(candidate.taxonomyId) ?? 0
     : shop.categoryCounts.get(candidate.category.trim().toLowerCase()) ?? 0
-  if (candidateCount <= 0) return { score: 0, evidence: 'unknown' }
+  // One isolated offer proves availability of an item, not a shop-level niche.
+  if (candidateCount < MIN_OFFERS_IN_NICHE) return { score: 0, evidence: 'unknown' }
 
   const nicheShare = candidateCount / Math.max(1, shop.activeOfferCount)
   const catalogueConfidence = Math.min(1, shop.activeOfferCount / FULL_CATALOGUE_CONFIDENCE_AT)
