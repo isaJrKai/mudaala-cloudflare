@@ -597,7 +597,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
       : []
     const outcomeSince = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
     const candidateIds = candidates.map((item) => item.id)
-    const [qualifiedEnquiryRows, confirmedSaleRows] = await Promise.all([
+    const [authenticatedEnquiryRows, confirmedSaleRows] = await Promise.all([
       candidateIds.length
         ? db.enquiry.groupBy({
             by: ['listingId'],
