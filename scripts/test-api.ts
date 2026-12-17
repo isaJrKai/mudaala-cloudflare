@@ -1761,6 +1761,20 @@ async function main() {
     const deniedTest = await call('POST', '/api/settings/postgres/test', undefined, alice)
     ok('non-admin test connection → 403', deniedTest.status === 403)
 
+    // The disposable integration database may be reused between runs.
+    // Reset only the designated seeded admin's MFA fixture so this suite
+    // always verifies first-time enrollment deterministically.
+    const seededAdmin = await db.user.findUnique({
+      where: { phone: '+256712000001' },
+      select: { id: true },
+    })
+    if (seededAdmin) {
+      await db.adminMfaChallenge.deleteMany({ where: { userId: seededAdmin.id } })
+      await db.adminMfaRecoveryCode.deleteMany({ where: { userId: seededAdmin.id } })
+      await db.adminMfa.deleteMany({ where: { userId: seededAdmin.id } })
+      await db.session.deleteMany({ where: { userId: seededAdmin.id } })
+    }
+
     // The admin allowlist phone is a seeded Ugandan account (0712000001 → +256712000001).
     const admin: Jar = { cookie: '' }
     const adminLogin = await call('POST', '/api/auth/login', { phone: '0712000001', password: 'demo1234' }, admin)
