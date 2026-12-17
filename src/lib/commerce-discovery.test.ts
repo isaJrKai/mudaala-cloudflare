@@ -1,7 +1,7 @@
 // Bun executes this test file in CI; Bun's ambient test types are not part of the Next.js TypeScript build.
 // @ts-nocheck
 import { describe, expect, it } from 'bun:test'
-import { rankDiscoveryCandidates } from './discovery-ranking'
+import { rankDiscoveryCandidates, scoreDiscoveryOutcomeEvidence, scoreServiceFit } from './discovery-ranking'
 import { buildBuyerAffinityProfile, createBuyerAffinitySnapshot, scoreBuyerAffinity } from './buyer-affinity'
 import { buildShopNicheProfiles, scoreShopNicheAffinity } from './shop-niche'
 import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from './env-flags'
@@ -235,6 +235,49 @@ describe('shop niche intelligence', () => {
   })
 })
 
+describe('availability, service fit and commerce outcomes', () => {
+  it('rewards explicit in-stock status and matching declared service coverage only modestly', () => {
+    const covered = scoreServiceFit(candidate({
+      availabilityStatus: 'IN_STOCK',
+      attributes: { serviceArea: 'Kampala, Wakiso' },
+    }), { area: 'Wakiso', county: 'Wakiso' })
+    const unconfirmed = scoreServiceFit(candidate({
+      availabilityStatus: 'UNKNOWN',
+      attributes: { serviceArea: 'Kampala, Wakiso' },
+    }), { area: 'Ntinda', county: 'Kampala' })
+    const outOfStock = scoreServiceFit(candidate({
+      availabilityStatus: 'OUT_OF_STOCK',
+    }), { area: 'Ntinda', county: 'Kampala' })
+
+    expect(covered).toBe(0.8)
+    expect(unconfirmed).toBe(0)
+    expect(outOfStock).toBeLessThan(0)
+  })
+
+  it('weights buyer-confirmed purchases above qualified enquiries and caps outcome evidence', () => {
+    const none = scoreDiscoveryOutcomeEvidence({})
+    const enquiry = scoreDiscoveryOutcomeEvidence({ qualifiedEnquiries90d: 1, buyerConfirmedSales90d: 0 })
+    const sale = scoreDiscoveryOutcomeEvidence({ qualifiedEnquiries90d: 0, buyerConfirmedSales90d: 1 })
+    const saturated = scoreDiscoveryOutcomeEvidence({ qualifiedEnquiries90d: 10000, buyerConfirmedSales90d: 10000 })
+
+    expect(none).toBe(0)
+    expect(sale).toBeGreaterThan(enquiry)
+    expect(saturated).toBeLessThanOrEqual(1.6)
+  })
+
+  it('includes commerce outcomes as a separate, bounded ranking component', () => {
+    const ranked = rankDiscoveryCandidates([
+      candidate({ id: 'no-outcome' }),
+      candidate({ id: 'verified-outcome', qualifiedEnquiries90d: 4, buyerConfirmedSales90d: 2 }),
+    ], { now })
+    const outcome = ranked.find((item) => item.candidate.id === 'verified-outcome')!
+    const baseline = ranked.find((item) => item.candidate.id === 'no-outcome')!
+
+    expect(outcome.scoreBreakdown.outcomeEvidence).toBeGreaterThan(0)
+    expect(outcome.score - baseline.score).toBeGreaterThan(0)
+  })
+})
+
 describe('buyer affinity personalisation', () => {
   const affinityNow = new Date('2026-12-17T00:00:00.000Z')
   const savedPhone = {
@@ -245,6 +288,9 @@ describe('buyer affinity personalisation', () => {
       brand: 'Samsung',
       model: 'Galaxy A54',
       attributes: { storage: '256GB', ram: '8GB', condition: 'USED', tags: ['ignored'], verified: true },
+      price: 450000,
+      currency: 'UGX',
+      unit: 'piece',
     }),
   }
 
@@ -375,6 +421,81 @@ describe('buyer affinity personalisation', () => {
 
     expect(savedShop.score - otherShop.score).toBeCloseTo(0.35)
     expect(savedShop.reasons).toContain('From a shop where you saved a product')
+  })
+
+  it('uses price anchors only within the same taxonomy, currency and selling unit', () => {
+    const snapshot = createBuyerAffinitySnapshot({
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ affinitySnapshot: snapshot, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const match = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    }), profile).score
+    const doublePrice = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 500000,
+      currency: 'UGX',
+      unit: 'piece',
+    }), profile).score
+    const otherUnit = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'box',
+    }), profile).score
+    const otherNiche = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-computers',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    }), profile).score
+
+    expect(match).toBeGreaterThan(doublePrice)
+    expect(match).toBeGreaterThan(otherUnit)
+    expect(match).toBeGreaterThan(otherNiche)
+    expect(match).toBeLessThanOrEqual(2)
+  })
+
+  it('uses a buyer-confirmed completed purchase as a small shop relationship signal', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [],
+      followedShopIds: [],
+      confirmedShopIds: ['seller-confirmed'],
+      now: affinityNow,
+    })
+    const confirmed = scoreBuyerAffinity(candidate({ userId: 'seller-confirmed' }), profile)
+    const unfamiliar = scoreBuyerAffinity(candidate({ userId: 'seller-other' }), profile)
+
+    expect(confirmed.score - unfamiliar.score).toBeCloseTo(0.75)
+    expect(confirmed.reasons).toContain('A shop where you previously confirmed a purchase')
   })
 
   it('does not change the ranker when the buyer has no affinity evidence', () => {
