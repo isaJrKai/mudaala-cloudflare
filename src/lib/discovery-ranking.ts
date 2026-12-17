@@ -15,7 +15,6 @@ export interface DiscoveryCandidate {
   model?: string | null
   attributes?: unknown
   taxonomyId?: string | null
-  shopCategory?: string | null
   county?: string | null
   area?: string | null
   publishedAt: Date
