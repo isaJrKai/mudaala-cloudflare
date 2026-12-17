@@ -53,6 +53,27 @@ describe('administrator authenticator MFA primitives', () => {
     }
   })
 
+  it('requires the configured master key but remains compatible with the existing legacy key contract', () => {
+    const previous = process.env.SETTINGS_ENCRYPTION_KEY
+    const previousAlias = process.env.SETTINGS_ENC_KEY
+    try {
+      delete process.env.SETTINGS_ENCRYPTION_KEY
+      delete process.env.SETTINGS_ENC_KEY
+      assert.throws(() => encryptTotpSecret('JBSWY3DPEHPK3PXP'))
+
+      // Existing Mudaala encrypted-settings helpers derive a fixed-width key
+      // from the configured value instead of requiring a particular text length.
+      process.env.SETTINGS_ENC_KEY = 'legacy-settings-key'
+      const encoded = encryptTotpSecret('JBSWY3DPEHPK3PXP')
+      assert.equal(decryptTotpSecret(encoded), 'JBSWY3DPEHPK3PXP')
+    } finally {
+      if (previous === undefined) delete process.env.SETTINGS_ENCRYPTION_KEY
+      else process.env.SETTINGS_ENCRYPTION_KEY = previous
+      if (previousAlias === undefined) delete process.env.SETTINGS_ENC_KEY
+      else process.env.SETTINGS_ENC_KEY = previousAlias
+    }
+  })
+
   it('creates one-use recovery codes with strict normalization and user binding', () => {
     const codes = generateRecoveryCodes()
     assert.equal(codes.length, 10)
