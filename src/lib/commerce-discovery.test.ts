@@ -254,7 +254,7 @@ describe('availability, service fit and commerce outcomes', () => {
     expect(outOfStock).toBeLessThan(0)
   })
 
-  it('weights buyer-confirmed purchases above qualified enquiries and caps outcome evidence', () => {
+  it('weights buyer-confirmed purchases above authenticated enquiries and caps outcome evidence', () => {
     const none = scoreDiscoveryOutcomeEvidence({})
     const enquiry = scoreDiscoveryOutcomeEvidence({ authenticatedEnquiries90d: 1, buyerConfirmedSales90d: 0 })
     const sale = scoreDiscoveryOutcomeEvidence({ authenticatedEnquiries90d: 0, buyerConfirmedSales90d: 1 })
