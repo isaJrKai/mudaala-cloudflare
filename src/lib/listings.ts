@@ -413,7 +413,7 @@ async function loadShopNicheProfiles(
   const boundedUserIds = [...new Set(userIds)].slice(0, 300)
   if (boundedUserIds.length === 0) return new Map()
 
-  // Windowed SQL guarantees a fair per-shop niche budget: the busiest eight
+  // Windowed SQL guarantees a fair per-shop niche budget: the busiest twelve
   // active offer categories per candidate shop, not the first 2,400 rows from
   // whichever seller happens to sort first. This query mirrors the public
   // listing-owner/status/expiry predicates and returns only aggregate counts.
