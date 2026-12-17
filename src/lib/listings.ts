@@ -549,7 +549,8 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true, type: true,
-          ...(buyerAffinityRequested ? { taxonomyId: true, brand: true, model: true } : {}),
+          ...(pulseRankingEnabled ? { taxonomyId: true } : {}),
+          ...(buyerAffinityRequested ? { brand: true, model: true } : {}),
           attributes: true, price: true, currency: true, unit: true, availabilityStatus: true,
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
           user: { select: { createdAt: true, profile: { select: { createdAt: true, category: true } } } },
@@ -596,13 +597,18 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         })
       : []
     const outcomeSince = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
-    const candidateIds = candidates.map((item) => item.id)
+    // Outcome evidence is an experimental Pulse signal, not a background
+    // analytics dependency. Avoid querying buyer-linked commerce tables while
+    // Pulse is disabled, and do not aggregate buyer REQUEST listings.
+    const offerCandidateIds = pulseRankingEnabled
+      ? candidates.filter((item) => item.type === 'OFFER').map((item) => item.id)
+      : []
     const [authenticatedEnquiryRows, confirmedSaleRows] = await Promise.all([
-      candidateIds.length
+      offerCandidateIds.length
         ? db.enquiry.groupBy({
             by: ['listingId'],
             where: {
-              listingId: { in: candidateIds },
+              listingId: { in: offerCandidateIds },
               shopperId: { not: null },
               status: { in: ['OPEN', 'RESOLVED'] },
               createdAt: { gte: outcomeSince },
@@ -610,13 +616,13 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
             _count: { _all: true },
           })
         : Promise.resolve([]),
-      candidateIds.length
+      offerCandidateIds.length
         ? db.sale.findMany({
             where: {
               status: 'COMPLETED',
               buyerConfirmedAt: { gte: outcomeSince },
               confirmations: { some: { outcome: 'CONFIRMED' } },
-              enquiry: { is: { listingId: { in: candidateIds }, shopperId: { not: null } } },
+              enquiry: { is: { listingId: { in: offerCandidateIds }, shopperId: { not: null } } },
             },
             orderBy: { buyerConfirmedAt: 'desc' },
             take: 1200,
