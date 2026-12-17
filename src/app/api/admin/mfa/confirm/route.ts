@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { route, jsonError, jsonOk, parseBody } from '@/lib/api'
 import { db } from '@/lib/db'
+import { getClientIp } from '@/lib/client-ip'
+import { hit } from '@/lib/rate-limit'
 import { getCurrentSessionToken, setSessionCookie } from '@/lib/auth'
 import { auditActorRef } from '@/lib/audit'
 import { requireAdminMfaSetupSession } from '@/lib/admin'
@@ -14,9 +16,23 @@ import {
 
 const schema = z.object({ code: z.string().regex(/^\d{6}$/) })
 
+const CONFIRM_WINDOW_MS = 15 * 60 * 1000
+
 export async function POST(request: Request) {
   return route(async () => {
     const session = await requireAdminMfaSetupSession()
+    const ip = getClientIp(request)
+    const [ipVerdict, userVerdict] = await Promise.all([
+      hit(`admin-mfa:confirm:ip:${ip}`, 5, CONFIRM_WINDOW_MS),
+      hit(`admin-mfa:confirm:user:${session.user.id}`, 5, CONFIRM_WINDOW_MS),
+    ])
+    const blocked = !ipVerdict.ok ? ipVerdict : !userVerdict.ok ? userVerdict : null
+    if (blocked) {
+      return jsonError(429, 'Too many setup verification attempts. Please try again later.', undefined, {
+        'retry-after': String(blocked.retryAfterSeconds),
+      })
+    }
+
     const { code } = await parseBody(request, schema)
     const credential = await db.adminMfa.findUnique({ where: { userId: session.user.id } })
     if (!credential || credential.enabledAt) {
