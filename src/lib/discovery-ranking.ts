@@ -4,6 +4,7 @@
  * Buyer affinity is optional, private, additive and strictly bounded.
  */
 import { scoreBuyerAffinity, type BuyerAffinityProfile } from './buyer-affinity'
+import { scoreShopNicheAffinity, type ShopNicheProfile } from './shop-niche'
 export interface DiscoveryCandidate {
   id: string
   userId: string
@@ -13,6 +14,8 @@ export interface DiscoveryCandidate {
   brand?: string | null
   model?: string | null
   attributes?: unknown
+  taxonomyId?: string | null
+  shopCategory?: string | null
   county?: string | null
   area?: string | null
   publishedAt: Date
@@ -38,6 +41,8 @@ export interface DiscoveryContext {
   rotationBucket?: number
   /** Derived from the authenticated buyer's existing saved/selected records. */
   buyerProfile?: BuyerAffinityProfile
+  /** Derived from a bounded aggregate of each candidate shop's active public catalogue. */
+  shopNicheProfiles?: ReadonlyMap<string, ShopNicheProfile>
 }
 
 export interface RankedDiscoveryCandidate {
@@ -51,6 +56,7 @@ export interface RankedDiscoveryCandidate {
     locality: number
     exposureBalance: number
     personalisation: number
+    shopNiche: number
   }
 }
 
@@ -101,7 +107,10 @@ export function rankDiscoveryCandidates(
       const affinity = context.buyerProfile && !context.query && !context.category
         ? scoreBuyerAffinity(candidate, context.buyerProfile)
         : { score: 0, reasons: [] as string[] }
-      const personalisation = affinity.score
+      const shopNiche = context.buyerProfile && context.shopNicheProfiles && !context.query && !context.category
+        ? scoreShopNicheAffinity(candidate, context.buyerProfile, context.shopNicheProfiles).score
+        : 0
+      const personalisation = Math.min(8.5, affinity.score + shopNiche)
       const score = relevance + freshness + engagement + locality + exposureBalance + personalisation
       const reasons: string[] = []
       if (context.query && overlap > 0) reasons.push('Matches your search')
@@ -110,11 +119,12 @@ export function rankDiscoveryCandidates(
       if (candidate.isNewShop) reasons.push('Discover a newer shop')
       if (contacts > 0) reasons.push('Buyers are contacting this seller')
       reasons.push(...affinity.reasons)
+      if (shopNiche >= 0.2) reasons.push('From a shop with a strong match in this product niche')
       return {
         candidate,
         score,
         reasons,
-        scoreBreakdown: { relevance, freshness, engagement, locality, exposureBalance, personalisation },
+        scoreBreakdown: { relevance, freshness, engagement, locality, exposureBalance, personalisation, shopNiche },
       }
     })
     .filter((item) => !context.query || item.scoreBreakdown.relevance >= 8)
