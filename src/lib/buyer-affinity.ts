@@ -51,6 +51,7 @@ const MODEL_SCORE_CAP = 2.2
 const ATTRIBUTE_SCORE_CAP = 1.2
 const TOTAL_ATTRIBUTE_SCORE_CAP = 1.8
 const TOTAL_PERSONALISATION_SCORE_CAP = 8.5
+const MAX_PROFILE_ATTRIBUTE_VALUES = 128
 const FOLLOWED_SHOP_BOOST = 0.9
 
 export function normalizeAffinityValue(value: string): string {
@@ -129,6 +130,7 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
     addCappedScore(modelScores, saved.listing.model, 1.1 * weight, MODEL_SCORE_CAP)
 
     for (const pair of readScalarAttributePairs(saved.listing.attributes)) {
+      if (attributeScores.size >= MAX_PROFILE_ATTRIBUTE_VALUES && !attributeScores.has(normalizeAffinityValue(pair))) continue
       addCappedScore(attributeScores, pair, 0.4 * weight, ATTRIBUTE_SCORE_CAP)
     }
   }
