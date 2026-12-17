@@ -296,12 +296,15 @@ function scorePathScopedValue(
   const path = taxonomyId ? taxonomyAncestors(taxonomyId) : []
   if (path.length === 0) return scores.get(scopedKey(category, value)) ?? 0
 
+  // Older taxonomy-less save snapshots carry only the broad category scope.
+  // Retain a weak bridge so their brand evidence can still inform a newer leaf.
+  const legacyCategorySignal = (scores.get(scopedKey(category, value)) ?? 0) * 0.12
   return path.reduce((sum, node, index) => {
     const distanceFromLeaf = path.length - index - 1
     const pathWeight = CANDIDATE_PATH_WEIGHTS[distanceFromLeaf]
       ?? CANDIDATE_PATH_WEIGHTS[CANDIDATE_PATH_WEIGHTS.length - 1]
     return sum + (scores.get(scopedKey(node.id, value)) ?? 0) * pathWeight
-  }, 0)
+  }, legacyCategorySignal)
 }
 
 /**
