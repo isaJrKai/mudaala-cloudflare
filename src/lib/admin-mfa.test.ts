@@ -22,6 +22,8 @@ describe('administrator authenticator MFA primitives', () => {
     const now = 1_700_000_000_000
     const code = createTotpCodeForTest(secret, now)
     assert.equal(matchingTotpCounter(secret, code, now), Math.floor(now / 30_000))
+    // RFC 6238 SHA-1 test vector (59 seconds, six digits).
+    assert.equal(createTotpCodeForTest(secret, 59_000), '287082')
     assert.equal(matchingTotpCounter(secret, 'not-a-code', now), null)
     assert.equal(matchingTotpCounter(secret, '000000', now), null)
   })
