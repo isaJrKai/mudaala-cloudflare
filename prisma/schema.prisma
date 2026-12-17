@@ -156,8 +156,6 @@ model AdminMfa {
   lastTotpCounter Int?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
-
-  recoveryCodes AdminMfaRecoveryCode[]
 }
 
 model AdminMfaRecoveryCode {
