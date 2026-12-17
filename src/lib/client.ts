@@ -103,6 +103,8 @@ export interface Listing {
   description: string
   category: string
   taxonomyId?: string | null
+  /** Shared catalogue identity; the row remains a merchant-specific offer. */
+  canonicalProductId?: string | null
   brand?: string | null
   model?: string | null
   attributes?: Record<string, string | number | boolean> | null
