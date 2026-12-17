@@ -1375,10 +1375,12 @@ jobs:
           INSERT INTO public."DiscoveryDecisionExposure" ("id","decisionId","listingId","surface","posBucket","kind")
           VALUES ('discovery-decision-exposure-test','discovery-decision-migration-test','listing-test','browse',0,'IMPRESSION');
           DELETE FROM public."DiscoveryDecision" WHERE "id"='discovery-decision-migration-test';
-          SELECT count(*) FROM public."DiscoveryDecisionExposure" WHERE "id"='discovery-decision-exposure-test';
           RESET ROLE;
           DO $discovery_cascade$
           BEGIN
+            IF EXISTS (SELECT 1 FROM public."DiscoveryDecision" WHERE "id"='discovery-decision-migration-test') THEN
+              RAISE EXCEPTION 'runtime decision retention did not delete the expired decision';
+            END IF;
             IF EXISTS (SELECT 1 FROM public."DiscoveryDecisionExposure" WHERE "id"='discovery-decision-exposure-test') THEN
               RAISE EXCEPTION 'runtime decision retention did not cascade to linked exposure';
             END IF;
