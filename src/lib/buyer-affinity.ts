@@ -59,6 +59,11 @@ export interface BuyerAffinityCandidate {
   unit?: string | null
 }
 
+export interface BuyerPriceAnchor {
+  amount: number
+  weight: number
+}
+
 export interface BuyerAffinityProfile {
   readonly categoryScores: ReadonlyMap<string, number>
   readonly taxonomyScores: ReadonlyMap<string, number>
@@ -69,7 +74,7 @@ export interface BuyerAffinityProfile {
   readonly followedShopIds: ReadonlySet<string>
   readonly confirmedShopIds: ReadonlySet<string>
   /** Save-time prices keyed by exact taxonomy leaf, currency and unit. */
-  readonly priceAnchors: ReadonlyMap<string, readonly number[]>
+  readonly priceAnchors: ReadonlyMap<string, readonly BuyerPriceAnchor[]>
 }
 
 export interface BuyerAffinityResult {
@@ -236,7 +241,7 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
   const brandScores = new Map<string, number>()
   const modelScores = new Map<string, number>()
   const attributeScores = new Map<string, number>()
-  const priceAnchors = new Map<string, number[]>()
+  const priceAnchors = new Map<string, BuyerPriceAnchor[]>()
 
   for (const interest of input.categoryInterests.slice(0, 32)) {
     const selectedAt = interest.lastSelectedAt instanceof Date
@@ -273,7 +278,7 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
     if (snapshot.priceAmount !== null) {
       const key = priceScopeKey(productScope, snapshot.currency, snapshot.unit)
       const anchors = priceAnchors.get(key) ?? []
-      if (anchors.length < 40) anchors.push(snapshot.priceAmount)
+      if (anchors.length < 40) anchors.push({ amount: snapshot.priceAmount, weight })
       priceAnchors.set(key, anchors)
     }
     if (snapshot.brand) {
@@ -385,9 +390,10 @@ export function scoreBuyerAffinity(
     ? normalizeAffinityValue(candidate.unit)
     : null
   const priceAnchors = profile.priceAnchors.get(priceScopeKey(productScope, candidateCurrency, candidateUnit)) ?? []
-  const priceAffinity = typeof candidatePrice === 'number' && Number.isFinite(candidatePrice) && candidatePrice > 0 && priceAnchors.length > 0
+  const totalPriceWeight = priceAnchors.reduce((sum, anchor) => sum + anchor.weight, 0)
+  const priceAffinity = typeof candidatePrice === 'number' && Number.isFinite(candidatePrice) && candidatePrice > 0 && totalPriceWeight > 0
     ? 0.8 * priceAnchors.reduce((sum, anchor) =>
-        sum + Math.exp(-Math.abs(Math.log(candidatePrice / anchor)) / Math.LN2), 0) / priceAnchors.length
+        sum + Math.exp(-Math.abs(Math.log(candidatePrice / anchor.amount)) / Math.LN2) * anchor.weight, 0) / totalPriceWeight
     : 0
   const score = Math.min(
     TOTAL_PERSONALISATION_SCORE_CAP,
