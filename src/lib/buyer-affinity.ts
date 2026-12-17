@@ -90,7 +90,7 @@ export function normalizeAffinityValue(value: string): string {
 }
 
 function scopedKey(scope: string, value: string): string {
-  return \`\${normalizeAffinityValue(scope)}\u001f\${normalizeAffinityValue(value)}\`
+  return normalizeAffinityValue(scope) + '\u001f' + normalizeAffinityValue(value)
 }
 
 function addCappedScore(
