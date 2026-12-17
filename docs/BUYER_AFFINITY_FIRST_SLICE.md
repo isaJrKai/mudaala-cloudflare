@@ -9,7 +9,7 @@
 
 Build on Mudaala's existing buyer-controlled records rather than creating a second customer profile store or recording an unrestricted browsing history.
 
-The first buyer representation uses overlapping commercial dimensions rather than assigning each person to one fixed segment:
+The first buyer representation uses overlapping commercial dimensions rather than assigning each person to one fixed segment. Precise model, facet and price comparisons require a recognised taxonomy leaf; a broad category alone is not enough to establish that two similarly named fields refer to the same product subset:
 
 1. **Broad category interest** — existing authenticated `CategoryInterest` records.
 2. **Hierarchical niche affinity** — saved product taxonomy leaves contribute strongly to the exact niche and more weakly to parent and root categories.
@@ -31,7 +31,7 @@ The profile is derived only from records already belonging to the authenticated 
 - At most 32 scalar product attributes per saved or candidate listing.
 - Up to 12 active catalogue niche groups per candidate shop, with a full-catalogue denominator.
 
-Each newly saved product stores a version-4 save-time feature snapshot containing its normalised root category, taxonomy leaf, shop owner ID, brand, model, up to 32 scalar attribute pairs, price, currency and selling unit. Price evidence is only compared within the same taxonomy leaf, currency and unit; it is a relative similarity signal, not a claim about affordability. The snapshot is separate from the merchant's live listing, so later listing edits do not change the buyer's recorded save evidence. The current application writes the snapshot on creation and does not update it. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. The migration leaves those legacy rows untouched.
+Each newly saved product stores a version-4 save-time feature snapshot containing its normalised root category, taxonomy leaf, shop owner ID, brand, model, up to 32 scalar attribute pairs, price, currency and selling unit. Price evidence is only compared within the same taxonomy leaf, currency and unit; it is a relative similarity signal, not a claim about affordability. The snapshot is separate from the merchant's live listing, so later listing edits do not change the buyer's recorded save evidence. The current application writes the snapshot on creation and does not update it. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. Taxonomy-less snapshots may contribute broad-category and weak legacy brand evidence, but do not establish model, facet or price matches. The migration leaves those legacy rows untouched.
 
 Saved-product signals use a 45-day half-life and are ignored after 90 days. Existing category preferences retain their current 30-day decay. Following a shop contributes only a small bounded signal. Saving a product also preserves its shop owner ID at save time, so repeat saves can create a small buyer-to-shop affinity without assuming that every product from that shop is relevant.
 
