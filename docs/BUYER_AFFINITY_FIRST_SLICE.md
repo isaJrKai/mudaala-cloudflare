@@ -16,7 +16,8 @@ The first buyer representation uses overlapping commercial dimensions rather tha
 3. **Brand affinity** — brand preference is shared cautiously across a taxonomy path, so a brand signal may transfer between related subsets without becoming universal.
 4. **Model affinity** — product models are scoped to their product niche.
 5. **Category-specific facets** — scalar attributes such as storage, material, skin type, shoe size or pack size are scoped to the taxonomy leaf that defines them.
-6. **Price range** — saved price anchors are compared only within the same taxonomy leaf, currency and selling unit, preventing a price-per-kilogram preference from leaking into one-off appliance prices.\n7. **Shop relationships** — explicitly followed shops, the shop that supplied an explicitly saved product, and a shop with a buyer-confirmed completed purchase remain separate, small signals.
+6. **Price range** — saved price anchors are compared only within the same taxonomy leaf, currency and selling unit, preventing a price-per-kilogram preference from leaking into one-off appliance prices.
+7. **Shop relationships** — explicitly followed shops, the shop that supplied an explicitly saved product, and a shop with a buyer-confirmed completed purchase remain separate, small signals.
 
 This is a sparse, interpretable, multidimensional representation. It does not force a buyer into a single persona, and it is not a dense neural embedding.
 
