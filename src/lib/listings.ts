@@ -423,7 +423,7 @@ async function loadShopNicheProfiles(
     },
     _count: { _all: true },
     orderBy: [{ userId: 'asc' }, { category: 'asc' }, { taxonomyId: 'asc' }],
-    // At most eight category signatures per 300 candidate shops are retained.
+    // Bound total aggregate rows for Worker request memory and latency.
     take: 2400,
   })
 
@@ -585,6 +585,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
     const ranked = rankDiscoveryCandidates(candidates.map((candidate) => {
       const engagement = engagementByListing.get(candidate.id)
       const affinityFields = candidate as typeof candidate & {
+        taxonomyId?: string | null
         brand?: string | null
         model?: string | null
         attributes?: Prisma.JsonValue | null
