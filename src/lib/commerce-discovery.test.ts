@@ -238,10 +238,12 @@ describe('shop niche intelligence', () => {
 describe('availability, service fit and commerce outcomes', () => {
   it('rewards explicit in-stock status and matching declared service coverage only modestly', () => {
     const covered = scoreServiceFit(candidate({
+      taxonomyId: 'transport-delivery',
       availabilityStatus: 'IN_STOCK',
       attributes: { serviceArea: 'Kampala, Wakiso' },
     }), { area: 'Wakiso', county: 'Wakiso' })
     const unconfirmed = scoreServiceFit(candidate({
+      taxonomyId: 'transport-delivery',
       availabilityStatus: 'UNKNOWN',
       attributes: { serviceArea: 'Kampala, Wakiso' },
     }), { area: 'Ntinda', county: 'Kampala' })
@@ -249,9 +251,17 @@ describe('availability, service fit and commerce outcomes', () => {
       availabilityStatus: 'OUT_OF_STOCK',
     }), { area: 'Ntinda', county: 'Kampala' })
 
+    const genericProduct = scoreServiceFit(candidate({
+      taxonomyId: 'electronics-smartphones',
+      availabilityStatus: 'IN_STOCK',
+      attributes: { serviceArea: 'Ntinda' },
+    }), { area: 'Ntinda', county: 'Kampala' })
+
     expect(covered).toBe(0.8)
     expect(unconfirmed).toBe(0.35)
     expect(outOfStock).toBeLessThan(0)
+    // A similarly named but taxonomy-undefined attribute cannot assert service coverage.
+    expect(genericProduct).toBe(0.3)
   })
 
   it('weights buyer-confirmed purchases above authenticated enquiries and caps outcome evidence', () => {
