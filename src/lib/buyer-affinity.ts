@@ -15,16 +15,22 @@ export interface BuyerAffinitySnapshotSource {
   brand: string | null
   model: string | null
   attributes: unknown
+  price?: number | null
+  currency?: string | null
+  unit?: string | null
 }
 
 export interface BuyerAffinitySnapshot {
-  version: 3
+  version: 4
   category: string
   taxonomyId: string | null
   shopOwnerId: string | null
   brand: string | null
   model: string | null
   attributes: string[]
+  priceAmount: number | null
+  currency: string
+  unit: string | null
 }
 
 export interface BuyerSavedProductInput {
@@ -36,6 +42,8 @@ export interface BuyerAffinityProfileInput {
   categoryInterests: readonly BuyerCategoryInterestInput[]
   savedProducts: readonly BuyerSavedProductInput[]
   followedShopIds: readonly string[]
+  /** Shops with a completed sale explicitly confirmed by this buyer. */
+  confirmedShopIds?: readonly string[]
   now: Date
 }
 
@@ -46,6 +54,9 @@ export interface BuyerAffinityCandidate {
   brand?: string | null
   model?: string | null
   attributes?: unknown
+  price?: number | null
+  currency?: string | null
+  unit?: string | null
 }
 
 export interface BuyerAffinityProfile {
@@ -56,6 +67,9 @@ export interface BuyerAffinityProfile {
   readonly modelScores: ReadonlyMap<string, number>
   readonly attributeScores: ReadonlyMap<string, number>
   readonly followedShopIds: ReadonlySet<string>
+  readonly confirmedShopIds: ReadonlySet<string>
+  /** Save-time prices keyed by exact taxonomy leaf, currency and unit. */
+  readonly priceAnchors: ReadonlyMap<string, readonly number[]>
 }
 
 export interface BuyerAffinityResult {
@@ -93,6 +107,10 @@ function scopedKey(scope: string, value: string): string {
   return normalizeAffinityValue(scope) + '\u001f' + normalizeAffinityValue(value)
 }
 
+function priceScopeKey(scope: string, currency: string, unit: string | null): string {
+  return scopedKey(scope, currency + '\u001f' + (unit || 'each'))
+}
+
 function addCappedScore(
   scores: Map<string, number>,
   rawKey: string | null | undefined,
@@ -128,13 +146,22 @@ export function createBuyerAffinitySnapshot(
   source: BuyerAffinitySnapshotSource,
 ): Prisma.InputJsonObject {
   return {
-    version: 3,
+    version: 4,
     category: normalizeAffinityValue(source.category.slice(0, 120)),
     taxonomyId: source.taxonomyId ? source.taxonomyId.slice(0, 120) : null,
     shopOwnerId: source.shopOwnerId ? source.shopOwnerId.slice(0, 128) : null,
     brand: source.brand ? normalizeAffinityValue(source.brand.slice(0, 120)) || null : null,
     model: source.model ? normalizeAffinityValue(source.model.slice(0, 120)) || null : null,
     attributes: readScalarAttributePairs(source.attributes),
+    priceAmount: typeof source.price === 'number' && Number.isFinite(source.price) && source.price > 0
+      ? Math.min(source.price, 1_000_000_000_000)
+      : null,
+    currency: typeof source.currency === 'string' && /^[A-Za-z]{3}$/.test(source.currency.trim())
+      ? source.currency.trim().toUpperCase()
+      : 'UGX',
+    unit: typeof source.unit === 'string' && source.unit.trim()
+      ? normalizeAffinityValue(source.unit.slice(0, 60))
+      : null,
   }
 }
 
@@ -144,7 +171,7 @@ function parseBuyerAffinitySnapshot(value: unknown): BuyerAffinitySnapshot | nul
   // Version 1 is accepted for forward compatibility with any isolated preview
   // data created before taxonomy-aware snapshots were introduced.
   if (
-    (snapshot.version !== 1 && snapshot.version !== 2 && snapshot.version !== 3)
+    (snapshot.version !== 1 && snapshot.version !== 2 && snapshot.version !== 3 && snapshot.version !== 4)
     || typeof snapshot.category !== 'string'
     || (snapshot.brand !== null && typeof snapshot.brand !== 'string')
     || (snapshot.model !== null && typeof snapshot.model !== 'string')
@@ -152,7 +179,7 @@ function parseBuyerAffinitySnapshot(value: unknown): BuyerAffinitySnapshot | nul
   ) return null
 
   return {
-    version: 3,
+    version: 4,
     category: normalizeAffinityValue(snapshot.category.slice(0, 120)),
     taxonomyId: typeof snapshot.taxonomyId === 'string' ? snapshot.taxonomyId.slice(0, 120) : null,
     shopOwnerId: typeof snapshot.shopOwnerId === 'string' ? snapshot.shopOwnerId.slice(0, 128) : null,
@@ -161,6 +188,15 @@ function parseBuyerAffinitySnapshot(value: unknown): BuyerAffinitySnapshot | nul
     attributes: snapshot.attributes
       .slice(0, MAX_SNAPSHOT_ATTRIBUTE_VALUES)
       .filter((pair): pair is string => typeof pair === 'string' && pair.length <= 240 && pair.includes(':')),
+    priceAmount: typeof snapshot.priceAmount === 'number' && Number.isFinite(snapshot.priceAmount) && snapshot.priceAmount > 0
+      ? Math.min(snapshot.priceAmount, 1_000_000_000_000)
+      : null,
+    currency: typeof snapshot.currency === 'string' && /^[A-Za-z]{3}$/.test(snapshot.currency.trim())
+      ? snapshot.currency.trim().toUpperCase()
+      : 'UGX',
+    unit: typeof snapshot.unit === 'string' && snapshot.unit.trim()
+      ? normalizeAffinityValue(snapshot.unit.slice(0, 60))
+      : null,
   }
 }
 
@@ -200,6 +236,7 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
   const brandScores = new Map<string, number>()
   const modelScores = new Map<string, number>()
   const attributeScores = new Map<string, number>()
+  const priceAnchors = new Map<string, number[]>()
 
   for (const interest of input.categoryInterests.slice(0, 32)) {
     const selectedAt = interest.lastSelectedAt instanceof Date
@@ -233,6 +270,12 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
     }
 
     const productScope = snapshot.taxonomyId ?? snapshot.category
+    if (snapshot.priceAmount !== null) {
+      const key = priceScopeKey(productScope, snapshot.currency, snapshot.unit)
+      const anchors = priceAnchors.get(key) ?? []
+      if (anchors.length < 40) anchors.push(snapshot.priceAmount)
+      priceAnchors.set(key, anchors)
+    }
     if (snapshot.brand) {
       if (snapshot.taxonomyId && taxonomyAncestors(snapshot.taxonomyId).length > 0) {
         const path = taxonomyAncestors(snapshot.taxonomyId)
@@ -266,6 +309,8 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
     modelScores,
     attributeScores,
     followedShopIds: new Set(input.followedShopIds.slice(0, 40)),
+    confirmedShopIds: new Set((input.confirmedShopIds ?? []).slice(0, 40)),
+    priceAnchors,
   }
 }
 
@@ -333,9 +378,20 @@ export function scoreBuyerAffinity(
   )
   const savedShop = profile.shopScores.get(normalizeAffinityValue(candidate.userId)) ?? 0
   const followedShop = profile.followedShopIds.has(candidate.userId) ? FOLLOWED_SHOP_BOOST : 0
+  const confirmedPurchaseShop = profile.confirmedShopIds.has(candidate.userId) ? 0.75 : 0
+  const candidatePrice = candidate.price
+  const candidateCurrency = typeof candidate.currency === 'string' ? candidate.currency.trim().toUpperCase() : 'UGX'
+  const candidateUnit = typeof candidate.unit === 'string' && candidate.unit.trim()
+    ? normalizeAffinityValue(candidate.unit)
+    : null
+  const priceAnchors = profile.priceAnchors.get(priceScopeKey(productScope, candidateCurrency, candidateUnit)) ?? []
+  const priceAffinity = typeof candidatePrice === 'number' && Number.isFinite(candidatePrice) && candidatePrice > 0 && priceAnchors.length > 0
+    ? 0.8 * priceAnchors.reduce((sum, anchor) =>
+        sum + Math.exp(-Math.abs(Math.log(candidatePrice / anchor)) / Math.LN2), 0) / priceAnchors.length
+    : 0
   const score = Math.min(
     TOTAL_PERSONALISATION_SCORE_CAP,
-    category + Math.max(0, taxonomy - category) + brand + model + attributes + savedShop + followedShop,
+    category + Math.max(0, taxonomy - category) + brand + model + attributes + savedShop + followedShop + confirmedPurchaseShop + priceAffinity,
   )
 
   const reasons: string[] = []
@@ -343,6 +399,8 @@ export function scoreBuyerAffinity(
   if (brand + model + attributes >= 0.35) reasons.push('Similar to products you have saved')
   if (savedShop >= 0.2) reasons.push('From a shop where you saved a product')
   if (followedShop > 0) reasons.push('From a shop you follow')
+  if (confirmedPurchaseShop > 0) reasons.push('A shop where you previously confirmed a purchase')
+  if (priceAffinity >= 0.25) reasons.push('Within the price range of products you have saved')
 
   return { score, reasons }
 }
