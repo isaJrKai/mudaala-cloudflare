@@ -343,6 +343,7 @@ describe('buyer affinity personalisation', () => {
   it('uses the saved-time snapshot instead of mutable current listing fields', () => {
     const savedSnapshot = createBuyerAffinitySnapshot({
       category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
       brand: 'Samsung',
       model: 'Galaxy A54',
       attributes: { storage: '256GB' },
@@ -362,6 +363,7 @@ describe('buyer affinity personalisation', () => {
     }), profile)
     const merchantEdited = scoreBuyerAffinity(candidate({
       category: 'home-kitchen',
+      taxonomyId: 'home-appliances',
       brand: 'Other',
       model: 'Changed listing',
       attributes: { material: 'wood' },
