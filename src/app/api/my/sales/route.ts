@@ -92,6 +92,7 @@ function serializeSale(sale: SaleForResponse) {
     attribution: sale.attribution,
     buyerConfirmedAt: sale.buyerConfirmedAt?.toISOString() ?? null,
     buyerConfirmationChannel: sale.buyerConfirmationChannel,
+    buyerConfirmationRequestChannel: sale.confirmations?.[0]?.channel ?? null,
     buyerConfirmationIdentity: sale.buyerConfirmedAt ? buyerIdentityStatus(sale.buyerKey) : null,
     buyerConfirmationStatus: sale.buyerConfirmedAt ? 'CONFIRMED' : (() => {
       const latest = sale.confirmations?.[0]
