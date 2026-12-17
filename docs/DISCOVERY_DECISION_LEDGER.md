@@ -32,7 +32,7 @@ A decision ID is an opaque server-created reference. The impression endpoint che
 
 ## Operational boundaries
 
-Decision writes are best-effort: if the ledger is unavailable, the listing response still succeeds. Exposure linking is also best-effort and does not replace or block the existing aggregate exposure path. Candidate snapshots are capped at 500 records per decision. The tables are private to the application runtime and deny direct Supabase Data API access.
+Decision writes are best-effort: if the ledger is unavailable, the listing response still succeeds. Exposure linking is also best-effort and does not replace or block the existing aggregate exposure path. Candidate snapshots are capped at 500 records per decision. Decisions and linked exposures are retained for 90 days and pruned in bounded batches by the existing authenticated maintenance sweep. The tables are private to the application runtime and deny direct Supabase Data API access.
 
 ## Not included in this phase
 

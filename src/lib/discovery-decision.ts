@@ -1,6 +1,9 @@
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 
+/** Keep anonymous decision evidence for the same 90-day window as exposure telemetry. */
+export const DISCOVERY_DECISION_RETENTION_DAYS = 90
+
 export type DiscoveryDecisionContextInput = {
   page: number; pageSize: number; sort: string
   type?: string | null; category?: string | null; county?: string | null; unit?: string | null

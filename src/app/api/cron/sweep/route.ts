@@ -16,6 +16,7 @@ import { expireOverdueListings, notifyExpiringSoon } from '@/lib/listings'
 import { recordPriceSnapshots } from '@/lib/price-trends'
 import { retryPendingEnquiryMessages } from '@/lib/enquiry-delivery'
 import { cleanupExpiredTelegramIntakeSessions } from '@/lib/intelligence/telegram-intake-store'
+import { DISCOVERY_DECISION_RETENTION_DAYS } from '@/lib/discovery-decision'
 
 function secretMatches(presented: string | null, configured: string | undefined): boolean {
   if (!configured || !presented) return false
@@ -79,6 +80,24 @@ export async function POST() {
         })
       : { count: 0 }
 
+    // Decision snapshots contain anonymous ranking evidence, not buyer profiles.
+    // Keep the same 90-day horizon as exposure telemetry and prune a bounded page.
+    // DiscoveryDecisionExposure rows cascade when their parent decision is deleted.
+    const discoveryDecisionCutoff = new Date(
+      ugandaCalendarDayOffset(DISCOVERY_DECISION_RETENTION_DAYS) + 'T00:00:00+03:00',
+    )
+    const expiredDiscoveryDecisions = await db.discoveryDecision.findMany({
+      where: { createdAt: { lt: discoveryDecisionCutoff } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 500,
+      select: { id: true },
+    })
+    const discoveryDecisionsPruned = expiredDiscoveryDecisions.length
+      ? await db.discoveryDecision.deleteMany({
+          where: { id: { in: expiredDiscoveryDecisions.map((row) => row.id) } },
+        })
+      : { count: 0 }
+
     let telegramIntakeExpired = 0
     let telegramIntakeCleanupError = false
     try {
@@ -87,6 +106,6 @@ export async function POST() {
       telegramIntakeCleanupError = true
       console.error('[cron] Telegram intake cleanup failed:', error instanceof Error ? error.name : 'unknown error')
     }
-    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries, marketplaceSearchTermsPruned: marketplaceSearchTermsPruned.count, listingExposurePruned: listingExposurePruned.count, telegramIntakeExpired, telegramIntakeCleanupError })
+    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries, marketplaceSearchTermsPruned: marketplaceSearchTermsPruned.count, listingExposurePruned: listingExposurePruned.count, discoveryDecisionsPruned: discoveryDecisionsPruned.count, telegramIntakeExpired, telegramIntakeCleanupError })
   })
 }
