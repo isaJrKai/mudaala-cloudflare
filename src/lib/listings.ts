@@ -432,7 +432,7 @@ async function loadShopNicheProfiles(
   // whichever seller happens to sort first. This query mirrors the public
   // listing-owner/status/expiry predicates and returns only aggregate counts.
   const rows = await db.$queryRaw<ShopNicheCatalogueRow[]>(Prisma.sql`
-    SELECT niche."userId", niche."taxonomyId", niche.category, niche."listingCount"
+    SELECT niche."userId", niche."taxonomyId", niche.category, niche."listingCount", niche."totalOfferCount"
     FROM (
       SELECT
         listing."userId",
