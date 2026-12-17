@@ -98,7 +98,11 @@ export function rankDiscoveryCandidates(
         : context.county && candidate.county?.toLowerCase() === context.county.toLowerCase() ? 5 : 0
       const exposure = Math.max(0, candidate.exposureCount7d ?? 0)
       const exposureBalance = clamp(9 - Math.log1p(exposure) * 2.2 + (candidate.isNewShop ? 3 : 0), 0, 10)
-      const score = relevance + freshness + engagement + locality + exposureBalance
+      const affinity = context.buyerProfile
+        ? scoreBuyerAffinity(candidate, context.buyerProfile)
+        : { score: 0, reasons: [] as string[] }
+      const personalisation = affinity.score
+      const score = relevance + freshness + engagement + locality + exposureBalance + personalisation
       const reasons: string[] = []
       if (context.query && overlap > 0) reasons.push('Matches your search')
       if (context.category === candidate.category) reasons.push('In your selected category')
