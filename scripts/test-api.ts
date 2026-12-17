@@ -39,7 +39,7 @@ import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRat
 import { businessProfileSchema, MOMO_NETWORKS } from '../src/lib/validation'
 import { hashResetCode, resetCodeMatches, hashPhoneForVerification } from '../src/lib/sms'
 import { auditActorRef } from '../src/lib/audit'
-import { createTotpCodeForTest } from '../src/lib/admin-mfa'
+import { createTotpCodeForTest, decryptTotpSecret } from '../src/lib/admin-mfa'
 import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
 const BASE = 'http://localhost:3000'
@@ -2480,9 +2480,23 @@ async function main() {
     const admin: Jar = { cookie: '' }
     const adminLogin = await call('POST', '/api/auth/login', { phone: '0712000001', password: 'demo1234' }, admin)
     storeCookie(admin, adminLogin)
-    admin.token = adminLogin.json?.sessionToken
-    admin.user = adminLogin.json?.user
-    ok('admin signs in (precondition)', adminLogin.status === 200)
+    let adminAuthenticated = adminLogin
+    if (adminLogin.json?.adminMfaRequired === true) {
+      const adminAccount = await db.user.findUnique({
+        where: { phone: '+256712000001' },
+        select: { id: true },
+      })
+      const credential = adminAccount
+        ? await db.adminMfa.findUnique({ where: { userId: adminAccount.id } })
+        : null
+      if (!credential?.enabledAt) throw new Error('Admin MFA is required but no enabled credential exists in the test database')
+      const code = createTotpCodeForTest(decryptTotpSecret(credential.secretEncrypted))
+      adminAuthenticated = await call('POST', '/api/auth/admin-mfa/verify', { code }, admin)
+      storeCookie(admin, adminAuthenticated)
+    }
+    admin.token = adminAuthenticated.json?.sessionToken
+    admin.user = adminAuthenticated.json?.user ?? adminLogin.json?.user
+    ok('admin signs in with password and authenticator (precondition)', adminLogin.status === 200 && adminAuthenticated.status === 200 && Boolean(admin.user?.id))
 
     const ownerListing = await call('POST', '/api/listings', { ...validListing, title: 'Moderation target oven', description: 'Clean test stove for the moderation flow.', contactPhone: '+256700000555' }, owner)
     ok('owner publishes the moderation target (201)', ownerListing.status === 201 && Boolean(ownerListing.json?.listing?.id))
