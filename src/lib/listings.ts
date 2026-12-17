@@ -525,7 +525,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
           id: true, userId: true, title: true, description: true, category: true,
           ...(buyerAffinityRequested ? { taxonomyId: true, brand: true, model: true, attributes: true } : {}),
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
-          user: { select: { createdAt: true, profile: { select: { createdAt: true, ...(buyerAffinityRequested ? { category: true } : {}) } } } },
+          user: { select: { createdAt: true, profile: { select: { createdAt: true, category: true } } } },
         },
       }),
       db.listing.count({ where }),
