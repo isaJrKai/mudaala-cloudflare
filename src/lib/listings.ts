@@ -6,14 +6,14 @@ import { db } from '@/lib/db'
 import { ApiError } from '@/lib/api'
 import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from '@/lib/constants'
 import { haversineMeters } from '@/lib/geo'
-import type { Listing, Prisma } from '@prisma/client'
+import { Prisma, type Listing } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
 import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
 import { buildBuyerAffinityProfile, type BuyerAffinityProfile } from '@/lib/buyer-affinity'
-import { buildShopNicheProfiles, type ShopNicheProfile } from '@/lib/shop-niche'
+import { buildShopNicheProfiles, type ShopNicheCatalogueRow, type ShopNicheProfile } from '@/lib/shop-niche'
 import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from '@/lib/env-flags'
 import { publicListingOwnerWhere, publicShopOwnerWhere } from '@/lib/shop-visibility'
 import { selectDailyDropCandidates } from '@/lib/daily-drop-selection'
@@ -413,29 +413,40 @@ async function loadShopNicheProfiles(
   const boundedUserIds = [...new Set(userIds)].slice(0, 300)
   if (boundedUserIds.length === 0) return new Map()
 
-  const rows = await db.listing.groupBy({
-    by: ['userId', 'taxonomyId', 'category'],
-    where: {
-      AND: [
-        activePublicOfferWhere(now),
-        { userId: { in: boundedUserIds } },
-      ],
-    },
-    _count: { _all: true },
-    orderBy: [{ userId: 'asc' }, { category: 'asc' }, { taxonomyId: 'asc' }],
-    // Bound total aggregate rows for Worker request memory and latency.
-    take: 2400,
-  })
+  // Windowed SQL guarantees a fair per-shop niche budget: the busiest eight
+  // active offer categories per candidate shop, not the first 2,400 rows from
+  // whichever seller happens to sort first. This query mirrors the public
+  // listing-owner/status/expiry predicates and returns only aggregate counts.
+  const rows = await db.$queryRaw<ShopNicheCatalogueRow[]>(Prisma.sql`
+    SELECT niche."userId", niche."taxonomyId", niche.category, niche."listingCount"
+    FROM (
+      SELECT
+        listing."userId",
+        listing."taxonomyId",
+        listing.category,
+        COUNT(*)::int AS "listingCount",
+        ROW_NUMBER() OVER (
+          PARTITION BY listing."userId"
+          ORDER BY COUNT(*) DESC, listing."taxonomyId" ASC NULLS LAST, listing.category ASC
+        ) AS niche_rank
+      FROM public."Listing" AS listing
+      INNER JOIN public."User" AS account
+        ON account.id = listing."userId"
+      LEFT JOIN public."BusinessProfile" AS profile
+        ON profile."userId" = listing."userId"
+      WHERE listing."userId" IN (${Prisma.join(boundedUserIds)})
+        AND listing.status = 'ACTIVE'
+        AND listing.type = 'OFFER'
+        AND listing."expiresAt" > ${now}
+        AND account."suspendedAt" IS NULL
+        AND (profile."userId" IS NULL OR profile."moderationStatus" = 'ACTIVE')
+      GROUP BY listing."userId", listing."taxonomyId", listing.category
+    ) AS niche
+    WHERE niche.niche_rank <= 8
+    ORDER BY niche."userId" ASC, niche.niche_rank ASC
+  `)
 
-  return buildShopNicheProfiles(
-    rows.map((row) => ({
-      userId: row.userId,
-      taxonomyId: row.taxonomyId,
-      category: row.category,
-      listingCount: row._count._all,
-    })),
-    declaredCategories,
-  )
+  return buildShopNicheProfiles(rows, declaredCategories)
 }
 
 export async function searchListings({ query, includeStatuses = ['ACTIVE'], buyerId }: SearchOptions): Promise<{
