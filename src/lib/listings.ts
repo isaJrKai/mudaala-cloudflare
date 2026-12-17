@@ -380,9 +380,7 @@ async function loadBuyerAffinityProfile(userId: string, now: Date): Promise<Buye
       take: 40,
       select: {
         createdAt: true,
-        listing: {
-          select: { category: true, brand: true, model: true, attributes: true },
-        },
+        affinitySnapshot: true,
       },
     }),
     db.shopFollow.findMany({
