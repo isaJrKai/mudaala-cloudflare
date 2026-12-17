@@ -608,7 +608,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         title: candidate.title,
         description: candidate.description,
         category: candidate.category,
-        type: candidate.type as 'OFFER' | 'REQUEST',
+        type: candidate.type,
         taxonomyId: affinityFields.taxonomyId,
         brand: affinityFields.brand,
         model: affinityFields.model,
