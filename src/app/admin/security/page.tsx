@@ -2,7 +2,7 @@ import { forbidden, redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import { getCurrentSessionRecord } from '@/lib/auth'
 import { isAdminUser } from '@/lib/admin'
-import { hasFreshAdminPasswordSession } from '@/lib/admin-security'
+import { hasFreshAdminPasswordAndMfaSession, hasFreshAdminPasswordSession } from '@/lib/admin-security'
 import { withRequestDb, db } from '@/lib/db'
 import { AdminMfaSetupClient } from '@/components/admin/admin-mfa-setup-client'
 
@@ -22,7 +22,7 @@ export default async function AdminSecurityPage() {
 
   if (!access || !isAdminUser(access.session.user)) forbidden()
   const freshPassword = hasFreshAdminPasswordSession(access.session)
-  if (access.enabled && freshPassword && access.session.mfaVerifiedAt) redirect('/admin')
+  if (access.enabled && hasFreshAdminPasswordAndMfaSession(access.session)) redirect('/admin')
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10">
