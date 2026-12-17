@@ -5,7 +5,7 @@ import { db } from '@/lib/db'
 import { expireOverdueListings, getOwnedListingOr404, sanitizePhotos, sanitizePhotoMetadata, serializeListing } from '@/lib/listings'
 import { LISTING_ACTIVE_DAYS, countryDef, findProhibitedItem } from '@/lib/constants'
 import { getSessionUser } from '@/lib/auth'
-import { isAdminUser } from '@/lib/admin'
+import { isAdminUser, requireAdmin } from '@/lib/admin'
 import { findTaxonomyNode, isValidTaxonomyAttributes, taxonomyAncestors } from '@/lib/product-taxonomy'
 import { recordListingDailyEvent } from '@/lib/listing-analytics'
 import { hit, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_DETAIL_MAX } from '@/lib/rate-limit'
@@ -59,7 +59,17 @@ export async function GET(request: NextRequest, { params }: Params) {
     // engagement metrics. Moderation state is never leaked to unauthorized viewers.
     const viewer = await getSessionUser()
     if (listing.status === 'HIDDEN' || listing.user.suspendedAt || (listing.user.profile && listing.user.profile.moderationStatus !== 'ACTIVE')) {
-      const privileged = viewer && (viewer.id === listing.userId || isAdminUser(viewer))
+      let privileged = Boolean(viewer && viewer.id === listing.userId)
+      if (!privileged && viewer && isAdminUser(viewer)) {
+        // Admin identity alone is not sufficient for cross-owner moderation
+        // previews; require the same recent password + MFA proof as admin APIs.
+        try {
+          await requireAdmin()
+          privileged = true
+        } catch {
+          privileged = false
+        }
+      }
       if (!privileged) throw new ApiError(404, 'This listing does not exist or has been removed')
     }
 
