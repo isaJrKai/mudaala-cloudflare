@@ -1,6 +1,6 @@
 type ExposureSurface = 'browse' | 'home' | 'related' | 'shop' | 'daily-drop'
 type ExposureKind = 'IMPRESSION' | 'OPEN'
-type ExposureEvent = { listingId: string; surface: ExposureSurface; posBucket: number; kind: ExposureKind }
+type ExposureEvent = { listingId: string; surface: ExposureSurface; posBucket: number; kind: ExposureKind; decisionId?: string }
 
 const pending: ExposureEvent[] = []
 const queued = new Set<string>()
@@ -19,7 +19,7 @@ function installExitFlushHandlers() {
 }
 
 function eventKey(event: ExposureEvent): string {
-  return `mudaala:pulse:v1:${event.kind}:${event.listingId}:${event.surface}:${event.posBucket}`
+  return `mudaala:pulse:v1:${event.decisionId ?? 'legacy'}:${event.kind}:${event.listingId}:${event.surface}:${event.posBucket}`
 }
 
 function flushExposureBatch() {
