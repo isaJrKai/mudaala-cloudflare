@@ -425,6 +425,7 @@ async function loadShopNicheProfiles(
         listing."taxonomyId",
         listing.category,
         COUNT(*)::int AS "listingCount",
+        SUM(COUNT(*)) OVER (PARTITION BY listing."userId")::int AS "totalOfferCount",
         ROW_NUMBER() OVER (
           PARTITION BY listing."userId"
           ORDER BY COUNT(*) DESC, listing."taxonomyId" ASC NULLS LAST, listing.category ASC
@@ -442,7 +443,7 @@ async function loadShopNicheProfiles(
         AND (profile."userId" IS NULL OR profile."moderationStatus" = 'ACTIVE')
       GROUP BY listing."userId", listing."taxonomyId", listing.category
     ) AS niche
-    WHERE niche.niche_rank <= 8
+    WHERE niche.niche_rank <= 12
     ORDER BY niche."userId" ASC, niche.niche_rank ASC
   `)
 
