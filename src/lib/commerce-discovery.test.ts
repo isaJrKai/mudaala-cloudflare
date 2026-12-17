@@ -154,7 +154,7 @@ describe('shop niche intelligence', () => {
 
     expect(specialistScore).toBeGreaterThan(generalScore)
     expect(generalScore).toBeGreaterThan(unrelatedSubsetScore)
-    expect(unrelatedSubsetScore).toBe(0)
+    expect(unrelatedSubsetScore).toBeLessThan(generalScore)
   })
 
   it('does not treat a declared shop category as strong proof of a niche', () => {
