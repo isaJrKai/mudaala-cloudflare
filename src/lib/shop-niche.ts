@@ -6,6 +6,7 @@ export interface ShopNicheCatalogueRow {
   taxonomyId: string | null
   category: string
   listingCount: number
+  totalOfferCount?: number
 }
 
 export interface ShopNicheProfile {
@@ -53,7 +54,9 @@ export function buildShopNicheProfiles(
       leafTaxonomyCounts: new Map<string, number>(),
       categoryCounts: new Map<string, number>(),
     }
-    current.activeOfferCount += row.listingCount
+    current.activeOfferCount = row.totalOfferCount !== undefined && Number.isFinite(row.totalOfferCount)
+      ? Math.max(current.activeOfferCount, row.totalOfferCount)
+      : current.activeOfferCount + row.listingCount
     const category = row.category.trim().toLowerCase()
     if (category) {
       current.categoryCounts.set(category, (current.categoryCounts.get(category) ?? 0) + row.listingCount)
