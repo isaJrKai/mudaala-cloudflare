@@ -49,12 +49,10 @@ function completeness(item: SellerProductOfferIdentity): number {
  */
 export function dedupeSellerProductOffers<T extends SellerProductOfferIdentity>(items: readonly T[]): T[] {
   const winners = new Map<string, T>()
-  const untouched: T[] = []
 
   for (const item of items) {
     if (item.type !== 'OFFER' || !item.canonicalProductId || !item._count ||
       (item._count.variants ?? 0) > 0 || (item._count.businessProducts ?? 0) > 0) {
-      untouched.push(item)
       continue
     }
 

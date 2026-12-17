@@ -92,7 +92,6 @@ export const SHOP_OWNER_INCLUDE = {
       profile: { select: { businessName: true, photoUrl: true, coverPhotoUrl: true, category: true, area: true, county: true, lat: true, lng: true } },
     },
   },
-  _count: { select: { variants: true, businessProducts: true } },
 } as const
 
 export type ListingWithShop = Prisma.ListingGetPayload<{ include: typeof SHOP_OWNER_INCLUDE }>
