@@ -48,3 +48,27 @@ ALTER TABLE "AdminMfaRecoveryCode"
 ALTER TABLE "AdminMfaChallenge"
   ADD CONSTRAINT "AdminMfaChallenge_userId_fkey"
   FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+
+-- Keep the same database boundary as every other application table:
+-- direct Supabase Data API roles are denied, while only the trusted Worker
+-- runtime role receives application table privileges.
+DO $mfa_rls$
+DECLARE
+  table_name text;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY['AdminMfa', 'AdminMfaRecoveryCode', 'AdminMfaChallenge'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
+    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM anon, authenticated', table_name);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO mudaala_runtime', table_name);
+    EXECUTE format(
+      'CREATE POLICY deny_direct_api_clients ON public.%I FOR ALL TO anon, authenticated USING (false) WITH CHECK (false)',
+      table_name
+    );
+    EXECUTE format(
+      'CREATE POLICY mudaala_runtime_access ON public.%I FOR ALL TO mudaala_runtime USING (true) WITH CHECK (true)',
+      table_name
+    );
+  END LOOP;
+END
+$mfa_rls$;
