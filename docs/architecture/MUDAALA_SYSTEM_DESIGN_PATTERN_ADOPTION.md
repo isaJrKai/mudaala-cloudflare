@@ -16,7 +16,7 @@ The following patterns have direct evidence in the repository or live database:
 
 | Pattern numbers | Current Mudaala implementation |
 |---|---|
-| 1, 10 | Cloudflare-managed DNS and global edge/CDN delivery in front of the canonical domain. |
+| 1, 10, 80 | Cloudflare-managed DNS, global edge/CDN delivery and static-asset caching in front of the canonical domain. This does not make dynamic database-backed API responses safe to cache automatically. |
 | 2, 57 | Resource-oriented Next.js API routes with server-side validation, including Zod contracts. API-contract versioning and a generated public OpenAPI surface are not universal. |
 | 3, 20 | PostgreSQL indexes. Production inspection found 302 public indexes; live advisors are used to identify missing and potentially unused indexes. |
 | 11, 41 | PostgreSQL is the durable source of truth. SQL/relational modelling fits ownership, catalogue, inventory and commercial records. |
@@ -59,6 +59,7 @@ These are not blank-slate features. The basic mechanism exists in some places, b
 
 | Pattern numbers | Trigger before adoption |
 |---|---|
+| 6 — WebRTC | No peer-to-peer video-call requirement exists in the current marketplace. Revisit only if live buyer/merchant calls become an explicit product capability. |
 | 4 — GraphQL | Multiple materially different clients repeatedly overfetch through REST and a measured GraphQL layer is worth its authorization and caching complexity. REST remains the default. |
 | 8 — Pub/Sub | Two or more independent consumers need durable event fan-out, replay, consumer isolation and backlog handling. |
 | 9 — Partitioning | Large tables show measurable vacuum, retention, index or query-planning pressure that partitioning actually solves. |
