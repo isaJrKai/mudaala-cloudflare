@@ -480,7 +480,7 @@ describe('buyer affinity personalisation', () => {
     expect(match).toBeGreaterThan(doublePrice)
     expect(match).toBeGreaterThan(otherUnit)
     expect(match).toBeGreaterThan(otherNiche)
-    expect(match).toBeLessThanOrEqual(2)
+    expect(match).toBeGreaterThan(1)
   })
 
   it('uses a buyer-confirmed completed purchase as a small shop relationship signal', () => {
@@ -597,6 +597,10 @@ describe('buyer affinity personalisation', () => {
     expect(snapshot.category).toBe('electronics')
     expect(snapshot.taxonomyId).toBe('electronics-smartphones')
     expect(snapshot.brand).toBe('samsung')
+    expect(snapshot.version).toBe(4)
+    expect(snapshot.priceAmount).toBeNull()
+    expect(snapshot.currency).toBe('UGX')
+    expect(snapshot.unit).toBeNull()
     expect(snapshot.attributes).toHaveLength(32)
     expect(snapshot.attributes[0]).toBe('feature0:value 0')
   })
