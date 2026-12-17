@@ -625,7 +625,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         : Promise.resolve([]),
     ])
     const enquiriesByListing = new Map<string, number>()
-    for (const row of qualifiedEnquiryRows) {
+    for (const row of authenticatedEnquiryRows) {
       enquiriesByListing.set(row.listingId, Number(row._count._all))
     }
     const confirmedSalesByListing = new Map<string, number>()
