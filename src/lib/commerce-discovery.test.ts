@@ -256,9 +256,9 @@ describe('availability, service fit and commerce outcomes', () => {
 
   it('weights buyer-confirmed purchases above qualified enquiries and caps outcome evidence', () => {
     const none = scoreDiscoveryOutcomeEvidence({})
-    const enquiry = scoreDiscoveryOutcomeEvidence({ qualifiedEnquiries90d: 1, buyerConfirmedSales90d: 0 })
-    const sale = scoreDiscoveryOutcomeEvidence({ qualifiedEnquiries90d: 0, buyerConfirmedSales90d: 1 })
-    const saturated = scoreDiscoveryOutcomeEvidence({ qualifiedEnquiries90d: 10000, buyerConfirmedSales90d: 10000 })
+    const enquiry = scoreDiscoveryOutcomeEvidence({ authenticatedEnquiries90d: 1, buyerConfirmedSales90d: 0 })
+    const sale = scoreDiscoveryOutcomeEvidence({ authenticatedEnquiries90d: 0, buyerConfirmedSales90d: 1 })
+    const saturated = scoreDiscoveryOutcomeEvidence({ authenticatedEnquiries90d: 10000, buyerConfirmedSales90d: 10000 })
 
     expect(none).toBe(0)
     expect(sale).toBeGreaterThan(enquiry)
@@ -268,13 +268,27 @@ describe('availability, service fit and commerce outcomes', () => {
   it('includes commerce outcomes as a separate, bounded ranking component', () => {
     const ranked = rankDiscoveryCandidates([
       candidate({ id: 'no-outcome' }),
-      candidate({ id: 'verified-outcome', qualifiedEnquiries90d: 4, buyerConfirmedSales90d: 2 }),
-    ], { now })
+      candidate({ id: 'verified-outcome', authenticatedEnquiries90d: 4, buyerConfirmedSales90d: 2 }),
+    ], { now, operationalSignalsEnabled: true })
     const outcome = ranked.find((item) => item.candidate.id === 'verified-outcome')!
     const baseline = ranked.find((item) => item.candidate.id === 'no-outcome')!
 
     expect(outcome.scoreBreakdown.outcomeEvidence).toBeGreaterThan(0)
     expect(outcome.score - baseline.score).toBeGreaterThan(0)
+  })
+
+  it('keeps availability and outcome additions disabled outside Pulse', () => {
+    const ranked = rankDiscoveryCandidates([
+      candidate({
+        id: 'operational-signals',
+        availabilityStatus: 'IN_STOCK',
+        attributes: { serviceArea: 'Ntinda' },
+        authenticatedEnquiries90d: 8,
+        buyerConfirmedSales90d: 3,
+      }),
+    ], { now })
+    expect(ranked[0]!.scoreBreakdown.serviceFit).toBe(0)
+    expect(ranked[0]!.scoreBreakdown.outcomeEvidence).toBe(0)
   })
 })
 
