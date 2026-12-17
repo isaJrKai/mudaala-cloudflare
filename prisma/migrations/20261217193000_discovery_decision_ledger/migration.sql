@@ -31,10 +31,11 @@ CREATE INDEX "DiscoveryDecisionExposure_decisionId_occurredAt_idx" ON "Discovery
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='mudaala_runtime') THEN RAISE EXCEPTION 'mudaala_runtime role must exist before discovery decision RLS is applied'; END IF; END $$;
 ALTER TABLE public."DiscoveryDecision" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public."DiscoveryDecision" FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT ON TABLE public."DiscoveryDecision" TO mudaala_runtime;
+GRANT SELECT, INSERT, DELETE ON TABLE public."DiscoveryDecision" TO mudaala_runtime;
 CREATE POLICY deny_direct_api_clients ON public."DiscoveryDecision" FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 CREATE POLICY discovery_runtime_select ON public."DiscoveryDecision" FOR SELECT TO mudaala_runtime USING (true);
 CREATE POLICY discovery_runtime_insert ON public."DiscoveryDecision" FOR INSERT TO mudaala_runtime WITH CHECK (true);
+CREATE POLICY discovery_runtime_delete ON public."DiscoveryDecision" FOR DELETE TO mudaala_runtime USING (true);
 ALTER TABLE public."DiscoveryDecisionExposure" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public."DiscoveryDecisionExposure" FROM PUBLIC, anon, authenticated;
 GRANT INSERT ON TABLE public."DiscoveryDecisionExposure" TO mudaala_runtime;

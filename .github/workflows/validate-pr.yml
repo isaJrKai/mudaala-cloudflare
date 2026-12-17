@@ -1358,11 +1358,11 @@ jobs:
 
           decision_rls=$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity::int FROM pg_class WHERE oid='public.\"DiscoveryDecision\"'::regclass")
           exposure_rls=$(psql "$DATABASE_URL" -Atc "SELECT relrowsecurity::int FROM pg_class WHERE oid='public.\"DiscoveryDecisionExposure\"'::regclass")
-          policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND ((tablename='DiscoveryDecision' AND policyname IN ('deny_direct_api_clients','discovery_runtime_select','discovery_runtime_insert')) OR (tablename='DiscoveryDecisionExposure' AND policyname IN ('deny_direct_api_clients','discovery_exposure_runtime_insert')))")
-          decision_runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name='DiscoveryDecision' AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT')")
+          policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND ((tablename='DiscoveryDecision' AND policyname IN ('deny_direct_api_clients','discovery_runtime_select','discovery_runtime_insert','discovery_runtime_delete')) OR (tablename='DiscoveryDecisionExposure' AND policyname IN ('deny_direct_api_clients','discovery_exposure_runtime_insert')))")
+          decision_runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name='DiscoveryDecision' AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','DELETE')")
           exposure_runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name='DiscoveryDecisionExposure' AND grantee='mudaala_runtime' AND privilege_type='INSERT'")
           direct_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('DiscoveryDecision','DiscoveryDecisionExposure') AND grantee IN ('anon','authenticated') AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
-          if [ "$decision_rls" != "1" ] || [ "$exposure_rls" != "1" ] || [ "$policies" != "5" ] || [ "$decision_runtime_grants" != "2" ] || [ "$exposure_runtime_grants" != "1" ] || [ "$direct_grants" != "0" ]; then
+          if [ "$decision_rls" != "1" ] || [ "$exposure_rls" != "1" ] || [ "$policies" != "6" ] || [ "$decision_runtime_grants" != "3" ] || [ "$exposure_runtime_grants" != "1" ] || [ "$direct_grants" != "0" ]; then
             echo "Discovery decision RLS failed: decision_rls=$decision_rls exposure_rls=$exposure_rls policies=$policies decision_runtime_grants=$decision_runtime_grants exposure_runtime_grants=$exposure_runtime_grants direct_grants=$direct_grants"
             exit 1
           fi
@@ -1375,11 +1375,18 @@ jobs:
           INSERT INTO public."DiscoveryDecisionExposure" ("id","decisionId","listingId","surface","posBucket","kind")
           VALUES ('discovery-decision-exposure-test','discovery-decision-migration-test','listing-test','browse',0,'IMPRESSION')
           ON CONFLICT ("decisionId","listingId","kind") DO NOTHING;
-          RESET ROLE;
-          SELECT count(*) FROM public."DiscoveryDecisionExposure" WHERE "id"='discovery-decision-exposure-test';
           DELETE FROM public."DiscoveryDecision" WHERE "id"='discovery-decision-migration-test';
+          SELECT count(*) FROM public."DiscoveryDecisionExposure" WHERE "id"='discovery-decision-exposure-test';
+          RESET ROLE;
+          DO $discovery_cascade$
+          BEGIN
+            IF EXISTS (SELECT 1 FROM public."DiscoveryDecisionExposure" WHERE "id"='discovery-decision-exposure-test') THEN
+              RAISE EXCEPTION 'runtime decision retention did not cascade to linked exposure';
+            END IF;
+          END
+          $discovery_cascade$;
           SQL
-          echo "Discovery decision migration passed: anonymous decision snapshots, append-only exposure linking, runtime-only grants and direct Data API denial."
+          echo "Discovery decision migration passed: anonymous decision snapshots, verified selected exposure links, runtime retention delete, cascading exposure cleanup, runtime-only grants and direct Data API denial."
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
