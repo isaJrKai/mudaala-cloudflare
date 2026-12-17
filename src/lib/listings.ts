@@ -468,16 +468,15 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
     const pulseRankingEnabled = isPulseRankingEnabled()
     const DISCOVERY_CANDIDATE_WINDOW = 300
     const now = new Date()
-    let buyerProfile: BuyerAffinityProfile | undefined
-    if (buyerId && !query.category && pulseRankingEnabled && isBuyerPersonalisationEnabled()) {
-      try {
-        buyerProfile = await loadBuyerAffinityProfile(buyerId, now)
-      } catch {
-        // Personalisation is optional. A failed profile read must never break Browse.
-        console.warn('[discovery] buyer affinity unavailable; using standard ranking')
-      }
-    }
-    const [candidates, total] = await Promise.all([
+    const buyerProfilePromise: Promise<BuyerAffinityProfile | undefined> =
+      buyerId && !query.category && pulseRankingEnabled && isBuyerPersonalisationEnabled()
+        ? loadBuyerAffinityProfile(buyerId, now).catch(() => {
+            // Personalisation is optional. A failed profile read must never break Browse.
+            console.warn('[discovery] buyer affinity unavailable; using standard ranking')
+            return undefined
+          })
+        : Promise.resolve(undefined)
+    const [candidates, total, buyerProfile] = await Promise.all([
       db.listing.findMany({
         where,
         orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
@@ -491,6 +490,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         },
       }),
       db.listing.count({ where }),
+      buyerProfilePromise,
     ])
     const kampalaToday = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
