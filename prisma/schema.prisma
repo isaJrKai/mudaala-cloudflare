@@ -1316,12 +1316,15 @@ model AppealPhoneVerificationChallenge {
 // A shopper's private shortlist. Saving a listing never creates an enquiry
 // or reserves stock; uniqueness prevents duplicate saves.
 model SavedProduct {
-  id        String   @id @default(cuid())
-  userId    String
-  listingId String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  id               String   @id @default(cuid())
+  userId           String
+  listingId        String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing          Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now())
+  // Immutable, minimal product features captured when the buyer saves the listing.
+  // This is preference evidence, not the canonical listing record.
+  affinitySnapshot Json?    @db.JsonB
 
   @@unique([userId, listingId])
   @@unique([id, userId])
