@@ -194,6 +194,7 @@ describe('buyer affinity personalisation', () => {
     affinitySnapshot: createBuyerAffinitySnapshot({
       category: 'electronics',
       taxonomyId: 'electronics-smartphones',
+      shopOwnerId: 'seller-1',
       brand: 'Samsung',
       model: 'Galaxy A54',
       attributes: { storage: '256GB', ram: '8GB', condition: 'USED', tags: ['ignored'], verified: true },
@@ -307,6 +308,28 @@ describe('buyer affinity personalisation', () => {
     expect(followed.reasons).toContain('From a shop you follow')
   })
 
+  it('remembers the shop that supplied an explicitly saved product', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const savedShop = scoreBuyerAffinity(candidate({
+      userId: 'seller-1',
+      category: 'home-kitchen',
+      taxonomyId: 'home-appliances',
+    }), profile)
+    const otherShop = scoreBuyerAffinity(candidate({
+      userId: 'seller-other',
+      category: 'home-kitchen',
+      taxonomyId: 'home-appliances',
+    }), profile)
+
+    expect(savedShop.score - otherShop.score).toBeCloseTo(0.35)
+    expect(savedShop.reasons).toContain('From a shop where you saved a product')
+  })
+
   it('does not change the ranker when the buyer has no affinity evidence', () => {
     const emptyProfile = buildBuyerAffinityProfile({
       categoryInterests: [],
@@ -332,6 +355,7 @@ describe('buyer affinity personalisation', () => {
       now: affinityNow,
     })
     const result = scoreBuyerAffinity(candidate({
+      userId: 'seller-other',
       category: 'home-kitchen',
       taxonomyId: 'home-appliances',
       attributes: { tags: ['Samsung'], verified: true },
@@ -362,6 +386,7 @@ describe('buyer affinity personalisation', () => {
       attributes: { storage: '256GB' },
     }), profile)
     const merchantEdited = scoreBuyerAffinity(candidate({
+      userId: 'seller-other',
       category: 'home-kitchen',
       taxonomyId: 'home-appliances',
       brand: 'Other',
