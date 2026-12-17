@@ -103,7 +103,7 @@ The existing commerce-discovery test suite gains coverage for:
 - Ignoring array, object and boolean product attributes.
 - Snapshot normalization, taxonomy path and shop-owner capture, price/currency/unit preservation, and the 32-attribute bound.
 - Exact-leaf preference matching, weaker sibling/parent transfer and category-specific facet isolation.
-- Multi-niche shop profiles, minimum evidence threshold, specialist-vs-general shop comparison and per-shop ranking contribution.\n- Exact-area availability/service fit, category/currency/unit-scoped price similarity, qualified enquiry evidence and buyer-confirmed completed-sale evidence.
+- Multi-niche shop profiles, minimum evidence threshold, specialist-vs-general shop comparison and per-shop ranking contribution.\n- Exact-area availability/service fit, category/currency/unit-scoped price similarity, authenticated buyer enquiry evidence and buyer-confirmed completed-sale evidence.
 - Save-time evidence remaining independent of later listing edits.
 - Legacy saves without snapshots contributing no inferred product affinity.
 - Fail-closed behaviour unless both exact feature flags are set.
@@ -129,7 +129,7 @@ Before activation:
 2. Verify the query path and request latency in a non-production environment with affinity flags enabled.
 3. Review whether saved-product and follow reads remain bounded under realistic account histories.
 4. Design an aggregate experiment arm and guardrail measurements before changing live ranking. Existing exposure aggregates do not yet prove a personalised-vs-baseline experiment.
-5. Compare ranking quality, useful product opens, saves, qualified enquiries and merchant exposure distribution. Do not optimise for impressions or clicks alone.
+5. Compare ranking quality, useful product opens, saves, authenticated buyer enquiries and merchant exposure distribution. Do not optimise for impressions or clicks alone.
 6. Preserve an immediate rollback by setting either feature flag to anything other than the exact string `true`.
 
 Only after the controlled comparison should Mudaala decide whether to expand affinity dimensions, add explicit preference controls, or introduce a durable event contract. The next evidence gaps are fulfilment completion and post-purchase satisfaction. The current schema has no buyer-confirmed delivery/fulfilment state or transaction-linked satisfaction rating for these consumer listings, so this implementation deliberately does not fabricate either signal. Add those only with an explicit, privacy-safe post-purchase evidence contract and clear buyer verification. A separate schema change should be justified by a measured need, not assumed in advance.
