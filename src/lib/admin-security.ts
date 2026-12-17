@@ -22,3 +22,21 @@ export function hasFreshAdminPasswordSession(
     age >= 0 &&
     age <= ADMIN_PASSWORD_SESSION_MAX_AGE_MS
 }
+
+
+export interface AdminMfaSessionEvidence extends AdminSessionAuthEvidence {
+  mfaVerifiedAt: Date | null
+}
+
+export function hasFreshAdminPasswordAndMfaSession(
+  session: AdminMfaSessionEvidence,
+  now = Date.now(),
+): boolean {
+  if (!hasFreshAdminPasswordSession(session, now) || !session.mfaVerifiedAt) return false
+  const verifiedAt = session.mfaVerifiedAt.getTime()
+  const createdAt = session.createdAt.getTime()
+  return Number.isFinite(verifiedAt) &&
+    verifiedAt >= createdAt &&
+    verifiedAt <= now &&
+    now - verifiedAt <= ADMIN_PASSWORD_SESSION_MAX_AGE_MS
+}
