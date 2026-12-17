@@ -4,6 +4,7 @@
 // fallback only when no ID allowlist is configured and NODE_ENV is not production.
 
 import { ApiError, requireUser } from './api'
+import { db } from './db'
 import { getCurrentSessionRecord } from './auth'
 import { hasFreshAdminPasswordSession } from './admin-security'
 import { phoneCandidates } from './validation'
@@ -50,7 +51,28 @@ export async function requireAdmin(message = 'Only the shop admin can change dep
   if (!hasFreshAdminPasswordSession(session)) {
     throw new ApiError(403, 'Administrator access requires a password sign-in within the last hour. Sign out and sign in again with your password.')
   }
+  const mfa = await db.adminMfa.findUnique({
+    where: { userId: user.id },
+    select: { enabledAt: true },
+  })
+  if (!mfa?.enabledAt || !session.mfaVerifiedAt || session.mfaVerifiedAt.getTime() > Date.now()) {
+    throw new ApiError(403, 'Administrator access requires authenticator verification. Sign out and sign in again.')
+  }
   return user
+}
+
+/** A fresh password-only administrator session may enroll MFA, but cannot use privileged admin APIs. */
+export async function requireAdminMfaSetupSession() {
+  const session = await getCurrentSessionRecord()
+  if (!session) throw new ApiError(401, 'Sign in to secure administrator access')
+  if (!isAdminIdentity(session.user)) throw new ApiError(403, 'This account cannot enroll administrator MFA')
+  if (!hasFreshAdminPasswordSession(session)) {
+    throw new ApiError(403, 'Sign in again with your Mudaala password before setting up administrator MFA')
+  }
+  if (session.mfaVerifiedAt) {
+    throw new ApiError(409, 'Authenticator verification has already been completed for this session')
+  }
+  return session
 }
 
 /** Boolean form for surfaces that branch instead of throwing - e.g. the
