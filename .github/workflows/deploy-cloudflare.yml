@@ -103,7 +103,7 @@ jobs:
           PREVIOUS_NEXT_STATIC_DIR: ${{ runner.temp }}/mudaala-previous-production/.next/static
         run: node scripts/prepare-worker-static-assets.mjs
 
-      - name: Require moderation secret before production deployment
+      - name: Require moderation and MFA encryption secrets before production deployment
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -117,11 +117,13 @@ jobs:
             process.stdin.on("end", () => {
               let secrets;
               try { secrets = JSON.parse(raw); } catch { console.error("Could not parse Worker secret names; refusing production deployment."); process.exit(1); }
-              if (!Array.isArray(secrets) || !secrets.some(secret => secret.name === "OPENAI_MODERATION_API_KEY")) {
-                console.error("Required OPENAI_MODERATION_API_KEY secret is absent; refusing production deployment.");
+              const required = ["OPENAI_MODERATION_API_KEY", "SETTINGS_ENCRYPTION_KEY"];
+              const missing = required.filter(name => !Array.isArray(secrets) || !secrets.some(secret => secret.name === name));
+              if (missing.length > 0) {
+                console.error("Required Worker secrets are absent; refusing production deployment: " + missing.join(", "));
                 process.exit(1);
               }
-              console.log("Required moderation secret is configured (name verified; value was not retrieved).");
+              console.log("Required moderation and MFA encryption secrets are configured (names verified; values were not retrieved).");
             });
           '
 
