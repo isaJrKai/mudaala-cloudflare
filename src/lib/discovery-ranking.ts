@@ -98,7 +98,7 @@ export function rankDiscoveryCandidates(
         : context.county && candidate.county?.toLowerCase() === context.county.toLowerCase() ? 5 : 0
       const exposure = Math.max(0, candidate.exposureCount7d ?? 0)
       const exposureBalance = clamp(9 - Math.log1p(exposure) * 2.2 + (candidate.isNewShop ? 3 : 0), 0, 10)
-      const affinity = context.buyerProfile
+      const affinity = context.buyerProfile && !context.query && !context.category
         ? scoreBuyerAffinity(candidate, context.buyerProfile)
         : { score: 0, reasons: [] as string[] }
       const personalisation = affinity.score
