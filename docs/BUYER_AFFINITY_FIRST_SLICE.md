@@ -3,7 +3,7 @@
 **Status:** Implemented on feature branch for review; not merged or deployed.  
 **Branch:** `feat/buyer-affinity-personalisation-v1`  
 **Scope:** A bounded, request-local buyer-affinity representation used by the existing Pulse Browse ranker.  
-**Database changes:** None. No migration or new persistent table.
+**Database changes:** One additive nullable `SavedProduct.affinitySnapshot` JSONB column with an object-shape constraint. No derived profile/vector table.
 
 ## 1. Decision
 
@@ -26,9 +26,9 @@ The profile is derived only from records already belonging to the authenticated 
 - At most 32 category-interest rows.
 - At most 40 saved products from the preceding 90 days.
 - At most 40 followed shops.
-
-Each newly saved product now stores a version-1, immutable affinity snapshot containing only its normalised category, brand, model and up to 32 scalar attribute pairs. The snapshot preserves the product features the buyer actually saved, even if the merchant later edits the live listing. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. The migration leaves those legacy rows untouched.
 - At most 32 scalar product attributes per saved or candidate listing.
+
+Each newly saved product stores a version-1 save-time feature snapshot containing only its normalised category, brand, model and up to 32 scalar attribute pairs. The snapshot is separate from the merchant's live listing, so later listing edits do not change the buyer's recorded save evidence. The current application writes the snapshot on creation and does not update it. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. The migration leaves those legacy rows untouched.
 
 Saved-product signals use a 45-day half-life and are ignored after 90 days. Existing category preferences retain their current 30-day decay. Following a shop contributes only a small bounded signal.
 
@@ -86,7 +86,10 @@ The existing commerce-discovery test suite gains coverage for:
 - 45-day saved-product signal decay.
 - Small followed-shop boost.
 - Zero change when no buyer affinity evidence exists.
-- Ignoring array and boolean product attributes.
+- Ignoring array, object and boolean product attributes.
+- Snapshot normalization and the 32-attribute bound.
+- Save-time evidence remaining independent of later listing edits.
+- Legacy saves without snapshots contributing no inferred product affinity.
 - Fail-closed behaviour unless both exact feature flags are set.
 
 The repository's existing CI command is `npm run test:commerce-discovery`.
