@@ -1,5 +1,4 @@
 import { buyerTaxonomyAffinity, type BuyerAffinityProfile } from './buyer-affinity'
-import { taxonomyAncestors } from './product-taxonomy'
 
 export interface ShopNicheCatalogueRow {
   userId: string
@@ -144,7 +143,3 @@ export function scoreShopNicheAffinity(
   }
 }
 
-/** Useful for tests and diagnostics without exposing buyer or seller IDs. */
-export function shopNichePath(taxonomyId: string | null | undefined): string[] {
-  return taxonomyId ? taxonomyAncestors(taxonomyId).map((node) => node.id) : []
-}
