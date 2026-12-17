@@ -77,6 +77,8 @@ export async function notifyExpiringSoon(): Promise<number> {
 interface SearchOptions {
   query: ListingQuery
   includeStatuses?: string[]
+  /** Record a public Browse decision; internal saved-search counts must opt out. */
+  recordDecision?: boolean
 }
 
 // The shop identity every buyer should see next to a listing: the named
@@ -357,7 +359,7 @@ export async function getRecentlyAddedListings(options: {
   }
 }
 
-export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: SearchOptions): Promise<{
+export async function searchListings({ query, includeStatuses = ['ACTIVE'], recordDecision: shouldRecordDecision = false }: SearchOptions): Promise<{
   items: Serialized<ListingWithShop>[]
   total: number
   page: number
@@ -387,11 +389,11 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     usesAreaAffinity: Boolean(query.rankArea), usesCountyAffinity: Boolean(query.rankCounty),
   })
   const persistDecision = async (strategy: string, policyVersion: string, candidateCount: number, matchedCount: number, candidates: DiscoveryCandidateSnapshotInput[], selectedListingIds: string[]) =>
-    recordDiscoveryDecision({
+    shouldRecordDecision ? recordDiscoveryDecision({
       strategy, policyVersion, context: decisionContext,
       candidateSnapshot: buildDiscoveryCandidateSnapshot(candidates),
       candidateCount, matchedCount, selectedListingIds, page, pageSize,
-    })
+    }) : null
 
   const where: Prisma.ListingWhereInput = {
     ...(includeStatuses.length === 1 && includeStatuses[0] === 'ACTIVE'
