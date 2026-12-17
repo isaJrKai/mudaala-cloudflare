@@ -28,3 +28,10 @@ export function prismaQueryLoggingEnabled(env: Record<string, string | undefined
 export function isPulseRankingEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.PULSE_RANKING_ENABLED === 'true'
 }
+ 
+// Buyer affinity is a second, independent opt-in inside Pulse discovery.
+// Both flags must be the exact string "true"; otherwise no buyer profile is
+// loaded and Browse retains its existing ranking behaviour.
+export function isBuyerPersonalisationEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return isPulseRankingEnabled(env) && env.BUYER_PERSONALISATION_ENABLED === 'true'
+}
