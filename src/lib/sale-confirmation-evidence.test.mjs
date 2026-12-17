@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buyerIdentityStatus, createSaleBuyerIdentityKey } from './sale-confirmation-evidence'
+import { buyerIdentityStatus, createSaleBuyerIdentityKey } from './sale-confirmation-evidence.ts'
 
 describe('sale confirmation buyer identity evidence', () => {
   it('links an enquiry buyer without storing their raw identity', () => {
