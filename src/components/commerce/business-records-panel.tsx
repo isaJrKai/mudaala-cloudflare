@@ -16,10 +16,11 @@ import { UNITS, unitLabel } from '@/lib/constants'
 import { formatQuantity } from '@/lib/format'
 import { roundLineTotalWhole, toScaledInteger } from '@/lib/exact-decimal'
 import { isQuantityAllowedForUnit, quantityStepForUnit } from '@/lib/quantity-policy'
+import QRCode from 'react-qr-code'
 
 type Product = { id: string; name: string; sku: string | null; unit: string; currency: string; sellingPrice: number; costPrice: number | null; stockOnHand: number; reorderLevel: number; trackInventory: boolean; archived: boolean; listingId: string | null }
 type ListingChoice = { id: string; title: string; type: 'OFFER' | 'REQUEST'; status: string; unit: string | null; currency: string }
-type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productId: string; productName: string; quantity: number; returnableQuantity: number; unit: string; unitPrice: number }[] }
+type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationIdentity?: 'IDENTITY_LINKED' | 'UNLINKED' | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productId: string; productName: string; quantity: number; returnableQuantity: number; unit: string; unitPrice: number }[] }
 type Enquiry = { id: string; status: string; role: string; listing: { id: string; title: string }; lastMessageAt: string }
 type StockMovement = { id: string; type: string; quantityDelta: number; note: string | null; createdAt: string; saleId: string | null }
 type SalesPage = { sales: Sale[]; nextCursor: string | null }
@@ -41,6 +42,7 @@ function stockMovementLabel(type: string): string {
 }
 
 type SaleDraftLine = { key: string; productId: string; quantity: string; unitPrice: string }
+type BuyerConfirmationRequest = { sent: boolean; ready?: boolean; channel: 'TELEGRAM' | 'SMS' | 'WEB' | 'QR'; url?: string; expiresAt: string }
 
 export function BusinessRecordsPanel() {
   const qc = useQueryClient()
@@ -75,6 +77,7 @@ export function BusinessRecordsPanel() {
   const [linkingProductId, setLinkingProductId] = useState('')
   const [linkListingId, setLinkListingId] = useState('')
   const [error, setError] = useState('')
+  const [buyerQr, setBuyerQr] = useState<{ saleId: string; url: string; expiresAt: string } | null>(null)
 
   const productsQuery = useQuery({ queryKey: ['business-products'], queryFn: () => apiGet<{ products: Product[] }>('/api/my/business-products'), enabled: Boolean(user), staleTime: 15000 })
   const listingsQuery = useQuery({ queryKey: ['my-listings'], queryFn: () => apiGet<{ listings: ListingChoice[] }>('/api/my/listings'), enabled: Boolean(user), staleTime: 30000 })
@@ -216,8 +219,13 @@ export function BusinessRecordsPanel() {
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not record stock movement'),
   })
   const requestBuyerConfirmation = useMutation({
-    mutationFn: (id: string) => apiPost('/api/my/sales/' + encodeURIComponent(id) + '/confirmation', {}),
-    onSuccess: async () => { setError(''); await refresh() },
+    mutationFn: (id: string) => apiPost<BuyerConfirmationRequest>('/api/my/sales/' + encodeURIComponent(id) + '/confirmation', {}),
+    onSuccess: async (result, saleId) => {
+      setError('')
+      if (result.channel === 'QR' && result.url) setBuyerQr({ saleId, url: result.url, expiresAt: result.expiresAt })
+      else setBuyerQr(null)
+      await refresh()
+    },
     onError: (e) => setError(e instanceof Error ? e.message : 'Could not contact the buyer'),
   })
   const voidSale = useMutation({
@@ -490,8 +498,21 @@ export function BusinessRecordsPanel() {
       {merchantEnquiries.length === 0 && unattributedSales.length > 0 ? <p className="mt-2 text-xs text-muted-foreground">No seller-owned enquiries are available to link yet. Your recorded sales remain saved as unattributed.</p> : null}
     </CardContent></Card>
 
+    {buyerQr ? <Card>
+      <CardHeader><CardTitle>Buyer confirmation QR</CardTitle><p className="text-sm text-muted-foreground">Ask the buyer to scan this one-time code with their phone. It expires {new Date(buyerQr.expiresAt).toLocaleString()}.</p></CardHeader>
+      <CardContent className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+        <div className="rounded-md bg-white p-3"><QRCode value={buyerQr.url} size={192} /></div>
+        <div className="min-w-0 space-y-2 text-sm">
+          <p className="font-medium">The buyer confirms receipt or reports a problem.</p>
+          <p className="text-xs text-muted-foreground">A signed-in buyer can link the response to their Mudaala identity. An unsigned response remains an unlinked attestation and is not treated as equally strong evidence.</p>
+          <a href={buyerQr.url} className="break-all text-primary underline underline-offset-2">Open confirmation link</a>
+          <div><Button type="button" variant="ghost" size="sm" onClick={() => setBuyerQr(null)}>Close QR</Button></div>
+        </div>
+      </CardContent>
+    </Card> : null}
+
     <Card><CardHeader><CardTitle>Recent recorded sales</CardTitle></CardHeader><CardContent>
-      {salesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading sales…</p> : sales.length === 0 ? <p className="text-sm text-muted-foreground">No sales recorded yet. Include in-person and WhatsApp sales.</p> : <div className="divide-y">{sales.map((sale) => <div key={sale.id} className="flex flex-wrap items-start gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-medium">{sale.items.map((item) => (formatQuantity(item.quantity, item.unit) ?? item.quantity + ' ' + item.unit) + ' · ' + item.productName).join(', ')}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(sale.soldAt).toLocaleString()} · {sale.channel.replace('_', ' ').toLowerCase()}</p></div><div className="text-right"><p className="text-sm font-semibold tabular-nums">{sale.status === 'VOIDED' ? 'Voided · ' + ugx(sale.revenue) : ugx(sale.revenue)}</p><p className="text-xs text-muted-foreground">{sale.status === 'VOIDED' ? 'Excluded from active sales' : sale.grossProfit === null ? 'Profit unknown' : 'Est. gross profit ' + ugx(sale.grossProfit)}</p><p className="text-xs">{sale.status === 'VOIDED' ? 'Voided record' : sale.attribution === 'MUDAALA_ENQUIRY' ? 'Linked to Mudaala enquiry' : 'Unattributed sale'}</p><p className="mt-1 text-xs text-muted-foreground">{sale.buyerConfirmationStatus === 'CONFIRMED' ? 'Buyer confirmed receipt' : sale.buyerConfirmationStatus === 'DISPUTED' ? 'Buyer reported a problem' : sale.buyerConfirmationStatus === 'AWAITING_BUYER' ? 'Awaiting buyer response' : sale.buyerConfirmationStatus === 'DELIVERY_FAILED' ? 'Confirmation message failed' : sale.buyerConfirmationStatus === 'EXPIRED' ? 'Confirmation link expired' : 'Buyer confirmation not requested'}</p></div><div className="flex flex-col items-end gap-2">{sale.status === 'COMPLETED' && sale.enquiryId && !sale.buyerConfirmedAt ? <Button variant="outline" size="sm" onClick={() => requestBuyerConfirmation.mutate(sale.id)} disabled={requestBuyerConfirmation.isPending}>{requestBuyerConfirmation.isPending ? 'Sending…' : sale.buyerConfirmationStatus === 'AWAITING_BUYER' ? 'Send again' : 'Ask buyer to confirm'}</Button> : null}{sale.status === 'COMPLETED' ? (voidSaleId === sale.id ? <form className="mt-2 flex flex-col gap-2" onSubmit={submitVoid}><Label htmlFor={'void-sale-reason-' + sale.id}>Why is this sale being voided?</Label><Input id={'void-sale-reason-' + sale.id} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} minLength={3} maxLength={300} required placeholder="e.g. entered twice or wrong quantity" /><div className="flex gap-2"><Button type="submit" variant="outline" size="sm" disabled={voidSale.isPending || voidReason.trim().length < 3}>{voidSale.isPending ? 'Voiding…' : 'Confirm void'}</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setVoidSaleId(''); setVoidReason('') }}>Cancel</Button></div><p className="text-xs text-muted-foreground">The sale remains in history. Tracked stock is reversed; this does not reverse a payment.</p></form> : <Button variant="ghost" size="sm" onClick={() => { setVoidSaleId(sale.id); setVoidReason(''); setError('') }} disabled={voidSale.isPending}>Void</Button>) : null}</div></div>)}</div>}
+      {salesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading sales…</p> : sales.length === 0 ? <p className="text-sm text-muted-foreground">No sales recorded yet. Include in-person and WhatsApp sales.</p> : <div className="divide-y">{sales.map((sale) => <div key={sale.id} className="flex flex-wrap items-start gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-medium">{sale.items.map((item) => (formatQuantity(item.quantity, item.unit) ?? item.quantity + ' ' + item.unit) + ' · ' + item.productName).join(', ')}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(sale.soldAt).toLocaleString()} · {sale.channel.replace('_', ' ').toLowerCase()}</p></div><div className="text-right"><p className="text-sm font-semibold tabular-nums">{sale.status === 'VOIDED' ? 'Voided · ' + ugx(sale.revenue) : ugx(sale.revenue)}</p><p className="text-xs text-muted-foreground">{sale.status === 'VOIDED' ? 'Excluded from active sales' : sale.grossProfit === null ? 'Profit unknown' : 'Est. gross profit ' + ugx(sale.grossProfit)}</p><p className="text-xs">{sale.status === 'VOIDED' ? 'Voided record' : sale.attribution === 'MUDAALA_ENQUIRY' ? 'Linked to Mudaala enquiry' : 'Unattributed sale'}</p><p className="mt-1 text-xs text-muted-foreground">{sale.buyerConfirmationStatus === 'CONFIRMED' ? (sale.buyerConfirmationIdentity === 'IDENTITY_LINKED' ? 'Buyer confirmed · identity linked' : 'Buyer confirmed · identity not linked') : sale.buyerConfirmationStatus === 'DISPUTED' ? 'Buyer reported a problem' : sale.buyerConfirmationStatus === 'AWAITING_BUYER' ? 'Awaiting buyer response' : sale.buyerConfirmationStatus === 'DELIVERY_FAILED' ? 'Confirmation message failed' : sale.buyerConfirmationStatus === 'EXPIRED' ? 'Confirmation link expired' : 'Buyer confirmation not requested'}</p></div><div className="flex flex-col items-end gap-2">{sale.status === 'COMPLETED' && !sale.buyerConfirmedAt ? <Button variant="outline" size="sm" onClick={() => requestBuyerConfirmation.mutate(sale.id)} disabled={requestBuyerConfirmation.isPending}>{requestBuyerConfirmation.isPending ? 'Preparing…' : sale.buyerConfirmationStatus === 'AWAITING_BUYER' ? (sale.buyerConfirmationChannel === 'QR' ? 'Show QR again' : 'Send again') : sale.enquiryId ? 'Ask buyer to confirm' : 'Show buyer QR'}</Button> : null}{sale.status === 'COMPLETED' ? (voidSaleId === sale.id ? <form className="mt-2 flex flex-col gap-2" onSubmit={submitVoid}><Label htmlFor={'void-sale-reason-' + sale.id}>Why is this sale being voided?</Label><Input id={'void-sale-reason-' + sale.id} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} minLength={3} maxLength={300} required placeholder="e.g. entered twice or wrong quantity" /><div className="flex gap-2"><Button type="submit" variant="outline" size="sm" disabled={voidSale.isPending || voidReason.trim().length < 3}>{voidSale.isPending ? 'Voiding…' : 'Confirm void'}</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setVoidSaleId(''); setVoidReason('') }}>Cancel</Button></div><p className="text-xs text-muted-foreground">The sale remains in history. Tracked stock is reversed; this does not reverse a payment.</p></form> : <Button variant="ghost" size="sm" onClick={() => { setVoidSaleId(sale.id); setVoidReason(''); setError('') }} disabled={voidSale.isPending}>Void</Button>) : null}</div></div>)}</div>}
       {salesQuery.hasNextPage ? <Button type="button" size="sm" variant="outline" onClick={() => void salesQuery.fetchNextPage()} disabled={salesQuery.isFetchingNextPage}>{salesQuery.isFetchingNextPage ? 'Loading…' : 'Load older sales'}</Button> : null}
       <p className="mt-3 text-xs text-muted-foreground">Gross profit uses entered product costs and excludes rent, transport, wages and other operating expenses. Use CSV export for a complete portable record.</p>
     </CardContent></Card>

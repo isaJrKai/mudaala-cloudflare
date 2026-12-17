@@ -1053,7 +1053,7 @@ model Sale {
   enquiry   Enquiry?   @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
   attribution String  @default("UNATTRIBUTED") // MUDAALA_ENQUIRY | WALK_IN | UNATTRIBUTED
   buyerConfirmedAt DateTime?
-  buyerConfirmationChannel String? // TELEGRAM | SMS | WEB
+  buyerConfirmationChannel String? // TELEGRAM | SMS | WEB | QR
   buyerKey String? // peppered SHA-256 identity digest; never expose in API responses
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
@@ -1097,10 +1097,10 @@ model SaleConfirmation {
   saleId    String
   sale      Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
   tokenHash String   @unique
-  channel   String   // TELEGRAM | SMS | WEB
+  channel   String   // TELEGRAM | SMS | WEB | QR
   outcome   String?  // CONFIRMED | DISPUTED | EXPIRED
   outcomeReason String? @db.VarChar(600)
-  deliveryStatus String @default("PENDING") // PENDING | SENT | FAILED
+  deliveryStatus String @default("PENDING") // PENDING | SENT | FAILED | READY
   deliveryAttempts Int @default(0)
   deliveredAt DateTime?
   attempts  Int      @default(0)

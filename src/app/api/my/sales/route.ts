@@ -5,6 +5,7 @@ import { saleCreateSchema } from '@/lib/business-records'
 import { recordMerchantSale } from '@/lib/merchant-operations'
 import { decodeCursor, encodeCursor } from '@/lib/pagination'
 import { formatScaledInteger, toScaledInteger } from '@/lib/exact-decimal'
+import { buyerIdentityStatus } from '@/lib/sale-confirmation-evidence'
 
 type SaleForResponse = {
   id: string
@@ -18,6 +19,7 @@ type SaleForResponse = {
   attribution: string
   buyerConfirmedAt: Date | null
   buyerConfirmationChannel: string | null
+  buyerKey: string | null
   confirmations?: { deliveryStatus: string; outcome: string | null; expiresAt: Date; channel: string; createdAt: Date }[]
   movements?: { productId: string; type: string; quantityDelta: { toString(): string } }[]
   items: {
@@ -90,13 +92,14 @@ function serializeSale(sale: SaleForResponse) {
     attribution: sale.attribution,
     buyerConfirmedAt: sale.buyerConfirmedAt?.toISOString() ?? null,
     buyerConfirmationChannel: sale.buyerConfirmationChannel,
+    buyerConfirmationIdentity: sale.buyerConfirmedAt ? buyerIdentityStatus(sale.buyerKey) : null,
     buyerConfirmationStatus: sale.buyerConfirmedAt ? 'CONFIRMED' : (() => {
       const latest = sale.confirmations?.[0]
       if (!latest) return 'NOT_REQUESTED'
       if (latest.outcome === 'DISPUTED') return 'DISPUTED'
       if (latest.outcome === 'EXPIRED' || latest.expiresAt <= new Date()) return 'EXPIRED'
       if (latest.deliveryStatus === 'FAILED') return 'DELIVERY_FAILED'
-      return latest.deliveryStatus === 'SENT' ? 'AWAITING_BUYER' : 'NOT_REQUESTED'
+      return ['SENT', 'READY'].includes(latest.deliveryStatus) ? 'AWAITING_BUYER' : 'NOT_REQUESTED'
     })(),
     items,
     revenue: revenue.toNumber(),
