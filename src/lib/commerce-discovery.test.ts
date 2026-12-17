@@ -155,7 +155,38 @@ describe('shop niche intelligence', () => {
 
     expect(specialistScore).toBeGreaterThan(generalScore)
     expect(generalScore).toBeGreaterThan(unrelatedSubsetScore)
-    expect(unrelatedSubsetScore).toBeLessThan(generalScore)
+  })
+
+
+  it('uses the full active catalogue denominator, not only retained niche rows', () => {
+    const sameShare = buildShopNicheProfiles([
+      {
+        userId: 'shop',
+        taxonomyId: 'electronics-smartphones',
+        category: 'electronics',
+        listingCount: 8,
+        totalOfferCount: 10,
+      },
+    ])
+    const dilutedShare = buildShopNicheProfiles([
+      {
+        userId: 'shop',
+        taxonomyId: 'electronics-smartphones',
+        category: 'electronics',
+        listingCount: 8,
+        totalOfferCount: 100,
+      },
+    ])
+    const item = {
+      userId: 'shop',
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+    }
+
+    const stronger = scoreShopNicheAffinity(item, buyer, sameShare).score
+    const weaker = scoreShopNicheAffinity(item, buyer, dilutedShare).score
+
+    expect(stronger).toBeGreaterThan(weaker)
   })
 
   it('does not treat a declared shop category as strong proof of a niche', () => {
