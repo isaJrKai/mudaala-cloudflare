@@ -14,7 +14,7 @@ import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListin
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
 import { buildBuyerAffinityProfile, type BuyerAffinityProfile } from '@/lib/buyer-affinity'
 import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from '@/lib/env-flags'
-import { publicListingOwnerWhere } from '@/lib/shop-visibility'
+import { publicListingOwnerWhere, publicShopOwnerWhere } from '@/lib/shop-visibility'
 import { selectDailyDropCandidates } from '@/lib/daily-drop-selection'
 import { ugandaCalendarDay } from '@/lib/listing-analytics'
 
