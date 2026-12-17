@@ -5,6 +5,7 @@
  */
 import { scoreBuyerAffinity, type BuyerAffinityProfile } from './buyer-affinity'
 import { scoreShopNicheAffinity, type ShopNicheProfile } from './shop-niche'
+import { findTaxonomyNode } from './product-taxonomy'
 export interface DiscoveryCandidate {
   id: string
   userId: string
@@ -90,7 +91,7 @@ function normalizedPlace(value: string | null | undefined): string {
 
 /** Small operational fit from explicit stock status and declared service coverage. */
 export function scoreServiceFit(
-  candidate: Pick<DiscoveryCandidate, 'availabilityStatus' | 'attributes'>,
+  candidate: Pick<DiscoveryCandidate, 'availabilityStatus' | 'attributes' | 'taxonomyId'>,
   context: Pick<DiscoveryContext, 'area' | 'county'>,
 ): number {
   let score = 0
@@ -104,8 +105,15 @@ export function scoreServiceFit(
   }
 
   const record = attributes as Record<string, unknown>
+  const taxonomyAttributes = candidate.taxonomyId
+    ? findTaxonomyNode(candidate.taxonomyId)?.attributes ?? []
+    : []
+  // Only use coverage fields explicitly defined by this product/service leaf.
+  const coverageKeys = taxonomyAttributes
+    .filter((attribute) => attribute.key === 'serviceArea' || attribute.key === 'coverageArea')
+    .map((attribute) => attribute.key)
   const coverage: string[] = []
-  for (const key of ['serviceArea', 'coverageArea', 'deliveryArea', 'serviceCoverage', 'deliveryCoverage']) {
+  for (const key of coverageKeys) {
     const value = record[key]
     if (typeof value !== 'string') continue
     coverage.push(...value.split(/[,;|]+/).map(normalizedPlace).filter(Boolean))
