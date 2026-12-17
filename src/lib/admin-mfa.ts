@@ -96,9 +96,12 @@ export function createTotpUri(secret: string, accountLabel: string): string {
 
 function encryptionKey(): Buffer {
   const master = process.env.SETTINGS_ENCRYPTION_KEY ?? process.env.SETTINGS_ENC_KEY
-  if (!master || master.trim().length < 32) {
+  if (!master || !master.trim()) {
     throw new Error('The configured settings encryption key is unavailable for administrator MFA')
   }
+  // Match the project's existing encrypted-settings key contract: derive a
+  // fixed-width AES-256 key from the configured secret, with a unique context
+  // string so MFA ciphertext cannot be confused with other stored settings.
   return createHmac('sha256', master)
     .update('mudaala:admin-mfa:secret-encryption:v1', 'utf8')
     .digest()
