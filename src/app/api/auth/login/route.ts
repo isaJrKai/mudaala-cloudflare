@@ -72,10 +72,12 @@ export async function POST(request: Request) {
         // until the authenticator challenge has been completed.
         const challenge = randomBytes(32).toString('hex')
         const expiresAt = new Date(Date.now() + ADMIN_MFA_CHALLENGE_TTL_MS)
-        // Only the newest password step stays valid; this also bounds abandoned challenge rows per admin.
-        await db.adminMfaChallenge.deleteMany({ where: { userId: user.id } })
-        await db.adminMfaChallenge.create({
-          data: { tokenHash: hashAdminMfaChallenge(challenge), userId: user.id, expiresAt },
+        // The unique userId constraint and upsert keep exactly one active
+        // password challenge per administrator, even under concurrent logins.
+        await db.adminMfaChallenge.upsert({
+          where: { userId: user.id },
+          create: { tokenHash: hashAdminMfaChallenge(challenge), userId: user.id, expiresAt },
+          update: { tokenHash: hashAdminMfaChallenge(challenge), expiresAt, createdAt: new Date() },
         })
         await clearSessionCookie()
         await setAdminMfaChallengeCookie(challenge, expiresAt)
