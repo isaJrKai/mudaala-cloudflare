@@ -274,35 +274,39 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
       addCappedScore(categoryScores, snapshot.category, 0.8 * weight, CATEGORY_SCORE_CAP)
     }
 
-    const productScope = snapshot.taxonomyId ?? snapshot.category
-    if (snapshot.priceAmount !== null) {
+    const taxonomyPath = snapshot.taxonomyId ? taxonomyAncestors(snapshot.taxonomyId) : []
+    const productScope = taxonomyPath.length > 0 ? snapshot.taxonomyId : null
+    if (productScope && snapshot.priceAmount !== null) {
       const key = priceScopeKey(productScope, snapshot.currency, snapshot.unit)
       const anchors = priceAnchors.get(key) ?? []
       if (anchors.length < 40) anchors.push({ amount: snapshot.priceAmount, weight })
       priceAnchors.set(key, anchors)
     }
     if (snapshot.brand) {
-      if (snapshot.taxonomyId && taxonomyAncestors(snapshot.taxonomyId).length > 0) {
-        const path = taxonomyAncestors(snapshot.taxonomyId)
-        path.forEach((node, index) => {
-          const distanceFromLeaf = path.length - index - 1
+      if (taxonomyPath.length > 0) {
+        taxonomyPath.forEach((node, index) => {
+          const distanceFromLeaf = taxonomyPath.length - index - 1
           const depthWeight = TAXONOMY_DEPTH_WEIGHTS[distanceFromLeaf]
             ?? TAXONOMY_DEPTH_WEIGHTS[TAXONOMY_DEPTH_WEIGHTS.length - 1]
           addCappedScore(brandScores, scopedKey(node.id, snapshot.brand!), 0.9 * weight * depthWeight, BRAND_SCORE_CAP)
         })
       } else {
-        addCappedScore(brandScores, scopedKey(productScope, snapshot.brand), 0.9 * weight, BRAND_SCORE_CAP)
+        // A broad category is not precise enough to establish model, facet or
+        // price preferences. Retain only a weak legacy brand signal.
+        addCappedScore(brandScores, scopedKey(snapshot.category, snapshot.brand), 0.1 * weight, BRAND_SCORE_CAP)
       }
     }
 
-    if (snapshot.model) {
+    if (productScope && snapshot.model) {
       addCappedScore(modelScores, scopedKey(productScope, snapshot.model), 1.1 * weight, MODEL_SCORE_CAP)
     }
 
-    for (const pair of snapshot.attributes) {
-      const key = scopedKey(productScope, pair)
-      if (attributeScores.size >= MAX_PROFILE_ATTRIBUTE_VALUES && !attributeScores.has(normalizeAffinityValue(key))) continue
-      addCappedScore(attributeScores, key, 0.4 * weight, ATTRIBUTE_SCORE_CAP)
+    if (productScope) {
+      for (const pair of snapshot.attributes) {
+        const key = scopedKey(productScope, pair)
+        if (attributeScores.size >= MAX_PROFILE_ATTRIBUTE_VALUES && !attributeScores.has(normalizeAffinityValue(key))) continue
+        addCappedScore(attributeScores, key, 0.4 * weight, ATTRIBUTE_SCORE_CAP)
+      }
     }
   }
 
@@ -368,15 +372,18 @@ export function scoreBuyerAffinity(
   const category = profile.categoryScores.get(normalizeAffinityValue(candidate.category)) ?? 0
   const taxonomy = buyerTaxonomyAffinity(profile, candidate.taxonomyId, candidate.category)
   const brand = scorePathScopedValue(profile.brandScores, candidate.taxonomyId, candidate.category, candidate.brand)
-  const productScope = candidate.taxonomyId ?? candidate.category
-  const model = candidate.model
+  const taxonomyPath = candidate.taxonomyId ? taxonomyAncestors(candidate.taxonomyId) : []
+  const productScope = taxonomyPath.length > 0 ? candidate.taxonomyId : null
+  const model = candidate.model && productScope
     ? profile.modelScores.get(scopedKey(productScope, candidate.model)) ?? 0
     : 0
 
-  const attributeMatches = readScalarAttributePairs(candidate.attributes)
-    .map((pair) => profile.attributeScores.get(scopedKey(productScope, pair)) ?? 0)
-    .sort((a, b) => b - a)
-    .slice(0, 3)
+  const attributeMatches = productScope
+    ? readScalarAttributePairs(candidate.attributes)
+        .map((pair) => profile.attributeScores.get(scopedKey(productScope, pair)) ?? 0)
+        .sort((a, b) => b - a)
+        .slice(0, 3)
+    : []
   const attributes = Math.min(
     TOTAL_ATTRIBUTE_SCORE_CAP,
     attributeMatches.reduce((sum, value) => sum + value, 0),
@@ -389,7 +396,9 @@ export function scoreBuyerAffinity(
   const candidateUnit = typeof candidate.unit === 'string' && candidate.unit.trim()
     ? normalizeAffinityValue(candidate.unit)
     : null
-  const priceAnchors = profile.priceAnchors.get(priceScopeKey(productScope, candidateCurrency, candidateUnit)) ?? []
+  const priceAnchors = productScope
+    ? profile.priceAnchors.get(priceScopeKey(productScope, candidateCurrency, candidateUnit)) ?? []
+    : []
   const totalPriceWeight = priceAnchors.reduce((sum, anchor) => sum + anchor.weight, 0)
   const priceConfidence = Math.min(1, totalPriceWeight)
   const priceSimilarity = typeof candidatePrice === 'number' && Number.isFinite(candidatePrice) && candidatePrice > 0 && totalPriceWeight > 0
