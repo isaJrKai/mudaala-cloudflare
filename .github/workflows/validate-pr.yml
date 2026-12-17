@@ -1348,6 +1348,49 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify walk-in buyer confirmation QR migration
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261217170000_walk_in_buyer_confirmation_qr/migration.sql
+          channel_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='SaleConfirmation_channel_check' AND pg_get_constraintdef(oid) LIKE '%QR%'")
+          ready_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='SaleConfirmation_deliveryStatus_check' AND pg_get_constraintdef(oid) LIKE '%READY%'")
+          sale_channel_check=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname='Sale_buyerConfirmationChannel_check' AND pg_get_constraintdef(oid) LIKE '%QR%'")
+          if [ "$channel_check" != "1" ] || [ "$ready_check" != "1" ] || [ "$sale_channel_check" != "1" ]; then
+            echo "Walk-in QR migration failed: channel_check=$channel_check ready_check=$ready_check sale_channel_check=$sale_channel_check"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id","phone","name","passwordHash","updatedAt")
+          VALUES ('walk-in-qr-migration-owner','+256700000098','QR migration fixture','fixture-hash',CURRENT_TIMESTAMP);
+          INSERT INTO public."Sale" ("id","userId","channel","buyerConfirmationChannel","updatedAt")
+          VALUES ('walk-in-qr-migration-sale','walk-in-qr-migration-owner','IN_PERSON','QR',CURRENT_TIMESTAMP);
+          INSERT INTO public."SaleConfirmation" ("id","saleId","tokenHash","channel","deliveryStatus","expiresAt")
+          VALUES ('walk-in-qr-migration-confirmation','walk-in-qr-migration-sale',repeat('a',64),'QR','READY',CURRENT_TIMESTAMP + INTERVAL '7 days');
+          DO $qr_ready$
+          BEGIN
+            IF NOT EXISTS (
+              SELECT 1 FROM public."SaleConfirmation"
+              WHERE "id"='walk-in-qr-migration-confirmation'
+                AND "channel"='QR'
+                AND "deliveryStatus"='READY'
+            ) THEN
+              RAISE EXCEPTION 'QR/READY buyer confirmation was not accepted by the new constraints';
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM public."Sale"
+              WHERE "id"='walk-in-qr-migration-sale'
+                AND "buyerConfirmationChannel"='QR'
+            ) THEN
+              RAISE EXCEPTION 'QR buyer confirmation channel was not accepted on Sale';
+            END IF;
+          END
+          $qr_ready$;
+          DELETE FROM public."User" WHERE "id"='walk-in-qr-migration-owner';
+          SQL
+          echo "Walk-in buyer confirmation migration passed: QR channel and READY capability state are accepted on both SaleConfirmation and Sale."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Validate SQLite product collection migration and constraints
         run: |
           python3 - <<'PY'
