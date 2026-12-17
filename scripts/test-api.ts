@@ -133,12 +133,20 @@ async function call(
   } catch {
     /* non-JSON */
   }
-  return { status: res.status, json, setCookie: res.headers.get('set-cookie') ?? undefined, cacheControl: res.headers.get('cache-control') ?? '', cdnCacheControl: res.headers.get('cdn-cache-control') ?? '' }
+  const setCookieHeaders = typeof res.headers.getSetCookie === 'function'
+    ? res.headers.getSetCookie().join('\\n')
+    : res.headers.get('set-cookie') ?? undefined
+  return { status: res.status, json, setCookie: setCookieHeaders, cacheControl: res.headers.get('cache-control') ?? '', cdnCacheControl: res.headers.get('cdn-cache-control') ?? '' }
 }
 
 function storeCookie(jar: Jar, res: { setCookie?: string }) {
-  if (res.setCookie) {
-    const pair = res.setCookie.split(';')[0]
+  if (!res.setCookie) return
+  // Node's fetch exposes separate Set-Cookie values. The fallback splits
+  // combined headers only at cookie-name boundaries, not Expires commas.
+  const values = res.setCookie.split(/\\n|,\\s*(?=[^;,=\\s]+=[^;,]*)/g)
+  for (const value of values) {
+    const pair = value.trim().split(';')[0]
+    if (!pair) continue
     const name = pair.split('=')[0]
     jar.cookie = jar.cookie
       ? jar.cookie
@@ -1797,6 +1805,74 @@ async function main() {
         mfaConfirmation.json?.enabled === true &&
         mfaConfirmation.json?.recoveryCodes?.length === 10,
     )
+
+    // A fresh password-only session must not authorize any admin API after MFA enrollment.
+    const passwordOnlyToken = randomBytes(32).toString('hex')
+    const passwordOnlySessionId = hashSessionToken(passwordOnlyToken)
+    const adminUserId = admin.user?.id
+    if (!adminUserId) throw new Error('Admin fixture is missing its authenticated user ID')
+    await db.session.create({
+      data: {
+        id: passwordOnlySessionId,
+        userId: adminUserId,
+        authMethod: 'PASSWORD',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    })
+    const passwordOnlyAdminApi = await call(
+      'GET',
+      '/api/admin/analytics',
+      undefined,
+      { cookie: 'mudaala_session=' + passwordOnlyToken },
+    )
+    await db.session.deleteMany({ where: { id: passwordOnlySessionId } })
+    ok('administrator APIs reject a fresh password-only session after MFA is enabled', passwordOnlyAdminApi.status === 403)
+
+    // Exercise the actual two-step admin login and one-use recovery flow.
+    const secondFactorLogin: Jar = { cookie: '' }
+    const passwordStep = await call(
+      'POST',
+      '/api/auth/login',
+      { phone: '0712000001', password: 'demo1234' },
+      secondFactorLogin,
+    )
+    storeCookie(secondFactorLogin, passwordStep)
+    ok(
+      'admin password sign-in creates a challenge but no normal session',
+      passwordStep.status === 200 &&
+        passwordStep.json?.adminMfaRequired === true &&
+        !passwordStep.json?.user &&
+        secondFactorLogin.cookie.includes('mudaala_admin_mfa_challenge='),
+    )
+    const recoveryCode = mfaConfirmation.json?.recoveryCodes?.[0]
+    const recoveryStep = recoveryCode
+      ? await call('POST', '/api/auth/admin-mfa/verify', { code: recoveryCode }, secondFactorLogin)
+      : { status: 0, json: {} }
+    storeCookie(secondFactorLogin, recoveryStep)
+    ok(
+      'one-time recovery code completes administrator sign-in',
+      recoveryStep.status === 200 &&
+        recoveryStep.json?.authenticated === true &&
+        secondFactorLogin.cookie.includes('mudaala_session='),
+    )
+    const recoverySessionToken = secondFactorLogin.cookie.match(/(?:^|;\\s*)mudaala_session=([^;]+)/)?.[1]
+    if (recoverySessionToken) {
+      await db.session.deleteMany({ where: { id: hashSessionToken(decodeURIComponent(recoverySessionToken)) } })
+    }
+
+    const replayLogin: Jar = { cookie: '' }
+    const replayPasswordStep = await call(
+      'POST',
+      '/api/auth/login',
+      { phone: '0712000001', password: 'demo1234' },
+      replayLogin,
+    )
+    storeCookie(replayLogin, replayPasswordStep)
+    const recoveryReplay = recoveryCode
+      ? await call('POST', '/api/auth/admin-mfa/verify', { code: recoveryCode }, replayLogin)
+      : { status: 0, json: {} }
+    ok('a consumed recovery code cannot be used for a second sign-in', replayPasswordStep.json?.adminMfaRequired === true && recoveryReplay.status === 401)
 
     // ---- Account restrictions: suspend, revoke every session, then reinstate ----
     const restrictedUserId = alice.user?.id ?? ''
