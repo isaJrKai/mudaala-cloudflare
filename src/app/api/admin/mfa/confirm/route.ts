@@ -13,7 +13,7 @@ import {
   matchingTotpCounter,
 } from '@/lib/admin-mfa'
 
-const schema = z.object({ code: z.string().regex(/^\\d{6}$/) })
+const schema = z.object({ code: z.string().regex(/^\d{6}$/) })
 
 export async function POST(request: Request) {
   return route(async () => {
