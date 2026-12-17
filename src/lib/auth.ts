@@ -52,7 +52,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 export async function createSession(
   userId: string,
-  authMethod: 'PASSWORD' | 'GOOGLE' = 'PASSWORD',
+  authMethod: 'PASSWORD' | 'GOOGLE' | 'TELEGRAM' = 'PASSWORD',
   options: { mfaVerifiedAt?: Date | null; expiresInMs?: number } = {},
 ): Promise<{ token: string; expiresAt: Date }> {
   const account = await db.user.findUnique({ where: { id: userId }, select: { suspendedAt: true } })
