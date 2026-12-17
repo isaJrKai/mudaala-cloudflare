@@ -549,9 +549,15 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true, type: true,
-          ...(pulseRankingEnabled ? { taxonomyId: true } : {}),
+          ...(pulseRankingEnabled ? {
+            taxonomyId: true,
+            attributes: true,
+            price: true,
+            currency: true,
+            unit: true,
+            availabilityStatus: true,
+          } : {}),
           ...(buyerAffinityRequested ? { brand: true, model: true } : {}),
-          attributes: true, price: true, currency: true, unit: true, availabilityStatus: true,
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
           user: { select: { createdAt: true, profile: { select: { createdAt: true, category: true } } } },
         },
