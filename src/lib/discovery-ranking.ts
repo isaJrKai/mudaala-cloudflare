@@ -165,12 +165,11 @@ export function rankDiscoveryCandidates(
         ? scoreShopNicheAffinity(candidate, context.buyerProfile, context.shopNicheProfiles).score
         : 0
       const personalisation = Math.min(8.5, affinity.score + shopNiche)
-      const serviceFit = context.operationalSignalsEnabled === true
-        ? scoreServiceFit(candidate, context)
-        : 0
-      const outcomeEvidence = context.operationalSignalsEnabled === true
-        ? scoreDiscoveryOutcomeEvidence(candidate)
-        : 0
+      // Operational stock, coverage and conversion signals describe offers.
+      // Buyer request listings must not inherit seller-performance boosts.
+      const operationalOffer = context.operationalSignalsEnabled === true && candidate.type === 'OFFER'
+      const serviceFit = operationalOffer ? scoreServiceFit(candidate, context) : 0
+      const outcomeEvidence = operationalOffer ? scoreDiscoveryOutcomeEvidence(candidate) : 0
       const score = relevance + freshness + engagement + locality + exposureBalance + personalisation + serviceFit + outcomeEvidence
       const reasons: string[] = []
       if (context.query && overlap > 0) reasons.push('Matches your search')
