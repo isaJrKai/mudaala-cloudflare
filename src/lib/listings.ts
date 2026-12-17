@@ -12,7 +12,8 @@ import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseS
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
-import { isPulseRankingEnabled } from '@/lib/env-flags'
+import { buildBuyerAffinityProfile, type BuyerAffinityProfile } from '@/lib/buyer-affinity'
+import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from '@/lib/env-flags'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 import { selectDailyDropCandidates } from '@/lib/daily-drop-selection'
 import { ugandaCalendarDay } from '@/lib/listing-analytics'
@@ -76,6 +77,8 @@ export async function notifyExpiringSoon(): Promise<number> {
 interface SearchOptions {
   query: ListingQuery
   includeStatuses?: string[]
+  /** Supplied only by the public route after optional session authentication. */
+  buyerId?: string
 }
 
 // The shop identity every buyer should see next to a listing: the named
@@ -356,7 +359,49 @@ export async function getRecentlyAddedListings(options: {
   }
 }
 
-export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: SearchOptions): Promise<{
+/**
+ * Build a bounded request-local profile from existing buyer-controlled records.
+ * No raw search history, impression history, IP/device identifier or new
+ * persistent profile is created. Every query is scoped to the authenticated
+ * user and capped before it reaches the ranker.
+ */
+async function loadBuyerAffinityProfile(userId: string, now: Date): Promise<BuyerAffinityProfile> {
+  const savedSince = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
+  const [categoryInterests, savedProducts, followedShops] = await Promise.all([
+    db.categoryInterest.findMany({
+      where: { userId },
+      orderBy: [{ score: 'desc' }, { lastSelectedAt: 'desc' }],
+      take: 32,
+      select: { category: true, score: true, lastSelectedAt: true },
+    }),
+    db.savedProduct.findMany({
+      where: { userId, createdAt: { gte: savedSince } },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: {
+        createdAt: true,
+        listing: {
+          select: { category: true, brand: true, model: true, attributes: true },
+        },
+      },
+    }),
+    db.shopFollow.findMany({
+      where: { followerId: userId, shopOwner: { is: publicShopOwnerWhere } },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: { shopOwnerId: true },
+    }),
+  ])
+
+  return buildBuyerAffinityProfile({
+    categoryInterests,
+    savedProducts,
+    followedShopIds: followedShops.map((follow) => follow.shopOwnerId),
+    now,
+  })
+}
+
+export async function searchListings({ query, includeStatuses = ['ACTIVE'], buyerId }: SearchOptions): Promise<{
   items: Serialized<ListingWithShop>[]
   total: number
   page: number
@@ -418,10 +463,20 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // requests as the catalogue grows.
   if (effectiveSort === 'discovery' && !searchText) {
     const pageStart = (page - 1) * pageSize
-    // P0 only instruments current discovery. The experimental 300-candidate
-    // scoring context stays off until a randomized, measured ranking test.
+    // Personalisation is a second opt-in inside Pulse. Explicit category
+    // selection remains authoritative; only unfiltered discovery is adapted.
     const pulseRankingEnabled = isPulseRankingEnabled()
     const DISCOVERY_CANDIDATE_WINDOW = 300
+    const now = new Date()
+    let buyerProfile: BuyerAffinityProfile | undefined
+    if (buyerId && !query.category && pulseRankingEnabled && isBuyerPersonalisationEnabled()) {
+      try {
+        buyerProfile = await loadBuyerAffinityProfile(buyerId, now)
+      } catch {
+        // Personalisation is optional. A failed profile read must never break Browse.
+        console.warn('[discovery] buyer affinity unavailable; using standard ranking')
+      }
+    }
     const [candidates, total] = await Promise.all([
       db.listing.findMany({
         where,
@@ -430,13 +485,13 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
         take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true,
+          brand: true, model: true, attributes: true,
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
           user: { select: { createdAt: true, profile: { select: { createdAt: true } } } },
         },
       }),
       db.listing.count({ where }),
     ])
-    const now = new Date()
     const kampalaToday = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(now)
@@ -482,6 +537,9 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
         title: candidate.title,
         description: candidate.description,
         category: candidate.category,
+        brand: candidate.brand,
+        model: candidate.model,
+        attributes: candidate.attributes,
         county: candidate.county,
         area: candidate.area,
         publishedAt: candidate.publishedAt,
@@ -503,6 +561,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       county: pulseRankingEnabled ? query.rankCounty : undefined,
       limit: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
+      buyerProfile,
     })
     const visibleIds = (pulseRankingEnabled ? ranked.slice(pageStart, pageStart + pageSize) : ranked)
       .map((entry) => entry.candidate.id)
