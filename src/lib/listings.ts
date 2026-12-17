@@ -468,14 +468,16 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
     const pulseRankingEnabled = isPulseRankingEnabled()
     const DISCOVERY_CANDIDATE_WINDOW = 300
     const now = new Date()
-    const buyerProfilePromise: Promise<BuyerAffinityProfile | undefined> =
-      buyerId && !query.category && pulseRankingEnabled && isBuyerPersonalisationEnabled()
-        ? loadBuyerAffinityProfile(buyerId, now).catch(() => {
-            // Personalisation is optional. A failed profile read must never break Browse.
-            console.warn('[discovery] buyer affinity unavailable; using standard ranking')
-            return undefined
-          })
-        : Promise.resolve(undefined)
+    const buyerAffinityRequested = Boolean(
+      buyerId && !query.category && pulseRankingEnabled && isBuyerPersonalisationEnabled(),
+    )
+    const buyerProfilePromise: Promise<BuyerAffinityProfile | undefined> = buyerAffinityRequested
+      ? loadBuyerAffinityProfile(buyerId!, now).catch(() => {
+          // Personalisation is optional. A failed profile read must never break Browse.
+          console.warn('[discovery] buyer affinity unavailable; using standard ranking')
+          return undefined
+        })
+      : Promise.resolve(undefined)
     const [candidates, total, buyerProfile] = await Promise.all([
       db.listing.findMany({
         where,
@@ -484,7 +486,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true,
-          brand: true, model: true, attributes: true,
+          ...(buyerAffinityRequested ? { brand: true, model: true, attributes: true } : {}),
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
           user: { select: { createdAt: true, profile: { select: { createdAt: true } } } },
         },
@@ -531,15 +533,20 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
     }
     const ranked = rankDiscoveryCandidates(candidates.map((candidate) => {
       const engagement = engagementByListing.get(candidate.id)
+      const affinityFields = candidate as typeof candidate & {
+        brand?: string | null
+        model?: string | null
+        attributes?: Prisma.JsonValue | null
+      }
       return {
         id: candidate.id,
         userId: candidate.userId,
         title: candidate.title,
         description: candidate.description,
         category: candidate.category,
-        brand: candidate.brand,
-        model: candidate.model,
-        attributes: candidate.attributes,
+        brand: affinityFields.brand,
+        model: affinityFields.model,
+        attributes: affinityFields.attributes,
         county: candidate.county,
         area: candidate.area,
         publishedAt: candidate.publishedAt,
