@@ -1791,6 +1791,23 @@ jobs:
           fi
           echo "Buyer board migration passed: composite owner foreign keys, FORCE RLS, direct API denial and restricted runtime grants verified."
 
+      - name: Apply and verify buyer affinity snapshot migration in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          # The chronological Telegram migration test above intentionally
+          # rebuilds SavedProduct from its pre-affinity schema. Reapply the
+          # later additive migration before API tests use the Prisma v4 model.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261217120000_saved_product_affinity_snapshot/migration.sql
+          snapshot_column="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='SavedProduct' AND column_name='affinitySnapshot' AND data_type='jsonb'")"
+          snapshot_constraint="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conrelid='public.\"SavedProduct\"'::regclass AND conname='SavedProduct_affinitySnapshot_object_check' AND contype='c'")"
+          if [ "$snapshot_column" != "1" ] || [ "$snapshot_constraint" != "1" ]; then
+            echo "Buyer affinity snapshot migration failed: column=$snapshot_column object_constraint=$snapshot_constraint"
+            exit 1
+          fi
+          echo "Buyer affinity snapshot migration passed: nullable JSONB column and object-only constraint verified."
+
       
       - name: Verify public listing pages in production-mode Next
         run: |
