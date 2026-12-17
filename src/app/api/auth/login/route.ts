@@ -1,12 +1,14 @@
 import { route, jsonOk, jsonError, parseBody } from '@/lib/api'
 import { loginSchema, phoneCandidates } from '@/lib/validation'
 import { db } from '@/lib/db'
-import { verifyPassword, createSession, setSessionCookie, toPublicUser } from '@/lib/auth'
+import { verifyPassword, createSession, setSessionCookie, clearSessionCookie, toPublicUser } from '@/lib/auth'
 import { hit, clear, RATE_WINDOW_MS, LOGIN_FAIL_MAX, LOGIN_IP_MAX } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import { bearerAuthEnabled } from '@/lib/env-flags'
 import { isAdminUser } from '@/lib/admin'
 import { NextResponse } from 'next/server'
+import { randomBytes } from 'node:crypto'
+import { ADMIN_MFA_CHALLENGE_TTL_MS, hashAdminMfaChallenge, setAdminMfaChallengeCookie, clearAdminMfaChallengeCookie } from '@/lib/admin-mfa'
 
 function tooMany(retryAfterSeconds: number): NextResponse {
   return NextResponse.json(
@@ -59,6 +61,31 @@ export async function POST(request: Request) {
       return jsonError(403, `This account is currently restricted.${reason}${appealResult} To appeal, open “Report a bug / Send feedback” and choose “Appeal”.`)
     }
 
+    const admin = isAdminUser(user)
+    if (admin) {
+      const mfa = await db.adminMfa.findUnique({
+        where: { userId: user.id },
+        select: { enabledAt: true },
+      })
+      if (mfa?.enabledAt) {
+        // A password is only the first factor. Do not issue a normal session
+        // until the authenticator challenge has been completed.
+        const challenge = randomBytes(32).toString('hex')
+        const expiresAt = new Date(Date.now() + ADMIN_MFA_CHALLENGE_TTL_MS)
+        // The unique userId constraint and upsert keep exactly one active
+        // password challenge per administrator, even under concurrent logins.
+        await db.adminMfaChallenge.upsert({
+          where: { userId: user.id },
+          create: { tokenHash: hashAdminMfaChallenge(challenge), userId: user.id, expiresAt },
+          update: { tokenHash: hashAdminMfaChallenge(challenge), expiresAt, createdAt: new Date() },
+        })
+        await clearSessionCookie()
+        await setAdminMfaChallengeCookie(challenge, expiresAt)
+        return jsonOk({ adminMfaRequired: true })
+      }
+    }
+
+    await clearAdminMfaChallengeCookie()
     const session = await createSession(user.id)
     await setSessionCookie(session.token, session.expiresAt)
 
@@ -69,7 +96,7 @@ export async function POST(request: Request) {
       select: { id: true },
     })
     return jsonOk({
-      user: { ...toPublicUser(user), isAdmin: isAdminUser(user), googleLinked: Boolean(googleIdentity) },
+      user: { ...toPublicUser(user), isAdmin: admin, googleLinked: Boolean(googleIdentity) },
       ...(bearerAuthEnabled() ? { sessionToken: session.token } : {}),
     })
   })

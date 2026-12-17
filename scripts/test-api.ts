@@ -39,6 +39,7 @@ import { createMemoryRateLimiter, createRedisRateLimiter, createDurableObjectRat
 import { businessProfileSchema, MOMO_NETWORKS } from '../src/lib/validation'
 import { hashResetCode, resetCodeMatches, hashPhoneForVerification } from '../src/lib/sms'
 import { auditActorRef } from '../src/lib/audit'
+import { createTotpCodeForTest, decryptTotpSecret } from '../src/lib/admin-mfa'
 import { assertDisposableDatabase } from './lib/assert-disposable-database'
 
 const BASE = 'http://localhost:3000'
@@ -132,12 +133,21 @@ async function call(
   } catch {
     /* non-JSON */
   }
-  return { status: res.status, json, setCookie: res.headers.get('set-cookie') ?? undefined, cacheControl: res.headers.get('cache-control') ?? '', cdnCacheControl: res.headers.get('cdn-cache-control') ?? '' }
+  const responseHeaders = res.headers as Headers & { getSetCookie?: () => string[] }
+  const setCookieHeaders = typeof responseHeaders.getSetCookie === 'function'
+    ? responseHeaders.getSetCookie().join('\n')
+    : res.headers.get('set-cookie') ?? undefined
+  return { status: res.status, json, setCookie: setCookieHeaders, cacheControl: res.headers.get('cache-control') ?? '', cdnCacheControl: res.headers.get('cdn-cache-control') ?? '' }
 }
 
 function storeCookie(jar: Jar, res: { setCookie?: string }) {
-  if (res.setCookie) {
-    const pair = res.setCookie.split(';')[0]
+  if (!res.setCookie) return
+  // Node's fetch exposes separate Set-Cookie values. The fallback splits
+  // combined headers only at cookie-name boundaries, not Expires commas.
+  const values = res.setCookie.split(/\n|,\s*(?=[^;,=\s]+=[^;,]*)/g)
+  for (const value of values) {
+    const pair = value.trim().split(';')[0]
+    if (!pair) continue
     const name = pair.split('=')[0]
     jar.cookie = jar.cookie
       ? jar.cookie
@@ -1760,6 +1770,20 @@ async function main() {
     const deniedTest = await call('POST', '/api/settings/postgres/test', undefined, alice)
     ok('non-admin test connection → 403', deniedTest.status === 403)
 
+    // The disposable integration database may be reused between runs.
+    // Reset only the designated seeded admin's MFA fixture so this suite
+    // always verifies first-time enrollment deterministically.
+    const seededAdmin = await db.user.findUnique({
+      where: { phone: '+256712000001' },
+      select: { id: true },
+    })
+    if (seededAdmin) {
+      await db.adminMfaChallenge.deleteMany({ where: { userId: seededAdmin.id } })
+      await db.adminMfaRecoveryCode.deleteMany({ where: { userId: seededAdmin.id } })
+      await db.adminMfa.deleteMany({ where: { userId: seededAdmin.id } })
+      await db.session.deleteMany({ where: { userId: seededAdmin.id } })
+    }
+
     // The admin allowlist phone is a seeded Ugandan account (0712000001 → +256712000001).
     const admin: Jar = { cookie: '' }
     const adminLogin = await call('POST', '/api/auth/login', { phone: '0712000001', password: 'demo1234' }, admin)
@@ -1767,6 +1791,89 @@ async function main() {
     admin.token = adminLogin.json?.sessionToken
     admin.user = adminLogin.json?.user
     ok('admin phone signs in (precondition)', adminLogin.status === 200)
+
+    const mfaSetup = adminLogin.status === 200 && admin.user?.id
+      ? await call('POST', '/api/admin/mfa/enroll', {}, admin)
+      : { status: 0, json: {} }
+    const mfaConfirmation = mfaSetup.status === 200 && typeof mfaSetup.json?.secret === 'string'
+      ? await call('POST', '/api/admin/mfa/confirm', { code: createTotpCodeForTest(mfaSetup.json.secret) }, admin)
+      : { status: 0, json: {}, setCookie: undefined }
+    storeCookie(admin, mfaConfirmation)
+    ok(
+      'admin must enroll an authenticator and receives ten one-time recovery codes',
+      mfaSetup.status === 200 &&
+        mfaConfirmation.status === 200 &&
+        mfaConfirmation.json?.enabled === true &&
+        mfaConfirmation.json?.recoveryCodes?.length === 10,
+    )
+
+    // A fresh password-only session must not authorize any admin API after MFA enrollment.
+    const passwordOnlyToken = randomBytes(32).toString('hex')
+    const passwordOnlySessionId = hashSessionToken(passwordOnlyToken)
+    const mfaAdminUserId = admin.user?.id
+    if (!mfaAdminUserId) throw new Error('Admin fixture is missing its authenticated user ID')
+    await db.session.create({
+      data: {
+        id: passwordOnlySessionId,
+        userId: mfaAdminUserId,
+        authMethod: 'PASSWORD',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    })
+    const passwordOnlyAdminApi = await call(
+      'GET',
+      '/api/admin/analytics',
+      undefined,
+      { cookie: 'mudaala_session=' + passwordOnlyToken },
+    )
+    await db.session.deleteMany({ where: { id: passwordOnlySessionId } })
+    ok('administrator APIs reject a fresh password-only session after MFA is enabled', passwordOnlyAdminApi.status === 403)
+
+    // Exercise the actual two-step admin login and one-use recovery flow.
+    const secondFactorLogin: Jar = { cookie: '' }
+    const passwordStep = await call(
+      'POST',
+      '/api/auth/login',
+      { phone: '0712000001', password: 'demo1234' },
+      secondFactorLogin,
+    )
+    storeCookie(secondFactorLogin, passwordStep)
+    ok(
+      'admin password sign-in creates a challenge but no normal session',
+      passwordStep.status === 200 &&
+        passwordStep.json?.adminMfaRequired === true &&
+        !passwordStep.json?.user &&
+        secondFactorLogin.cookie.includes('mudaala_admin_mfa_challenge='),
+    )
+    const recoveryCode = mfaConfirmation.json?.recoveryCodes?.[0]
+    const recoveryStep = recoveryCode
+      ? await call('POST', '/api/auth/admin-mfa/verify', { code: recoveryCode }, secondFactorLogin)
+      : { status: 0, json: {}, setCookie: undefined }
+    storeCookie(secondFactorLogin, recoveryStep)
+    ok(
+      'one-time recovery code completes administrator sign-in',
+      recoveryStep.status === 200 &&
+        recoveryStep.json?.authenticated === true &&
+        secondFactorLogin.cookie.includes('mudaala_session='),
+    )
+    const recoverySessionToken = secondFactorLogin.cookie.match(/(?:^|;\s*)mudaala_session=([^;]+)/)?.[1]
+    if (recoverySessionToken) {
+      await db.session.deleteMany({ where: { id: hashSessionToken(decodeURIComponent(recoverySessionToken)) } })
+    }
+
+    const replayLogin: Jar = { cookie: '' }
+    const replayPasswordStep = await call(
+      'POST',
+      '/api/auth/login',
+      { phone: '0712000001', password: 'demo1234' },
+      replayLogin,
+    )
+    storeCookie(replayLogin, replayPasswordStep)
+    const recoveryReplay = recoveryCode
+      ? await call('POST', '/api/auth/admin-mfa/verify', { code: recoveryCode }, replayLogin)
+      : { status: 0, json: {} }
+    ok('a consumed recovery code cannot be used for a second sign-in', replayPasswordStep.json?.adminMfaRequired === true && recoveryReplay.status === 401)
 
     // ---- Account restrictions: suspend, revoke every session, then reinstate ----
     const restrictedUserId = alice.user?.id ?? ''
@@ -2373,9 +2480,33 @@ async function main() {
     const admin: Jar = { cookie: '' }
     const adminLogin = await call('POST', '/api/auth/login', { phone: '0712000001', password: 'demo1234' }, admin)
     storeCookie(admin, adminLogin)
-    admin.token = adminLogin.json?.sessionToken
-    admin.user = adminLogin.json?.user
-    ok('admin signs in (precondition)', adminLogin.status === 200)
+    let adminAuthenticated = adminLogin
+    if (adminLogin.json?.adminMfaRequired === true) {
+      const adminAccount = await db.user.findUnique({
+        where: { phone: '+256712000001' },
+        select: { id: true },
+      })
+      const credential = adminAccount
+        ? await db.adminMfa.findUnique({ where: { userId: adminAccount.id } })
+        : null
+      if (!credential?.enabledAt) throw new Error('Admin MFA is required but no enabled credential exists in the test database')
+      // The setup test already verified one TOTP code. Reusing the same
+      // 30-second counter is correctly rejected as a replay, so advance to
+      // the next unused counter while staying inside the verifier's drift window.
+      let currentCounter = Math.floor(Date.now() / 30_000)
+      if (credential.lastTotpCounter !== null && currentCounter < credential.lastTotpCounter) {
+        const waitUntil = (credential.lastTotpCounter * 30_000) + 25
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, waitUntil - Date.now())))
+        currentCounter = Math.floor(Date.now() / 30_000)
+      }
+      const nextCounter = Math.max(currentCounter, (credential.lastTotpCounter ?? -1) + 1)
+      const code = createTotpCodeForTest(decryptTotpSecret(credential.secretEncrypted), nextCounter * 30_000)
+      adminAuthenticated = await call('POST', '/api/auth/admin-mfa/verify', { code }, admin)
+      storeCookie(admin, adminAuthenticated)
+    }
+    admin.token = adminAuthenticated.json?.sessionToken
+    admin.user = adminAuthenticated.json?.user ?? adminLogin.json?.user
+    ok('admin signs in with password and authenticator (precondition)', adminLogin.status === 200 && adminAuthenticated.status === 200 && Boolean(admin.user?.id))
 
     const ownerListing = await call('POST', '/api/listings', { ...validListing, title: 'Moderation target oven', description: 'Clean test stove for the moderation flow.', contactPhone: '+256700000555' }, owner)
     ok('owner publishes the moderation target (201)', ownerListing.status === 201 && Boolean(ownerListing.json?.listing?.id))

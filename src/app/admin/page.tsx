@@ -2,11 +2,12 @@
 // administrator allowlist before anything renders; API routes repeat the gate.
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { forbidden } from 'next/navigation'
-import { getSessionUser } from '@/lib/auth'
+import { forbidden, redirect } from 'next/navigation'
+import { getCurrentSessionRecord } from '@/lib/auth'
 import { isAdminUser } from '@/lib/admin'
+import { hasFreshAdminPasswordAndMfaSession } from '@/lib/admin-security'
 import { isMediaTestAdmin, mediaTestingModeEnabled } from '@/lib/merchant-media'
-import { withRequestDb } from '@/lib/db'
+import { withRequestDb, db } from '@/lib/db'
 import { AdminAnalytics } from './analytics-dashboard'
 import { ReportsDashboard } from './reports-dashboard'
 import { FeedbackDashboard } from './feedback-dashboard'
@@ -25,9 +26,17 @@ export default async function AdminPage() {
   // Production Prisma access is deliberately request-scoped. API routes get
   // this through route(); a Server Component must establish the same scope
   // itself before reading the session, or db.ts fails closed with HTTP 500.
-  let user
+  let access
   try {
-    user = await withRequestDb(() => getSessionUser())
+    access = await withRequestDb(async () => {
+      const session = await getCurrentSessionRecord()
+      if (!session) return null
+      const credential = await db.adminMfa.findUnique({
+        where: { userId: session.userId },
+        select: { enabledAt: true },
+      })
+      return { session, mfaEnabled: Boolean(credential?.enabledAt) }
+    })
   } catch (error) {
     // Fail closed: if the session cannot be verified, never render admin data.
     // Keep the browser message useful without exposing DB/driver details.
@@ -55,9 +64,11 @@ export default async function AdminPage() {
     )
   }
 
-  if (!user || !isAdminUser(user)) {
-    forbidden()
+  if (!access || !isAdminUser(access.session.user)) forbidden()
+  if (!access.mfaEnabled || !hasFreshAdminPasswordAndMfaSession(access.session)) {
+    redirect('/admin/security')
   }
+  const user = access.session.user
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-6">

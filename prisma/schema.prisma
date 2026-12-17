@@ -51,6 +51,9 @@ model User {
   termsVersion    String?
 
   sessions       Session[]
+  adminMfa       AdminMfa?
+  adminMfaRecoveryCodes AdminMfaRecoveryCode[]
+  adminMfaChallenges AdminMfaChallenge[]
   listings       Listing[]
   savedProducts  SavedProduct[]
   productBoards  ProductBoard[]
@@ -136,11 +139,44 @@ model Session {
   id        String   @id // Versioned SHA-256 digest of bearer token; raw credential is never persisted
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  authMethod String  @default("PASSWORD") // PASSWORD | GOOGLE
+  authMethod String  @default("PASSWORD") // PASSWORD | GOOGLE | TELEGRAM
+  mfaVerifiedAt DateTime?
   expiresAt DateTime
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+model AdminMfa {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretEncrypted String
+  enabledAt       DateTime?
+  lastTotpCounter Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model AdminMfaRecoveryCode {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String   @unique
+  createdAt DateTime @default(now())
+  usedAt    DateTime?
+
+  @@index([userId, usedAt])
+}
+
+model AdminMfaChallenge {
+  tokenHash String   @id
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
 }
 
 model BusinessProfile {

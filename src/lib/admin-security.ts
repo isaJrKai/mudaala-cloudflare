@@ -1,8 +1,7 @@
 /**
- * Admin console access requires a recent password-authenticated session.
- *
- * This is a short-lived reauthentication gate, not a substitute for MFA. A
- * separate MFA enrollment and recovery flow remains a security requirement.
+ * Admin console access requires recent password authentication and a recent
+ * authenticator proof. Both pieces of evidence are checked on every privileged
+ * API request and by the server-rendered admin dashboard.
  */
 export const ADMIN_PASSWORD_SESSION_MAX_AGE_MS = 60 * 60 * 1000
 
@@ -21,4 +20,22 @@ export function hasFreshAdminPasswordSession(
     Number.isFinite(createdAt) &&
     age >= 0 &&
     age <= ADMIN_PASSWORD_SESSION_MAX_AGE_MS
+}
+
+
+export interface AdminMfaSessionEvidence extends AdminSessionAuthEvidence {
+  mfaVerifiedAt: Date | null
+}
+
+export function hasFreshAdminPasswordAndMfaSession(
+  session: AdminMfaSessionEvidence,
+  now = Date.now(),
+): boolean {
+  if (!hasFreshAdminPasswordSession(session, now) || !session.mfaVerifiedAt) return false
+  const verifiedAt = session.mfaVerifiedAt.getTime()
+  const createdAt = session.createdAt.getTime()
+  return Number.isFinite(verifiedAt) &&
+    verifiedAt >= createdAt &&
+    verifiedAt <= now &&
+    now - verifiedAt <= ADMIN_PASSWORD_SESSION_MAX_AGE_MS
 }

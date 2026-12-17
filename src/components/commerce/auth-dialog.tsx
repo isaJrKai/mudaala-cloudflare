@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useToast } from '@/hooks/use-toast'
-import { apiPost, storeSessionToken, notifySessionChanged } from '@/lib/client'
+import { apiPost, storeSessionToken, notifySessionChanged, clearSessionToken } from '@/lib/client'
 import { replaceTenantSession } from '@/lib/tenant-query-cache'
 import type { SessionUser } from '@/lib/client'
 import { useQueryClient } from '@tanstack/react-query'
@@ -118,12 +118,27 @@ function SignInForm({ onDone, onForgot }: { onDone: () => void; onForgot: () => 
 
     setBusy(true)
     try {
-      const res = await apiPost<{ user: SessionUser; sessionToken?: string }>('/api/auth/login', parsed.data)
+      const res = await apiPost<{
+        user?: SessionUser & { isAdmin?: boolean }
+        sessionToken?: string
+        adminMfaRequired?: boolean
+      }>('/api/auth/login', parsed.data)
+      if (res.adminMfaRequired) {
+        // A password is only factor one for an enrolled administrator.
+        clearSessionToken()
+        window.location.assign('/admin/verify')
+        return
+      }
+      if (!res.user) throw new Error('Sign in did not return an account')
       if (res.sessionToken) storeSessionToken(res.sessionToken)
       // Remove every cached response from the previous account before the
       // authenticated UI can render under the newly issued session.
       replaceTenantSession(queryClient, res.user)
       notifySessionChanged(res.user.id)
+      if (res.user.isAdmin) {
+        window.location.assign('/admin/security')
+        return
+      }
       toast({ title: `Signed in as ${res.user.name}` })
       onDone()
     } catch (err) {
