@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { describe, expect, it } from 'bun:test'
 import { rankDiscoveryCandidates } from './discovery-ranking'
-import { buildBuyerAffinityProfile, scoreBuyerAffinity } from './buyer-affinity'
+import { buildBuyerAffinityProfile, createBuyerAffinitySnapshot, scoreBuyerAffinity } from './buyer-affinity'
 import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from './env-flags'
 import { findTaxonomyNode, isValidTaxonomyAttributes, isValidTaxonomyPath, taxonomyAncestors, taxonomyChildren } from './product-taxonomy'
 
@@ -110,12 +110,12 @@ describe('discovery ranking', () => {
 describe('buyer affinity personalisation', () => {
   const affinityNow = new Date('2026-12-17T00:00:00.000Z')
   const savedPhone = {
-    listing: {
+    affinitySnapshot: createBuyerAffinitySnapshot({
       category: 'electronics',
       brand: 'Samsung',
       model: 'Galaxy A54',
       attributes: { storage: '256GB', ram: '8GB', condition: 'USED', tags: ['ignored'], verified: true },
-    },
+    }),
   }
 
   it('matches existing category, brand, model and structured product details', () => {
@@ -255,6 +255,70 @@ describe('buyer affinity personalisation', () => {
     }), profile)
 
     expect(result.score).toBe(0)
+  })
+
+  it('uses the saved-time snapshot instead of mutable current listing fields', () => {
+    const savedSnapshot = createBuyerAffinitySnapshot({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    })
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ createdAt: affinityNow, affinitySnapshot: savedSnapshot }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+
+    const originallySaved = scoreBuyerAffinity(candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    }), profile)
+    const merchantEdited = scoreBuyerAffinity(candidate({
+      category: 'home-kitchen',
+      brand: 'Other',
+      model: 'Changed listing',
+      attributes: { material: 'wood' },
+    }), profile)
+
+    expect(originallySaved.score).toBeGreaterThan(0)
+    expect(merchantEdited.score).toBe(0)
+  })
+
+  it('does not infer buyer affinities from legacy saves without a feature snapshot', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ createdAt: affinityNow, affinitySnapshot: null }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+
+    expect(scoreBuyerAffinity(candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    }), profile).score).toBe(0)
+  })
+
+  it('bounds and normalises the product features stored in a snapshot', () => {
+    const attributes = Object.fromEntries(
+      Array.from({ length: 40 }, (_, index) => [`feature${index}`, `Value ${index}`]),
+    )
+    const snapshot = createBuyerAffinitySnapshot({
+      category: ' Electronics ',
+      brand: 'SAMSUNG',
+      model: 'Galaxy A54',
+      attributes,
+    })
+
+    expect(snapshot.category).toBe('electronics')
+    expect(snapshot.brand).toBe('samsung')
+    expect(snapshot.attributes).toHaveLength(32)
+    expect(snapshot.attributes[0]).toBe('feature0:value 0')
   })
 })
 
