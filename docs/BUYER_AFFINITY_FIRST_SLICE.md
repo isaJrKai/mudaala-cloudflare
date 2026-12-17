@@ -47,6 +47,8 @@ Long-term affinity is deliberately not applied when the buyer has entered a text
 
 The profile is loaded only for authenticated buyers on unfiltered Browse when both feature flags are enabled. Guest discovery and the existing ranking path remain unchanged.
 
+The weights and caps are conservative engineering defaults for the first controlled evaluation. They are **not** coefficients estimated from Mudaala buyer data or validated consumer-psychology parameters. Their effect on relevance, seller exposure and buyer outcomes must be measured before activation.
+
 ## 4. Release controls
 
 Two exact opt-ins are required:
