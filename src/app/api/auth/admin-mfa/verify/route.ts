@@ -57,6 +57,15 @@ export async function POST(request: Request) {
       return jsonError(401, 'Your administrator sign-in challenge has expired. Sign in again.')
     }
 
+    // The account-level bucket prevents distributed clients from bypassing
+    // per-IP/per-challenge limits while guessing a six-digit authenticator code.
+    const userVerdict = await hit(`admin-mfa:verify:user:${challenge.userId}`, 10, VERIFY_WINDOW_MS)
+    if (!userVerdict.ok) {
+      return jsonError(429, 'Too many verification attempts. Sign in again after the waiting period.', undefined, {
+        'retry-after': String(userVerdict.retryAfterSeconds),
+      })
+    }
+
     const credential = await db.adminMfa.findUnique({ where: { userId: challenge.userId } })
     if (!credential?.enabledAt) {
       await clearAdminMfaChallengeCookie()
