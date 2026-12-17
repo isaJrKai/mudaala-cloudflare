@@ -50,12 +50,24 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return timingSafeEqual(candidate, expected)
 }
 
-export async function createSession(userId: string, authMethod: 'PASSWORD' | 'GOOGLE' = 'PASSWORD'): Promise<{ token: string; expiresAt: Date }> {
+export async function createSession(
+  userId: string,
+  authMethod: 'PASSWORD' | 'GOOGLE' = 'PASSWORD',
+  options: { mfaVerifiedAt?: Date | null; expiresInMs?: number } = {},
+): Promise<{ token: string; expiresAt: Date }> {
   const account = await db.user.findUnique({ where: { id: userId }, select: { suspendedAt: true } })
   if (!account || account.suspendedAt) throw new Error('This Mudaala account is currently restricted')
   const token = randomBytes(32).toString('hex')
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
-  await db.session.create({ data: { id: hashSessionToken(token), userId, authMethod, expiresAt } })
+  const expiresAt = new Date(Date.now() + (options.expiresInMs ?? SESSION_DAYS * 24 * 60 * 60 * 1000))
+  await db.session.create({
+    data: {
+      id: hashSessionToken(token),
+      userId,
+      authMethod,
+      mfaVerifiedAt: options.mfaVerifiedAt ?? null,
+      expiresAt,
+    },
+  })
   await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })
   return { token, expiresAt }
 }
