@@ -112,18 +112,34 @@ export async function POST(request: Request) {
       .map((listing) => listing.id))
     const accepted = uniqueEvents.filter((event) => allowed.has(event.listingId))
     await Promise.all(accepted.map((event) => recordListingExposure(event)))
-    const decisionEvents = accepted.filter((event) => event.decisionId)
+    const decisionEvents = accepted.filter((event) => event.decisionId && event.surface === 'browse')
     if (decisionEvents.length > 0) {
-      const decisionIds = [...new Set(decisionEvents.map((event) => event.decisionId!))]
-      const decisions = await db.discoveryDecision.findMany({ where: { id: { in: decisionIds }, surface: 'BROWSE' }, select: { id: true, selectedListingIds: true } })
-      const selectedByDecision = new Map(decisions.map((decision) => [
-        decision.id,
-        new Set(Array.isArray(decision.selectedListingIds) ? decision.selectedListingIds.filter((value): value is string => typeof value === 'string') : []),
-      ]))
-      const linked = decisionEvents.filter((event) => selectedByDecision.get(event.decisionId!)?.has(event.listingId))
-      await recordDiscoveryDecisionExposures(linked.map((event) => ({
-        decisionId: event.decisionId!, listingId: event.listingId, surface: event.surface, posBucket: event.posBucket, kind: event.kind,
-      })))
+      try {
+        const decisionIds = [...new Set(decisionEvents.map((event) => event.decisionId!))]
+        const decisions = await db.discoveryDecision.findMany({
+          where: { id: { in: decisionIds }, surface: 'BROWSE' },
+          select: { id: true, selectedListingIds: true },
+        })
+        const selectedByDecision = new Map(decisions.map((decision) => [
+          decision.id,
+          new Set(Array.isArray(decision.selectedListingIds)
+            ? decision.selectedListingIds.filter((value): value is string => typeof value === 'string')
+            : []),
+        ]))
+        const linked = decisionEvents.filter((event) =>
+          selectedByDecision.get(event.decisionId!)?.has(event.listingId),
+        )
+        await recordDiscoveryDecisionExposures(linked.map((event) => ({
+          decisionId: event.decisionId!,
+          listingId: event.listingId,
+          surface: event.surface,
+          posBucket: event.posBucket,
+          kind: event.kind,
+        })))
+      } catch {
+        // Decision linking is optional: preserve the aggregate exposure path.
+        console.error('[discovery-decision] exposure verification unavailable')
+      }
     }
     return jsonOk({ recorded: accepted.length })
   })
