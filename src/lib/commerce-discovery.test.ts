@@ -329,6 +329,8 @@ describe('availability, service fit and commerce outcomes', () => {
     ], { now, operationalSignalsEnabled: true })
     expect(ranked[0]!.scoreBreakdown.serviceFit).toBe(0)
     expect(ranked[0]!.scoreBreakdown.outcomeEvidence).toBe(0)
+    expect(ranked[0]!.reasons).not.toContain('Marked in stock')
+    expect(ranked[0]!.reasons).not.toContain('Buyers have confirmed purchases from this listing')
   })
 })
 
