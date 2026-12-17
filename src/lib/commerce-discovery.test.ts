@@ -141,6 +141,34 @@ describe('buyer affinity personalisation', () => {
     expect(result.reasons).toContain('Similar to products you have saved')
   })
 
+  it('does not let long-term affinity override an explicit search or category choice', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [{ category: 'electronics', score: 15, lastSelectedAt: affinityNow }],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: ['seller-1'],
+      now: affinityNow,
+    })
+    const item = candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    })
+    const queryRank = rankDiscoveryCandidates([item], {
+      now: affinityNow,
+      query: 'Samsung Galaxy',
+      buyerProfile: profile,
+    })[0]!
+    const categoryRank = rankDiscoveryCandidates([item], {
+      now: affinityNow,
+      category: 'electronics',
+      buyerProfile: profile,
+    })[0]!
+
+    expect(queryRank.scoreBreakdown.personalisation).toBe(0)
+    expect(categoryRank.scoreBreakdown.personalisation).toBe(0)
+  })
+
   it('lets saved-product signals decay with a 45-day half-life', () => {
     const recent = buildBuyerAffinityProfile({
       categoryInterests: [],
