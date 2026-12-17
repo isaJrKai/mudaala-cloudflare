@@ -57,7 +57,7 @@ export function normalizeAffinityValue(value: string): string {
   return value
     .normalize('NFKD')
     .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase()
+    .toLowerCase()
     .trim()
     .replace(/\s+/g, ' ')
 }
