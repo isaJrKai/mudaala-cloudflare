@@ -23,7 +23,7 @@ Ten 128-bit one-use recovery codes are generated after enrollment. They are show
 - The TOTP secret is encrypted with AES-256-GCM using a key derived from the production `SETTINGS_ENCRYPTION_KEY` (domain-separated from other settings encryption uses). It is never stored in plaintext.
 - Recovery codes are stored as user-bound SHA-256 digests. They contain 128 bits of random entropy, so a database-only attacker cannot practically guess them.
 - Challenge cookies are HttpOnly, SameSite=Lax, path-scoped, random 256-bit values; only their SHA-256 digests are stored.
-- Challenges expire after five minutes, admin sessions after one hour, and verification attempts are limited by the shared Durable Object rate limiter.
+- Each administrator has at most one active password challenge, enforced by a database uniqueness constraint and upsert. Challenges expire after five minutes, admin sessions after one hour, and both enrollment confirmation and sign-in verification attempts are limited by the shared Durable Object rate limiter.
 - Enrollment, successful MFA verification and recovery-code use are written to the append-only administrative audit log.
 - MFA records are protected by RLS, with direct Supabase Data API access denied and runtime-only table grants.
 
