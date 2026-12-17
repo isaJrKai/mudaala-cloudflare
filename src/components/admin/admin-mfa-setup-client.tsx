@@ -113,7 +113,7 @@ export function AdminMfaSetupClient({ mode }: { mode: 'setup' | 'reauth' }) {
               <Input
                 id="admin-mfa-confirm-code"
                 value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\\D/g, '').slice(0, 6))}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 pattern="[0-9]{6}"
