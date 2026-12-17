@@ -43,7 +43,7 @@ A shop is not represented by one `BusinessProfile.category` value. That field is
 
 For the candidate shops in a personalised Browse request, Mudaala builds a request-local signature from active public offers grouped by taxonomy leaf. It keeps up to 12 strongest niche groups per shop, but retains the full active-offer count as the denominator. The signature therefore describes a multi-category shop without inflating the importance of its top categories.
 
-A shop niche needs at least three active offers before catalogue specialization contributes. A shop with fewer offers may receive only a tiny declared-category fallback (capped at 0.2 points); the system treats insufficient evidence as unknown, not as proof that the shop serves or does not serve a niche.
+A shop needs at least three active public offers overall, and a particular taxonomy niche needs at least two offers before that niche receives catalogue-specialization credit. One isolated offer proves that a product is listed, not that the shop specialises in its niche. Shops with fewer than three total offers may receive only a tiny declared-category fallback (capped at 0.2 points); singleton niches within larger catalogues remain unknown.
 
 The product's own buyer affinity and the shop's niche share are both considered. A phone listing from a shop with a strong smartphone subset can receive a small additional match; an unrelated listing from that same shop does not inherit the phone niche's boost.
 
@@ -104,7 +104,7 @@ The existing commerce-discovery test suite gains coverage for:
 - Ignoring array, object and boolean product attributes.
 - Snapshot normalization, taxonomy path and shop-owner capture, price/currency/unit preservation, and the 32-attribute bound.
 - Exact-leaf preference matching, weaker sibling/parent transfer and category-specific facet isolation.
-- Multi-niche shop profiles, minimum evidence threshold, specialist-vs-general shop comparison and per-shop ranking contribution.
+- Multi-niche shop profiles, minimum total-catalogue and per-niche evidence thresholds, specialist-vs-general shop comparison and per-shop ranking contribution.
 - Exact-area availability/service fit, category/currency/unit-scoped price similarity, authenticated buyer enquiry evidence, buyer-confirmed completed-sale evidence, Pulse fail-closed gating and exclusion of REQUEST listings.
 - Save-time evidence remaining independent of later listing edits.
 - Legacy saves without snapshots contributing no inferred product affinity.
