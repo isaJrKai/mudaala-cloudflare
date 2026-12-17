@@ -68,7 +68,7 @@ export function generateTotpSecret(): string {
 }
 
 export function matchingTotpCounter(secret: string, code: string, now = Date.now(), window = 1): number | null {
-  if (!/^\\d{6}$/.test(code)) return null
+  if (!/^\d{6}$/.test(code)) return null
   const current = Math.floor(now / TOTP_STEP_MS)
   for (let drift = -window; drift <= window; drift += 1) {
     const counter = current + drift
