@@ -133,7 +133,7 @@ describe('shop niche intelligence', () => {
     const profiles = buildShopNicheProfiles([
       { userId: 'specialist', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 8 },
       { userId: 'specialist', taxonomyId: 'electronics-computers', category: 'electronics', listingCount: 2 },
-      { userId: 'general', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 1 },
+      { userId: 'general', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 2 },
       { userId: 'general', taxonomyId: 'electronics-accessories', category: 'electronics', listingCount: 9 },
       { userId: 'other', taxonomyId: 'electronics-computers', category: 'electronics', listingCount: 10 },
     ])
@@ -157,6 +157,22 @@ describe('shop niche intelligence', () => {
     expect(generalScore).toBeGreaterThan(unrelatedSubsetScore)
   })
 
+
+  it('does not infer a shop niche from one isolated offer', () => {
+    const profiles = buildShopNicheProfiles([
+      { userId: 'mixed-shop', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 1 },
+      { userId: 'mixed-shop', taxonomyId: 'electronics-accessories', category: 'electronics', listingCount: 5 },
+      { userId: 'mixed-shop', taxonomyId: 'home-appliances', category: 'home-kitchen', listingCount: 4 },
+    ])
+    const result = scoreShopNicheAffinity({
+      userId: 'mixed-shop',
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+    }, buyer, profiles)
+
+    expect(result.score).toBe(0)
+    expect(result.evidence).toBe('unknown')
+  })
 
   it('uses the full active catalogue denominator, not only retained niche rows', () => {
     const sameShare = buildShopNicheProfiles([
