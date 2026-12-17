@@ -135,7 +135,7 @@ async function call(
   }
   const responseHeaders = res.headers as Headers & { getSetCookie?: () => string[] }
   const setCookieHeaders = typeof responseHeaders.getSetCookie === 'function'
-    ? responseHeaders.getSetCookie().join('\\n')
+    ? responseHeaders.getSetCookie().join('\n')
     : res.headers.get('set-cookie') ?? undefined
   return { status: res.status, json, setCookie: setCookieHeaders, cacheControl: res.headers.get('cache-control') ?? '', cdnCacheControl: res.headers.get('cdn-cache-control') ?? '' }
 }
@@ -144,7 +144,7 @@ function storeCookie(jar: Jar, res: { setCookie?: string }) {
   if (!res.setCookie) return
   // Node's fetch exposes separate Set-Cookie values. The fallback splits
   // combined headers only at cookie-name boundaries, not Expires commas.
-  const values = res.setCookie.split(/\\n|,\\s*(?=[^;,=\\s]+=[^;,]*)/g)
+  const values = res.setCookie.split(/\n|,\s*(?=[^;,=\s]+=[^;,]*)/g)
   for (const value of values) {
     const pair = value.trim().split(';')[0]
     if (!pair) continue
@@ -1857,7 +1857,7 @@ async function main() {
         recoveryStep.json?.authenticated === true &&
         secondFactorLogin.cookie.includes('mudaala_session='),
     )
-    const recoverySessionToken = secondFactorLogin.cookie.match(/(?:^|;\\s*)mudaala_session=([^;]+)/)?.[1]
+    const recoverySessionToken = secondFactorLogin.cookie.match(/(?:^|;\s*)mudaala_session=([^;]+)/)?.[1]
     if (recoverySessionToken) {
       await db.session.deleteMany({ where: { id: hashSessionToken(decodeURIComponent(recoverySessionToken)) } })
     }
