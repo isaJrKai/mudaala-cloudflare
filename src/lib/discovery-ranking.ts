@@ -20,7 +20,7 @@ export interface DiscoveryCandidate {
   currency?: string | null
   unit?: string | null
   availabilityStatus?: string | null
-  qualifiedEnquiries90d?: number
+  authenticatedEnquiries90d?: number
   buyerConfirmedSales90d?: number
   county?: string | null
   area?: string | null
@@ -121,9 +121,9 @@ export function scoreServiceFit(
 
 /** Bounded listing-level outcome evidence; confirmed purchases outweigh enquiries. */
 export function scoreDiscoveryOutcomeEvidence(
-  candidate: Pick<DiscoveryCandidate, 'qualifiedEnquiries90d' | 'buyerConfirmedSales90d'>,
+  candidate: Pick<DiscoveryCandidate, 'authenticatedEnquiries90d' | 'buyerConfirmedSales90d'>,
 ): number {
-  const enquiries = Math.max(0, Math.trunc(candidate.qualifiedEnquiries90d ?? 0))
+  const enquiries = Math.max(0, Math.trunc(candidate.authenticatedEnquiries90d ?? 0))
   const purchases = Math.max(0, Math.trunc(candidate.buyerConfirmedSales90d ?? 0))
   return Math.min(1.6, Math.log1p(enquiries) * 0.12 + Math.log1p(purchases) * 0.58)
 }
@@ -184,7 +184,7 @@ export function rankDiscoveryCandidates(
       if (candidate.availabilityStatus === 'AVAILABLE_ON_ORDER') reasons.push('Available on order')
       if (serviceFit >= 0.35 && (context.area || context.county)) reasons.push('Declared service coverage matches your area')
       if ((candidate.buyerConfirmedSales90d ?? 0) > 0) reasons.push('Buyers have confirmed purchases from this listing')
-      else if ((candidate.qualifiedEnquiries90d ?? 0) > 0) reasons.push('Has received buyer enquiries')
+      else if ((candidate.authenticatedEnquiries90d ?? 0) > 0) reasons.push('Has received buyer enquiries')
       return {
         candidate,
         score,
