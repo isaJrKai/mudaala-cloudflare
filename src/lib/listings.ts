@@ -13,6 +13,7 @@ import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/lis
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
 import { buildBuyerAffinityProfile, type BuyerAffinityProfile } from '@/lib/buyer-affinity'
+import { buildShopNicheProfiles, type ShopNicheProfile } from '@/lib/shop-niche'
 import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from '@/lib/env-flags'
 import { publicListingOwnerWhere, publicShopOwnerWhere } from '@/lib/shop-visibility'
 import { selectDailyDropCandidates } from '@/lib/daily-drop-selection'
@@ -399,6 +400,44 @@ async function loadBuyerAffinityProfile(userId: string, now: Date): Promise<Buye
   })
 }
 
+/**
+ * Derive each candidate shop's separate product niches from its active public
+ * offers. Aggregate by taxonomy leaf rather than collapsing a merchant into
+ * BusinessProfile.category. The result is bounded and request-local.
+ */
+async function loadShopNicheProfiles(
+  userIds: readonly string[],
+  declaredCategories: ReadonlyMap<string, string | null>,
+  now: Date,
+): Promise<Map<string, ShopNicheProfile>> {
+  const boundedUserIds = [...new Set(userIds)].slice(0, 300)
+  if (boundedUserIds.length === 0) return new Map()
+
+  const rows = await db.listing.groupBy({
+    by: ['userId', 'taxonomyId', 'category'],
+    where: {
+      AND: [
+        activePublicOfferWhere(now),
+        { userId: { in: boundedUserIds } },
+      ],
+    },
+    _count: { _all: true },
+    orderBy: [{ userId: 'asc' }, { category: 'asc' }, { taxonomyId: 'asc' }],
+    // At most eight category signatures per 300 candidate shops are retained.
+    take: 2400,
+  })
+
+  return buildShopNicheProfiles(
+    rows.map((row) => ({
+      userId: row.userId,
+      taxonomyId: row.taxonomyId,
+      category: row.category,
+      listingCount: row._count._all,
+    })),
+    declaredCategories,
+  )
+}
+
 export async function searchListings({ query, includeStatuses = ['ACTIVE'], buyerId }: SearchOptions): Promise<{
   items: Serialized<ListingWithShop>[]
   total: number
@@ -484,14 +523,28 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true,
-          ...(buyerAffinityRequested ? { brand: true, model: true, attributes: true } : {}),
+          ...(buyerAffinityRequested ? { taxonomyId: true, brand: true, model: true, attributes: true } : {}),
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
-          user: { select: { createdAt: true, profile: { select: { createdAt: true } } } },
+          user: { select: { createdAt: true, profile: { select: { createdAt: true, ...(buyerAffinityRequested ? { category: true } : {}) } } } },
         },
       }),
       db.listing.count({ where }),
       buyerProfilePromise,
     ])
+    const declaredShopCategories = new Map<string, string | null>(
+      candidates.map((candidate) => [candidate.userId, candidate.user.profile?.category ?? null]),
+    )
+    const shopNicheProfiles: Map<string, ShopNicheProfile> | undefined = buyerProfile
+      ? await loadShopNicheProfiles(
+          candidates.map((candidate) => candidate.userId),
+          declaredShopCategories,
+          now,
+        ).catch(() => {
+          // Niche enrichment is optional; catalogue or aggregate-query failure must not break Browse.
+          console.warn('[discovery] shop niche profiles unavailable; using buyer and marketplace signals')
+          return undefined
+        })
+      : undefined
     const kampalaToday = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(now)
@@ -542,6 +595,8 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         title: candidate.title,
         description: candidate.description,
         category: candidate.category,
+        taxonomyId: affinityFields.taxonomyId,
+        shopCategory: candidate.user.profile?.category ?? null,
         brand: affinityFields.brand,
         model: affinityFields.model,
         attributes: affinityFields.attributes,
@@ -567,6 +622,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
       limit: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
       buyerProfile,
+      shopNicheProfiles,
     })
     const visibleIds = (pulseRankingEnabled ? ranked.slice(pageStart, pageStart + pageSize) : ranked)
       .map((entry) => entry.candidate.id)
