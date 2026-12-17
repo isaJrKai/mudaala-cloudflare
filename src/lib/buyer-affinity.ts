@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { effectiveCategoryInterestScore } from './category-interest'
 
 export interface BuyerCategoryInterestInput {
@@ -107,7 +108,7 @@ function readScalarAttributePairs(attributes: unknown): string[] {
  */
 export function createBuyerAffinitySnapshot(
   source: BuyerAffinitySnapshotSource,
-): BuyerAffinitySnapshot {
+): Prisma.InputJsonObject {
   return {
     version: 1,
     category: normalizeAffinityValue(source.category.slice(0, 120)),
