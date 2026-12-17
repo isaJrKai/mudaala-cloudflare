@@ -534,7 +534,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         skip: pulseRankingEnabled ? undefined : pageStart,
         take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
-          id: true, userId: true, title: true, description: true, category: true,
+          id: true, userId: true, title: true, description: true, category: true, type: true,
           ...(buyerAffinityRequested ? { taxonomyId: true, brand: true, model: true, attributes: true } : {}),
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
           user: { select: { createdAt: true, profile: { select: { createdAt: true, category: true } } } },
@@ -608,6 +608,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         title: candidate.title,
         description: candidate.description,
         category: candidate.category,
+        type: candidate.type as 'OFFER' | 'REQUEST',
         taxonomyId: affinityFields.taxonomyId,
         brand: affinityFields.brand,
         model: affinityFields.model,
