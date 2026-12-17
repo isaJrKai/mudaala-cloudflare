@@ -16,7 +16,7 @@ The first buyer representation uses overlapping commercial dimensions rather tha
 3. **Brand affinity** — brand preference is shared cautiously across a taxonomy path, so a brand signal may transfer between related subsets without becoming universal.
 4. **Model affinity** — product models are scoped to their product niche.
 5. **Category-specific facets** — scalar attributes such as storage, material, skin type, shoe size or pack size are scoped to the taxonomy leaf that defines them.
-6. **Shop relationships** — explicitly followed shops and the shop that supplied an explicitly saved product remain separate, small signals.
+6. **Price range** — saved price anchors are compared only within the same taxonomy leaf, currency and selling unit, preventing a price-per-kilogram preference from leaking into one-off appliance prices.\n7. **Shop relationships** — explicitly followed shops, the shop that supplied an explicitly saved product, and a shop with a buyer-confirmed completed purchase remain separate, small signals.
 
 This is a sparse, interpretable, multidimensional representation. It does not force a buyer into a single persona, and it is not a dense neural embedding.
 
@@ -30,9 +30,11 @@ The profile is derived only from records already belonging to the authenticated 
 - At most 32 scalar product attributes per saved or candidate listing.
 - Up to 12 active catalogue niche groups per candidate shop, with a full-catalogue denominator.
 
-Each newly saved product stores a version-3 save-time feature snapshot containing its normalised root category, taxonomy leaf, shop owner ID, brand, model and up to 32 scalar attribute pairs. The snapshot is separate from the merchant's live listing, so later listing edits do not change the buyer's recorded save evidence. The current application writes the snapshot on creation and does not update it. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. The migration leaves those legacy rows untouched.
+Each newly saved product stores a version-3 save-time feature snapshot containing its normalised root category, taxonomy leaf, shop owner ID, brand, model, up to 32 scalar attribute pairs, price, currency and selling unit. Price evidence is only compared within the same taxonomy leaf, currency and unit; it is a relative similarity signal, not a claim about affordability. The snapshot is separate from the merchant's live listing, so later listing edits do not change the buyer's recorded save evidence. The current application writes the snapshot on creation and does not update it. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. The migration leaves those legacy rows untouched.
 
 Saved-product signals use a 45-day half-life and are ignored after 90 days. Existing category preferences retain their current 30-day decay. Following a shop contributes only a small bounded signal. Saving a product also preserves its shop owner ID at save time, so repeat saves can create a small buyer-to-shop affinity without assuming that every product from that shop is relevant.
+
+Newly saved price anchors are bounded to the same taxonomy leaf, currency and selling unit. The ranker compares candidate prices to those anchors using a smooth logarithmic distance; it never compares unlike units or currencies and does not infer income or personal financial status. An authenticated buyer-confirmed completed sale linked to that buyer's own enquiry adds a small shop relationship signal.
 
 ### Shop niche representation
 
@@ -55,7 +57,7 @@ The existing deterministic ranker still owns:
 - Freshness, measured engagement and coarse locality.
 - Exposure balancing and seller interleaving.
 
-Buyer affinity and shop-niche fit combine into a small additive adjustment, capped at 8.5 score points. Buyer/product affinity is capped at 7 points, leaving up to 1.5 points for a shop's evidence-backed niche fit. Component scores and explanation reasons are retained internally for evaluation. It cannot make an ineligible listing eligible, cannot override a search query, and cannot alter trust or merchant verification.
+Buyer/product affinity is capped at 7 points and shop-niche fit at 1.5 points; together they remain capped at 8.5. Separate from personalisation, a small service-fit signal uses only explicit listing availability and taxonomy-defined service/coverage-area attributes. It rewards IN_STOCK or AVAILABLE_ON_ORDER declarations modestly, marks OUT_OF_STOCK down, and only matches coverage when the buyer's supplied area/county is explicitly listed. A separate listing-level outcome signal (maximum 1.6 points) uses authenticated buyer enquiries and completed sales with explicit buyer confirmation in the preceding 90 days. Confirmed purchases outweigh enquiry counts. All dimensions remain bounded and are returned as internal score components; they do not establish seller verification or guaranteed service quality.
 
 Long-term affinity is deliberately not applied when the buyer has entered a text query or selected a category filter. Those explicit choices remain authoritative.
 
@@ -99,9 +101,9 @@ The existing commerce-discovery test suite gains coverage for:
 - Small followed-shop boost and buyer-to-shop affinity from saved products.
 - Zero change when no buyer affinity evidence exists.
 - Ignoring array, object and boolean product attributes.
-- Snapshot normalization, taxonomy path and shop-owner capture, and the 32-attribute bound.
+- Snapshot normalization, taxonomy path and shop-owner capture, price/currency/unit preservation, and the 32-attribute bound.
 - Exact-leaf preference matching, weaker sibling/parent transfer and category-specific facet isolation.
-- Multi-niche shop profiles, minimum evidence threshold, specialist-vs-general shop comparison and per-shop ranking contribution.
+- Multi-niche shop profiles, minimum evidence threshold, specialist-vs-general shop comparison and per-shop ranking contribution.\n- Exact-area availability/service fit, category/currency/unit-scoped price similarity, qualified enquiry evidence and buyer-confirmed completed-sale evidence.
 - Save-time evidence remaining independent of later listing edits.
 - Legacy saves without snapshots contributing no inferred product affinity.
 - Fail-closed behaviour unless both exact feature flags are set.
@@ -130,4 +132,4 @@ Before activation:
 5. Compare ranking quality, useful product opens, saves, qualified enquiries and merchant exposure distribution. Do not optimise for impressions or clicks alone.
 6. Preserve an immediate rollback by setting either feature flag to anything other than the exact string `true`.
 
-Only after the controlled comparison should Mudaala decide whether to expand affinity dimensions, add explicit preference controls, or introduce a durable event contract. Future dimensions should include price bands and availability/fulfilment context where the evidence is meaningful, while preserving separate signals for different product niches rather than flattening them into one generic taste score. A separate schema change should be justified by a measured need, not assumed in advance.
+Only after the controlled comparison should Mudaala decide whether to expand affinity dimensions, add explicit preference controls, or introduce a durable event contract. The next evidence gaps are fulfilment completion and post-purchase satisfaction. The current schema has no buyer-confirmed delivery/fulfilment state or transaction-linked satisfaction rating for these consumer listings, so this implementation deliberately does not fabricate either signal. Add those only with an explicit, privacy-safe post-purchase evidence contract and clear buyer verification. A separate schema change should be justified by a measured need, not assumed in advance.
