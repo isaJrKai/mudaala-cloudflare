@@ -1,0 +1,182 @@
+import { effectiveCategoryInterestScore } from './category-interest'
+
+export interface BuyerCategoryInterestInput {
+  category: string
+  score: number
+  lastSelectedAt: Date | string
+}
+
+export interface BuyerSavedProductInput {
+  createdAt: Date
+  listing: {
+    category: string
+    brand: string | null
+    model: string | null
+    attributes: unknown
+  }
+}
+
+export interface BuyerAffinityProfileInput {
+  categoryInterests: readonly BuyerCategoryInterestInput[]
+  savedProducts: readonly BuyerSavedProductInput[]
+  followedShopIds: readonly string[]
+  now: Date
+}
+
+export interface BuyerAffinityCandidate {
+  userId: string
+  category: string
+  brand?: string | null
+  model?: string | null
+  attributes?: unknown
+}
+
+export interface BuyerAffinityProfile {
+  readonly categoryScores: ReadonlyMap<string, number>
+  readonly brandScores: ReadonlyMap<string, number>
+  readonly modelScores: ReadonlyMap<string, number>
+  readonly attributeScores: ReadonlyMap<string, number>
+  readonly followedShopIds: ReadonlySet<string>
+}
+
+export interface BuyerAffinityResult {
+  score: number
+  reasons: string[]
+}
+
+const SAVED_SIGNAL_HALF_LIFE_DAYS = 45
+const CATEGORY_SCORE_CAP = 2.5
+const BRAND_SCORE_CAP = 2
+const MODEL_SCORE_CAP = 2.2
+const ATTRIBUTE_SCORE_CAP = 1.2
+const TOTAL_ATTRIBUTE_SCORE_CAP = 1.8
+const TOTAL_PERSONALISATION_SCORE_CAP = 8.5
+const FOLLOWED_SHOP_BOOST = 0.9
+
+export function normalizeAffinityValue(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+}
+
+function addCappedScore(
+  scores: Map<string, number>,
+  rawKey: string | null | undefined,
+  amount: number,
+  cap: number,
+): void {
+  if (!rawKey || !Number.isFinite(amount) || amount <= 0) return
+  const key = normalizeAffinityValue(rawKey)
+  if (!key) return
+  scores.set(key, Math.min(cap, (scores.get(key) ?? 0) + amount))
+}
+
+function readScalarAttributePairs(attributes: unknown): string[] {
+  if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return []
+
+  return Object.entries(attributes as Record<string, unknown>)
+    .slice(0, 32)
+    .flatMap(([rawKey, rawValue]) => {
+      if (typeof rawValue !== 'string' && typeof rawValue !== 'number') return []
+      const key = normalizeAffinityValue(rawKey.replace(/([a-z0-9])([A-Z])/g, '$1 $2'))
+      const value = normalizeAffinityValue(String(rawValue).slice(0, 120))
+      return key && value ? [`${key}:${value}`] : []
+    })
+}
+
+function recencyWeight(createdAt: Date, now: Date): number {
+  const timestamp = createdAt.getTime()
+  if (!Number.isFinite(timestamp)) return 0
+  const ageDays = Math.max(0, (now.getTime() - timestamp) / 86_400_000)
+  if (ageDays > SAVED_SIGNAL_HALF_LIFE_DAYS * 2) return 0
+  return Math.pow(0.5, ageDays / SAVED_SIGNAL_HALF_LIFE_DAYS)
+}
+
+/**
+ * Build a bounded, sparse buyer-affinity representation from existing,
+ * buyer-controlled records. It deliberately stores no new history and does
+ * not infer sensitive traits.
+ */
+export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): BuyerAffinityProfile {
+  const categoryScores = new Map<string, number>()
+  const brandScores = new Map<string, number>()
+  const modelScores = new Map<string, number>()
+  const attributeScores = new Map<string, number>()
+
+  for (const interest of input.categoryInterests.slice(0, 32)) {
+    const selectedAt = interest.lastSelectedAt instanceof Date
+      ? interest.lastSelectedAt.toISOString()
+      : interest.lastSelectedAt
+    const effective = effectiveCategoryInterestScore({
+      category: interest.category,
+      score: interest.score,
+      lastSelectedAt: selectedAt,
+    }, input.now)
+    // Explicit category selection is useful evidence, but is intentionally
+    // weaker than a saved product with concrete product attributes.
+    addCappedScore(categoryScores, interest.category, Math.min(1.5, effective / 10), CATEGORY_SCORE_CAP)
+  }
+
+  for (const saved of input.savedProducts.slice(0, 40)) {
+    const weight = recencyWeight(saved.createdAt, input.now)
+    if (weight <= 0) continue
+
+    addCappedScore(categoryScores, saved.listing.category, 0.8 * weight, CATEGORY_SCORE_CAP)
+    addCappedScore(brandScores, saved.listing.brand, 0.9 * weight, BRAND_SCORE_CAP)
+    addCappedScore(modelScores, saved.listing.model, 1.1 * weight, MODEL_SCORE_CAP)
+
+    for (const pair of readScalarAttributePairs(saved.listing.attributes)) {
+      addCappedScore(attributeScores, pair, 0.4 * weight, ATTRIBUTE_SCORE_CAP)
+    }
+  }
+
+  return {
+    categoryScores,
+    brandScores,
+    modelScores,
+    attributeScores,
+    followedShopIds: new Set(input.followedShopIds.slice(0, 40)),
+  }
+}
+
+/**
+ * Return a small, explainable adjustment. Personalisation is additive and
+ * bounded; it cannot make an ineligible listing eligible or replace query
+ * relevance, availability, locality or marketplace fairness rules.
+ */
+export function scoreBuyerAffinity(
+  candidate: BuyerAffinityCandidate,
+  profile: BuyerAffinityProfile,
+): BuyerAffinityResult {
+  const category = profile.categoryScores.get(normalizeAffinityValue(candidate.category)) ?? 0
+  const brand = candidate.brand
+    ? profile.brandScores.get(normalizeAffinityValue(candidate.brand)) ?? 0
+    : 0
+  const model = candidate.model
+    ? profile.modelScores.get(normalizeAffinityValue(candidate.model)) ?? 0
+    : 0
+
+  const attributeMatches = readScalarAttributePairs(candidate.attributes)
+    .map((pair) => profile.attributeScores.get(pair) ?? 0)
+    .sort((a, b) => b - a)
+    .slice(0, 3)
+  const attributes = Math.min(
+    TOTAL_ATTRIBUTE_SCORE_CAP,
+    attributeMatches.reduce((sum, value) => sum + value, 0),
+  )
+  const followedShop = profile.followedShopIds.has(candidate.userId) ? FOLLOWED_SHOP_BOOST : 0
+  const score = Math.min(
+    TOTAL_PERSONALISATION_SCORE_CAP,
+    category + brand + model + attributes + followedShop,
+  )
+
+  const reasons: string[] = []
+  if (category >= 0.25) reasons.push('Matches categories you have explored')
+  if (brand + model + attributes >= 0.35) reasons.push('Similar to products you have saved')
+  if (followedShop > 0) reasons.push('From a shop you follow')
+
+  return { score, reasons }
+}
