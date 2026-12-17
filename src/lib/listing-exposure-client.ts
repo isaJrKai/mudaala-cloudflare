@@ -19,7 +19,9 @@ function installExitFlushHandlers() {
 }
 
 function eventKey(event: ExposureEvent): string {
-  return `mudaala:pulse:v1:${event.decisionId ?? 'legacy'}:${event.kind}:${event.listingId}:${event.surface}:${event.posBucket}`
+  return event.decisionId
+    ? `mudaala:pulse:v2:${event.decisionId}:${event.kind}:${event.listingId}:${event.surface}:${event.posBucket}`
+    : `mudaala:pulse:v1:${event.kind}:${event.listingId}:${event.surface}:${event.posBucket}`
 }
 
 function flushExposureBatch() {
