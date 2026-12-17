@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { dedupeSellerProductOffers } from './canonical-offer-dedupe'
+import { dedupeSellerProductOffers } from './canonical-offer-dedupe.ts'
 
 const noRelations = { variants: 0, businessProducts: 0 }
 const common = {
