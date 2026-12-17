@@ -115,7 +115,7 @@ function readScalarAttributePairs(attributes: unknown): string[] {
       if (typeof rawValue === 'number' && !Number.isFinite(rawValue)) return []
       const key = normalizeAffinityValue(rawKey.replace(/([a-z0-9])([A-Z])/g, '$1 $2').slice(0, 80))
       const value = normalizeAffinityValue(String(rawValue).slice(0, 120))
-      return key && value ? [\`\${key}:\${value}\`] : []
+      return key && value ? [key + ':' + value] : []
     })
 }
 
