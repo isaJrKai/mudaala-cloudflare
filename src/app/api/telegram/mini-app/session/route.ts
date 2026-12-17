@@ -76,7 +76,7 @@ export async function POST(request: Request) {
     }
     if (user.suspendedAt) throw new ApiError(403, 'This Mudaala account is currently restricted. Submit an appeal through the site feedback form.')
 
-    const session = await createSession(user.id)
+    const session = await createSession(user.id, 'TELEGRAM')
     await setSessionCookie(session.token, session.expiresAt)
     const response = jsonOk({ user: toPublicUser(user) })
     response.headers.set('Cache-Control', 'no-store, private')
