@@ -1,15 +1,18 @@
 /**
  * Explainable candidate ranking for the Mudaala discovery feed.
- * Scores use only marketplace context and measured listing/shop signals.
- * Exposure counts are optional until impression logging is wired; when
- * supplied they create a bounded fairness boost, never a relevance override.
+ * Scores use marketplace context and measured listing/shop signals.
+ * Buyer affinity is optional, private, additive and strictly bounded.
  */
+import { scoreBuyerAffinity, type BuyerAffinityProfile } from './buyer-affinity'
 export interface DiscoveryCandidate {
   id: string
   userId: string
   category: string
   title: string
   description?: string | null
+  brand?: string | null
+  model?: string | null
+  attributes?: unknown
   county?: string | null
   area?: string | null
   publishedAt: Date
@@ -33,6 +36,8 @@ export interface DiscoveryContext {
   limit?: number
   /** Stable bucket supplied by the caller for repeatable page rotation. */
   rotationBucket?: number
+  /** Derived from the authenticated buyer's existing saved/selected records. */
+  buyerProfile?: BuyerAffinityProfile
 }
 
 export interface RankedDiscoveryCandidate {
@@ -45,6 +50,7 @@ export interface RankedDiscoveryCandidate {
     engagement: number
     locality: number
     exposureBalance: number
+    personalisation: number
   }
 }
 
@@ -99,11 +105,12 @@ export function rankDiscoveryCandidates(
       if (locality > 0) reasons.push('Available near you')
       if (candidate.isNewShop) reasons.push('Discover a newer shop')
       if (contacts > 0) reasons.push('Buyers are contacting this seller')
+      reasons.push(...affinity.reasons)
       return {
         candidate,
         score,
         reasons,
-        scoreBreakdown: { relevance, freshness, engagement, locality, exposureBalance },
+        scoreBreakdown: { relevance, freshness, engagement, locality, exposureBalance, personalisation },
       }
     })
     .filter((item) => !context.query || item.scoreBreakdown.relevance >= 8)
