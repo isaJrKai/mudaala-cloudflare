@@ -180,11 +180,13 @@ export function rankDiscoveryCandidates(
       if (contacts > 0) reasons.push('Buyers are contacting this seller')
       reasons.push(...affinity.reasons)
       if (shopNiche >= 0.2) reasons.push('From a shop with a strong match in this product niche')
-      if (candidate.availabilityStatus === 'IN_STOCK') reasons.push('Marked in stock')
-      if (candidate.availabilityStatus === 'AVAILABLE_ON_ORDER') reasons.push('Available on order')
-      if (serviceFit >= 0.35 && (context.area || context.county)) reasons.push('Declared service coverage matches your area')
-      if ((candidate.buyerConfirmedSales90d ?? 0) > 0) reasons.push('Buyers have confirmed purchases from this listing')
-      else if ((candidate.authenticatedEnquiries90d ?? 0) > 0) reasons.push('Has received buyer enquiries')
+      if (context.operationalSignalsEnabled === true) {
+        if (candidate.availabilityStatus === 'IN_STOCK') reasons.push('Marked in stock')
+        if (candidate.availabilityStatus === 'AVAILABLE_ON_ORDER') reasons.push('Available on order')
+        if (serviceFit >= 0.35 && (context.area || context.county)) reasons.push('Declared service coverage matches your area')
+        if ((candidate.buyerConfirmedSales90d ?? 0) > 0) reasons.push('Buyers have confirmed purchases from this listing')
+        else if ((candidate.authenticatedEnquiries90d ?? 0) > 0) reasons.push('Has received enquiries from signed-in buyers')
+      }
       return {
         candidate,
         score,
