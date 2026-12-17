@@ -26,7 +26,7 @@ function base32Encode(input: Buffer): string {
 
 function base32Decode(input: string): Buffer {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-  const normalized = input.toUpperCase().replace(/=+$/g, '').replace(/\\s/g, '')
+  const normalized = input.toUpperCase().replace(/=+$/g, '').replace(/\s/g, '')
   let bits = 0
   let value = 0
   const output: number[] = []
@@ -130,7 +130,7 @@ export function decryptTotpSecret(value: string): string {
 }
 
 export function normalizeRecoveryCode(raw: string): string | null {
-  const normalized = raw.trim().replace(/[\\s-]/g, '').toUpperCase()
+  const normalized = raw.trim().replace(/[\s-]/g, '').toUpperCase()
   return /^[A-F0-9]{32}$/.test(normalized) ? normalized : null
 }
 
