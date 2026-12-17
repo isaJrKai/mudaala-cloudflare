@@ -26,6 +26,8 @@ The profile is derived only from records already belonging to the authenticated 
 - At most 32 category-interest rows.
 - At most 40 saved products from the preceding 90 days.
 - At most 40 followed shops.
+
+Each newly saved product now stores a version-1, immutable affinity snapshot containing only its normalised category, brand, model and up to 32 scalar attribute pairs. The snapshot preserves the product features the buyer actually saved, even if the merchant later edits the live listing. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. The migration leaves those legacy rows untouched.
 - At most 32 scalar product attributes per saved or candidate listing.
 
 Saved-product signals use a 45-day half-life and are ignored after 90 days. Existing category preferences retain their current 30-day decay. Following a shop contributes only a small bounded signal.
