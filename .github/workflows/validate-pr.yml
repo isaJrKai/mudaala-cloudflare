@@ -1579,8 +1579,9 @@ jobs:
           runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('AdminMfa','AdminMfaRecoveryCode','AdminMfaChallenge') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
           direct_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('AdminMfa','AdminMfaRecoveryCode','AdminMfaChallenge') AND grantee IN ('anon','authenticated') AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
           foreign_keys=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname IN ('AdminMfa_userId_fkey','AdminMfaRecoveryCode_userId_fkey','AdminMfaChallenge_userId_fkey')")
-          if [ "$mfa_tables" != "3" ] || [ "$mfa_column" != "1" ] || [ "$rls_tables" != "3" ] || [ "$deny_policies" != "3" ] || [ "$runtime_policies" != "3" ] || [ "$runtime_grants" != "12" ] || [ "$direct_grants" != "0" ] || [ "$foreign_keys" != "3" ]; then
-            echo "Admin MFA migration verification failed: tables=$mfa_tables session_column=$mfa_column RLS=$rls_tables deny_policies=$deny_policies runtime_policies=$runtime_policies runtime_grants=$runtime_grants direct_grants=$direct_grants foreign_keys=$foreign_keys"
+          unique_challenge_users=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='AdminMfaChallenge' AND indexname='AdminMfaChallenge_userId_key' AND indexdef LIKE 'CREATE UNIQUE INDEX%'")
+          if [ "$mfa_tables" != "3" ] || [ "$mfa_column" != "1" ] || [ "$rls_tables" != "3" ] || [ "$deny_policies" != "3" ] || [ "$runtime_policies" != "3" ] || [ "$runtime_grants" != "12" ] || [ "$direct_grants" != "0" ] || [ "$foreign_keys" != "3" ] || [ "$unique_challenge_users" != "1" ]; then
+            echo "Admin MFA migration verification failed: tables=$mfa_tables session_column=$mfa_column RLS=$rls_tables deny_policies=$deny_policies runtime_policies=$runtime_policies runtime_grants=$runtime_grants direct_grants=$direct_grants foreign_keys=$foreign_keys unique_challenge_users=$unique_challenge_users"
             exit 1
           fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
