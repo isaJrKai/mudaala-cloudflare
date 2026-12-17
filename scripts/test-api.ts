@@ -1797,7 +1797,7 @@ async function main() {
       : { status: 0, json: {} }
     const mfaConfirmation = mfaSetup.status === 200 && typeof mfaSetup.json?.secret === 'string'
       ? await call('POST', '/api/admin/mfa/confirm', { code: createTotpCodeForTest(mfaSetup.json.secret) }, admin)
-      : { status: 0, json: {} }
+      : { status: 0, json: {}, setCookie: undefined }
     storeCookie(admin, mfaConfirmation)
     ok(
       'admin must enroll an authenticator and receives ten one-time recovery codes',
@@ -1810,12 +1810,12 @@ async function main() {
     // A fresh password-only session must not authorize any admin API after MFA enrollment.
     const passwordOnlyToken = randomBytes(32).toString('hex')
     const passwordOnlySessionId = hashSessionToken(passwordOnlyToken)
-    const adminUserId = admin.user?.id
-    if (!adminUserId) throw new Error('Admin fixture is missing its authenticated user ID')
+    const mfaAdminUserId = admin.user?.id
+    if (!mfaAdminUserId) throw new Error('Admin fixture is missing its authenticated user ID')
     await db.session.create({
       data: {
         id: passwordOnlySessionId,
-        userId: adminUserId,
+        userId: mfaAdminUserId,
         authMethod: 'PASSWORD',
         createdAt: new Date(),
         expiresAt: new Date(Date.now() + 60 * 60 * 1000),
@@ -1849,7 +1849,7 @@ async function main() {
     const recoveryCode = mfaConfirmation.json?.recoveryCodes?.[0]
     const recoveryStep = recoveryCode
       ? await call('POST', '/api/auth/admin-mfa/verify', { code: recoveryCode }, secondFactorLogin)
-      : { status: 0, json: {} }
+      : { status: 0, json: {}, setCookie: undefined }
     storeCookie(secondFactorLogin, recoveryStep)
     ok(
       'one-time recovery code completes administrator sign-in',
