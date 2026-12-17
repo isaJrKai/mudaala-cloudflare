@@ -12,6 +12,7 @@ const candidate = (overrides: Record<string, unknown> = {}) => ({
   id: 'listing-1',
   userId: 'seller-1',
   category: 'electronics',
+  type: 'OFFER',
   taxonomyId: 'electronics-smartphones',
   title: 'Samsung Galaxy smartphone',
   description: '128GB Android smartphone in good condition',
@@ -185,6 +186,21 @@ describe('shop niche intelligence', () => {
     expect(ranked.scoreBreakdown.shopNiche).toBeGreaterThan(0)
     expect(ranked.scoreBreakdown.personalisation).toBeGreaterThan(ranked.scoreBreakdown.shopNiche)
     expect(ranked.reasons).toContain('From a shop with a strong match in this product niche')
+  })
+
+  it('does not apply a shop catalogue niche to request listings', () => {
+    const profiles = buildShopNicheProfiles([
+      { userId: 'specialist', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 8 },
+    ])
+    const ranked = rankDiscoveryCandidates([
+      candidate({ userId: 'specialist', type: 'REQUEST', taxonomyId: 'electronics-smartphones' }),
+    ], {
+      now: nicheNow,
+      buyerProfile: buyer,
+      shopNicheProfiles: profiles,
+    })[0]!
+
+    expect(ranked.scoreBreakdown.shopNiche).toBe(0)
   })
 })
 
