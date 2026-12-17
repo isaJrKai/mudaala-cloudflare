@@ -187,7 +187,7 @@ export function rankDiscoveryCandidates(
       if (contacts > 0) reasons.push('Buyers are contacting this seller')
       reasons.push(...affinity.reasons)
       if (shopNiche >= 0.2) reasons.push('From a shop with a strong match in this product niche')
-      if (context.operationalSignalsEnabled === true) {
+      if (operationalOffer) {
         if (candidate.availabilityStatus === 'IN_STOCK') reasons.push('Marked in stock')
         if (candidate.availabilityStatus === 'AVAILABLE_ON_ORDER') reasons.push('Available on order')
         if (serviceFit >= 0.35 && (context.area || context.county)) reasons.push('Declared service coverage matches your area')
