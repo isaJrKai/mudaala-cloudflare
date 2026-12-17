@@ -9,6 +9,7 @@ export interface DiscoveryCandidate {
   id: string
   userId: string
   category: string
+  type?: 'OFFER' | 'REQUEST'
   title: string
   description?: string | null
   brand?: string | null
@@ -106,7 +107,7 @@ export function rankDiscoveryCandidates(
       const affinity = context.buyerProfile && !context.query && !context.category
         ? scoreBuyerAffinity(candidate, context.buyerProfile)
         : { score: 0, reasons: [] as string[] }
-      const shopNiche = context.buyerProfile && context.shopNicheProfiles && !context.query && !context.category
+      const shopNiche = context.buyerProfile && context.shopNicheProfiles && candidate.type !== 'REQUEST' && !context.query && !context.category
         ? scoreShopNicheAffinity(candidate, context.buyerProfile, context.shopNicheProfiles).score
         : 0
       const personalisation = Math.min(8.5, affinity.score + shopNiche)
