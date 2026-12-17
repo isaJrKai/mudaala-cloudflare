@@ -148,6 +148,20 @@ export async function POST(request: Request) {
           expiresAt,
         },
       })
+
+      const actorRef = await auditActorRef(tx, challenge.userId)
+      await tx.auditLog.create({
+        data: {
+          actorRef,
+          action: 'ADMIN_MFA_VERIFIED',
+          targetType: 'USER',
+          targetId: challenge.userId,
+          metadata: {
+            method: totpCounter !== null ? 'TOTP' : 'RECOVERY_CODE',
+            verifiedAt: now.toISOString(),
+          },
+        },
+      })
       return true
     })
 
