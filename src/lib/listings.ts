@@ -697,6 +697,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
       buyerProfile,
       shopNicheProfiles,
+      operationalSignalsEnabled: pulseRankingEnabled,
     })
     const visibleIds = (pulseRankingEnabled ? ranked.slice(pageStart, pageStart + pageSize) : ranked)
       .map((entry) => entry.candidate.id)
