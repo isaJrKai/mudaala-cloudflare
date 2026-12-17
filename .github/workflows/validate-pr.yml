@@ -1562,6 +1562,48 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify administrator authenticator MFA migration in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          # Prisma db push created these tables for the API suite. Drop only
+          # the new MFA objects and additive Session column to exercise the
+          # checked-in production migration from its pre-MFA state.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."AdminMfaChallenge", public."AdminMfaRecoveryCode", public."AdminMfa" CASCADE;'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'ALTER TABLE public."Session" DROP COLUMN IF EXISTS "mfaVerifiedAt";'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261217090000_admin_authenticator_mfa/migration.sql
+          mfa_tables=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('AdminMfa','AdminMfaRecoveryCode','AdminMfaChallenge')")
+          mfa_column=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Session' AND column_name='mfaVerifiedAt' AND data_type='timestamp without time zone'")
+          rls_tables=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('AdminMfa','AdminMfaRecoveryCode','AdminMfaChallenge') AND c.relrowsecurity")
+          deny_policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('AdminMfa','AdminMfaRecoveryCode','AdminMfaChallenge') AND policyname='deny_direct_api_clients' AND qual='false' AND with_check='false'")
+          runtime_policies=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('AdminMfa','AdminMfaRecoveryCode','AdminMfaChallenge') AND policyname='mudaala_runtime_access' AND qual='true' AND with_check='true'")
+          runtime_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('AdminMfa','AdminMfaRecoveryCode','AdminMfaChallenge') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          direct_grants=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('AdminMfa','AdminMfaRecoveryCode','AdminMfaChallenge') AND grantee IN ('anon','authenticated') AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")
+          foreign_keys=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conname IN ('AdminMfa_userId_fkey','AdminMfaRecoveryCode_userId_fkey','AdminMfaChallenge_userId_fkey')")
+          if [ "$mfa_tables" != "3" ] || [ "$mfa_column" != "1" ] || [ "$rls_tables" != "3" ] || [ "$deny_policies" != "3" ] || [ "$runtime_policies" != "3" ] || [ "$runtime_grants" != "12" ] || [ "$direct_grants" != "0" ] || [ "$foreign_keys" != "3" ]; then
+            echo "Admin MFA migration verification failed: tables=$mfa_tables session_column=$mfa_column RLS=$rls_tables deny_policies=$deny_policies runtime_policies=$runtime_policies runtime_grants=$runtime_grants direct_grants=$direct_grants foreign_keys=$foreign_keys"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public."User" ("id", "phone", "name", "passwordHash", "createdAt", "updatedAt")
+          VALUES ('admin-mfa-migration-fixture', '+256700000097', 'Admin MFA migration fixture', 'not-a-real-password-hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          ON CONFLICT ("id") DO NOTHING;
+          SET ROLE mudaala_runtime;
+          INSERT INTO public."AdminMfa" ("id", "userId", "secretEncrypted", "updatedAt")
+          VALUES ('admin-mfa-runtime-fixture', 'admin-mfa-migration-fixture', 'ci-encrypted-placeholder', CURRENT_TIMESTAMP);
+          DO $runtime_read$
+          BEGIN
+            IF (SELECT count(*) FROM public."AdminMfa" WHERE "id"='admin-mfa-runtime-fixture') <> 1 THEN
+              RAISE EXCEPTION 'Runtime role cannot read its MFA row';
+            END IF;
+          END
+          $runtime_read$;
+          RESET ROLE;
+          DELETE FROM public."User" WHERE "id"='admin-mfa-migration-fixture';
+          SQL
+          echo "Admin MFA migration passed: exact SQL applied; Session column, three tables, foreign keys, RLS, deny policies, runtime policies/grants and runtime read/write verified."
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
       - name: Apply and verify immutable audit-history migration and runtime append-only permissions
         run: |
           set -euo pipefail
