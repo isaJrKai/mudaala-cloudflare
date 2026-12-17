@@ -396,6 +396,7 @@ async function loadBuyerAffinityProfile(userId: string, now: Date): Promise<Buye
       where: {
         status: 'COMPLETED',
         buyerConfirmedAt: { gte: savedSince },
+        confirmations: { some: { outcome: 'CONFIRMED' } },
         enquiry: { is: { shopperId: userId } },
       },
       orderBy: { buyerConfirmedAt: 'desc' },
@@ -614,6 +615,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
             where: {
               status: 'COMPLETED',
               buyerConfirmedAt: { gte: outcomeSince },
+              confirmations: { some: { outcome: 'CONFIRMED' } },
               enquiry: { is: { listingId: { in: candidateIds }, shopperId: { not: null } } },
             },
             orderBy: { buyerConfirmedAt: 'desc' },
@@ -672,7 +674,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         currency: affinityFields.currency,
         unit: affinityFields.unit,
         availabilityStatus: affinityFields.availabilityStatus,
-        qualifiedEnquiries90d: enquiriesByListing.get(candidate.id) ?? 0,
+        authenticatedEnquiries90d: enquiriesByListing.get(candidate.id) ?? 0,
         buyerConfirmedSales90d: confirmedSalesByListing.get(candidate.id) ?? 0,
         county: candidate.county,
         area: candidate.area,
