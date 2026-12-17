@@ -290,6 +290,20 @@ describe('availability, service fit and commerce outcomes', () => {
     expect(ranked[0]!.scoreBreakdown.serviceFit).toBe(0)
     expect(ranked[0]!.scoreBreakdown.outcomeEvidence).toBe(0)
   })
+  it('never applies seller availability or conversion evidence to buyer REQUEST listings', () => {
+    const ranked = rankDiscoveryCandidates([
+      candidate({
+        id: 'buyer-request',
+        type: 'REQUEST',
+        availabilityStatus: 'IN_STOCK',
+        attributes: { serviceArea: 'Ntinda' },
+        authenticatedEnquiries90d: 8,
+        buyerConfirmedSales90d: 3,
+      }),
+    ], { now, operationalSignalsEnabled: true })
+    expect(ranked[0]!.scoreBreakdown.serviceFit).toBe(0)
+    expect(ranked[0]!.scoreBreakdown.outcomeEvidence).toBe(0)
+  })
 })
 
 describe('buyer affinity personalisation', () => {
