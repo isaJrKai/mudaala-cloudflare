@@ -391,10 +391,12 @@ export function scoreBuyerAffinity(
     : null
   const priceAnchors = profile.priceAnchors.get(priceScopeKey(productScope, candidateCurrency, candidateUnit)) ?? []
   const totalPriceWeight = priceAnchors.reduce((sum, anchor) => sum + anchor.weight, 0)
-  const priceAffinity = typeof candidatePrice === 'number' && Number.isFinite(candidatePrice) && candidatePrice > 0 && totalPriceWeight > 0
-    ? 0.8 * priceAnchors.reduce((sum, anchor) =>
+  const priceConfidence = Math.min(1, totalPriceWeight)
+  const priceSimilarity = typeof candidatePrice === 'number' && Number.isFinite(candidatePrice) && candidatePrice > 0 && totalPriceWeight > 0
+    ? priceAnchors.reduce((sum, anchor) =>
         sum + Math.exp(-Math.abs(Math.log(candidatePrice / anchor.amount)) / Math.LN2) * anchor.weight, 0) / totalPriceWeight
     : 0
+  const priceAffinity = 0.8 * priceSimilarity * priceConfidence
   const score = Math.min(
     TOTAL_PERSONALISATION_SCORE_CAP,
     category + Math.max(0, taxonomy - category) + brand + model + attributes + savedShop + followedShop + confirmedPurchaseShop + priceAffinity,
