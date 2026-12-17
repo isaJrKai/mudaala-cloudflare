@@ -4,7 +4,7 @@ import { getCurrentSessionRecord } from '@/lib/auth'
 import { isAdminUser } from '@/lib/admin'
 import { hasFreshAdminPasswordSession } from '@/lib/admin-security'
 import { withRequestDb, db } from '@/lib/db'
-import { AdminMfaSetupClient } from './admin-mfa-setup-client'
+import { AdminMfaSetupClient } from '@/components/admin/admin-mfa-setup-client'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Administrator security · Mudaala', robots: { index: false, follow: false } }
