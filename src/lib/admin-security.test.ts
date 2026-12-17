@@ -37,6 +37,13 @@ describe('admin password-session reauthentication gate', () => {
     }, now), false)
   })
 
+  it('rejects Telegram Mini App sessions for administrator access and setup', () => {
+    assert.equal(hasFreshAdminPasswordSession({
+      authMethod: 'TELEGRAM',
+      createdAt: new Date(now - 1000),
+    }, now), false)
+  })
+
   it('rejects a session timestamp in the future', () => {
     assert.equal(hasFreshAdminPasswordSession({
       authMethod: 'PASSWORD',
