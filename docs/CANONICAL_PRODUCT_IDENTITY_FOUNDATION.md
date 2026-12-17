@@ -24,7 +24,7 @@ The trigger uses a deterministic canonical ID derived from the identity key. Can
 
 ## Browse behavior in this phase
 
-Browse collapses repeated rows only when they belong to the same seller and the same canonical product. It retains the first row in existing server-provided order (freshest or highest-ranked). The same canonical product offered by two different shops remains visible as two separate merchant offers.
+Browse collapses rows only when they are the same seller, exact canonical product, same price/discount/negotiability, unit, quantity, location and availability, and neither row has distinct variants or a linked inventory record. The same canonical product offered by another shop remains visible as a separate merchant offer. When duplicate rows differ only in media completeness, the row with more photos is retained; ties preserve the server-provided rank/order.
 
 This is an incremental user experience. A later product-detail phase can present one canonical product with a comparison/selection of eligible merchant offers. That UI is not part of this change, so this phase does not hide competing shops behind a single seller.
 
