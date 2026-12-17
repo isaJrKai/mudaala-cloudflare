@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
+import { createBuyerAffinitySnapshot } from '@/lib/buyer-affinity'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
       await db.$transaction(async (tx) => {
         const listing = await tx.listing.findFirst({
           where: { id: body.listingId, type: 'OFFER', status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
-          select: { id: true },
+          select: { id: true, category: true, brand: true, model: true, attributes: true },
         })
         if (!listing) throw new ApiError(404, 'This product is no longer available to save.')
 
@@ -42,8 +43,21 @@ export async function POST(request: Request) {
         const count = await tx.savedProduct.count({ where: { userId: user.id } })
         if (count >= 40) throw new ApiError(409, 'Your account shortlist is full. Remove a saved product before adding another.')
 
+        const savedAt = new Date()
+        const affinitySnapshot = createBuyerAffinitySnapshot({
+          category: listing.category,
+          brand: listing.brand,
+          model: listing.model,
+          attributes: listing.attributes,
+        })
+
         await tx.savedProduct.createMany({
-          data: [{ userId: user.id, listingId: listing.id }],
+          data: [{
+            userId: user.id,
+            listingId: listing.id,
+            createdAt: savedAt,
+            affinitySnapshot,
+          }],
           skipDuplicates: true,
         })
       }, { isolationLevel: 'Serializable' })
