@@ -16,7 +16,7 @@ The first buyer representation uses overlapping commercial dimensions rather tha
 3. **Brand affinity** — brand preference is shared cautiously across a taxonomy path, so a brand signal may transfer between related subsets without becoming universal.
 4. **Model affinity** — product models are scoped to their product niche.
 5. **Category-specific facets** — scalar attributes such as storage, material, skin type, shoe size or pack size are scoped to the taxonomy leaf that defines them.
-6. **Shop relationships** — explicitly followed shops remain a separate, small signal.
+6. **Shop relationships** — explicitly followed shops and the shop that supplied an explicitly saved product remain separate, small signals.
 
 This is a sparse, interpretable, multidimensional representation. It does not force a buyer into a single persona, and it is not a dense neural embedding.
 
@@ -30,9 +30,9 @@ The profile is derived only from records already belonging to the authenticated 
 - At most 32 scalar product attributes per saved or candidate listing.
 - Up to 12 active catalogue niche groups per candidate shop, with a full-catalogue denominator.
 
-Each newly saved product stores a version-2 save-time feature snapshot containing its normalised root category, taxonomy leaf, brand, model and up to 32 scalar attribute pairs. The snapshot is separate from the merchant's live listing, so later listing edits do not change the buyer's recorded save evidence. The current application writes the snapshot on creation and does not update it. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. The migration leaves those legacy rows untouched.
+Each newly saved product stores a version-3 save-time feature snapshot containing its normalised root category, taxonomy leaf, shop owner ID, brand, model and up to 32 scalar attribute pairs. The snapshot is separate from the merchant's live listing, so later listing edits do not change the buyer's recorded save evidence. The current application writes the snapshot on creation and does not update it. Legacy saves without a snapshot are ignored as affinity evidence rather than reconstructed from mutable current listing data. The migration leaves those legacy rows untouched.
 
-Saved-product signals use a 45-day half-life and are ignored after 90 days. Existing category preferences retain their current 30-day decay. Following a shop contributes only a small bounded signal.
+Saved-product signals use a 45-day half-life and are ignored after 90 days. Existing category preferences retain their current 30-day decay. Following a shop contributes only a small bounded signal. Saving a product also preserves its shop owner ID at save time, so repeat saves can create a small buyer-to-shop affinity without assuming that every product from that shop is relevant.
 
 ### Shop niche representation
 
@@ -96,10 +96,10 @@ The existing commerce-discovery test suite gains coverage for:
 
 - Category, brand, model and scalar-attribute matching.
 - 45-day saved-product signal decay.
-- Small followed-shop boost.
+- Small followed-shop boost and buyer-to-shop affinity from saved products.
 - Zero change when no buyer affinity evidence exists.
 - Ignoring array, object and boolean product attributes.
-- Snapshot normalization, taxonomy path capture and the 32-attribute bound.
+- Snapshot normalization, taxonomy path and shop-owner capture, and the 32-attribute bound.
 - Exact-leaf preference matching, weaker sibling/parent transfer and category-specific facet isolation.
 - Multi-niche shop profiles, minimum evidence threshold, specialist-vs-general shop comparison and per-shop ranking contribution.
 - Save-time evidence remaining independent of later listing edits.
