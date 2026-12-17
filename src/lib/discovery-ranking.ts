@@ -83,7 +83,7 @@ function ageHours(date: Date, now: Date): number {
 }
 
 function normalizedPlace(value: string | null | undefined): string {
-  return (value ?? '').normalize('NFKD').replace(/\\p{Diacritic}/gu, '').trim().toLowerCase()
+  return (value ?? '').normalize('NFKD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase()
 }
 
 /** Small operational fit from explicit stock status and declared service coverage. */
@@ -106,7 +106,7 @@ export function scoreServiceFit(
   for (const key of ['serviceArea', 'coverageArea', 'deliveryArea', 'serviceCoverage', 'deliveryCoverage']) {
     const value = record[key]
     if (typeof value !== 'string') continue
-    coverage.push(...value.split(/[,;|/]+/).map(normalizedPlace).filter(Boolean))
+    coverage.push(...value.split(/[,;|]+/).map(normalizedPlace).filter(Boolean))
   }
   if (coverage.length === 0) return clamp(score, -0.8, 0.8)
 
