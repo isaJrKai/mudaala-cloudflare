@@ -10,7 +10,7 @@ Mudaala platform administrator access requires a password-authenticated session 
 4. The verifier creates a one-hour session marked with `mfaVerifiedAt`. Both the password-session age and MFA-verification age are checked by `requireAdmin()`.
 5. A TOTP time counter can be consumed only once. A recovery code can be consumed only once.
 
-Google-only sessions cannot authorize administrator actions; an administrator must use the account password and authenticator.
+Google and Telegram Mini App sessions cannot authorize administrator actions or first-time MFA enrollment; an administrator must use the account password and authenticator.
 
 ## Initial enrollment
 
