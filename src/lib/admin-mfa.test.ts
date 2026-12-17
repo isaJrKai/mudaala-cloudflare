@@ -43,7 +43,10 @@ describe('administrator authenticator MFA primitives', () => {
     try {
       const encoded = encryptTotpSecret('JBSWY3DPEHPK3PXP')
       assert.equal(decryptTotpSecret(encoded), 'JBSWY3DPEHPK3PXP')
-      assert.throws(() => decryptTotpSecret(encoded.replace(/.$/, 'A')))
+      const parts = encoded.split(':')
+      const originalTag = parts[2]!
+      parts[2] = (originalTag[0] === 'A' ? 'B' : 'A') + originalTag.slice(1)
+      assert.throws(() => decryptTotpSecret(parts.join(':')))
     } finally {
       if (previous === undefined) delete process.env.SETTINGS_ENCRYPTION_KEY
       else process.env.SETTINGS_ENCRYPTION_KEY = previous
