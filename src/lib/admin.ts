@@ -6,7 +6,7 @@
 import { ApiError, requireUser } from './api'
 import { db } from './db'
 import { getCurrentSessionRecord } from './auth'
-import { hasFreshAdminPasswordSession } from './admin-security'
+import { hasFreshAdminPasswordAndMfaSession, hasFreshAdminPasswordSession } from './admin-security'
 import { phoneCandidates } from './validation'
 import type { User } from '@prisma/client'
 import { isMediaTestAdmin, mediaTestingModeEnabled } from './merchant-media'
@@ -55,7 +55,7 @@ export async function requireAdmin(message = 'Only the shop admin can change dep
     where: { userId: user.id },
     select: { enabledAt: true },
   })
-  if (!mfa?.enabledAt || !session.mfaVerifiedAt || session.mfaVerifiedAt.getTime() > Date.now()) {
+  if (!mfa?.enabledAt || !hasFreshAdminPasswordAndMfaSession(session)) {
     throw new ApiError(403, 'Administrator access requires authenticator verification. Sign out and sign in again.')
   }
   return user
