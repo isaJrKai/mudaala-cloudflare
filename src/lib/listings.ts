@@ -368,7 +368,7 @@ export async function getRecentlyAddedListings(options: {
  */
 async function loadBuyerAffinityProfile(userId: string, now: Date): Promise<BuyerAffinityProfile> {
   const savedSince = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
-  const [categoryInterests, savedProducts, followedShops] = await Promise.all([
+  const [categoryInterests, savedProducts, followedShops, confirmedSales] = await Promise.all([
     db.categoryInterest.findMany({
       where: { userId },
       orderBy: [{ score: 'desc' }, { lastSelectedAt: 'desc' }],
@@ -390,12 +390,25 @@ async function loadBuyerAffinityProfile(userId: string, now: Date): Promise<Buye
       take: 40,
       select: { shopOwnerId: true },
     }),
+    // A completed purchase contributes relationship evidence only when this
+    // authenticated buyer explicitly confirmed it through their own enquiry.
+    db.sale.findMany({
+      where: {
+        status: 'COMPLETED',
+        buyerConfirmedAt: { gte: savedSince },
+        enquiry: { is: { shopperId: userId } },
+      },
+      orderBy: { buyerConfirmedAt: 'desc' },
+      take: 40,
+      select: { userId: true },
+    }),
   ])
 
   return buildBuyerAffinityProfile({
     categoryInterests,
     savedProducts,
     followedShopIds: followedShops.map((follow) => follow.shopOwnerId),
+    confirmedShopIds: confirmedSales.map((sale) => sale.userId),
     now,
   })
 }
@@ -535,7 +548,8 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
           id: true, userId: true, title: true, description: true, category: true, type: true,
-          ...(buyerAffinityRequested ? { taxonomyId: true, brand: true, model: true, attributes: true } : {}),
+          ...(buyerAffinityRequested ? { taxonomyId: true, brand: true, model: true } : {}),
+          attributes: true, price: true, currency: true, unit: true, availabilityStatus: true,
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
           user: { select: { createdAt: true, profile: { select: { createdAt: true, category: true } } } },
         },
@@ -580,6 +594,40 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
           _sum: { impressions: true },
         })
       : []
+    const outcomeSince = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
+    const candidateIds = candidates.map((item) => item.id)
+    const [qualifiedEnquiryRows, confirmedSaleRows] = await Promise.all([
+      candidateIds.length
+        ? db.enquiry.groupBy({
+            by: ['listingId'],
+            where: {
+              listingId: { in: candidateIds },
+              shopperId: { not: null },
+              status: { in: ['OPEN', 'RESOLVED'] },
+              createdAt: { gte: outcomeSince },
+            },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+      candidateIds.length
+        ? db.sale.findMany({
+            where: {
+              status: 'COMPLETED',
+              buyerConfirmedAt: { gte: outcomeSince },
+              enquiry: { is: { listingId: { in: candidateIds }, shopperId: { not: null } } },
+            },
+            orderBy: { buyerConfirmedAt: 'desc' },
+            take: 1200,
+            select: { enquiry: { select: { listingId: true } } },
+          })
+        : Promise.resolve([]),
+    ])
+    const enquiriesByListing = new Map(qualifiedEnquiryRows.map((row) => [row.listingId, row._count._all]))
+    const confirmedSalesByListing = new Map<string, number>()
+    for (const sale of confirmedSaleRows) {
+      const listingId = sale.enquiry?.listingId
+      if (listingId) confirmedSalesByListing.set(listingId, (confirmedSalesByListing.get(listingId) ?? 0) + 1)
+    }
     const exposureByListing = new Map<string, number>()
     for (const row of exposureRows) {
       if (row.listingId) exposureByListing.set(row.listingId, row._sum.impressions ?? 0)
@@ -601,6 +649,10 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         brand?: string | null
         model?: string | null
         attributes?: Prisma.JsonValue | null
+        price?: number | null
+        currency?: string | null
+        unit?: string | null
+        availabilityStatus?: string | null
       }
       return {
         id: candidate.id,
@@ -613,6 +665,12 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'], buye
         brand: affinityFields.brand,
         model: affinityFields.model,
         attributes: affinityFields.attributes,
+        price: affinityFields.price,
+        currency: affinityFields.currency,
+        unit: affinityFields.unit,
+        availabilityStatus: affinityFields.availabilityStatus,
+        qualifiedEnquiries90d: enquiriesByListing.get(candidate.id) ?? 0,
+        buyerConfirmedSales90d: confirmedSalesByListing.get(candidate.id) ?? 0,
         county: candidate.county,
         area: candidate.area,
         publishedAt: candidate.publishedAt,
