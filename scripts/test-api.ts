@@ -133,8 +133,9 @@ async function call(
   } catch {
     /* non-JSON */
   }
-  const setCookieHeaders = typeof res.headers.getSetCookie === 'function'
-    ? res.headers.getSetCookie().join('\\n')
+  const responseHeaders = res.headers as Headers & { getSetCookie?: () => string[] }
+  const setCookieHeaders = typeof responseHeaders.getSetCookie === 'function'
+    ? responseHeaders.getSetCookie().join('\\n')
     : res.headers.get('set-cookie') ?? undefined
   return { status: res.status, json, setCookie: setCookieHeaders, cacheControl: res.headers.get('cache-control') ?? '', cdnCacheControl: res.headers.get('cdn-cache-control') ?? '' }
 }
