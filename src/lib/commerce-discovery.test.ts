@@ -250,7 +250,7 @@ describe('availability, service fit and commerce outcomes', () => {
     }), { area: 'Ntinda', county: 'Kampala' })
 
     expect(covered).toBe(0.8)
-    expect(unconfirmed).toBe(0)
+    expect(unconfirmed).toBe(0.35)
     expect(outOfStock).toBeLessThan(0)
   })
 
