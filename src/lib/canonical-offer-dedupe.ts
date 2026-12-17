@@ -3,6 +3,9 @@ export interface SellerProductOfferIdentity {
   userId: string
   type: string
   canonicalProductId?: string | null
+  description?: string
+  contactPhone?: string
+  contactWhatsapp?: string | null
   price?: number | null
   compareAtPrice?: number | null
   currency?: string
@@ -21,6 +24,9 @@ function sameOfferKey(item: SellerProductOfferIdentity): string {
   return JSON.stringify([
     item.userId,
     item.canonicalProductId,
+    (item.description ?? '').trim().replace(/\s+/g, ' '),
+    item.contactPhone ?? null,
+    item.contactWhatsapp ?? null,
     item.price ?? null,
     item.compareAtPrice ?? null,
     item.currency ?? null,
