@@ -2,7 +2,8 @@
 // @ts-nocheck
 import { describe, expect, it } from 'bun:test'
 import { rankDiscoveryCandidates } from './discovery-ranking'
-import { isPulseRankingEnabled } from './env-flags'
+import { buildBuyerAffinityProfile, scoreBuyerAffinity } from './buyer-affinity'
+import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from './env-flags'
 import { findTaxonomyNode, isValidTaxonomyAttributes, isValidTaxonomyPath, taxonomyAncestors, taxonomyChildren } from './product-taxonomy'
 
 const now = new Date('2026-11-17T12:00:00.000Z')
@@ -105,6 +106,109 @@ describe('discovery ranking', () => {
   })
 })
 
+
+describe('buyer affinity personalisation', () => {
+  const affinityNow = new Date('2026-12-17T00:00:00.000Z')
+  const savedPhone = {
+    listing: {
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB', ram: '8GB', condition: 'USED', tags: ['ignored'], verified: true },
+    },
+  }
+
+  it('matches existing category, brand, model and structured product details', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [{
+        category: 'electronics',
+        score: 12,
+        lastSelectedAt: affinityNow,
+      }],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const result = scoreBuyerAffinity(candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    }), profile)
+
+    expect(result.score).toBeGreaterThan(2)
+    expect(result.reasons).toContain('Matches categories you have explored')
+    expect(result.reasons).toContain('Similar to products you have saved')
+  })
+
+  it('lets saved-product signals decay with a 45-day half-life', () => {
+    const recent = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const older = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{
+        ...savedPhone,
+        createdAt: new Date(affinityNow.getTime() - 45 * 86_400_000),
+      }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const item = candidate({ brand: 'Samsung', model: 'Galaxy A54', attributes: { storage: '256GB' } })
+
+    expect(scoreBuyerAffinity(item, recent).score).toBeCloseTo(scoreBuyerAffinity(item, older).score * 2)
+  })
+
+  it('keeps a followed-shop signal small and bounded', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [],
+      followedShopIds: ['seller-followed'],
+      now: affinityNow,
+    })
+    const followed = scoreBuyerAffinity(candidate({ userId: 'seller-followed' }), profile)
+    const other = scoreBuyerAffinity(candidate({ userId: 'seller-other' }), profile)
+
+    expect(followed.score).toBeCloseTo(0.9)
+    expect(followed.score - other.score).toBeLessThanOrEqual(0.9)
+    expect(followed.reasons).toContain('From a shop you follow')
+  })
+
+  it('does not change the ranker when the buyer has no affinity evidence', () => {
+    const emptyProfile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const baseline = rankDiscoveryCandidates([candidate()], { now: affinityNow })[0]!
+    const personalised = rankDiscoveryCandidates([candidate()], {
+      now: affinityNow,
+      buyerProfile: emptyProfile,
+    })[0]!
+
+    expect(personalised.score).toBe(baseline.score)
+    expect(personalised.scoreBreakdown.personalisation).toBe(0)
+  })
+
+  it('ignores boolean and array attributes rather than treating them as buyer preferences', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const result = scoreBuyerAffinity(candidate({
+      category: 'home-kitchen',
+      attributes: { tags: ['Samsung'], verified: true },
+    }), profile)
+
+    expect(result.score).toBe(0)
+  })
+})
 
 // Synthetic, human-reviewed Uganda-style fixtures. These are invented catalogue
 // records, not copied from buyer accounts or production listing data.
@@ -243,5 +347,19 @@ describe('Pulse P1 baseline benchmark (synthetic catalogue)', () => {
     expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: 'TRUE' })).toBe(false)
     expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: ' true ' })).toBe(false)
     expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: 'true' })).toBe(true)
+  })
+
+  it('requires both Pulse and buyer-personalisation flags to be exactly enabled', () => {
+    expect(isBuyerPersonalisationEnabled({})).toBe(false)
+    expect(isBuyerPersonalisationEnabled({ BUYER_PERSONALISATION_ENABLED: 'true' })).toBe(false)
+    expect(isBuyerPersonalisationEnabled({ PULSE_RANKING_ENABLED: 'true' })).toBe(false)
+    expect(isBuyerPersonalisationEnabled({
+      PULSE_RANKING_ENABLED: 'true',
+      BUYER_PERSONALISATION_ENABLED: 'TRUE',
+    })).toBe(false)
+    expect(isBuyerPersonalisationEnabled({
+      PULSE_RANKING_ENABLED: 'true',
+      BUYER_PERSONALISATION_ENABLED: 'true',
+    })).toBe(true)
   })
 })
