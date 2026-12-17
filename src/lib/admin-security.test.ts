@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   ADMIN_PASSWORD_SESSION_MAX_AGE_MS,
   hasFreshAdminPasswordSession,
+  hasFreshAdminPasswordAndMfaSession,
 } from './admin-security'
 
 describe('admin password-session reauthentication gate', () => {
@@ -40,6 +41,37 @@ describe('admin password-session reauthentication gate', () => {
     assert.equal(hasFreshAdminPasswordSession({
       authMethod: 'PASSWORD',
       createdAt: new Date(now + 1000),
+    }, now), false)
+  })
+})
+
+
+describe('administrator MFA session gate', () => {
+  const now = Date.UTC(2026, 11, 12, 12, 0, 0)
+  const createdAt = new Date(now - 30 * 60 * 1000)
+
+  it('accepts a recent password session with an MFA proof after password creation', () => {
+    assert.equal(hasFreshAdminPasswordAndMfaSession({
+      authMethod: 'PASSWORD',
+      createdAt,
+      mfaVerifiedAt: new Date(now - 29 * 60 * 1000),
+    }, now), true)
+  })
+
+  it('rejects password-only, stale, future and pre-session MFA timestamps', () => {
+    assert.equal(hasFreshAdminPasswordAndMfaSession({
+      authMethod: 'PASSWORD', createdAt, mfaVerifiedAt: null,
+    }, now), false)
+    assert.equal(hasFreshAdminPasswordAndMfaSession({
+      authMethod: 'PASSWORD',
+      createdAt: new Date(now - ADMIN_PASSWORD_SESSION_MAX_AGE_MS - 1),
+      mfaVerifiedAt: new Date(now - ADMIN_PASSWORD_SESSION_MAX_AGE_MS),
+    }, now), false)
+    assert.equal(hasFreshAdminPasswordAndMfaSession({
+      authMethod: 'PASSWORD', createdAt, mfaVerifiedAt: new Date(now + 1),
+    }, now), false)
+    assert.equal(hasFreshAdminPasswordAndMfaSession({
+      authMethod: 'PASSWORD', createdAt, mfaVerifiedAt: new Date(createdAt.getTime() - 1),
     }, now), false)
   })
 })
