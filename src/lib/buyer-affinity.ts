@@ -11,15 +11,17 @@ export interface BuyerCategoryInterestInput {
 export interface BuyerAffinitySnapshotSource {
   category: string
   taxonomyId?: string | null
+  shopOwnerId?: string | null
   brand: string | null
   model: string | null
   attributes: unknown
 }
 
 export interface BuyerAffinitySnapshot {
-  version: 2
+  version: 3
   category: string
   taxonomyId: string | null
+  shopOwnerId: string | null
   brand: string | null
   model: string | null
   attributes: string[]
@@ -49,6 +51,7 @@ export interface BuyerAffinityCandidate {
 export interface BuyerAffinityProfile {
   readonly categoryScores: ReadonlyMap<string, number>
   readonly taxonomyScores: ReadonlyMap<string, number>
+  readonly shopScores: ReadonlyMap<string, number>
   readonly brandScores: ReadonlyMap<string, number>
   readonly modelScores: ReadonlyMap<string, number>
   readonly attributeScores: ReadonlyMap<string, number>
@@ -72,6 +75,8 @@ const TOTAL_PERSONALISATION_SCORE_CAP = 7
 const MAX_PROFILE_ATTRIBUTE_VALUES = 128
 const MAX_SNAPSHOT_ATTRIBUTE_VALUES = 32
 const FOLLOWED_SHOP_BOOST = 0.9
+const SAVED_SHOP_BOOST = 0.35
+const SAVED_SHOP_SCORE_CAP = 1.2
 const TAXONOMY_DEPTH_WEIGHTS = [1, 0.35, 0.12] as const
 const CANDIDATE_PATH_WEIGHTS = [1, 0.45, 0.18] as const
 
@@ -123,9 +128,10 @@ export function createBuyerAffinitySnapshot(
   source: BuyerAffinitySnapshotSource,
 ): Prisma.InputJsonObject {
   return {
-    version: 2,
+    version: 3,
     category: normalizeAffinityValue(source.category.slice(0, 120)),
     taxonomyId: source.taxonomyId ? source.taxonomyId.slice(0, 120) : null,
+    shopOwnerId: source.shopOwnerId ? source.shopOwnerId.slice(0, 128) : null,
     brand: source.brand ? normalizeAffinityValue(source.brand.slice(0, 120)) || null : null,
     model: source.model ? normalizeAffinityValue(source.model.slice(0, 120)) || null : null,
     attributes: readScalarAttributePairs(source.attributes),
@@ -138,7 +144,7 @@ function parseBuyerAffinitySnapshot(value: unknown): BuyerAffinitySnapshot | nul
   // Version 1 is accepted for forward compatibility with any isolated preview
   // data created before taxonomy-aware snapshots were introduced.
   if (
-    (snapshot.version !== 1 && snapshot.version !== 2)
+    (snapshot.version !== 1 && snapshot.version !== 2 && snapshot.version !== 3)
     || typeof snapshot.category !== 'string'
     || (snapshot.brand !== null && typeof snapshot.brand !== 'string')
     || (snapshot.model !== null && typeof snapshot.model !== 'string')
@@ -146,9 +152,10 @@ function parseBuyerAffinitySnapshot(value: unknown): BuyerAffinitySnapshot | nul
   ) return null
 
   return {
-    version: 2,
+    version: 3,
     category: normalizeAffinityValue(snapshot.category.slice(0, 120)),
     taxonomyId: typeof snapshot.taxonomyId === 'string' ? snapshot.taxonomyId.slice(0, 120) : null,
+    shopOwnerId: typeof snapshot.shopOwnerId === 'string' ? snapshot.shopOwnerId.slice(0, 128) : null,
     brand: typeof snapshot.brand === 'string' ? normalizeAffinityValue(snapshot.brand.slice(0, 120)) : null,
     model: typeof snapshot.model === 'string' ? normalizeAffinityValue(snapshot.model.slice(0, 120)) : null,
     attributes: snapshot.attributes
@@ -189,6 +196,7 @@ function addTaxonomyPathEvidence(
 export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): BuyerAffinityProfile {
   const categoryScores = new Map<string, number>()
   const taxonomyScores = new Map<string, number>()
+  const shopScores = new Map<string, number>()
   const brandScores = new Map<string, number>()
   const modelScores = new Map<string, number>()
   const attributeScores = new Map<string, number>()
@@ -210,6 +218,10 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
     if (!snapshot) continue
     const weight = recencyWeight(saved.createdAt, input.now)
     if (weight <= 0) continue
+
+    if (snapshot.shopOwnerId) {
+      addCappedScore(shopScores, snapshot.shopOwnerId, SAVED_SHOP_BOOST * weight, SAVED_SHOP_SCORE_CAP)
+    }
 
     if (snapshot.taxonomyId && taxonomyAncestors(snapshot.taxonomyId).length > 0) {
       // Keep a weak root-category signal while preserving stronger leaf/parent niche evidence.
@@ -249,6 +261,7 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
   return {
     categoryScores,
     taxonomyScores,
+    shopScores,
     brandScores,
     modelScores,
     attributeScores,
@@ -315,15 +328,17 @@ export function scoreBuyerAffinity(
     TOTAL_ATTRIBUTE_SCORE_CAP,
     attributeMatches.reduce((sum, value) => sum + value, 0),
   )
+  const savedShop = profile.shopScores.get(normalizeAffinityValue(candidate.userId)) ?? 0
   const followedShop = profile.followedShopIds.has(candidate.userId) ? FOLLOWED_SHOP_BOOST : 0
   const score = Math.min(
     TOTAL_PERSONALISATION_SCORE_CAP,
-    category + Math.max(0, taxonomy - category) + brand + model + attributes + followedShop,
+    category + Math.max(0, taxonomy - category) + brand + model + attributes + savedShop + followedShop,
   )
 
   const reasons: string[] = []
   if (category + taxonomy >= 0.25) reasons.push('Matches categories you have explored')
   if (brand + model + attributes >= 0.35) reasons.push('Similar to products you have saved')
+  if (savedShop >= 0.2) reasons.push('From a shop where you saved a product')
   if (followedShop > 0) reasons.push('From a shop you follow')
 
   return { score, reasons }
