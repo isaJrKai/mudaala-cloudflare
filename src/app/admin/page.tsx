@@ -5,7 +5,7 @@ import type { Metadata } from 'next'
 import { forbidden, redirect } from 'next/navigation'
 import { getCurrentSessionRecord } from '@/lib/auth'
 import { isAdminUser } from '@/lib/admin'
-import { hasFreshAdminPasswordSession } from '@/lib/admin-security'
+import { hasFreshAdminPasswordAndMfaSession } from '@/lib/admin-security'
 import { isMediaTestAdmin, mediaTestingModeEnabled } from '@/lib/merchant-media'
 import { withRequestDb, db } from '@/lib/db'
 import { AdminAnalytics } from './analytics-dashboard'
@@ -65,7 +65,7 @@ export default async function AdminPage() {
   }
 
   if (!access || !isAdminUser(access.session.user)) forbidden()
-  if (!access.mfaEnabled || !access.session.mfaVerifiedAt || !hasFreshAdminPasswordSession(access.session)) {
+  if (!access.mfaEnabled || !hasFreshAdminPasswordAndMfaSession(access.session)) {
     redirect('/admin/security')
   }
   const user = access.session.user
