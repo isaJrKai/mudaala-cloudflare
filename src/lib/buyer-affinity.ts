@@ -212,6 +212,8 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
     if (weight <= 0) continue
 
     if (snapshot.taxonomyId && taxonomyAncestors(snapshot.taxonomyId).length > 0) {
+      // Keep a weak root-category signal while preserving stronger leaf/parent niche evidence.
+      addCappedScore(categoryScores, snapshot.category, 0.25 * weight, CATEGORY_SCORE_CAP)
       addTaxonomyPathEvidence(taxonomyScores, snapshot.taxonomyId, 1.1 * weight)
     } else {
       // Legacy taxonomy-less listings still contribute to their stable root category.
