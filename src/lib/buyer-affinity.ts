@@ -146,8 +146,10 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
 
 /**
  * Return a small, explainable adjustment. Personalisation is additive and
- * bounded; it cannot make an ineligible listing eligible or replace query
- * relevance, availability, locality or marketplace fairness rules.
+ * bounded; it cannot make an ineligible listing eligible. The caller and
+ * ranker restrict it to Browse without explicit text/category intent.
+ * Exposure balance and seller interleaving remain active, but live exposure
+ * fairness must be measured before this experimental signal is enabled.
  */
 export function scoreBuyerAffinity(
   candidate: BuyerAffinityCandidate,
