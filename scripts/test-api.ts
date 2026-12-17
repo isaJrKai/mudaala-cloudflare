@@ -2490,7 +2490,17 @@ async function main() {
         ? await db.adminMfa.findUnique({ where: { userId: adminAccount.id } })
         : null
       if (!credential?.enabledAt) throw new Error('Admin MFA is required but no enabled credential exists in the test database')
-      const code = createTotpCodeForTest(decryptTotpSecret(credential.secretEncrypted))
+      // The setup test already verified one TOTP code. Reusing the same
+      // 30-second counter is correctly rejected as a replay, so advance to
+      // the next unused counter while staying inside the verifier's drift window.
+      let currentCounter = Math.floor(Date.now() / 30_000)
+      if (credential.lastTotpCounter !== null && currentCounter < credential.lastTotpCounter) {
+        const waitUntil = (credential.lastTotpCounter * 30_000) + 25
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, waitUntil - Date.now())))
+        currentCounter = Math.floor(Date.now() / 30_000)
+      }
+      const nextCounter = Math.max(currentCounter, (credential.lastTotpCounter ?? -1) + 1)
+      const code = createTotpCodeForTest(decryptTotpSecret(credential.secretEncrypted), nextCounter * 30_000)
       adminAuthenticated = await call('POST', '/api/auth/admin-mfa/verify', { code }, admin)
       storeCookie(admin, adminAuthenticated)
     }
