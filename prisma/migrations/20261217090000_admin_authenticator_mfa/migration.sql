@@ -35,6 +35,7 @@ CREATE TABLE "AdminMfaChallenge" (
   CONSTRAINT "AdminMfaChallenge_pkey" PRIMARY KEY ("tokenHash")
 );
 
+CREATE UNIQUE INDEX "AdminMfaChallenge_userId_key" ON "AdminMfaChallenge"("userId");
 CREATE INDEX "AdminMfaChallenge_userId_expiresAt_idx" ON "AdminMfaChallenge"("userId", "expiresAt");
 
 ALTER TABLE "AdminMfa"
