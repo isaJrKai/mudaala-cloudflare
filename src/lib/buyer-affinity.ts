@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { effectiveCategoryInterestScore } from './category-interest'
+import { taxonomyAncestors } from './product-taxonomy'
 
 export interface BuyerCategoryInterestInput {
   category: string
@@ -9,14 +10,16 @@ export interface BuyerCategoryInterestInput {
 
 export interface BuyerAffinitySnapshotSource {
   category: string
+  taxonomyId?: string | null
   brand: string | null
   model: string | null
   attributes: unknown
 }
 
 export interface BuyerAffinitySnapshot {
-  version: 1
+  version: 2
   category: string
+  taxonomyId: string | null
   brand: string | null
   model: string | null
   attributes: string[]
@@ -37,6 +40,7 @@ export interface BuyerAffinityProfileInput {
 export interface BuyerAffinityCandidate {
   userId: string
   category: string
+  taxonomyId?: string | null
   brand?: string | null
   model?: string | null
   attributes?: unknown
@@ -44,6 +48,7 @@ export interface BuyerAffinityCandidate {
 
 export interface BuyerAffinityProfile {
   readonly categoryScores: ReadonlyMap<string, number>
+  readonly taxonomyScores: ReadonlyMap<string, number>
   readonly brandScores: ReadonlyMap<string, number>
   readonly modelScores: ReadonlyMap<string, number>
   readonly attributeScores: ReadonlyMap<string, number>
@@ -57,14 +62,18 @@ export interface BuyerAffinityResult {
 
 const SAVED_SIGNAL_HALF_LIFE_DAYS = 45
 const CATEGORY_SCORE_CAP = 2.5
+const TAXONOMY_SCORE_CAP = 2.5
 const BRAND_SCORE_CAP = 2
 const MODEL_SCORE_CAP = 2.2
 const ATTRIBUTE_SCORE_CAP = 1.2
 const TOTAL_ATTRIBUTE_SCORE_CAP = 1.8
-const TOTAL_PERSONALISATION_SCORE_CAP = 8.5
+// Leave room for a separate shop-niche match in the final 8.5-point budget.
+const TOTAL_PERSONALISATION_SCORE_CAP = 7
 const MAX_PROFILE_ATTRIBUTE_VALUES = 128
 const MAX_SNAPSHOT_ATTRIBUTE_VALUES = 32
 const FOLLOWED_SHOP_BOOST = 0.9
+const TAXONOMY_DEPTH_WEIGHTS = [1, 0.35, 0.12] as const
+const CANDIDATE_PATH_WEIGHTS = [1, 0.45, 0.18] as const
 
 export function normalizeAffinityValue(value: string): string {
   return value
@@ -73,6 +82,10 @@ export function normalizeAffinityValue(value: string): string {
     .toLowerCase()
     .trim()
     .replace(/\s+/g, ' ')
+}
+
+function scopedKey(scope: string, value: string): string {
+  return \`\${normalizeAffinityValue(scope)}\u001f\${normalizeAffinityValue(value)}\`
 }
 
 function addCappedScore(
@@ -97,21 +110,22 @@ function readScalarAttributePairs(attributes: unknown): string[] {
       if (typeof rawValue === 'number' && !Number.isFinite(rawValue)) return []
       const key = normalizeAffinityValue(rawKey.replace(/([a-z0-9])([A-Z])/g, '$1 $2').slice(0, 80))
       const value = normalizeAffinityValue(String(rawValue).slice(0, 120))
-      return key && value ? [`${key}:${value}`] : []
+      return key && value ? [\`\${key}:\${value}\`] : []
     })
 }
 
 /**
- * Capture the public product features that gave rise to a buyer's save.
- * Normalised scalar attributes keep the snapshot small and prevent later
- * merchant edits from silently rewriting the buyer's original evidence.
+ * Capture the product niche and its category-specific facets at save time.
+ * Facets are later scoped to this taxonomy leaf so, for example, a clothing
+ * "size" preference cannot leak into appliance capacity or food pack size.
  */
 export function createBuyerAffinitySnapshot(
   source: BuyerAffinitySnapshotSource,
 ): Prisma.InputJsonObject {
   return {
-    version: 1,
+    version: 2,
     category: normalizeAffinityValue(source.category.slice(0, 120)),
+    taxonomyId: source.taxonomyId ? source.taxonomyId.slice(0, 120) : null,
     brand: source.brand ? normalizeAffinityValue(source.brand.slice(0, 120)) || null : null,
     model: source.model ? normalizeAffinityValue(source.model.slice(0, 120)) || null : null,
     attributes: readScalarAttributePairs(source.attributes),
@@ -121,8 +135,10 @@ export function createBuyerAffinitySnapshot(
 function parseBuyerAffinitySnapshot(value: unknown): BuyerAffinitySnapshot | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const snapshot = value as Record<string, unknown>
+  // Version 1 is accepted for forward compatibility with any isolated preview
+  // data created before taxonomy-aware snapshots were introduced.
   if (
-    snapshot.version !== 1
+    (snapshot.version !== 1 && snapshot.version !== 2)
     || typeof snapshot.category !== 'string'
     || (snapshot.brand !== null && typeof snapshot.brand !== 'string')
     || (snapshot.model !== null && typeof snapshot.model !== 'string')
@@ -130,8 +146,9 @@ function parseBuyerAffinitySnapshot(value: unknown): BuyerAffinitySnapshot | nul
   ) return null
 
   return {
-    version: 1,
+    version: 2,
     category: normalizeAffinityValue(snapshot.category.slice(0, 120)),
+    taxonomyId: typeof snapshot.taxonomyId === 'string' ? snapshot.taxonomyId.slice(0, 120) : null,
     brand: typeof snapshot.brand === 'string' ? normalizeAffinityValue(snapshot.brand.slice(0, 120)) : null,
     model: typeof snapshot.model === 'string' ? normalizeAffinityValue(snapshot.model.slice(0, 120)) : null,
     attributes: snapshot.attributes
@@ -148,14 +165,30 @@ function recencyWeight(createdAt: Date, now: Date): number {
   return Math.pow(0.5, ageDays / SAVED_SIGNAL_HALF_LIFE_DAYS)
 }
 
+function addTaxonomyPathEvidence(
+  taxonomyScores: Map<string, number>,
+  taxonomyId: string,
+  amount: number,
+): void {
+  const path = taxonomyAncestors(taxonomyId)
+  path.forEach((node, index) => {
+    const distanceFromLeaf = path.length - index - 1
+    const depthWeight = TAXONOMY_DEPTH_WEIGHTS[distanceFromLeaf]
+      ?? TAXONOMY_DEPTH_WEIGHTS[TAXONOMY_DEPTH_WEIGHTS.length - 1]
+    addCappedScore(taxonomyScores, node.id, amount * depthWeight, TAXONOMY_SCORE_CAP)
+  })
+}
+
 /**
- * Build a bounded, sparse buyer-affinity representation from explicit,
- * buyer-controlled evidence. Legacy saves without a versioned snapshot are
- * intentionally ignored rather than inferred from a listing that may have
- * changed since the buyer saved it.
+ * Build an overlapping, hierarchical buyer representation.
+ *
+ * A saved leaf contributes most strongly to that leaf, less to its parent,
+ * and only weakly to the root. This lets related subsets connect without
+ * pretending that every item in the same broad category is interchangeable.
  */
 export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): BuyerAffinityProfile {
   const categoryScores = new Map<string, number>()
+  const taxonomyScores = new Map<string, number>()
   const brandScores = new Map<string, number>()
   const modelScores = new Map<string, number>()
   const attributeScores = new Map<string, number>()
@@ -169,8 +202,6 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
       score: interest.score,
       lastSelectedAt: selectedAt,
     }, input.now)
-    // Explicit category selection is useful evidence, but is intentionally
-    // weaker than a saved product with concrete product attributes.
     addCappedScore(categoryScores, interest.category, Math.min(1.5, effective / 10), CATEGORY_SCORE_CAP)
   }
 
@@ -180,18 +211,42 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
     const weight = recencyWeight(saved.createdAt, input.now)
     if (weight <= 0) continue
 
-    addCappedScore(categoryScores, snapshot.category, 0.8 * weight, CATEGORY_SCORE_CAP)
-    addCappedScore(brandScores, snapshot.brand, 0.9 * weight, BRAND_SCORE_CAP)
-    addCappedScore(modelScores, snapshot.model, 1.1 * weight, MODEL_SCORE_CAP)
+    if (snapshot.taxonomyId && taxonomyAncestors(snapshot.taxonomyId).length > 0) {
+      addTaxonomyPathEvidence(taxonomyScores, snapshot.taxonomyId, 1.1 * weight)
+    } else {
+      // Legacy taxonomy-less listings still contribute to their stable root category.
+      addCappedScore(categoryScores, snapshot.category, 0.8 * weight, CATEGORY_SCORE_CAP)
+    }
+
+    const productScope = snapshot.taxonomyId ?? snapshot.category
+    if (snapshot.brand) {
+      if (snapshot.taxonomyId && taxonomyAncestors(snapshot.taxonomyId).length > 0) {
+        const path = taxonomyAncestors(snapshot.taxonomyId)
+        path.forEach((node, index) => {
+          const distanceFromLeaf = path.length - index - 1
+          const depthWeight = TAXONOMY_DEPTH_WEIGHTS[distanceFromLeaf]
+            ?? TAXONOMY_DEPTH_WEIGHTS[TAXONOMY_DEPTH_WEIGHTS.length - 1]
+          addCappedScore(brandScores, scopedKey(node.id, snapshot.brand!), 0.9 * weight * depthWeight, BRAND_SCORE_CAP)
+        })
+      } else {
+        addCappedScore(brandScores, scopedKey(productScope, snapshot.brand), 0.9 * weight, BRAND_SCORE_CAP)
+      }
+    }
+
+    if (snapshot.model) {
+      addCappedScore(modelScores, scopedKey(productScope, snapshot.model), 1.1 * weight, MODEL_SCORE_CAP)
+    }
 
     for (const pair of snapshot.attributes) {
-      if (attributeScores.size >= MAX_PROFILE_ATTRIBUTE_VALUES && !attributeScores.has(normalizeAffinityValue(pair))) continue
-      addCappedScore(attributeScores, pair, 0.4 * weight, ATTRIBUTE_SCORE_CAP)
+      const key = scopedKey(productScope, pair)
+      if (attributeScores.size >= MAX_PROFILE_ATTRIBUTE_VALUES && !attributeScores.has(normalizeAffinityValue(key))) continue
+      addCappedScore(attributeScores, key, 0.4 * weight, ATTRIBUTE_SCORE_CAP)
     }
   }
 
   return {
     categoryScores,
+    taxonomyScores,
     brandScores,
     modelScores,
     attributeScores,
@@ -199,27 +254,59 @@ export function buildBuyerAffinityProfile(input: BuyerAffinityProfileInput): Buy
   }
 }
 
+/** Hierarchical taste match, strongest at the same niche and weaker by ancestry. */
+export function buyerTaxonomyAffinity(
+  profile: BuyerAffinityProfile,
+  taxonomyId: string | null | undefined,
+  category: string,
+): number {
+  const path = taxonomyId ? taxonomyAncestors(taxonomyId) : []
+  let taxonomy = 0
+  path.forEach((node, index) => {
+    const distanceFromLeaf = path.length - index - 1
+    const pathWeight = CANDIDATE_PATH_WEIGHTS[distanceFromLeaf]
+      ?? CANDIDATE_PATH_WEIGHTS[CANDIDATE_PATH_WEIGHTS.length - 1]
+    taxonomy += (profile.taxonomyScores.get(node.id) ?? 0) * pathWeight
+  })
+  return Math.min(3, taxonomy + (profile.categoryScores.get(normalizeAffinityValue(category)) ?? 0))
+}
+
+function scorePathScopedValue(
+  scores: ReadonlyMap<string, number>,
+  taxonomyId: string | null | undefined,
+  category: string,
+  value: string | null | undefined,
+): number {
+  if (!value) return 0
+  const path = taxonomyId ? taxonomyAncestors(taxonomyId) : []
+  if (path.length === 0) return scores.get(scopedKey(category, value)) ?? 0
+
+  return path.reduce((sum, node, index) => {
+    const distanceFromLeaf = path.length - index - 1
+    const pathWeight = CANDIDATE_PATH_WEIGHTS[distanceFromLeaf]
+      ?? CANDIDATE_PATH_WEIGHTS[CANDIDATE_PATH_WEIGHTS.length - 1]
+    return sum + (scores.get(scopedKey(node.id, value)) ?? 0) * pathWeight
+  }, 0)
+}
+
 /**
- * Return a small, explainable adjustment. Personalisation is additive and
- * bounded; it cannot make an ineligible listing eligible. The caller and
- * ranker restrict it to Browse without explicit text/category intent.
- * Exposure balance and seller interleaving remain active, but live exposure
- * fairness must be measured before this experimental signal is enabled.
+ * Return a small, explainable adjustment from explicit buyer evidence.
+ * Category-specific facets are never compared across unrelated taxonomy leaves.
  */
 export function scoreBuyerAffinity(
   candidate: BuyerAffinityCandidate,
   profile: BuyerAffinityProfile,
 ): BuyerAffinityResult {
   const category = profile.categoryScores.get(normalizeAffinityValue(candidate.category)) ?? 0
-  const brand = candidate.brand
-    ? profile.brandScores.get(normalizeAffinityValue(candidate.brand)) ?? 0
-    : 0
+  const taxonomy = buyerTaxonomyAffinity(profile, candidate.taxonomyId, candidate.category)
+  const brand = scorePathScopedValue(profile.brandScores, candidate.taxonomyId, candidate.category, candidate.brand)
+  const productScope = candidate.taxonomyId ?? candidate.category
   const model = candidate.model
-    ? profile.modelScores.get(normalizeAffinityValue(candidate.model)) ?? 0
+    ? profile.modelScores.get(scopedKey(productScope, candidate.model)) ?? 0
     : 0
 
   const attributeMatches = readScalarAttributePairs(candidate.attributes)
-    .map((pair) => profile.attributeScores.get(pair) ?? 0)
+    .map((pair) => profile.attributeScores.get(scopedKey(productScope, pair)) ?? 0)
     .sort((a, b) => b - a)
     .slice(0, 3)
   const attributes = Math.min(
@@ -229,11 +316,11 @@ export function scoreBuyerAffinity(
   const followedShop = profile.followedShopIds.has(candidate.userId) ? FOLLOWED_SHOP_BOOST : 0
   const score = Math.min(
     TOTAL_PERSONALISATION_SCORE_CAP,
-    category + brand + model + attributes + followedShop,
+    category + Math.max(0, taxonomy - category) + brand + model + attributes + followedShop,
   )
 
   const reasons: string[] = []
-  if (category >= 0.25) reasons.push('Matches categories you have explored')
+  if (category + taxonomy >= 0.25) reasons.push('Matches categories you have explored')
   if (brand + model + attributes >= 0.35) reasons.push('Similar to products you have saved')
   if (followedShop > 0) reasons.push('From a shop you follow')
 
