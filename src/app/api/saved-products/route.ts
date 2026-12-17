@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       await db.$transaction(async (tx) => {
         const listing = await tx.listing.findFirst({
           where: { id: body.listingId, type: 'OFFER', status: 'ACTIVE', isSeed: false, expiresAt: { gt: new Date() } },
-          select: { id: true, category: true, taxonomyId: true, brand: true, model: true, attributes: true },
+          select: { id: true, userId: true, category: true, taxonomyId: true, brand: true, model: true, attributes: true },
         })
         if (!listing) throw new ApiError(404, 'This product is no longer available to save.')
 
@@ -47,6 +47,7 @@ export async function POST(request: Request) {
         const affinitySnapshot = createBuyerAffinitySnapshot({
           category: listing.category,
           taxonomyId: listing.taxonomyId,
+          shopOwnerId: listing.userId,
           brand: listing.brand,
           model: listing.model,
           attributes: listing.attributes,
