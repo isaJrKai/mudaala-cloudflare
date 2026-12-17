@@ -360,6 +360,7 @@ export function ListingsBrowse() {
           onAdd={addToBasket}
           impressionSurface="browse"
           impressionPosition={index}
+          decisionId={data?.decisionId}
         />
       ))}
     </div>

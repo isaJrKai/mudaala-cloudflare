@@ -2,7 +2,7 @@
 
 Mudaala is a marketplace for local trade in Uganda. This policy explains, in plain words, what we collect and what we never do. The short version: your phone number is your account, we do not sell your data, and we do not show your contact details to strangers until you choose to.
 
-_Last updated: 21 November 2026. Questions? Reach the team through the app or the support email on your notifications._
+_Last updated: 17 December 2026. Questions? Reach the team through the app or the support email on your notifications._
 
 ## What we collect
 
@@ -11,6 +11,10 @@ _Last updated: 21 November 2026. Questions? Reach the team through the app or th
 - **Your shop:** the business name, photo, description, area and opening hours you enter.
 - **Technical records:** when you sign in we keep a session token so the app remembers you. We keep coarse network records (such as an IP address) only to rate-limit abuse and to deduplicate reports, never to profile you.
 - **Messages you send us:** reports you file and appeals you send.
+
+## How marketplace discovery is evaluated
+
+To improve product discovery, we may record anonymous decision records describing which eligible listings were considered, the order and ranking evidence used to select a Browse page, and which selected cards were visibly displayed or opened. These records can include listing references, the feed surface, coarse position, ranking-policy version and score explanations. We do not attach them to a buyer account, phone number, IP address, device ID or browser/session ID, and we do not store the raw search phrase in the decision record. Coarse filters such as category, district and price range may be recorded so we can evaluate relevance and fair shop exposure. These records help us improve marketplace discovery; they are not a buyer profile and are not used for advertising.
 
 ## What we never do
 
