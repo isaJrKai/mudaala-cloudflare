@@ -521,6 +521,48 @@ describe('buyer affinity personalisation', () => {
     expect(match).toBeGreaterThan(1)
   })
 
+  it('lets saved price preference decay with the age of its evidence', () => {
+    const snapshot = createBuyerAffinitySnapshot({
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const freshProfile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ affinitySnapshot: snapshot, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const staleAt = new Date(affinityNow.getTime() - 80 * 24 * 60 * 60 * 1000)
+    const staleProfile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ affinitySnapshot: snapshot, createdAt: staleAt }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const candidateWithoutPrice = candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: null,
+      unit: 'piece',
+    })
+    const candidateWithPrice = { ...candidateWithoutPrice, price: 250000 }
+    const freshPriceEffect = scoreBuyerAffinity(candidateWithPrice, freshProfile).score
+      - scoreBuyerAffinity(candidateWithoutPrice, freshProfile).score
+    const stalePriceEffect = scoreBuyerAffinity(candidateWithPrice, staleProfile).score
+      - scoreBuyerAffinity(candidateWithoutPrice, staleProfile).score
+
+    expect(freshPriceEffect).toBeGreaterThan(stalePriceEffect)
+    expect(stalePriceEffect).toBeGreaterThan(0)
+  })
+
   it('uses a buyer-confirmed completed purchase as a small shop relationship signal', () => {
     const profile = buildBuyerAffinityProfile({
       categoryInterests: [],
