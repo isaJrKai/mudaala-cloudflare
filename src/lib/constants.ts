@@ -101,8 +101,8 @@ const PROHIBITED_ITEMS: ProhibitedRule[] = [
     patterns: [
       /\b(?:cure|cures|curing|treat|treats|treating|manage|manages|managing|control|controls|controlling|prevent|prevents|preventing|reverse|reverses|reversing|heal|heals|healing|remission|relieve|relieves|relieving|support|supports|supporting)\b[\s\S]{0,100}\b(?:diabetes(?:\s+mellitus)?|type\s*[12]\s+diabetes|blood sugar(?:\s+levels?)?|blood glucose|cancer|hypertension|high blood pressure|HIV(?:\s*\/\s*AIDS)?|AIDS|malaria|epilepsy|arthritis|asthma|kidney disease|heart disease|ulcers?)\b/i,
       /\b(?:diabetes(?:\s+mellitus)?|type\s*[12]\s+diabetes|blood sugar(?:\s+levels?)?|blood glucose|cancer|hypertension|high blood pressure|HIV(?:\s*\/\s*AIDS)?|AIDS|malaria|epilepsy|arthritis|asthma|kidney disease|heart disease|ulcers?)\b[\s\S]{0,100}\b(?:cure|cures|curing|treat|treats|treating|manage|manages|managing|control|controls|controlling|prevent|prevents|preventing|reverse|reverses|reversing|heal|heals|healing|remission|relieve|relieves|relieving|support|supports|supporting)\b/i,
-      /\b(?:products?|formulations?|blends?)\b[\s\S]{0,100}\b(?:specific medical conditions?|specific diseases?|disease-specific)\b/i,
-      /\b(?:specific medical conditions?|specific diseases?|disease-specific)\b[\s\S]{0,100}\b(?:products?|formulations?|blends?)\b/i,
+      /\b(?:products?|formulations?|blends?)\b[\s\S]{0,100}\b(?:specific conditions?(?:\\s+or\\s+diseases?)?|specific medical conditions?|specific diseases?|disease-specific)\b/i,
+      /\b(?:specific conditions?(?:\\s+or\\s+diseases?)?|specific medical conditions?|specific diseases?|disease-specific)\b[\s\S]{0,100}\b(?:products?|formulations?|blends?)\b/i,
     ],
     message:
       'Claims that a product treats, cures, prevents, reverses or manages a disease need product-specific legal authorisation and any required advertising approval. Remove the disease claim, or contact Mudaala support with the evidence for review. General wellness and personal-care products without disease claims remain welcome.',
