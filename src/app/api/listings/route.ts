@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
       throw new ApiError(429, 'You are browsing very quickly. Please wait a little before searching again.', undefined, { 'Retry-After': String(verdict.retryAfterSeconds) })
     }
 
-    const result = await searchListings({ query: query.data })
+    const result = await searchListings({ query: query.data, recordDecision: true })
     return jsonOk(result)
   })
 }

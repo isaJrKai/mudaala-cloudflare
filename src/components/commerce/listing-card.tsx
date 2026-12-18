@@ -211,13 +211,15 @@ interface ListingBlockProps {
   impressionSurface?: 'browse' | 'home' | 'related' | 'shop' | 'daily-drop'
   /** Zero-based position in the rendered surface. */
   impressionPosition?: number
+  /** Anonymous server decision that selected this Browse card. */
+  decisionId?: string
 }
 
 // The same listing card serves Browse, shop catalogues, recent listings and
 // saved-product shelves. A consistent 4:3 photo and fixed two-line title keep
 // grid rows aligned. No nested buttons: the open affordance is a click layer
 // under the photo overlays.
-export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, impressionSurface, impressionPosition = 0 }: ListingBlockProps) {
+export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, impressionSurface, impressionPosition = 0, decisionId }: ListingBlockProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const posBucket = impressionPosition < 4 ? 0 : impressionPosition < 12 ? 1 : impressionPosition < 24 ? 2 : 3
   useEffect(() => {
@@ -239,7 +241,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
         timer = null
         if (sent) return
         sent = true
-        queueListingExposure({ listingId: listing.id, surface: impressionSurface, posBucket, kind: 'IMPRESSION' })
+        queueListingExposure({ listingId: listing.id, surface: impressionSurface, posBucket, kind: 'IMPRESSION', decisionId })
       }, 1000)
     }, { threshold: [0, 0.5] })
     observer.observe(node)
@@ -247,10 +249,10 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
       observer.disconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [listing.id, impressionSurface, posBucket])
+  }, [listing.id, impressionSurface, posBucket, decisionId])
   function openListing() {
     if (impressionSurface) {
-      queueListingExposure({ listingId: listing.id, surface: impressionSurface, posBucket, kind: 'OPEN' })
+      queueListingExposure({ listingId: listing.id, surface: impressionSurface, posBucket, kind: 'OPEN', decisionId })
     }
     onOpen(listing.id)
   }

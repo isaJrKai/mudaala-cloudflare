@@ -7,6 +7,7 @@ import { hit } from '@/lib/rate-limit'
 import { activePublicOfferWhere } from '@/lib/listing-visibility'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 import { recordListingExposure, type ListingExposureKind, type ListingExposureSurface } from '@/lib/listing-analytics'
+import { recordDiscoveryDecisionExposures } from '@/lib/discovery-decision'
 
 const MAX_EVENTS_PER_BEACON = 24
 const MAX_BEACONS_PER_IP_PER_HOUR = 180
@@ -51,6 +52,7 @@ type ExposureEvent = {
   surface: ListingExposureSurface
   posBucket: number
   kind: ListingExposureKind
+  decisionId?: string
 }
 
 /**
@@ -76,9 +78,10 @@ export async function POST(request: Request) {
         && typeof item.surface === 'string' && SURFACES.has(item.surface as ListingExposureSurface)
         && Number.isInteger(item.posBucket) && (item.posBucket as number) >= 0 && (item.posBucket as number) <= 3
         && (item.kind === 'IMPRESSION' || item.kind === 'OPEN')
+        && (item.decisionId === undefined || (typeof item.decisionId === 'string' && /^[a-z0-9]{20,32}$/i.test(item.decisionId)))
     })
     const uniqueEvents = [...new Map(parsedEvents.map((event) => [
-      `${event.listingId}:${event.surface}:${event.posBucket}:${event.kind}`,
+      `${event.decisionId ?? 'legacy'}:${event.listingId}:${event.surface}:${event.posBucket}:${event.kind}`,
       event,
     ])).values()]
     if (uniqueEvents.length === 0) return jsonOk({ recorded: 0 })
@@ -109,6 +112,35 @@ export async function POST(request: Request) {
       .map((listing) => listing.id))
     const accepted = uniqueEvents.filter((event) => allowed.has(event.listingId))
     await Promise.all(accepted.map((event) => recordListingExposure(event)))
+    const decisionEvents = accepted.filter((event) => event.decisionId && event.surface === 'browse')
+    if (decisionEvents.length > 0) {
+      try {
+        const decisionIds = [...new Set(decisionEvents.map((event) => event.decisionId!))]
+        const decisions = await db.discoveryDecision.findMany({
+          where: { id: { in: decisionIds }, surface: 'BROWSE' },
+          select: { id: true, selectedListingIds: true },
+        })
+        const selectedByDecision = new Map(decisions.map((decision) => [
+          decision.id,
+          new Set(Array.isArray(decision.selectedListingIds)
+            ? decision.selectedListingIds.filter((value): value is string => typeof value === 'string')
+            : []),
+        ]))
+        const linked = decisionEvents.filter((event) =>
+          selectedByDecision.get(event.decisionId!)?.has(event.listingId),
+        )
+        await recordDiscoveryDecisionExposures(linked.map((event) => ({
+          decisionId: event.decisionId!,
+          listingId: event.listingId,
+          surface: event.surface,
+          posBucket: event.posBucket,
+          kind: event.kind,
+        })))
+      } catch {
+        // Decision linking is optional: preserve the aggregate exposure path.
+        console.error('[discovery-decision] exposure verification unavailable')
+      }
+    }
     return jsonOk({ recorded: accepted.length })
   })
 }

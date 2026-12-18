@@ -245,6 +245,7 @@ export interface ListingsPage {
   page: number
   pageSize: number
   pageCount: number
+  decisionId?: string
 }
 
 export interface RecentListingsCursorPosition {

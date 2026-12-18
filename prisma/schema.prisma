@@ -349,6 +349,40 @@ model ListingExposureDaily {
   @@index([day])
 }
 
+// Anonymous, reconstructible public Browse decisions. No buyer/session/device/IP identity.
+model DiscoveryDecision {
+  id String @id @default(cuid())
+  surface String // BROWSE
+  strategy String // DISCOVERY_RANKED | TEXT_RELEVANCE_DIVERSIFIED | NEWEST_DATABASE_ORDER | NEAREST_DISTANCE_ORDER | PRICE_INTENT_ORDER | DATABASE_ORDER
+  policyVersion String
+  context Json @db.JsonB
+  candidateSnapshot Json @db.JsonB
+  selectedListingIds Json @db.JsonB
+  candidateCount Int
+  matchedCount Int
+  selectedCount Int
+  page Int
+  pageSize Int
+  createdAt DateTime @default(now())
+  exposures DiscoveryDecisionExposure[]
+  @@index([createdAt])
+  @@index([surface, strategy, createdAt])
+}
+
+model DiscoveryDecisionExposure {
+  id String @id @default(cuid())
+  decisionId String
+  decision DiscoveryDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  listingId String
+  surface String // browse
+  posBucket Int // 0: 1-4, 1: 5-12, 2: 13-24, 3: 25+
+  kind String // IMPRESSION | OPEN
+  occurredAt DateTime @default(now())
+  @@unique([decisionId, listingId, kind])
+  @@index([listingId, occurredAt])
+  @@index([decisionId, occurredAt])
+}
+
 model ListingDailyAnalytics {
   id            String   @id @default(cuid())
   listingId     String?

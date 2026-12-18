@@ -16,6 +16,7 @@ import { isPulseRankingEnabled } from '@/lib/env-flags'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 import { selectDailyDropCandidates } from '@/lib/daily-drop-selection'
 import { ugandaCalendarDay } from '@/lib/listing-analytics'
+import { buildDiscoveryCandidateSnapshot, buildDiscoveryDecisionContext, recordDiscoveryDecision, type DiscoveryCandidateSnapshotInput } from '@/lib/discovery-decision'
 
 function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000)
@@ -76,6 +77,8 @@ export async function notifyExpiringSoon(): Promise<number> {
 interface SearchOptions {
   query: ListingQuery
   includeStatuses?: string[]
+  /** Record a public Browse decision; internal saved-search counts must opt out. */
+  recordDecision?: boolean
 }
 
 // The shop identity every buyer should see next to a listing: the named
@@ -356,12 +359,13 @@ export async function getRecentlyAddedListings(options: {
   }
 }
 
-export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: SearchOptions): Promise<{
+export async function searchListings({ query, includeStatuses = ['ACTIVE'], recordDecision: shouldRecordDecision = false }: SearchOptions): Promise<{
   items: Serialized<ListingWithShop>[]
   total: number
   page: number
   pageSize: number
   pageCount: number
+  decisionId?: string
 }> {
   const page = query.page ?? 1
   const pageSize = query.pageSize ?? 20
@@ -375,6 +379,21 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   const effectiveSort = intent.sort && query.sort === undefined
     ? intent.sort
     : (searchText && query.sort === 'discovery' ? 'newest' : query.sort) ?? (searchText ? 'newest' : 'discovery')
+
+  const decisionContext = buildDiscoveryDecisionContext({
+    page, pageSize, sort: effectiveSort ?? 'newest',
+    type: query.type, category: query.category, county: query.county, unit: query.unit,
+    minPrice, maxPrice, hasTextQuery: Boolean(searchText),
+    searchTermGroupCount: searchText ? getSearchTermGroups(query.q ?? '').length : 0,
+    hasNearbySort: query.sort === 'nearest' && query.lat !== undefined && query.lng !== undefined,
+    usesAreaAffinity: Boolean(query.rankArea), usesCountyAffinity: Boolean(query.rankCounty),
+  })
+  const persistDecision = async (strategy: string, policyVersion: string, candidateCount: number, matchedCount: number, candidates: DiscoveryCandidateSnapshotInput[], selectedListingIds: string[]) =>
+    shouldRecordDecision ? recordDiscoveryDecision({
+      strategy, policyVersion, context: decisionContext,
+      candidateSnapshot: buildDiscoveryCandidateSnapshot(candidates),
+      candidateCount, matchedCount, selectedListingIds, page, pageSize,
+    }) : null
 
   const where: Prisma.ListingWhereInput = {
     ...(includeStatuses.length === 1 && includeStatuses[0] === 'ACTIVE'
@@ -510,16 +529,11 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       ? await db.listing.findMany({ where: { AND: [where, { id: { in: visibleIds } }] }, include: SHOP_OWNER_INCLUDE })
       : []
     const rowsById = new Map(fullRows.map((row) => [row.id, row]))
-    return {
-      items: visibleIds.flatMap((id) => {
-        const row = rowsById.get(id)
-        return row ? [serializeListing(row)] : []
-      }),
-      total,
-      page,
-      pageSize,
-      pageCount: Math.max(1, Math.ceil(total / pageSize)),
-    }
+    const items = visibleIds.flatMap((id) => { const row = rowsById.get(id); return row ? [serializeListing(row)] : [] })
+    const decisionId = await persistDecision('DISCOVERY_RANKED', pulseRankingEnabled ? 'pulse-ranking-v1' : 'discovery-ranking-v1', candidates.length, total,
+      ranked.map((entry, index) => ({ listingId: entry.candidate.id, rank: index + 1, score: entry.score, reasons: entry.reasons, scoreBreakdown: entry.scoreBreakdown })),
+      items.map((item) => item.id))
+    return { items, total, page, pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)), ...(decisionId ? { decisionId } : {}) }
   }
 
   if ((effectiveSort === 'newest' || effectiveSort === undefined) && !searchText) {
@@ -534,13 +548,10 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       }),
       db.listing.count({ where }),
     ])
-    return {
-      items: pageRows.map(serializeListing),
-      total,
-      page,
-      pageSize,
-      pageCount: Math.max(1, Math.ceil(total / pageSize)),
-    }
+    const items = pageRows.map(serializeListing)
+    const decisionId = await persistDecision('NEWEST_DATABASE_ORDER', 'listing-newest-v1', pageRows.length, total,
+      pageRows.map((row, index) => ({ listingId: row.id, rank: index + 1, selectionReason: 'database_refreshed_at_order' })), items.map((item) => item.id))
+    return { items, total, page, pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)), ...(decisionId ? { decisionId } : {}) }
   }
 
   // Text search uses a bounded ranking window to preserve relevance and
@@ -648,16 +659,12 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       : []
     const fullRowsById = new Map(fullRows.map((row) => [row.id, row]))
 
-    return {
-      items: pageIds.flatMap((id) => {
-        const row = fullRowsById.get(id)
-        return row ? [serializeListing(row)] : []
-      }),
-      total: adjustedTotal,
-      page,
-      pageSize,
-      pageCount: Math.max(1, Math.ceil(adjustedTotal / pageSize)),
-    }
+    const items = pageIds.flatMap((id) => { const row = fullRowsById.get(id); return row ? [serializeListing(row)] : [] })
+    const preDiversityRanks = new Map(ranked.map((entry, index) => [entry.row.id, index + 1]))
+    const decisionId = await persistDecision('TEXT_RELEVANCE_DIVERSIFIED', 'listing-search-v1', combined.length, adjustedTotal,
+      diversified.map((entry, index) => ({ listingId: entry.row.id, rank: index + 1, preDiversityRank: preDiversityRanks.get(entry.row.id), relevanceScore: entry.relevance, freshnessBand: entry.band, hasPhoto: entry.hasPhoto })),
+      items.map((item) => item.id))
+    return { items, total: adjustedTotal, page, pageSize, pageCount: Math.max(1, Math.ceil(adjustedTotal / pageSize)), ...(decisionId ? { decisionId } : {}) }
   }
 
   // "Near me": order by real walking-sense distance to the buyer. SQLite has
@@ -701,13 +708,11 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       return a.meters - b.meters || a.index - b.index
     })
     const pageRows = ranked.slice((page - 1) * pageSize, page * pageSize).map((entry) => entry.row)
-    return {
-      items: pageRows.map(serializeListing),
-      total: adjustedTotal,
-      page,
-      pageSize,
-      pageCount: Math.max(1, Math.ceil(adjustedTotal / pageSize)),
-    }
+    const items = pageRows.map(serializeListing)
+    const decisionId = await persistDecision('NEAREST_DISTANCE_ORDER', 'listing-nearest-v1', ranked.length, adjustedTotal,
+      ranked.map((entry, index) => ({ listingId: entry.row.id, rank: index + 1, located: entry.meters !== null, selectionReason: 'coarse_shop_distance_order' })),
+      items.map((item) => item.id))
+    return { items, total: adjustedTotal, page, pageSize, pageCount: Math.max(1, Math.ceil(adjustedTotal / pageSize)), ...(decisionId ? { decisionId } : {}) }
   }
 
   // Price-intent sorting uses a bounded in-memory merge too, so Unicode-styled
@@ -744,13 +749,11 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       return b.refreshedAt.getTime() - a.refreshedAt.getTime()
     })
     const pageRows = combined.slice((page - 1) * pageSize, page * pageSize)
-    return {
-      items: pageRows.map(serializeListing),
-      total: adjustedTotal,
-      page,
-      pageSize,
-      pageCount: Math.max(1, Math.ceil(adjustedTotal / pageSize)),
-    }
+    const items = pageRows.map(serializeListing)
+    const decisionId = await persistDecision('PRICE_INTENT_ORDER', 'listing-price-intent-v1', combined.length, adjustedTotal,
+      combined.map((row, index) => ({ listingId: row.id, rank: index + 1, selectionReason: effectiveSort === 'price_asc' ? 'ascending_public_price_order' : 'descending_public_price_order' })),
+      items.map((item) => item.id))
+    return { items, total: adjustedTotal, page, pageSize, pageCount: Math.max(1, Math.ceil(adjustedTotal / pageSize)), ...(decisionId ? { decisionId } : {}) }
   }
 
   const [rows, total] = await Promise.all([
@@ -765,7 +768,11 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   ])
 
   const items = rows.map(serializeListing)
-  return { items, total, page, pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)) }
+  const strategy = effectiveSort === 'price_asc' || effectiveSort === 'price_desc' ? 'DATABASE_ORDER' : 'NEWEST_DATABASE_ORDER'
+  const decisionId = await persistDecision(strategy, 'listing-database-order-v1', rows.length, total,
+    rows.map((row, index) => ({ listingId: row.id, rank: (page - 1) * pageSize + index + 1, selectionReason: strategy === 'DATABASE_ORDER' ? 'database_price_order' : 'database_refreshed_at_order' })),
+    items.map((item) => item.id))
+  return { items, total, page, pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)), ...(decisionId ? { decisionId } : {}) }
 }
 
 // Check a listing against a saved-search query (shared matching rules).
