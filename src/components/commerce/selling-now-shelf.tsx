@@ -402,8 +402,8 @@ export function SellingNowShelf({ county }: { county?: string }) {
                 <InAppEnquiryButton
                   sellingNowOfferId={selectedOffer.id}
                   shopName={selectedOffer.shopName}
-                  initialMessage={'Hi, I am interested in ' + selectedOffer.title + '. Is it still available?'}
-                  label="Ask seller"
+                  initialMessage={'I would like to buy ' + selectedOffer.title + '. Is it still available?'}
+                  label="Buy"
                   variant="outline"
                 />
                 {selectedOffer.isMine ? (
