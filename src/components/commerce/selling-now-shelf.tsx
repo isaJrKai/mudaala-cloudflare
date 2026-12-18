@@ -84,6 +84,7 @@ export function SellingNowShelf({ county }: { county?: string }) {
   const [photos, setPhotos] = useState<string[]>([])
   const [commentDraft, setCommentDraft] = useState('')
   const publishIdentity = useRef<{ fingerprint: string; id: string } | null>(null)
+  const commentIdentity = useRef<{ offerId: string; body: string; id: string } | null>(null)
 
   const feedQuery = useQuery({
     queryKey: ['selling-now', 'feed', county ?? 'all'],
@@ -215,10 +216,16 @@ export function SellingNowShelf({ county }: { county?: string }) {
     mutationFn: async () => {
       if (!selectedId || !commentDraft.trim()) throw new Error('Write a comment first.')
       const message = commentDraft.trim()
+      if (!commentIdentity.current ||
+        commentIdentity.current.offerId !== selectedId ||
+        commentIdentity.current.body !== message) {
+        commentIdentity.current = { offerId: selectedId, body: message, id: crypto.randomUUID() }
+      }
       const result = await apiFetch('/api/selling-now/' + encodeURIComponent(selectedId) + '/comments', {
         method: 'POST',
-        body: JSON.stringify({ clientMessageId: crypto.randomUUID(), body: message }),
+        body: JSON.stringify({ clientMessageId: commentIdentity.current.id, body: message }),
       })
+      commentIdentity.current = null
       setCommentDraft('')
       return result
     },
@@ -331,7 +338,7 @@ export function SellingNowShelf({ county }: { county?: string }) {
         <p className="text-xs text-muted-foreground">No active offers right now.</p>
       )}
 
-      <Dialog open={Boolean(selectedOffer)} onOpenChange={(open) => { if (!open) { setSelectedId(null); setCommentDraft('') } }}>
+      <Dialog open={Boolean(selectedOffer)} onOpenChange={(open) => { if (!open) { setSelectedId(null); setCommentDraft(''); commentIdentity.current = null } }}>
         <DialogContent className="max-h-[88vh] max-w-lg overflow-y-auto">
           {selectedOffer ? (
             <>
