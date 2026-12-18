@@ -6,6 +6,7 @@ import { AppSidebar, isMerchantWorkspaceView } from '@/components/commerce/app-s
 import { BottomNav } from '@/components/commerce/bottom-nav'
 import { AuthDialog } from '@/components/commerce/auth-dialog'
 import { ShopSetupDialog } from '@/components/commerce/shop-setup-dialog'
+import { SellingNowPresence } from '@/components/commerce/selling-now-presence'
 import { SiteFooter } from '@/components/commerce/site-footer'
 import { RailShell } from '@/components/commerce/cart-dock'
 import { useAppStore } from '@/lib/store'
@@ -54,6 +55,7 @@ function CommerceFrame() {
     <>
       <AppSidebar />
       <AppHeader />
+      <SellingNowPresence />
       <RailShell workspace={workspace}>
         <main
           className={[
