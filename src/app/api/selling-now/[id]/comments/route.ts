@@ -24,10 +24,18 @@ export async function GET(_request: Request, { params }: Params) {
       select: {
         id: true,
         sellerId: true,
-        seller: { select: { profile: { select: { businessName: true } } } },
+        seller: {
+          select: {
+            isSeed: true,
+            suspendedAt: true,
+            profile: { select: { businessName: true, moderationStatus: true } },
+          },
+        },
       },
     })
-    if (!offer) throw new ApiError(404, 'Selling Now offer not found.')
+    if (!offer || offer.seller.isSeed || offer.seller.suspendedAt || offer.seller.profile?.moderationStatus !== 'ACTIVE') {
+      throw new ApiError(404, 'Selling Now offer not found.')
+    }
 
     const comments = await db.sellingNowComment.findMany({
       where: { offerId: id },
@@ -70,9 +78,14 @@ export async function POST(request: Request, { params }: Params) {
         activeUntil: { gt: now },
         expiresAt: { gt: now },
       },
-      select: { id: true },
+      select: {
+        id: true,
+        seller: { select: { isSeed: true, suspendedAt: true, profile: { select: { moderationStatus: true } } } },
+      },
     })
-    if (!offer) throw new ApiError(409, 'This offer is no longer live.')
+    if (!offer || offer.seller.isSeed || offer.seller.suspendedAt || offer.seller.profile?.moderationStatus !== 'ACTIVE') {
+      throw new ApiError(409, 'This offer is no longer live.')
+    }
 
     const prior = await db.sellingNowComment.findUnique({
       where: {
