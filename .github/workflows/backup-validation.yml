@@ -27,3 +27,25 @@ jobs:
           node --check scripts/backup/tests/mock-storage-fetch.mjs
       - name: Test Dropbox upload sessions without network access
         run: node --test scripts/backup/backup.test.mjs
+      - name: Verify production backup requires explicit manual authorization
+        run: |
+          ruby - <<'RUBY'
+          require "yaml"
+
+          workflow = YAML.load_file(".github/workflows/mudaala-production-backup.yml")
+          triggers = workflow["on"] || workflow[true]
+          abort "Workflow triggers are missing" unless triggers.is_a?(Hash)
+          abort "Production backup must be workflow_dispatch-only" unless triggers.keys == ["workflow_dispatch"]
+
+          confirmation = triggers.dig("workflow_dispatch", "inputs", "confirmation")
+          abort "Typed confirmation input must be required" unless confirmation.is_a?(Hash) && confirmation["required"] == true
+
+          guard = workflow.dig("jobs", "backup", "if")
+          unless guard.is_a?(String) &&
+              guard.include?("github.ref == 'refs/heads/main'") &&
+              guard.include?("inputs.confirmation == 'BACKUP PRODUCTION'")
+            abort "Backup job is missing its main-branch and typed-confirmation guard"
+          end
+
+          puts "Production backup is manual-only and requires explicit confirmation."
+          RUBY

@@ -1,6 +1,36 @@
 # Mudaala — Master Project Checklist
 # Mudaala — Master Project Checklist
 
+## Production maturity programme — 2026-12-18 (Africa/Kampala)
+
+**Founder direction:** shift the active programme from feature expansion to production maturity, while preserving Mudaala's commerce-intelligence direction. The objective is demonstrable security, recoverability, operational reliability and measurable merchant/buyer outcomes—not more surface area.
+
+### Recovery baseline — priority 0
+
+- [x] **Historical end-to-end recovery evidence exists:** private repository [isaJrKai/mudaala_backup](https://github.com/isaJrKai/mudaala_backup), workflow run [#45184915517](https://github.com/isaJrKai/mudaala_backup/actions/runs/45184915517), completed successfully on 2026-11-23. Its database backup, Storage backup and isolated restore-drill jobs all passed. The drill restored the database into an isolated PostgreSQL service; it did not restore production.
+- [x] **Recovery archive files are still present in Dropbox:** `/Mudaala Production Backups/mudaala-db-recovery-45184915517.zip` (205,986 bytes) and `/Mudaala Production Backups/mudaala-storage-recovery-45184915517.zip` (12,463,702 bytes) were present in a read-only folder listing and metadata check on 2026-12-18. Their recorded modification date is 2026-11-23. This was a metadata-only check: the archive contents, embedded encryption, checksums and decryptability were not re-opened in this review. File presence does not prove that a fresh backup exists or that a current restore will succeed.
+- [ ] **Refresh the production backup:** the most recent verified packages are 25 days old as of this reconciliation. Run the protected recovery workflow in the private backup repository with its required explicit confirmation; verify fresh database and Storage packages, checksums, off-site presence and isolated restore evidence. Do not perform a live production restore.
+- [ ] **Reconcile the duplicate main-repository backup path:** workflow run [#50140108109](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/50140108109) on 2026-12-17 failed at credential preflight because `SUPABASE_DB_URL` was missing. Database export, Storage export, encryption and Dropbox upload were all skipped; this run produced no backup. This change makes the duplicate workflow manual-only and requires the explicit `BACKUP PRODUCTION` confirmation before it can run. The workflow still requires its own repository credentials to be configured before it can produce a backup.
+- [ ] **Define backup freshness and restore objectives:** explicitly approve RPO/RTO, backup frequency, retention, operator access and the owner responsible for verifying each completed run. Never infer an automated schedule from a manual-only workflow.
+
+### Security and operational maturity workstreams
+
+- [ ] **P0 identity, session and tenant isolation:** continue [#435](https://github.com/isaJrKai/mudaala-cloudflare/issues/435); MFA for designated administrator sessions was deployed on 2026-12-17, but this does not close end-to-end authorization, session and cross-tenant proof.
+- [ ] **P0 merchant media security:** continue [#436](https://github.com/isaJrKai/mudaala-cloudflare/issues/436); prove quarantine, validation, sanitization, moderation, publication, deletion and failure handling on every upload path.
+- [ ] **P0 resilience and incident response:** continue [#438](https://github.com/isaJrKai/mudaala-cloudflare/issues/438); verify actionable alerts, runbooks, rollback, secret rotation and database-plus-object recovery.
+- [ ] **P1 payments due diligence:** continue [#437](https://github.com/isaJrKai/mudaala-cloudflare/issues/437); establish Uganda legal classification and provider licensing before introducing payment initiation, collection or settlement.
+- [ ] **P1 independent assurance:** continue [#439](https://github.com/isaJrKai/mudaala-cloudflare/issues/439); obtain independent application and infrastructure security testing before materially expanding financial activity.
+
+### Delivery order and release rule
+
+1. Refresh and independently verify the encrypted database + Storage backup and isolated restore.
+2. Prove identity/session/tenant boundaries and secure media ingestion.
+3. Close monitoring, incident response, rollback and sustained production reliability evidence.
+4. Reconcile payment-provider/legal boundaries and commission independent security assessment.
+5. Resume commerce-intelligence releases one bounded slice at a time, with exact-head CI, privacy/performance evaluation, deployment approval and production journey verification.
+
+**Release freeze:** no unrelated storefront expansion, production schema migration or runtime deployment while the P0 identity, media and recovery/reliability gates remain open. Existing open commerce-intelligence PRs remain proposals until individually reviewed and released through the established gates. A green CI run, merged PR or successful backup artifact alone is not proof of a healthy production system.
+
 ## Backlog and security documentation reconciliation — 2026-11-27 (Africa/Kampala)
 
 - [x] **Current Cloudflare posture reconciled:** PR [#429](https://github.com/isaJrKai/mudaala-cloudflare/pull/429) merged as `dbdea7d6ec5872fdfee613087ebbf0cc79178a1c`. The current read-only snapshot records Worker observability, query-string redaction and persisted invocation logs enabled; account-wide two-factor enforcement remains an owner action; trace capture remains disabled pending privacy/retention review.
