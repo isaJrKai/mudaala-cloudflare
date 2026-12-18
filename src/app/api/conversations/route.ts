@@ -21,6 +21,7 @@ type ProductInboxRow = {
   listingId: string
   listingTitle: string
   listingStatus: string
+  isSellingNowOffer: boolean
   listingPhotos: string
   listingPrice: number | null
   listingCurrency: string
@@ -170,6 +171,7 @@ export async function GET(request: Request) {
         e."id", e."status", e."contactChannel", e."followUpConsentAt",
         e."merchantId", e."shopperId", e."listingId",
         l."title" AS "listingTitle", l."status" AS "listingStatus",
+        EXISTS (SELECT 1 FROM "SellingNowOffer" selling_offer WHERE selling_offer."listingId" = l."id") AS "isSellingNowOffer",
         l."photos" AS "listingPhotos", l."price" AS "listingPrice",
         l."currency" AS "listingCurrency", l."unit" AS "listingUnit",
         e."variantSnapshot",
@@ -389,6 +391,7 @@ export async function GET(request: Request) {
           id: item.listingId,
           title: item.listingTitle,
           status: item.listingStatus,
+          isSellingNowOffer: item.isSellingNowOffer,
           photos: parsePhotos(item.listingPhotos),
           currentPrice: item.listingPrice,
           currency: item.listingCurrency,

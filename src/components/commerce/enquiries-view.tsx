@@ -35,7 +35,7 @@ type Enquiry = {
   contextRole: 'RETAILER' | 'WHOLESALER' | null
   contextLabel: string
   canSend: boolean
-  listing: { id: string; title: string; status: string; photos: string[]; currentPrice: number | null; currency: string; unit: string | null; variantSnapshot: unknown }
+  listing: { id: string; title: string; status: string; isSellingNowOffer: boolean; photos: string[]; currentPrice: number | null; currency: string; unit: string | null; variantSnapshot: unknown }
   basketItems?: BasketEnquiryItem[]
   shopName: string
   contactChannel: string
@@ -754,7 +754,9 @@ export function EnquiriesView() {
                           ? <p className="text-xs text-muted-foreground">Current asking price: {formatMoney(selected.listing.currentPrice, selected.listing.currency)}</p>
                           : <p className="text-xs text-muted-foreground">Ask the shop for today’s price</p>}
                     </div>
-                    <a href={'/l/' + encodeURIComponent(selected.listing.id)} className="shrink-0 text-xs font-medium text-primary hover:underline">View listing</a>
+                    {selected.listing.isSellingNowOffer
+                      ? <span className="shrink-0 text-[10px] text-muted-foreground">Selling Now offer</span>
+                      : <a href={'/l/' + encodeURIComponent(selected.listing.id)} className="shrink-0 text-xs font-medium text-primary hover:underline">View listing</a>}
                   </div>
                 )
               ) : (

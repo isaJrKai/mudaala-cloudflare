@@ -885,7 +885,9 @@ export async function refreshListing(listing: Listing): Promise<Listing> {
 export async function getOwnedListingOr404(id: string, userId: string): Promise<Listing> {
   // Keep the tenant predicate in the database query itself; callers never
   // materialize another owner's private listing before returning a 404.
-  const listing = await db.listing.findFirst({ where: { id, userId } })
+  const listing = await db.listing.findFirst({
+    where: { id, userId, sellingNowOffer: { is: null } },
+  })
   if (!listing) throw new ApiError(404, 'Listing not found')
   return listing
 }
