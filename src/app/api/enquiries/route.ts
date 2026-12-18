@@ -215,11 +215,22 @@ export async function POST(request: Request) {
         },
         select: {
           sellerId: true,
-          seller: { select: { profile: { select: { moderationStatus: true } } } },
+          seller: {
+            select: {
+              isSeed: true,
+              suspendedAt: true,
+              profile: { select: { moderationStatus: true } },
+            },
+          },
           listing: { select: enquiryListingSelect },
         },
       })
-      if (!activeOffer || activeOffer.seller.profile?.moderationStatus !== 'ACTIVE') {
+      if (
+        !activeOffer ||
+        activeOffer.seller.isSeed ||
+        activeOffer.seller.suspendedAt ||
+        activeOffer.seller.profile?.moderationStatus !== 'ACTIVE'
+      ) {
         throw new ApiError(409, 'This Selling Now offer is no longer available.')
       }
       listing = activeOffer.listing
