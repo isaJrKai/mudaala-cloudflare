@@ -8,7 +8,7 @@ export async function GET() {
   return route(async () => {
     const user = await requireSeller()
     const listings = await db.listing.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, sellingNowOffer: { is: null } },
       orderBy: { refreshedAt: 'desc' },
     })
     const now = new Date()
