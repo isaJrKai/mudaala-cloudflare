@@ -325,6 +325,13 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211180000_workflow_task_lifecycle/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261218080000_workflow_task_query_efficiency/migration.sql
+          task_query_indexes="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ('WorkflowTask_submittedByUserId_idx','WorkflowTaskEvent_taskId_ownerUserId_idx')")"
+          task_policy_initplans="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND policyname IN ('workflow_task_owner_or_worker','workflow_task_event_owner_or_worker') AND qual ILIKE '%SELECT current_setting%' AND with_check ILIKE '%SELECT current_setting%'")"
+          if [ "$task_query_indexes" != "2" ] || [ "$task_policy_initplans" != "2" ]; then
+            echo "Workflow task query-efficiency migration failed: indexes=$task_query_indexes policy_initplans=$task_policy_initplans"
+            exit 1
+          fi
           npm run test:task-lifecycle
           npm run test:supplier-restock-review
           # Exercise the migration-first path independently of Prisma db push.
@@ -332,6 +339,7 @@ jobs:
           MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/workflow_task_migration_test
           psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public."User" ("id" TEXT PRIMARY KEY)'
           psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261211180000_workflow_task_lifecycle/migration.sql
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261218080000_workflow_task_query_efficiency/migration.sql
           psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO public."User" ("id") VALUES ('workflow-task-migration-owner');
           SET ROLE mudaala_runtime;
@@ -511,8 +519,10 @@ jobs:
           SQL
           task_rls="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('WorkflowTask','WorkflowTaskEvent') AND c.relrowsecurity")"
           task_events="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM public.\"WorkflowTaskEvent\" WHERE \"id\"='workflow-task-migration-event'")"
-          if [ "$task_rls" != "2" ] || [ "$task_events" != "1" ]; then
-            echo "Migration-first task schema check failed: rls=$task_rls events=$task_events"
+          task_query_indexes="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ('WorkflowTask_submittedByUserId_idx','WorkflowTaskEvent_taskId_ownerUserId_idx')")"
+          task_policy_initplans="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND policyname IN ('workflow_task_owner_or_worker','workflow_task_event_owner_or_worker') AND qual ILIKE '%SELECT current_setting%' AND with_check ILIKE '%SELECT current_setting%'")"
+          if [ "$task_rls" != "2" ] || [ "$task_events" != "1" ] || [ "$task_query_indexes" != "2" ] || [ "$task_policy_initplans" != "2" ]; then
+            echo "Migration-first task schema check failed: rls=$task_rls events=$task_events indexes=$task_query_indexes policy_initplans=$task_policy_initplans"
             exit 1
           fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP DATABASE workflow_task_migration_test'

@@ -611,6 +611,7 @@ model WorkflowTask {
   @@unique([ownerUserId, taskType, idempotencyKey], map: "WorkflowTask_owner_type_idempotency_key")
   @@index([status, availableAt, createdAt])
   @@index([ownerUserId, status, createdAt])
+  @@index([submittedByUserId])
 }
 
 // Event rows are inserted in the same transaction as each task transition.
@@ -632,6 +633,7 @@ model WorkflowTaskEvent {
 
   @@unique([taskId, version], map: "WorkflowTaskEvent_task_version_key")
   @@index([ownerUserId, taskId, createdAt])
+  @@index([taskId, ownerUserId])
 }
 
 // Daily median asking price per category+unit, recorded by the cron sweep
