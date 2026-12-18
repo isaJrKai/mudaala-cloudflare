@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { listingCreateSchema } from './validation'\nimport { findProhibitedItem } from './constants'
+import { listingCreateSchema } from './validation'
+import { findProhibitedItem } from './constants'
 
 const cakeEmoji = String.fromCodePoint(127874)
 const validListing = {
@@ -40,7 +41,9 @@ describe('Mudaala listing content policy', () => {
   test('accepts plain descriptive listing copy', () => {
     expect(listingCreateSchema.safeParse(validListing).success).toBe(true)
   })
-})\n\n
+})
+
+
 describe('regulated health product and therapeutic-claim safeguards', () => {
   test('holds medicine and medical-device listings for evidence review', () => {
     expect(findProhibitedItem(
