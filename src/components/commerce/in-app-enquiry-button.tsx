@@ -167,11 +167,15 @@ export function InAppEnquiryButton({
       }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{basketItems?.length ? `Ask about ${basketItems.length} products` : 'Ask about this product'}</DialogTitle>
+            <DialogTitle>
+              {sellingNowOfferId ? 'Buy this offer' : basketItems?.length ? `Ask about ${basketItems.length} products` : 'Ask about this product'}
+            </DialogTitle>
             <DialogDescription>
-              {basketItems?.length
-                ? `Your one enquiry goes to ${shopName}'s Mudaala inbox with every product and quantity attached. Continue the same conversation from Messages.`
-                : `Your enquiry goes to ${shopName}'s Mudaala Enquiries inbox with this product attached. You can continue the conversation from Messages.`}
+              {sellingNowOfferId
+                ? `Send a buying request to ${shopName}. The shop will confirm availability and reply in your Mudaala messages.`
+                : basketItems?.length
+                  ? `Your one enquiry goes to ${shopName}'s Mudaala inbox with every product and quantity attached. Continue the same conversation from Messages.`
+                  : `Your enquiry goes to ${shopName}'s Mudaala Enquiries inbox with this product attached. You can continue the conversation from Messages.`}
             </DialogDescription>
           </DialogHeader>
           {basketItems?.length ? (
@@ -209,7 +213,7 @@ export function InAppEnquiryButton({
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={sending}>Cancel</Button>
             <Button type="button" onClick={() => void sendEnquiry()} disabled={!draft.trim() || sending}>
-              {sending ? 'Sending…' : 'Send enquiry'}
+              {sending ? 'Sending…' : sellingNowOfferId ? 'Send buying request' : 'Send enquiry'}
             </Button>
           </div>
         </DialogContent>
