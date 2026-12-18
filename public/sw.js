@@ -62,7 +62,7 @@ self.addEventListener('fetch', (event) => {
       }
 
       const destination = new URL('/', self.location.origin)
-      destination.searchParams.set('sellingNowPhoto', uploadedUrl.href.startsWith(self.location.origin) ? uploadedUrl.pathname + uploadedUrl.search : uploadedUrl.href)
+      destination.searchParams.set('sellingNowPhoto', uploadedUrl.origin === self.location.origin ? uploadedUrl.pathname + uploadedUrl.search : uploadedUrl.href)
       const sharedTitle = incoming.get('title')
       const sharedText = incoming.get('text')
       if (typeof sharedTitle === 'string' && sharedTitle.trim()) {
