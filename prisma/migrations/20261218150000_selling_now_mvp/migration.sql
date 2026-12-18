@@ -69,9 +69,13 @@ CREATE INDEX "SellingNowComment_offerId_createdAt_id_idx"
 -- All three tables are server-owned. Do not expose the temporary commerce
 -- stream, like graph or public comment data through Supabase's direct API roles.
 ALTER TABLE public."SellingNowOffer" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."SellingNowOffer" FORCE ROW LEVEL SECURITY;
+ALTER TABLE public."PLACEHOLDER" FORCE ROW LEVEL SECURITY;
 ALTER TABLE public."SellingNowLike" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."SellingNowLike" FORCE ROW LEVEL SECURITY;
+ALTER TABLE public."PLACEHOLDER" FORCE ROW LEVEL SECURITY;
 ALTER TABLE public."SellingNowComment" ENABLE ROW LEVEL SECURITY;
-
+ALTER TABLE public."SellingNowComment" FORCE ROW LEVEL SECURITY;
 CREATE POLICY deny_direct_api_clients ON public."SellingNowOffer"
   FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 CREATE POLICY deny_direct_api_clients ON public."SellingNowLike"
