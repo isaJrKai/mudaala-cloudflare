@@ -24,6 +24,14 @@ const nextConfig: NextConfig = {
       "./node_modules/pg-cloudflare/esm/**",
     ],
   },
+  turbopack: {
+    rules: {
+      '*.md': {
+        condition: { not: 'foreign' },
+        type: 'text',
+      },
+    },
+  },
   devIndicators: false,
   // Cloudflare sandbox previews are served from this development origin family.
   allowedDevOrigins: ["*.space-z.ai"],

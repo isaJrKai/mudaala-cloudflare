@@ -48,6 +48,8 @@ jobs:
 
       - name: Set up Bun for content-policy tests
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      - name: Test public collection and showroom copy presentation
+        run: bun test src/lib/public-collection-visibility.test.mjs src/lib/showroom/public-copy.test.mjs
 
       - name: Test session hashing and nonce CSP helpers
         run: npm run test:security-hardening
@@ -216,6 +218,7 @@ jobs:
             exit 1
           fi
           grep -q '"user":null' /tmp/mudaala-cookie-no-cookie.json
+          APP_URL=http://127.0.0.1:8791 node scripts/test-public-legal-pages.mjs
           assert_auth_cache_headers() {
             local header_file="$1"
             if ! grep -Eiq '^cache-control:.*no-store' "$header_file"; then

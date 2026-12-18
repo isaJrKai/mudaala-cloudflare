@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Layers3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { apiGet, type Listing } from '@/lib/client'
+import { onlyPopulatedPublicCollections } from '@/lib/public-collection-visibility'
 
 type PublicCollection = {
   id: string
@@ -29,11 +30,12 @@ export function PublicShopCollections({ shopId, onOpenListing }: { shopId: strin
     queryFn: () => apiGet<PublicCollectionDetail>(`/api/collections/${encodeURIComponent(expandedId!)}`),
   })
   const collections = collectionsQuery.data?.collections ?? []
+  const populatedCollections = onlyPopulatedPublicCollections(collections)
   if (collectionsQuery.isLoading) return null
   if (collectionsQuery.isError) {
     return <p className="text-sm text-muted-foreground">Collections could not be loaded right now.</p>
   }
-  if (collections.length === 0) return null
+  if (populatedCollections.length === 0) return null
 
   return (
     <section aria-label="Shop product collections" className="space-y-3">
@@ -42,7 +44,7 @@ export function PublicShopCollections({ shopId, onOpenListing }: { shopId: strin
         <h2 className="text-base font-semibold">Shop collections</h2>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        {collections.map((collection) => {
+        {populatedCollections.map((collection) => {
           const expanded = expandedId === collection.id
           return (
             <div key={collection.id} className="overflow-hidden rounded-lg border bg-card">

@@ -2,13 +2,13 @@
 
 Welcome to Mudaala. These terms are the rules of the market. By creating an account you agree to them.
 
-_Last updated: 21 November 2026._
+_Last updated: 18 December 2026._
 
 _You must be at least 18 years old to have a Mudaala account._
 
 ## What Mudaala is
 
-Mudaala is a place where sellers publish ads and buyers find them, then contact each other directly by phone or WhatsApp. Mudaala is not a party to any deal: we do not hold goods, handle payments or guarantee any listing. Every trade is between the buyer and the seller.
+Mudaala is a place where sellers publish ads and buyers find them, then contact each other through the contact options shown on a listing or shop page. Mudaala is not a party to any deal: we do not hold goods, handle payments or guarantee any listing. Every trade is between the buyer and the seller.
 
 ## Your account
 
@@ -26,8 +26,10 @@ Listings for the following are rejected or removed:
 - Government, police or military property
 - Public infrastructure: electric cables, transformer parts, manhole covers, railway metal
 - Counterfeit goods and fakes
+- Medicines, traditional or herbal medicines, medical devices and other regulated health products offered without the registrations, notifications, listings, seller or premises licences required by applicable law.
+- Medicine advertisements or therapeutic claims that have not received any approval required for the product and the specific promotional material. Do not claim that a product treats, cures, prevents or manages a disease unless that exact claim is lawfully authorised for that product and use.
 
-Breaking this rule can get your listing removed without notice and your account banned.
+Breaking this rule can get your listing removed without notice and your account restricted or banned. Mudaala may pause a listing and request evidence of product registration, seller licensing or advertisement approval before allowing it to remain public.
 
 ## Information shops must provide
 
@@ -41,7 +43,7 @@ A shop is responsible for giving customers the seller and contact information, a
 
 ## Reporting and moderation
 
-Anyone can report a listing with the Report button. When a listing gathers several independent reports it is hidden automatically while our team reviews it. Sellers are told why, and can appeal. We may hide or remove listings and ban accounts that break these rules.
+Anyone can report a listing with the Report button. Mudaala may restrict or remove listings and restrict accounts when reasonably necessary to review reports, enforce these rules, protect users or meet legal obligations. Sellers may contact support if they believe a restriction was made in error.
 
 ## Most Valuable Partner recommendations
 
