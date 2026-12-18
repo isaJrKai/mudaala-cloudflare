@@ -5,11 +5,13 @@
 // "coming soon" body instead of crashing the page.
 // (The site footer comes from the root layout - every route gets it once.)
 
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { markdownHeadingId, renderMarkdown } from '@/lib/markdown'
+import businessTermsMarkdown from '../../../content/business-terms.md'
+import privacyMarkdown from '../../../content/privacy.md'
+import safetyMarkdown from '../../../content/safety.md'
+import termsMarkdown from '../../../content/terms.md'
 
 interface LegalDoc {
   file: string
@@ -17,17 +19,21 @@ interface LegalDoc {
   description: string
 }
 
+const legalDocumentSources: Record<string, string> = {
+  'business-terms.md': businessTermsMarkdown,
+  'privacy.md': privacyMarkdown,
+  'safety.md': safetyMarkdown,
+  'terms.md': termsMarkdown,
+}
+
 export function legalPageMetadata({ title, description }: LegalDoc): Metadata {
   return { title, description }
 }
 
-export async function LegalPage({ file, title, description }: LegalDoc) {
-  let source: string | null = null
-  try {
-    source = await fs.readFile(path.join(process.cwd(), 'content', file), 'utf8')
-  } catch {
-    source = null
-  }
+export function LegalPage({ file, title, description }: LegalDoc) {
+  // Markdown documents are imported as text at build time. Keeping the
+  // content in the Worker module avoids runtime filesystem assumptions.
+  const source = legalDocumentSources[file] ?? null
 
   // The page supplies the document title; the markdown's own first "# "
   // heading would only duplicate it, so it is dropped before rendering.
