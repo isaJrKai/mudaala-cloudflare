@@ -54,6 +54,11 @@ export async function GET(request: NextRequest, { params }: Params) {
       },
     })
     if (!listing) throw new ApiError(404, 'This listing does not exist or has been removed')
+    const sellingNowOnly = await db.sellingNowOffer.findUnique({
+      where: { listingId: id },
+      select: { id: true },
+    })
+    if (sellingNowOnly) throw new ApiError(404, 'This listing does not exist or has been removed')
 
     // Resolve the viewer once so owner/admin previews do not inflate public
     // engagement metrics. Moderation state is never leaked to unauthorized viewers.
@@ -418,7 +423,9 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
     const user = await requireSeller()
     const { id } = await params
     // Owner-scoped atomic delete avoids a check-then-delete race.
-    const removed = await db.listing.deleteMany({ where: { id, userId: user.id } })
+    const removed = await db.listing.deleteMany({
+      where: { id, userId: user.id, sellingNowOffer: { is: null } },
+    })
     if (removed.count === 0) throw new ApiError(404, 'Listing not found')
     return jsonOk({ ok: true })
   })
