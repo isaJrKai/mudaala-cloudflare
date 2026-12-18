@@ -9,8 +9,8 @@ export async function POST(request: Request) {
     const seller = await requireSeller()
     const ip = getClientIp(request)
     const [ipVerdict, userVerdict] = await Promise.all([
-      hit('selling-now:heartbeat:ip:' + ip, 12, 60_000),
-      hit('selling-now:heartbeat:user:' + seller.id, 5, 60_000),
+      hit('selling-now:heartbeat:ip:' + ip, 300, 60_000),
+      hit('selling-now:heartbeat:user:' + seller.id, 8, 60_000),
     ])
     if (!ipVerdict.ok || !userVerdict.ok) {
       throw new ApiError(429, 'Presence is refreshing too frequently.')
