@@ -18,9 +18,15 @@ export async function PATCH(request: Request, { params }: Params) {
     const now = new Date()
     const offer = await db.sellingNowOffer.findFirst({
       where: { id, status: 'LIVE', activeUntil: { gt: now }, expiresAt: { gt: now } },
-      select: { id: true, sellerId: true },
+      select: {
+        id: true,
+        sellerId: true,
+        seller: { select: { isSeed: true, suspendedAt: true, profile: { select: { moderationStatus: true } } } },
+      },
     })
-    if (!offer) throw new ApiError(409, 'This offer is no longer live.')
+    if (!offer || offer.seller.isSeed || offer.seller.suspendedAt || offer.seller.profile?.moderationStatus !== 'ACTIVE') {
+      throw new ApiError(409, 'This offer is no longer live.')
+    }
     if (offer.sellerId === user.id) throw new ApiError(409, 'You cannot like your own offer.')
 
     if (body.liked) {
