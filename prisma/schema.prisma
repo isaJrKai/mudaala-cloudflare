@@ -1644,6 +1644,7 @@ model SellingNowOffer {
   seller         User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
   listingId      String   @unique
   listing        Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  clientRequestId String  @db.Uuid
   details        String?  @db.VarChar(140)
   status         String   @default("LIVE") // LIVE | PAUSED | SOLD | WITHDRAWN | EXPIRED
   lastPushedAt   DateTime @default(now())
@@ -1656,6 +1657,7 @@ model SellingNowOffer {
   likes          SellingNowLike[]
   comments       SellingNowComment[]
 
+  @@unique([sellerId, clientRequestId])
   @@index([status, activeUntil, expiresAt, lastPushedAt])
   @@index([sellerId, status, activeUntil])
   @@index([expiresAt])
