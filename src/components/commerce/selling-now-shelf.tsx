@@ -116,10 +116,12 @@ export function SellingNowShelf({ county }: { county?: string }) {
       }
 
       if (validPhoto) {
-        setPhotos([sharedPhoto])
-        setTitle(sharedTitle.slice(0, 80))
-        setDetails(sharedText && sharedText !== sharedTitle ? sharedText.slice(0, 140) : '')
-        setSharedDraftPending(true)
+        window.setTimeout(() => {
+          setPhotos([sharedPhoto])
+          setTitle(sharedTitle.slice(0, 80))
+          setDetails(sharedText && sharedText !== sharedTitle ? sharedText.slice(0, 140) : '')
+          setSharedDraftPending(true)
+        }, 0)
       } else {
         toast({ title: 'The shared photo could not be opened', description: 'Choose the photo from your gallery instead.', variant: 'destructive' })
       }
@@ -128,7 +130,7 @@ export function SellingNowShelf({ county }: { county?: string }) {
     if (shareError) {
       if (shareError === 'account') {
         toast({ title: 'Sign in to share a product photo', description: 'Sign in to Mudaala, then share the photo again.' })
-        setAuthOpen(true)
+        window.setTimeout(() => setAuthOpen(true), 0)
       } else if (shareError === 'unsupported') {
         toast({ title: 'Open the installed Mudaala app', description: 'Photo sharing from other apps requires Mudaala to be installed on a supported device.' })
       } else {
@@ -147,12 +149,15 @@ export function SellingNowShelf({ county }: { county?: string }) {
 
   useEffect(() => {
     if (!sharedDraftPending || isLoading) return
-    if (!user) {
-      setAuthOpen(true)
-      return
-    }
-    setCreateOpen(true)
-    setSharedDraftPending(false)
+    const timer = window.setTimeout(() => {
+      if (!user) {
+        setAuthOpen(true)
+        return
+      }
+      setCreateOpen(true)
+      setSharedDraftPending(false)
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [sharedDraftPending, isLoading, user?.id, setAuthOpen])
 
   const feedQuery = useQuery({
