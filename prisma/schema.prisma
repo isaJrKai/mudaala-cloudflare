@@ -106,6 +106,9 @@ model User {
   wholesalePartnerships WholesalePartnership[] @relation("WholesalePartnershipRetailer")
   retailerApplicationEvents RetailerApplicationEvent[] @relation("RetailerApplicationEventActor")
   merchantMedia MerchantMedia[]
+  sellingNowOffers SellingNowOffer[]
+  sellingNowLikes SellingNowLike[]
+  sellingNowComments SellingNowComment[]
   mediaUploadIntents MediaUploadIntent[]
   adCampaigns AdCampaign[]
   mediaEntitlement MerchantMediaEntitlement?
@@ -297,6 +300,7 @@ model Listing {
   affiliateConversions AffiliateConversion[]
   wholesaleProgrammeProducts WholesaleProgrammeProduct[]
   merchantMedia MerchantMedia[]
+  sellingNowOffer SellingNowOffer?
 }
 
 // Shop-owned curated groups for seasonal edits, new arrivals and themed collections.
@@ -1631,6 +1635,62 @@ model ShopTagDailyStat {
 
 // Merchant-owned media is separate from catalogue photos and advertising.
 // Publication is server-controlled; a client cannot mark media approved.
+// Temporary seller-initiated offers. The related Listing is an archived
+// internal commerce snapshot used to reuse Mudaala's existing Enquiry/Messages
+// workflow; it is never part of public catalogue discovery.
+model SellingNowOffer {
+  id             String   @id @default(cuid())
+  sellerId       String
+  seller         User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  listingId      String   @unique
+  listing        Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  details        String?  @db.VarChar(140)
+  status         String   @default("LIVE") // LIVE | PAUSED | SOLD | WITHDRAWN | EXPIRED
+  lastPushedAt   DateTime @default(now())
+  lastHeartbeatAt DateTime @default(now())
+  activeUntil    DateTime
+  expiresAt      DateTime
+  repostCount    Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  likes          SellingNowLike[]
+  comments       SellingNowComment[]
+
+  @@index([status, activeUntil, expiresAt, lastPushedAt])
+  @@index([sellerId, status, activeUntil])
+  @@index([expiresAt])
+}
+
+// Likes are authenticated, unique per buyer and offer. They do not imply a
+// purchase, reservation or seller verification.
+model SellingNowLike {
+  id        String          @id @default(cuid())
+  offerId   String
+  offer     SellingNowOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+
+  @@unique([offerId, userId])
+  @@index([userId, createdAt])
+}
+
+// Short public offer-room comments. Private buyer/seller follow-up continues
+// through the existing Enquiry and EnquiryMessage system.
+model SellingNowComment {
+  id              String          @id @default(cuid())
+  offerId         String
+  offer           SellingNowOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  authorUserId    String
+  author          User            @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+  clientMessageId String          @db.Uuid
+  body            String          @db.VarChar(500)
+  createdAt       DateTime        @default(now())
+
+  @@unique([authorUserId, clientMessageId])
+  @@index([offerId, createdAt, id])
+}
+
 model MerchantMedia {
   id                String   @id @default(cuid())
   ownerId           String
