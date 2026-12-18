@@ -12,7 +12,7 @@ import {
   setSellingNowPresenceMarked,
 } from '@/lib/selling-now-client'
 
-type OwnOffersResponse = { offers: Array<{ status: string; expiresAt: string }> }
+type OwnOffersResponse = { offers: Array<{ status: string; activeUntil: string; expiresAt: string }> }
 
 export function SellingNowPresence() {
   const { user, isLoading } = useSession()
