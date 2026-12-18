@@ -88,9 +88,9 @@ const PROHIBITED_ITEMS: ProhibitedRule[] = [
     id: 'regulated-health-products',
     label: 'Medicines and regulated health products requiring review',
     patterns: [
-      /\\b(medicines?|medications?|pharmaceuticals?|prescription(?:\\s+only)?|antibiotics?|antidiabetics?|antacids?|medical devices?)\\b/i,
-      /\\b(drugs?)\\b/i,
-      /\\b(insulin|vaccines?|injectables?)\\b/i,
+      /\b(medicines?|medications?|pharmaceuticals?|prescription(?:\s+only)?|antibiotics?|antidiabetics?|antacids?|medical devices?)\b/i,
+      /\b(drugs?)\b/i,
+      /\b(insulin|vaccines?|injectables?)\b/i,
     ],
     message:
       'Medicines, medical devices and other regulated health products cannot be listed until Mudaala has reviewed evidence that the product, seller and premises meet applicable requirements. Send the relevant product registration, seller or premises licence, and any required advertising approval to Mudaala support for review. General personal-care, beauty and wellness goods without regulated medical claims remain welcome.',
@@ -99,8 +99,8 @@ const PROHIBITED_ITEMS: ProhibitedRule[] = [
     id: 'unapproved-therapeutic-claims',
     label: 'Unverified disease-treatment claims',
     patterns: [
-      /\\b(?:cure|cures|curing|treat|treats|treating|manage|manages|managing|control|controls|controlling|prevent|prevents|preventing|reverse|reverses|reversing|heal|heals|healing|remission|relieve|relieves|relieving|support|supports|supporting)\\b[\\s\\S]{0,100}\\b(?:diabetes(?:\\s+mellitus)?|type\\s*[12]\\s+diabetes|blood sugar(?:\\s+levels?)?|blood glucose|cancer|hypertension|high blood pressure|HIV(?:\\s*\\/\\s*AIDS)?|AIDS|malaria|epilepsy|arthritis|asthma|kidney disease|heart disease|ulcers?)\\b/i,
-      /\\b(?:diabetes(?:\\s+mellitus)?|type\\s*[12]\\s+diabetes|blood sugar(?:\\s+levels?)?|blood glucose|cancer|hypertension|high blood pressure|HIV(?:\\s*\\/\\s*AIDS)?|AIDS|malaria|epilepsy|arthritis|asthma|kidney disease|heart disease|ulcers?)\\b[\\s\\S]{0,100}\\b(?:cure|cures|curing|treat|treats|treating|manage|manages|managing|control|controls|controlling|prevent|prevents|preventing|reverse|reverses|reversing|heal|heals|healing|remission|relieve|relieves|relieving|support|supports|supporting)\\b/i,
+      /\b(?:cure|cures|curing|treat|treats|treating|manage|manages|managing|control|controls|controlling|prevent|prevents|preventing|reverse|reverses|reversing|heal|heals|healing|remission|relieve|relieves|relieving|support|supports|supporting)\b[\s\S]{0,100}\b(?:diabetes(?:\s+mellitus)?|type\s*[12]\s+diabetes|blood sugar(?:\s+levels?)?|blood glucose|cancer|hypertension|high blood pressure|HIV(?:\s*\/\s*AIDS)?|AIDS|malaria|epilepsy|arthritis|asthma|kidney disease|heart disease|ulcers?)\b/i,
+      /\b(?:diabetes(?:\s+mellitus)?|type\s*[12]\s+diabetes|blood sugar(?:\s+levels?)?|blood glucose|cancer|hypertension|high blood pressure|HIV(?:\s*\/\s*AIDS)?|AIDS|malaria|epilepsy|arthritis|asthma|kidney disease|heart disease|ulcers?)\b[\s\S]{0,100}\b(?:cure|cures|curing|treat|treats|treating|manage|manages|managing|control|controls|controlling|prevent|prevents|preventing|reverse|reverses|reversing|heal|heals|healing|remission|relieve|relieves|relieving|support|supports|supporting)\b/i,
     ],
     message:
       'Claims that a product treats, cures, prevents, reverses or manages a disease need product-specific legal authorisation and any required advertising approval. Remove the disease claim, or contact Mudaala support with the evidence for review. General wellness and personal-care products without disease claims remain welcome.',
