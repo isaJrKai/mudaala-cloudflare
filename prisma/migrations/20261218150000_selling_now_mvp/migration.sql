@@ -7,6 +7,7 @@ CREATE TABLE "SellingNowOffer" (
   "id" TEXT NOT NULL,
   "sellerId" TEXT NOT NULL,
   "listingId" TEXT NOT NULL,
+  "clientRequestId" UUID NOT NULL,
   "details" VARCHAR(140),
   "status" TEXT NOT NULL DEFAULT 'LIVE',
   "lastPushedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -24,6 +25,7 @@ CREATE TABLE "SellingNowOffer" (
 );
 
 CREATE UNIQUE INDEX "SellingNowOffer_listingId_key" ON "SellingNowOffer"("listingId");
+CREATE UNIQUE INDEX "SellingNowOffer_sellerId_clientRequestId_key" ON "SellingNowOffer"("sellerId", "clientRequestId");
 CREATE INDEX "SellingNowOffer_status_activeUntil_expiresAt_lastPushedAt_idx"
   ON "SellingNowOffer"("status", "activeUntil", "expiresAt", "lastPushedAt");
 CREATE INDEX "SellingNowOffer_sellerId_status_activeUntil_idx"
