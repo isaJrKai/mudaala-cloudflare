@@ -45,16 +45,16 @@ describe('Mudaala listing content policy', () => {
 
 
 describe('regulated health product and therapeutic-claim safeguards', () => {
-  test('holds medicine and medical-device listings for evidence review', () => {
+  test('allows medicine and medical-device listings without disease-treatment claims', () => {
     expect(findProhibitedItem(
-      'Antidiabetic and antacid drugs',
-      'DiaVance is a herbal antidiabetic product designed to manage diabetes mellitus type 2.',
-    )?.id).toBe('regulated-health-products')
+      'Antacid medicine',
+      'Sealed 100 tablet pack with batch and expiry information.',
+    )).toBeNull()
 
     expect(findProhibitedItem(
       'Home glucose testing device',
-      'A medical device for home monitoring.',
-    )?.id).toBe('regulated-health-products')
+      'Digital glucose meter for home monitoring.',
+    )).toBeNull()
   })
 
   test('blocks disease-treatment claims even when the listing avoids medicine terminology', () => {
