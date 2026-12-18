@@ -15,6 +15,7 @@ import { useToast } from '@/hooks/use-toast'
 import { apiFetch, apiGet } from '@/lib/client'
 import { formatPrice } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { setSellingNowPresenceMarked } from '@/lib/selling-now-client'
 
 type SellingNowOffer = {
   id: string
@@ -148,6 +149,7 @@ export function SellingNowShelf({ county }: { county?: string }) {
       })
     },
     onSuccess: async () => {
+      if (user?.id) setSellingNowPresenceMarked(user.id, true)
       publishIdentity.current = null
       setTitle('')
       setPrice('')
@@ -189,8 +191,16 @@ export function SellingNowShelf({ county }: { county?: string }) {
         body: JSON.stringify({ status: action }),
       })
     },
-    onSuccess: async () => {
+    onSuccess: async (_result, variables) => {
       await invalidateOffers()
+      if (user?.id) {
+        const anotherLiveOffer = ownOffers.some((offer) =>
+          offer.id !== variables.id &&
+          offer.status === 'LIVE' &&
+          new Date(offer.expiresAt).getTime() > Date.now(),
+        )
+        setSellingNowPresenceMarked(user.id, variables.action === 'REPOST' || anotherLiveOffer)
+      }
       toast({ title: 'Offer updated' })
     },
     onError: (error) => toast({
