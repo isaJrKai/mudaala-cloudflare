@@ -10,6 +10,31 @@ export const dynamic = 'force-dynamic'
 
 type Context = { params: Promise<{ id: string }> }
 
+function confirmationOrigin(): string {
+  return process.env.NODE_ENV === 'production'
+    ? 'https://mudaala.store'
+    : (process.env.APP_ORIGIN || 'http://localhost:3000').replace(/\/$/, '')
+}
+
+function confirmationUrl(token: string): string {
+  return confirmationOrigin() + '/sale-confirmation/' + token
+}
+
+async function issueBuyerQr(saleId: string) {
+  const rawToken = randomBytes(32).toString('base64url')
+  const tokenHash = createHash('sha256').update(rawToken, 'utf8').digest('hex')
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+  await db.saleConfirmation.updateMany({
+    where: { saleId, usedAt: null, outcome: null },
+    data: { outcome: 'EXPIRED', usedAt: now, outcomeReason: 'Superseded by a newer buyer confirmation request.' },
+  })
+  await db.saleConfirmation.create({
+    data: { saleId, tokenHash, channel: 'QR', deliveryStatus: 'READY', expiresAt },
+  })
+  return { url: confirmationUrl(rawToken), expiresAt: expiresAt.toISOString() }
+}
+
 async function sendTelegram(chatId: number, message: string, url: string): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN
   if (!token) return false
@@ -49,7 +74,10 @@ export async function POST(_request: Request, context: Context) {
     })
     if (!sale) throw new ApiError(404, 'Completed sale not found.')
     if (sale.buyerConfirmedAt) throw new ApiError(409, 'The buyer has already confirmed this sale.')
-    if (!sale.enquiry) throw new ApiError(409, 'Link the customer enquiry before requesting buyer confirmation.')
+    if (!sale.enquiry) {
+      const qr = await issueBuyerQr(sale.id)
+      return jsonOk({ sent: false, ready: true, channel: 'QR', url: qr.url, expiresAt: qr.expiresAt }, 201)
+    }
 
     const candidates: Array<{ channel: 'TELEGRAM' | 'SMS' | 'WEB'; send: (url: string, text: string) => Promise<boolean> }> = []
     if (sale.enquiry.shopperId && sale.enquiry.contactChannel === 'WEB') {
@@ -109,7 +137,8 @@ export async function POST(_request: Request, context: Context) {
       }
     }
     if (candidates.length === 0) {
-      throw new ApiError(409, 'This enquiry has no reachable buyer contact. The sale is saved, but it cannot be independently confirmed yet.')
+      const qr = await issueBuyerQr(sale.id)
+      return jsonOk({ sent: false, ready: true, channel: 'QR', url: qr.url, expiresAt: qr.expiresAt }, 201)
     }
 
     const rawToken = randomBytes(32).toString('base64url')
@@ -129,10 +158,7 @@ export async function POST(_request: Request, context: Context) {
       },
     })
 
-    const origin = process.env.NODE_ENV === 'production'
-      ? 'https://mudaala.store'
-      : (process.env.APP_ORIGIN || 'http://localhost:3000').replace(/\/$/, '')
-    const link = origin + '/sale-confirmation/' + rawToken
+    const link = confirmationUrl(rawToken)
     const productNames = sale.items.slice(0, 3).map((item) => item.productName).join(', ')
     const message = 'Mudaala: ' + (sale.enquiry.listing?.title || 'Your recent purchase') +
       '. The shop recorded ' + productNames + ' as a completed sale. Please confirm whether you received the goods, or report a problem. This secure link expires in 7 days.'
@@ -152,13 +178,17 @@ export async function POST(_request: Request, context: Context) {
         break
       }
     }
+    if (delivered) {
+      await db.saleConfirmation.update({
+        where: { id: confirmation.id },
+        data: { deliveryStatus: 'SENT', deliveryAttempts: usedAttempts, deliveredAt: new Date() },
+      })
+      return jsonOk({ sent: true, channel: deliveredChannel, expiresAt: confirmation.expiresAt.toISOString() }, 201)
+    }
     await db.saleConfirmation.update({
       where: { id: confirmation.id },
-      data: delivered
-        ? { deliveryStatus: 'SENT', deliveryAttempts: usedAttempts, deliveredAt: new Date() }
-        : { deliveryStatus: 'FAILED', deliveryAttempts: usedAttempts, outcome: 'EXPIRED', usedAt: new Date(), outcomeReason: 'The delivery provider did not accept the confirmation request.' },
+      data: { channel: 'QR', deliveryStatus: 'READY', deliveryAttempts: usedAttempts, deliveredAt: null },
     })
-    if (!delivered) throw new ApiError(503, 'The buyer confirmation request could not be delivered. Your sale remains recorded; try again later.')
-    return jsonOk({ sent: true, channel: deliveredChannel, expiresAt: confirmation.expiresAt.toISOString() }, 201)
+    return jsonOk({ sent: false, ready: true, channel: 'QR', url: link, expiresAt: confirmation.expiresAt.toISOString() }, 201)
   })
 }
