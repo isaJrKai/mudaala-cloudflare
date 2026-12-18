@@ -13,8 +13,14 @@ const commentSchema = z.object({
 export async function GET(_request: Request, { params }: Params) {
   return route(async () => {
     const { id } = await params
-    const offer = await db.sellingNowOffer.findUnique({
-      where: { id },
+    const now = new Date()
+    const offer = await db.sellingNowOffer.findFirst({
+      where: {
+        id,
+        status: 'LIVE',
+        activeUntil: { gt: now },
+        expiresAt: { gt: now },
+      },
       select: {
         id: true,
         sellerId: true,
