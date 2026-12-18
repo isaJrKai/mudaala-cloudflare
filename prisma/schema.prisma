@@ -236,11 +236,36 @@ model BusinessProfile {
   @@index([moderationStatus])
 }
 
+// Marketplace-level identity. Merchant-specific price, stock, serviceability and seller
+// remain on Listing; each Listing is a merchant offer linked to this shared product.
+// Rows are created by the database identity trigger, not directly by seller clients.
+model CanonicalProduct {
+  id          String   @id
+  identityKey String   @unique
+  title       String
+  category    String
+  taxonomyId  String?
+  brand       String?
+  model       String?
+  attributes  Json?
+  country     String   @default("UG")
+  unit        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  offers Listing[]
+
+  @@index([taxonomyId])
+  @@index([category])
+}
+
 model Listing {
   id               String    @id @default(cuid())
   userId           String
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   type             String // OFFER | REQUEST
+  canonicalProductId String?
+  canonicalProduct   CanonicalProduct? @relation(fields: [canonicalProductId], references: [id], onDelete: Restrict)
   title            String
   description      String
   category         String
@@ -284,6 +309,7 @@ model Listing {
   @@index([country, type, status, publishedAt(sort: Desc), id(sort: Desc)])
   @@index([country, county, type, status, publishedAt(sort: Desc), id(sort: Desc)])
   @@index([userId, status])
+  @@index([canonicalProductId])
   @@index([expiresAt])
 
   businessProducts BusinessProduct[]

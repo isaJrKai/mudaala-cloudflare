@@ -103,6 +103,10 @@ export interface Listing {
   description: string
   category: string
   taxonomyId?: string | null
+  /** Shared catalogue identity; the row remains a merchant-specific offer. */
+  canonicalProductId?: string | null
+  /** Minimal relation counts used to avoid hiding distinct variants or inventory records. */
+  _count?: { variants: number; businessProducts: number }
   brand?: string | null
   model?: string | null
   attributes?: Record<string, string | number | boolean> | null
