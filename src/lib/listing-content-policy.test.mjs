@@ -69,6 +69,13 @@ describe('regulated health product and therapeutic-claim safeguards', () => {
     )?.id).toBe('unapproved-therapeutic-claims')
   })
 
+  test('blocks profile and product descriptions that promise products for diseases', () => {
+    expect(findProhibitedItem(
+      ' ',
+      'We deal with herbal products designed for specific conditions or diseases depending on what you intend to buy.',
+    )?.id).toBe('unapproved-therapeutic-claims')
+  })
+
   test('keeps ordinary wellness, beauty and personal-care goods available', () => {
     expect(findProhibitedItem(
       'Ginger and cinnamon body oil',
