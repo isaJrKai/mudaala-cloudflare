@@ -197,6 +197,7 @@ export function SellingNowShelf({ county }: { county?: string }) {
         const anotherLiveOffer = ownOffers.some((offer) =>
           offer.id !== variables.id &&
           offer.status === 'LIVE' &&
+          new Date(offer.activeUntil).getTime() > Date.now() &&
           new Date(offer.expiresAt).getTime() > Date.now(),
         )
         setSellingNowPresenceMarked(user.id, variables.action === 'REPOST' || anotherLiveOffer)
@@ -266,10 +267,6 @@ export function SellingNowShelf({ county }: { county?: string }) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h2 id="selling-now-heading" className="text-sm font-semibold">Selling Now</h2>
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700">
-            <span className="size-1.5 rounded-full bg-emerald-600" aria-hidden />
-            LIVE
-          </span>
         </div>
         <div className="flex items-center gap-2">
           {user && ownOffers.length > 0 ? (
