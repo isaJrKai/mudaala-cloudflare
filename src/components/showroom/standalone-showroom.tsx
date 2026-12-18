@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { getShowroomTemplate } from '@/lib/showroom/templates'
+import { cleanPublicShowroomSections, publicShowroomCopy } from '@/lib/showroom/public-copy'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { SaleSticker } from '@/components/commerce/badges'
 
@@ -172,7 +173,14 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
   if (error || !payload || !template) return <main className="grid min-h-screen place-items-center bg-[#f5f0e7] px-6 text-center text-[#292820]"><div><p className="text-xs uppercase tracking-[.2em] opacity-80">Mudaala showroom</p><h1 className="mt-4 text-3xl font-semibold">This showroom is unavailable</h1><p className="mt-3 text-sm opacity-85">The shop may have unpublished this page or changed its address.</p><a href="/" className="mt-7 inline-block border-b border-current pb-1 text-sm">Explore Mudaala</a></div></main>
 
   const { showroom, shop, products } = payload
-  const hasAboutSection = Boolean(showroom.story?.trim() || shop.description?.trim())
+  // Keep the editor preview faithful. Public pages omit only known built-in
+  // template prompts so unfinished instructions never appear as shop copy.
+  const publicHeadline = preview ? showroom.headline?.trim() || null : publicShowroomCopy(showroom.headline)
+  const publicIntroduction = preview ? showroom.introduction?.trim() || null : publicShowroomCopy(showroom.introduction)
+  const publicStory = preview ? showroom.story?.trim() || null : publicShowroomCopy(showroom.story)
+  const publicShopDescription = preview ? shop.description?.trim() || null : publicShowroomCopy(shop.description)
+  const publicSections = preview ? showroom.sections : cleanPublicShowroomSections(showroom.sections)
+  const hasAboutSection = Boolean(publicStory || publicShopDescription)
   const primary = showroom.primaryColor || accents[template.accent] || '#47734d'
   const accent = showroom.accentColor || accents[template.accent] || primary
   const surface = surfaces[template.surface] || surfaces.paper
@@ -280,8 +288,8 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
           <div className="grid gap-7 border-y border-current/15 py-8 sm:py-10 md:grid-cols-[.9fr_1.1fr] md:items-center">
             <div>
               <p className="text-[10px] uppercase tracking-[.22em] opacity-85">{template.name}</p>
-              <h1 className={`mt-5 max-w-3xl ${titleClass}`}>{showroom.headline || showroom.title}</h1>
-              {showroom.introduction ? <p className="mt-5 max-w-xl text-sm leading-7 opacity-85">{showroom.introduction}</p> : null}
+              <h1 className={`mt-5 max-w-3xl ${titleClass}`}>{publicHeadline || showroom.title}</h1>
+              {publicIntroduction ? <p className="mt-5 max-w-xl text-sm leading-7 opacity-85">{publicIntroduction}</p> : null}
             </div>
             <div className="grid min-w-0 gap-4 sm:grid-cols-[1.2fr_.8fr] sm:items-end">
               {heroPhoto ? (
@@ -294,7 +302,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
                 </div>
               ) : null}
               <div className="md:justify-self-end md:max-w-sm">
-                {!showroom.introduction && shop.description ? <p className="text-sm leading-7 opacity-85">{shop.description}</p> : null}
+                {!publicIntroduction && publicShopDescription ? <p className="text-sm leading-7 opacity-85">{publicShopDescription}</p> : null}
                 <p className="mt-4 text-xs font-medium opacity-85">{products.length} selected {products.length === 1 ? 'product' : 'products'}</p>
                 <a href="#collection" className="mt-5 inline-flex items-center gap-2 border-b pb-1.5 text-xs font-semibold" style={{ borderColor: accent }}>
                   Browse products <span aria-hidden="true">↗</span>
@@ -307,7 +315,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
             <div className={template.hero === 'full-bleed' ? 'order-2' : ''}>
               <p className="text-[10px] uppercase tracking-[.22em] opacity-85">{template.name} <span className="px-2">/</span> {shop.category || 'Shop'}</p>
               <h1 className={`mt-6 max-w-4xl ${titleClass}`}>{showroom.headline || showroom.title}</h1>
-              {showroom.introduction && <p className="mt-6 max-w-xl text-sm leading-7 opacity-85 sm:text-base">{showroom.introduction}</p>}
+              {publicIntroduction && <p className="mt-6 max-w-xl text-sm leading-7 opacity-85 sm:text-base">{publicIntroduction}</p>}
               <a href="#collection" className="mt-8 inline-flex items-center gap-3 border-b pb-2 text-xs font-semibold" style={{ borderColor: accent }}>Explore the collection <span aria-hidden="true">↗</span></a>
             </div>
             {heroPhoto && <div className={`relative overflow-hidden bg-black/5 ${heroImageStyles[template.id] || 'aspect-[5/4]'} ${template.id === 'street-uniform' || template.id === 'new-wave' ? 'ring-1 ring-current/20' : ''}`}><Image src={heroPhoto} alt={showroom.title} fill priority unoptimized sizes="(max-width: 768px) 100vw, 60vw" className="object-cover" /></div>}
@@ -318,7 +326,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
 
       {galleryPhotos.length > 0 && <section className="mx-auto grid max-w-[1440px] grid-cols-2 gap-2 px-5 pb-16 sm:grid-cols-3 sm:gap-4 sm:px-10">{galleryPhotos.map((photo, index) => <div key={photo} className={`relative overflow-hidden bg-black/5 ${index === 0 ? 'aspect-[4/5]' : 'aspect-[4/5]'}`}><Image src={photo} alt={`${shop.name} showroom photograph ${index + 2}`} fill unoptimized sizes="33vw" className="object-cover" /></div>)}</section>}
 
-      {showroom.sections.map((section, index) => <section key={index} className="mx-auto grid max-w-[1440px] gap-5 border-t border-current/15 px-5 py-12 sm:grid-cols-[.7fr_1.3fr] sm:px-10 sm:py-16">{section.photoUrl && <div className="relative aspect-[5/4] overflow-hidden"><Image src={section.photoUrl} alt={section.heading || shop.name} fill unoptimized sizes="50vw" className="object-cover" /></div>}<div className="self-center"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">0{index + 1}</p>{section.heading && <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-4xl">{section.heading}</h2>}{section.body && <p className="mt-4 max-w-2xl whitespace-pre-line text-sm leading-7 opacity-85">{section.body}</p>}</div></section>)}
+      {publicSections.map((section, index) => <section key={index} className="mx-auto grid max-w-[1440px] gap-5 border-t border-current/15 px-5 py-12 sm:grid-cols-[.7fr_1.3fr] sm:px-10 sm:py-16">{section.photoUrl && <div className="relative aspect-[5/4] overflow-hidden"><Image src={section.photoUrl} alt={section.heading || shop.name} fill unoptimized sizes="50vw" className="object-cover" /></div>}<div className="self-center"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">0{index + 1}</p>{section.heading && <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-4xl">{section.heading}</h2>}{section.body && <p className="mt-4 max-w-2xl whitespace-pre-line text-sm leading-7 opacity-85">{section.body}</p>}</div></section>)}
 
       <section id="collection" className="scroll-mt-24 mx-auto max-w-[1440px] px-5 py-14 sm:px-10 sm:py-20">
         <div className="mb-8 flex items-end justify-between gap-4 border-b border-current/20 pb-5 sm:mb-12">
@@ -328,7 +336,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
         {products.length ? <div className={gridClass}>{products.map((product, index) => <div key={product.id} className={template.productLayout === 'masonry' ? 'mb-5 break-inside-avoid' : template.productLayout === 'collection-rail' ? 'w-[72vw] shrink-0 snap-start sm:w-[32vw]' : template.productLayout === 'feature-and-grid' && index === 0 ? 'col-span-2' : ''}><ProductCard product={product} layout={template.productLayout} accent={accent} templateId={template.id} /></div>)}</div> : <p className="py-16 text-center text-sm opacity-80">The shop is preparing its collection. Check back for products you can enquire about directly on Mudaala.</p>}
       </section>
 
-      {hasAboutSection && <section id="about" className="scroll-mt-24 border-y border-current/15 px-5 py-16 sm:px-10 sm:py-24"><div className="mx-auto max-w-3xl"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">A little about us</p><h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{shop.name}</h2><p className="mt-6 whitespace-pre-line text-sm leading-8 opacity-85 sm:text-base">{showroom.story || shop.description}</p></div></section>}
+      {hasAboutSection && <section id="about" className="scroll-mt-24 border-y border-current/15 px-5 py-16 sm:px-10 sm:py-24"><div className="mx-auto max-w-3xl"><p className="text-[10px] uppercase tracking-[.2em] opacity-85">A little about us</p><h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{shop.name}</h2><p className="mt-6 whitespace-pre-line text-sm leading-8 opacity-85 sm:text-base">{publicStory || publicShopDescription}</p></div></section>}
 
       <footer id="contact" className="scroll-mt-24 mx-auto max-w-[1440px] px-5 py-12 sm:px-10 sm:py-16">
         <div className="grid gap-10 sm:grid-cols-2 sm:items-end">
