@@ -52,7 +52,8 @@ type BasketEnquiryItem = {
 }
 
 type InitialEnquiryPayload = {
-  listingId: string
+  listingId?: string
+  sellingNowOfferId?: string
   sourceTagCode?: string
   variantId?: string
   items?: Array<{ listingId: string; qty: number }>
@@ -60,7 +61,8 @@ type InitialEnquiryPayload = {
 }
 
 type Props = {
-  listingId: string
+  listingId?: string
+  sellingNowOfferId?: string
   variantId?: string
   shopName: string
   initialMessage: string
@@ -72,6 +74,7 @@ type Props = {
 
 export function InAppEnquiryButton({
   listingId,
+  sellingNowOfferId,
   variantId,
   shopName,
   initialMessage,
@@ -109,7 +112,8 @@ export function InAppEnquiryButton({
     setError('')
     try {
       const intentPayload: InitialEnquiryPayload = {
-        listingId,
+        ...(listingId ? { listingId } : {}),
+        ...(sellingNowOfferId ? { sellingNowOfferId } : {}),
         ...(variantId ? { variantId } : {}),
         ...(basketItems?.length ? { items: basketItems.map((item) => ({ listingId: item.listingId, qty: item.qty })) } : {}),
         message,
