@@ -45,12 +45,24 @@ self.addEventListener('fetch', (event) => {
       }
 
       const uploaded = await uploadResponse.json()
-      if (!uploaded || typeof uploaded.url !== 'string' || !uploaded.url.startsWith('/')) {
+      if (!uploaded || typeof uploaded.url !== 'string' || uploaded.url.length > 2048) {
+        return redirectWithError('upload')
+      }
+      let uploadedUrl
+      try {
+        uploadedUrl = new URL(uploaded.url, self.location.origin)
+      } catch {
+        return redirectWithError('upload')
+      }
+      if (
+        uploadedUrl.protocol !== 'https:' &&
+        !(uploadedUrl.protocol === 'http:' && uploadedUrl.origin === self.location.origin)
+      ) {
         return redirectWithError('upload')
       }
 
       const destination = new URL('/', self.location.origin)
-      destination.searchParams.set('sellingNowPhoto', uploaded.url)
+      destination.searchParams.set('sellingNowPhoto', uploadedUrl.href.startsWith(self.location.origin) ? uploadedUrl.pathname + uploadedUrl.search : uploadedUrl.href)
       const sharedTitle = incoming.get('title')
       const sharedText = incoming.get('text')
       if (typeof sharedTitle === 'string' && sharedTitle.trim()) {
