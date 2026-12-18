@@ -18,6 +18,14 @@ export function SellingNowPresence() {
   const { user, isLoading } = useSession()
   const userId = user?.id
 
+  // Register the existing push service worker for every app visitor, not only
+  // people who enable push. Installed Android PWAs need an active worker to
+  // receive photos through the OS share sheet.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined)
+  }, [])
+
   useEffect(() => {
     if (isLoading || !userId) return
     let disposed = false
