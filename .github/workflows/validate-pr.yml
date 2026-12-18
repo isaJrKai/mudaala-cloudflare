@@ -1565,6 +1565,42 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
+      - name: Apply and verify Selling Now migration and RLS in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+        run: |
+          set -euo pipefail
+          for role in anon authenticated; do
+            exists="$(psql "$DATABASE_URL" -Atc "SELECT 1 FROM pg_roles WHERE rolname='$role'")"
+            if [ "$exists" != "1" ]; then
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE $role NOLOGIN"
+            fi
+          done
+          # Prisma db push creates the tables in this disposable database. Drop
+          # only those three feature tables so this exercises the checked-in
+          # production migration from the pre-feature state.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE IF EXISTS public."SellingNowComment", public."SellingNowLike", public."SellingNowOffer" CASCADE;'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261218150000_selling_now_mvp/migration.sql
+          table_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('SellingNowOffer','SellingNowLike','SellingNowComment')")"
+          rls_count="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('SellingNowOffer','SellingNowLike','SellingNowComment') AND c.relrowsecurity AND c.relforcerowsecurity")"
+          runtime_policies="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('SellingNowOffer','SellingNowLike','SellingNowComment') AND policyname='mudaala_runtime_access'")"
+          deny_policies="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename IN ('SellingNowOffer','SellingNowLike','SellingNowComment') AND policyname='deny_direct_api_clients'")"
+          runtime_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('SellingNowOffer','SellingNowLike','SellingNowComment') AND grantee='mudaala_runtime' AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")"
+          direct_grants="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('SellingNowOffer','SellingNowLike','SellingNowComment') AND grantee IN ('anon','authenticated') AND privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')")"
+          foreign_keys="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE contype='f' AND conrelid IN ('public.\"SellingNowOffer\"'::regclass,'public.\"SellingNowLike\"'::regclass,'public.\"SellingNowComment\"'::regclass)")"
+          if [ "$table_count" != "3" ] || [ "$rls_count" != "3" ] || [ "$runtime_policies" != "3" ] || [ "$deny_policies" != "3" ] || [ "$runtime_grants" != "12" ] || [ "$direct_grants" != "0" ] || [ "$foreign_keys" != "6" ]; then
+            echo "Selling Now migration failed: tables=$table_count rls=$rls_count runtime_policies=$runtime_policies deny_policies=$deny_policies runtime_grants=$runtime_grants direct_grants=$direct_grants foreign_keys=$foreign_keys"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE mudaala_runtime;
+          SELECT count(*) FROM public."SellingNowOffer";
+          SELECT count(*) FROM public."SellingNowLike";
+          SELECT count(*) FROM public."SellingNowComment";
+          RESET ROLE;
+          SQL
+          echo "Selling Now migration passed: foreign keys, FORCE RLS, runtime access and direct API denial verified."
+
       - name: Apply and verify administrator authenticator MFA migration in disposable PostgreSQL
         run: |
           set -euo pipefail
