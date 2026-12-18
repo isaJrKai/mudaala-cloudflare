@@ -22,8 +22,15 @@ const nextConfig: NextConfig = {
     "**/*": [
       "./node_modules/pg-cloudflare/dist/**",
       "./node_modules/pg-cloudflare/esm/**",
-      "./content/*.md",
     ],
+  },
+  turbopack: {
+    rules: {
+      '*.md': {
+        condition: { not: 'foreign' },
+        type: 'text',
+      },
+    },
   },
   devIndicators: false,
   // Cloudflare sandbox previews are served from this development origin family.
