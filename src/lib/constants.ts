@@ -85,6 +85,27 @@ const PROHIBITED_ITEMS: ProhibitedRule[] = [
       'Drugs cannot be sold on Mudaala. This includes cannabis, shisha and other controlled substances. Please remove them from your listing.',
   },
   {
+    id: 'regulated-health-products',
+    label: 'Medicines and regulated health products requiring review',
+    patterns: [
+      /\\b(medicines?|medications?|pharmaceuticals?|prescription(?:\\s+only)?|antibiotics?|antidiabetics?|antacids?|medical devices?)\\b/i,
+      /\\b(drugs?)\\b/i,
+      /\\b(insulin|vaccines?|injectables?)\\b/i,
+    ],
+    message:
+      'Medicines, medical devices and other regulated health products cannot be listed until Mudaala has reviewed evidence that the product, seller and premises meet applicable requirements. Send the relevant product registration, seller or premises licence, and any required advertising approval to Mudaala support for review. General personal-care, beauty and wellness goods without regulated medical claims remain welcome.',
+  },
+  {
+    id: 'unapproved-therapeutic-claims',
+    label: 'Unverified disease-treatment claims',
+    patterns: [
+      /\\b(?:cure|cures|curing|treat|treats|treating|manage|manages|managing|control|controls|controlling|prevent|prevents|preventing|reverse|reverses|reversing|heal|heals|healing|remission|relieve|relieves|relieving|support|supports|supporting)\\b[\\s\\S]{0,100}\\b(?:diabetes(?:\\s+mellitus)?|type\\s*[12]\\s+diabetes|blood sugar(?:\\s+levels?)?|blood glucose|cancer|hypertension|high blood pressure|HIV(?:\\s*\\/\\s*AIDS)?|AIDS|malaria|epilepsy|arthritis|asthma|kidney disease|heart disease|ulcers?)\\b/i,
+      /\\b(?:diabetes(?:\\s+mellitus)?|type\\s*[12]\\s+diabetes|blood sugar(?:\\s+levels?)?|blood glucose|cancer|hypertension|high blood pressure|HIV(?:\\s*\\/\\s*AIDS)?|AIDS|malaria|epilepsy|arthritis|asthma|kidney disease|heart disease|ulcers?)\\b[\\s\\S]{0,100}\\b(?:cure|cures|curing|treat|treats|treating|manage|manages|managing|control|controls|controlling|prevent|prevents|preventing|reverse|reverses|reversing|heal|heals|healing|remission|relieve|relieves|relieving|support|supports|supporting)\\b/i,
+    ],
+    message:
+      'Claims that a product treats, cures, prevents, reverses or manages a disease need product-specific legal authorisation and any required advertising approval. Remove the disease claim, or contact Mudaala support with the evidence for review. General wellness and personal-care products without disease claims remain welcome.',
+  },
+  {
     id: 'stolen-goods',
     label: 'Stolen-goods wording',
     patterns: [
@@ -135,8 +156,8 @@ const PROHIBITED_ITEMS: ProhibitedRule[] = [
 ]
 
 /** Returns the first rule whose patterns match any of the given texts, or
- *  null when the text is clean. Called at publish time on title and
- *  description. */
+ *  null when the text is clean. Used before publication and when a seller
+ *  edits or tries to republish an existing listing. */
 export function findProhibitedItem(...texts: string[]): ProhibitedRule | null {
   const haystack = texts.filter(Boolean).join('\n')
   if (!haystack) return null
