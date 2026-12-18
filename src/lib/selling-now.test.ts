@@ -1,3 +1,5 @@
+// Bun runs these tests in CI; its ambient test types are excluded from the Next.js TypeScript build.
+// @ts-nocheck
 import { describe, expect, it } from 'bun:test'
 import {
   diversifySellingNowOffers,
