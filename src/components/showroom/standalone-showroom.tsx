@@ -314,7 +314,7 @@ export function StandaloneShowroom({ slug, preview = false }: { slug: string; pr
           <div className={`${templateHeroClasses[template.id] || heroLayoutClass[template.hero] || 'grid gap-8'} ${template.id === 'manifesto' ? 'py-8 sm:py-12' : ''} ${template.id === 'tech-index' ? 'border-y border-current/20 py-8' : ''} ${template.id === 'market-day' ? 'items-stretch' : ''}`}>
             <div className={template.hero === 'full-bleed' ? 'order-2' : ''}>
               <p className="text-[10px] uppercase tracking-[.22em] opacity-85">{template.name} <span className="px-2">/</span> {shop.category || 'Shop'}</p>
-              <h1 className={`mt-6 max-w-4xl ${titleClass}`}>{showroom.headline || showroom.title}</h1>
+              <h1 className={`mt-6 max-w-4xl ${titleClass}`}>{publicHeadline || showroom.title}</h1>
               {publicIntroduction && <p className="mt-6 max-w-xl text-sm leading-7 opacity-85 sm:text-base">{publicIntroduction}</p>}
               <a href="#collection" className="mt-8 inline-flex items-center gap-3 border-b pb-2 text-xs font-semibold" style={{ borderColor: accent }}>Explore the collection <span aria-hidden="true">↗</span></a>
             </div>
