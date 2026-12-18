@@ -85,17 +85,6 @@ const PROHIBITED_ITEMS: ProhibitedRule[] = [
       'Drugs cannot be sold on Mudaala. This includes cannabis, shisha and other controlled substances. Please remove them from your listing.',
   },
   {
-    id: 'regulated-health-products',
-    label: 'Medicines and regulated health products requiring review',
-    patterns: [
-      /\b(medicines?|medications?|pharmaceuticals?|prescription(?:\s+only)?|antibiotics?|antidiabetics?|antacids?|medical devices?)\b/i,
-      /\b(drugs?)\b/i,
-      /\b(insulin|vaccines?|injectables?)\b/i,
-    ],
-    message:
-      'Medicines, medical devices and other regulated health products cannot be listed until Mudaala has reviewed evidence that the product, seller and premises meet applicable requirements. Send the relevant product registration, seller or premises licence, and any required advertising approval to Mudaala support for review. General personal-care, beauty and wellness goods without regulated medical claims remain welcome.',
-  },
-  {
     id: 'unapproved-therapeutic-claims',
     label: 'Unverified disease-treatment claims',
     patterns: [
