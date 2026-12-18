@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Heart, MessageCircle, Pause, Plus, RefreshCw, ShoppingBag, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -71,7 +71,7 @@ function isCurrent(activeUntil: string, expiresAt?: string): boolean {
 }
 
 export function SellingNowShelf({ county }: { county?: string }) {
-  const { user } = useSession()
+  const { user, isLoading } = useSession()
   const { setAuthOpen } = useAppStore()
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -83,6 +83,7 @@ export function SellingNowShelf({ county }: { county?: string }) {
   const [details, setDetails] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
   const [commentDraft, setCommentDraft] = useState('')
+  const [sharedDraftPending, setSharedDraftPending] = useState(false)
   const publishIdentity = useRef<{ fingerprint: string; id: string } | null>(null)
   const commentIdentity = useRef<{ offerId: string; body: string; id: string } | null>(null)
 
