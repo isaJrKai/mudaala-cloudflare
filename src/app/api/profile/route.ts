@@ -1,5 +1,6 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { businessProfileSchema, normalizePhone, type CountryKey } from '@/lib/validation'
+import { findProhibitedItem } from '@/lib/constants'
 import { db } from '@/lib/db'
 import { deliverPushNotification } from '@/lib/push-delivery'
 import { shopChecklistFor, shopChecklistComplete, generateShopCode } from '@/lib/shop'
@@ -22,6 +23,14 @@ export async function PUT(request: Request) {
   return route(async () => {
     const user = await requireSeller()
     const data = await parseBody(request, businessProfileSchema)
+    // Shop descriptions are public advertising copy too. Apply the same
+    // disease-claim rules used for listings and showrooms before saving them.
+    const prohibitedDescription = findProhibitedItem(data.description ?? '')
+    if (prohibitedDescription) {
+      throw new ApiError(400, prohibitedDescription.message, {
+        description: prohibitedDescription.message,
+      })
+    }
 
     // Contact numbers follow the account's country.
     const country = (user.country ?? 'UG') as CountryKey
