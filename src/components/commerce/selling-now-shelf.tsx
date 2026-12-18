@@ -356,16 +356,20 @@ export function SellingNowShelf({ county }: { county?: string }) {
                   <p className="text-lg font-semibold tabular-nums">{money(selectedOffer.price, selectedOffer.currency)}</p>
                   {selectedOffer.details ? <p className="mt-0.5 text-xs text-muted-foreground">{selectedOffer.details}</p> : null}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => likeOffer(selectedOffer)}
-                  disabled={likeMutation.isPending}
-                  className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs', selectedOffer.likedByMe ? 'border-rose-300 text-rose-700' : 'text-muted-foreground hover:bg-secondary')}
-                  aria-pressed={selectedOffer.likedByMe}
-                >
-                  <Heart className={cn('size-4', selectedOffer.likedByMe && 'fill-current')} aria-hidden />
-                  {selectedOffer.likesCount}
-                </button>
+                {!selectedOffer.isMine ? (
+                  <button
+                    type="button"
+                    onClick={() => likeOffer(selectedOffer)}
+                    disabled={likeMutation.isPending}
+                    className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs', selectedOffer.likedByMe ? 'border-rose-300 text-rose-700' : 'text-muted-foreground hover:bg-secondary')}
+                    aria-pressed={selectedOffer.likedByMe}
+                  >
+                    <Heart className={cn('size-4', selectedOffer.likedByMe && 'fill-current')} aria-hidden />
+                    {selectedOffer.likesCount}
+                  </button>
+                ) : (
+                  <span className="text-xs text-muted-foreground">{selectedOffer.likesCount} likes</span>
+                )}
               </div>
 
               <div className="space-y-2 rounded-lg border p-3">
@@ -406,13 +410,15 @@ export function SellingNowShelf({ county }: { county?: string }) {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <InAppEnquiryButton
-                  sellingNowOfferId={selectedOffer.id}
-                  shopName={selectedOffer.shopName}
-                  initialMessage={'I would like to buy ' + selectedOffer.title + '. Is it still available?'}
-                  label="Buy"
-                  variant="outline"
-                />
+                {!selectedOffer.isMine ? (
+                  <InAppEnquiryButton
+                    sellingNowOfferId={selectedOffer.id}
+                    shopName={selectedOffer.shopName}
+                    initialMessage={'I would like to buy ' + selectedOffer.title + '. Is it still available?'}
+                    label="Buy"
+                    variant="outline"
+                  />
+                ) : null}
                 {selectedOffer.isMine ? (
                   <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedId(null); setManageOpen(true) }}>
                     Manage offer
