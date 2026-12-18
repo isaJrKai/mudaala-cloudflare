@@ -70,10 +70,8 @@ CREATE INDEX "SellingNowComment_offerId_createdAt_id_idx"
 -- stream, like graph or public comment data through Supabase's direct API roles.
 ALTER TABLE public."SellingNowOffer" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."SellingNowOffer" FORCE ROW LEVEL SECURITY;
-ALTER TABLE public."PLACEHOLDER" FORCE ROW LEVEL SECURITY;
 ALTER TABLE public."SellingNowLike" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."SellingNowLike" FORCE ROW LEVEL SECURITY;
-ALTER TABLE public."PLACEHOLDER" FORCE ROW LEVEL SECURITY;
 ALTER TABLE public."SellingNowComment" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."SellingNowComment" FORCE ROW LEVEL SECURITY;
 CREATE POLICY deny_direct_api_clients ON public."SellingNowOffer"
