@@ -5,8 +5,8 @@ const baseUrl = process.env.APP_URL || 'http://127.0.0.1:8791'
 const pages = [
   { path: '/safety', markers: ['The three habits', 'Medicines and health products', 'Reporting a bad ad'] },
   { path: '/privacy', markers: ['What we collect', 'How your data is protected', 'Deleting your data'] },
-  { path: '/terms', markers: ['What Mudaala is', 'Your account', 'Medicines and health products'] },
-  { path: '/business-terms', markers: ['What Mudaala provides', 'Accurate business information', 'Medicines and regulated products'] },
+  { path: '/terms', markers: ['What Mudaala is', 'Your account', 'traditional or herbal medicines'] },
+  { path: '/business-terms', markers: ['What Mudaala provides', 'Accurate business information', 'traditional or herbal medicines'] },
 ]
 
 for (const page of pages) {
