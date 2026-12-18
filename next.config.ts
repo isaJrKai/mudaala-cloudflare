@@ -22,6 +22,7 @@ const nextConfig: NextConfig = {
     "**/*": [
       "./node_modules/pg-cloudflare/dist/**",
       "./node_modules/pg-cloudflare/esm/**",
+      "./content/*.md",
     ],
   },
   devIndicators: false,
