@@ -23,6 +23,7 @@ import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
 import { DailyDropShelf } from './daily-drop-shelf'
+import { SellingNowShelf } from './selling-now-shelf'
 import { BuyerBoards } from './buyer-boards'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
@@ -616,6 +617,7 @@ export function ListingsBrowse() {
         </div>
       ) : data && data.items.length === 0 ? (
         <>
+          {showDiscoverySections ? <SellingNowShelf county={filters.county !== 'any' ? filters.county : undefined} /> : null}
           {showDiscoverySections ? <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} /> : null}
           <div data-testid="browse-empty-state">
             <EmptyState
@@ -664,6 +666,7 @@ export function ListingsBrowse() {
               <>
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
                 <ExploreMerchantVideosSection videos={mediaDiscoveryQuery.data?.videos ?? []} loading={mediaDiscoveryQuery.isLoading} />
+                <SellingNowShelf county={filters.county !== 'any' ? filters.county : undefined} />
                 <RecentlyAddedShelf
                   county={recentCounty}
                   onCountyChange={setRecentCounty}
