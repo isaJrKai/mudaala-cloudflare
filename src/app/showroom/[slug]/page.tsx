@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { StandaloneShowroom } from '@/components/showroom/standalone-showroom'
+import { publicShowroomCopy } from '@/lib/showroom/public-copy'
 import { db, withRequestDb } from '@/lib/db'
 import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
@@ -25,8 +26,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   } catch { /* no gallery photo */ }
 
   const shopName = showroom.user.profile?.businessName || 'Independent shop'
-  const title = showroom.headline?.trim() || showroom.title
-  const description = showroom.introduction?.trim() || `Explore the ${showroom.title} showroom from ${shopName}. Browse selected products and contact the shop directly.`
+  const publicHeadline = publicShowroomCopy(showroom.headline)
+  const publicIntroduction = publicShowroomCopy(showroom.introduction)
+  const title = publicHeadline || showroom.title
+  const description = publicIntroduction || `Explore the ${showroom.title} showroom from ${shopName}. Browse selected products and contact the shop directly.`
   const image = showroom.coverPhotoUrl || gallery[0]
   const url = `https://mudaala.store/showroom/${slug}`
   const images = image ? [{ url: image, alt: `${shopName} - ${showroom.title}` }] : []
