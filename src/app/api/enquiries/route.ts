@@ -197,7 +197,7 @@ export async function POST(request: Request) {
     } satisfies Prisma.ListingSelect
     type EnquiryListing = Prisma.ListingGetPayload<{ select: typeof enquiryListingSelect }>
     let listing: EnquiryListing | undefined
-    let basketSnapshot: Prisma.InputJsonValue | undefined
+    let basketSnapshot: Prisma.InputJsonObject[] | undefined
     let selectedVariant: EnquiryListing['variants'][number] | null = null
     let variantSnapshot: Prisma.InputJsonValue | undefined
 
@@ -276,7 +276,7 @@ export async function POST(request: Request) {
             unit: product.unit,
             availabilityStatus: product.availabilityStatus,
           }
-        }) as Prisma.InputJsonValue
+        }) as Prisma.InputJsonObject[]
       }
 
       selectedVariant = body.variantId
