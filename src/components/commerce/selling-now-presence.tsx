@@ -32,7 +32,15 @@ export function SellingNowPresence() {
     const pulse = () => {
       if (disposed || document.visibilityState !== 'visible' || heartbeatInFlight) return
       heartbeatInFlight = true
-      void apiFetch('/api/selling-now/heartbeat', { method: 'POST' })
+      void apiFetch<{ renewed: number }>('/api/selling-now/heartbeat', { method: 'POST' })
+        .then((result) => {
+          // An expired or ended offer must not leave a local heartbeat loop
+          // running forever. The server lease remains the authority.
+          if (result.renewed === 0) {
+            setSellingNowPresenceMarked(userId, false)
+            stop()
+          }
+        })
         .catch(() => undefined)
         .finally(() => { heartbeatInFlight = false })
     }
