@@ -87,6 +87,65 @@ export function SellingNowShelf({ county }: { county?: string }) {
   const publishIdentity = useRef<{ fingerprint: string; id: string } | null>(null)
   const commentIdentity = useRef<{ offerId: string; body: string; id: string } | null>(null)
 
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const sharedPhoto = url.searchParams.get('sellingNowPhoto')
+    const sharedTitle = (url.searchParams.get('sellingNowTitle') || url.searchParams.get('sellingNowText') || '').trim()
+    const sharedText = (url.searchParams.get('sellingNowText') || '').trim()
+    const shareError = url.searchParams.get('sellingNowShareError')
+
+    if (sharedPhoto) {
+      // This URL was returned by Mudaala's authenticated, moderated upload
+      // endpoint. Accept only a same-origin path or HTTPS storage URL.
+      let validPhoto = false
+      try {
+        const photoUrl = new URL(sharedPhoto, window.location.origin)
+        validPhoto = photoUrl.protocol === 'https:' ||
+          (photoUrl.protocol === 'http:' && photoUrl.origin === window.location.origin)
+      } catch {
+        validPhoto = false
+      }
+
+      if (validPhoto) {
+        setPhotos([sharedPhoto])
+        setTitle(sharedTitle.slice(0, 80))
+        setDetails(sharedText && sharedText !== sharedTitle ? sharedText.slice(0, 140) : '')
+        setSharedDraftPending(true)
+      } else {
+        toast({ title: 'The shared photo could not be opened', description: 'Choose the photo from your gallery instead.', variant: 'destructive' })
+      }
+    }
+
+    if (shareError) {
+      if (shareError === 'account') {
+        toast({ title: 'Sign in to share a product photo', description: 'Sign in to Mudaala, then share the photo again.' })
+        setAuthOpen(true)
+      } else if (shareError === 'unsupported') {
+        toast({ title: 'Open the installed Mudaala app', description: 'Photo sharing from other apps requires Mudaala to be installed on a supported device.' })
+      } else {
+        toast({ title: 'The photo could not be shared', description: 'Try again or choose it from your gallery.', variant: 'destructive' })
+      }
+    }
+
+    if (sharedPhoto || shareError) {
+      url.searchParams.delete('sellingNowPhoto')
+      url.searchParams.delete('sellingNowTitle')
+      url.searchParams.delete('sellingNowText')
+      url.searchParams.delete('sellingNowShareError')
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+    }
+  }, [setAuthOpen, toast])
+
+  useEffect(() => {
+    if (!sharedDraftPending || isLoading) return
+    if (!user) {
+      setAuthOpen(true)
+      return
+    }
+    setCreateOpen(true)
+    setSharedDraftPending(false)
+  }, [sharedDraftPending, isLoading, user?.id, setAuthOpen])
+
   const feedQuery = useQuery({
     queryKey: ['selling-now', 'feed', county ?? 'all'],
     queryFn: () => apiGet<{ offers: SellingNowOffer[] }>(
