@@ -754,7 +754,9 @@ export function EnquiriesView() {
                           ? <p className="text-xs text-muted-foreground">Current asking price: {formatMoney(selected.listing.currentPrice, selected.listing.currency)}</p>
                           : <p className="text-xs text-muted-foreground">Ask the shop for today’s price</p>}
                     </div>
-                    <a href={'/l/' + encodeURIComponent(selected.listing.id)} className="shrink-0 text-xs font-medium text-primary hover:underline">View listing</a>
+                    {selected.listing.status === 'ARCHIVED'
+                      ? <span className="shrink-0 text-[10px] text-muted-foreground">Selling Now offer</span>
+                      : <a href={'/l/' + encodeURIComponent(selected.listing.id)} className="shrink-0 text-xs font-medium text-primary hover:underline">View listing</a>}
                   </div>
                 )
               ) : (
