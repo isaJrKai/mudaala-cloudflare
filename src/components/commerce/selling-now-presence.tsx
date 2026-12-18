@@ -35,10 +35,13 @@ export function SellingNowPresence() {
       void apiFetch<{ renewed: number }>('/api/selling-now/heartbeat', { method: 'POST' })
         .then((result) => {
           // An expired or ended offer must not leave a local heartbeat loop
-          // running forever. The server lease remains the authority.
+          // running forever. Refresh the short-lived client marker only when
+          // the server confirms at least one offer was renewed.
           if (result.renewed === 0) {
             setSellingNowPresenceMarked(userId, false)
             stop()
+          } else {
+            setSellingNowPresenceMarked(userId, true)
           }
         })
         .catch(() => undefined)
@@ -64,8 +67,11 @@ export function SellingNowPresence() {
       try {
         const result = await apiGet<OwnOffersResponse>('/api/selling-now/mine')
         if (disposed) return
+        const now = Date.now()
         const hasUnexpiredLiveOffer = result.offers.some((offer) =>
-          offer.status === 'LIVE' && new Date(offer.expiresAt).getTime() > Date.now(),
+          offer.status === 'LIVE' &&
+          new Date(offer.activeUntil).getTime() > now &&
+          new Date(offer.expiresAt).getTime() > now,
         )
         if (hasUnexpiredLiveOffer) {
           setSellingNowPresenceMarked(userId, true)
