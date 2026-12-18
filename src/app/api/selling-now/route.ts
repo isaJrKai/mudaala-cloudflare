@@ -47,7 +47,7 @@ const publishSchema = z.object({
 export async function GET(request: Request) {
   return route(async () => {
     const ip = getClientIp(request)
-    const verdict = await hit('selling-now:feed:ip:' + ip, 90, 60_000)
+    const verdict = await hit('selling-now:feed:ip:' + ip, 300, 60_000)
     if (!verdict.ok) {
       throw new ApiError(429, 'You are refreshing the live market too quickly. Please wait a moment.')
     }
@@ -204,7 +204,7 @@ export async function POST(request: Request) {
 
     const ip = getClientIp(request)
     const [ipVerdict, userVerdict] = await Promise.all([
-      hit('selling-now:create:ip:' + ip, 20, 24 * 60 * 60 * 1000),
+      hit('selling-now:create:ip:' + ip, 100, 24 * 60 * 60 * 1000),
       hit('selling-now:create:user:' + seller.id, 10, 24 * 60 * 60 * 1000),
     ])
     if (!ipVerdict.ok || !userVerdict.ok) {
