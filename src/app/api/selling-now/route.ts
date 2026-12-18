@@ -39,7 +39,7 @@ function samePublishIntent(
 const publishSchema = z.object({
   clientRequestId: z.string().uuid(),
   title: z.string().trim().min(2).max(80),
-  price: z.number().finite().positive().max(100_000_000),
+  price: z.number().finite().int('Enter a whole amount in Ugandan shillings').positive().max(100_000_000),
   details: z.string().trim().max(140).optional(),
   photoUrl: z.string().trim().min(1).max(500),
 })
