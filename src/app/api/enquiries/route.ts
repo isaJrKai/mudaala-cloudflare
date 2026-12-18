@@ -102,7 +102,8 @@ export async function POST(request: Request) {
   return route(async () => {
     const shopper = await requireUser('Sign in to message this seller')
     const body = await parseBody(request, z.object({
-      listingId: z.string().trim().min(1).max(128),
+      listingId: z.string().trim().min(1).max(128).optional(),
+      sellingNowOfferId: z.string().trim().min(1).max(128).optional(),
       clientMessageId: z.string().uuid().optional(),
       sourceTagCode: z.string().trim().max(40).optional(),
       variantId: z.string().trim().min(1).max(128).optional(),
@@ -111,10 +112,13 @@ export async function POST(request: Request) {
         qty: z.number().finite().positive().max(99).refine((value) => toScaledInteger(value, 3) !== null, 'Quantity must have at most three decimal places'),
       })).min(1).max(20).optional(),
       message: z.string().trim().min(1).max(1200),
+    }).refine((value) => Boolean(value.listingId) !== Boolean(value.sellingNowOfferId), {
+      message: 'Choose one product or one live offer.',
+      path: ['listingId'],
     }))
     const normalizedSourceTagCode = normalizeTagCode(body.sourceTagCode)
     const requestFingerprint = initialEnquiryFingerprint({
-      listingId: body.listingId,
+      listingId: body.listingId ?? ('selling-now:' + body.sellingNowOfferId),
       sourceTagCode: normalizedSourceTagCode,
       variantId: body.variantId,
       items: body.items,
@@ -169,57 +173,99 @@ export async function POST(request: Request) {
     // creation. A committed request remains replayable after expiry/fulfilment.
     const limit = await hit('enquiry:create:user:' + shopper.id, 10, 5 * 60 * 1000)
     if (!limit.ok) throw new ApiError(429, 'Please wait a few minutes before sending another enquiry.')
-    const requestItems = body.items ?? [{ listingId: body.listingId, qty: 1 }]
-    if (body.items) {
-      if (body.items[0]?.listingId !== body.listingId) {
-        throw new ApiError(400, 'The first basket item must match the enquiry product.')
-      }
-      if (new Set(body.items.map((item) => item.listingId)).size !== body.items.length) {
-        throw new ApiError(400, 'Each product can appear only once in a basket enquiry.')
-      }
-      if (body.variantId) throw new ApiError(400, 'Product options must be enquired about individually.')
-    }
-
-    const listings = await db.listing.findMany({
-      where: {
-        id: { in: requestItems.map((item) => item.listingId) },
-        type: 'OFFER',
-        status: 'ACTIVE',
-        isSeed: false,
-        expiresAt: { gt: new Date() },
+    const enquiryListingSelect = {
+      id: true,
+      title: true,
+      userId: true,
+      currency: true,
+      price: true,
+      unit: true,
+      availabilityStatus: true,
+      variants: {
+        select: {
+          id: true,
+          label: true,
+          options: true,
+          sku: true,
+          price: true,
+          availabilityStatus: true,
+          trackInventory: true,
+          stockQuantity: true,
+        },
       },
-      select: {
-        id: true,
-        title: true,
-        userId: true,
-        currency: true,
-        price: true,
-        unit: true,
-        availabilityStatus: true,
-        variants: { select: { id: true, label: true, options: true, sku: true, price: true, availabilityStatus: true, trackInventory: true, stockQuantity: true } },
-        user: { select: { profile: { select: { businessName: true } } } },
-      },
-    })
-    if (listings.length !== requestItems.length) {
-      throw new ApiError(409, 'One or more products are no longer available. Refresh your basket and try again.')
-    }
-    const listingsById = new Map(listings.map((item) => [item.id, item] as const))
-    for (const item of requestItems) {
-      const product = listingsById.get(item.listingId)
-      if (!product || !isQuantityAllowedForUnit(item.qty, product.unit)) {
-        throw new ApiError(400, 'Use a whole quantity for ' + (product?.unit || 'this product') + '.')
-      }
-    }
-    const listing = listingsById.get(body.listingId)
-    if (!listing) throw new ApiError(404, 'This product is no longer available.')
-    if (new Set(listings.map((item) => item.userId)).size !== 1) {
-      throw new ApiError(409, 'A basket enquiry can include products from only one shop.')
-    }
-    if (listing.userId === shopper.id) throw new ApiError(409, 'You cannot send an enquiry to your own shop.')
-    if (!listing.user.profile) throw new ApiError(409, 'This seller does not have an active shop.')
+      user: { select: { profile: { select: { businessName: true } } } },
+    } satisfies Prisma.ListingSelect
+    type EnquiryListing = Prisma.ListingGetPayload<{ select: typeof enquiryListingSelect }>
+    let listing: EnquiryListing | undefined
+    let basketSnapshot: Prisma.InputJsonValue | undefined
+    let selectedVariant: EnquiryListing['variants'][number] | null = null
+    let variantSnapshot: Prisma.InputJsonValue | undefined
 
-    const basketSnapshot = body.items
-      ? requestItems.map((item) => {
+    if (body.sellingNowOfferId) {
+      if (body.items || body.variantId) {
+        throw new ApiError(400, 'A Selling Now offer is contacted individually.')
+      }
+      const now = new Date()
+      const activeOffer = await db.sellingNowOffer.findFirst({
+        where: {
+          id: body.sellingNowOfferId,
+          status: 'LIVE',
+          activeUntil: { gt: now },
+          expiresAt: { gt: now },
+        },
+        select: {
+          sellerId: true,
+          seller: { select: { profile: { select: { moderationStatus: true } } } },
+          listing: { select: enquiryListingSelect },
+        },
+      })
+      if (!activeOffer || activeOffer.seller.profile?.moderationStatus !== 'ACTIVE') {
+        throw new ApiError(409, 'This Selling Now offer is no longer available.')
+      }
+      listing = activeOffer.listing
+      if (listing.userId !== activeOffer.sellerId) {
+        throw new ApiError(409, 'This selling offer could not be verified.')
+      }
+    } else {
+      const requestItems = body.items ?? [{ listingId: body.listingId!, qty: 1 }]
+      if (body.items) {
+        if (body.items[0]?.listingId !== body.listingId) {
+          throw new ApiError(400, 'The first basket item must match the enquiry product.')
+        }
+        if (new Set(body.items.map((item) => item.listingId)).size !== body.items.length) {
+          throw new ApiError(400, 'Each product can appear only once in a basket enquiry.')
+        }
+        if (body.variantId) throw new ApiError(400, 'Product options must be enquired about individually.')
+      }
+
+      const listings = await db.listing.findMany({
+        where: {
+          id: { in: requestItems.map((item) => item.listingId) },
+          type: 'OFFER',
+          status: 'ACTIVE',
+          isSeed: false,
+          expiresAt: { gt: new Date() },
+        },
+        select: enquiryListingSelect,
+      })
+      if (listings.length !== requestItems.length) {
+        throw new ApiError(409, 'One or more products are no longer available. Refresh your basket and try again.')
+      }
+      const listingsById = new Map(listings.map((item) => [item.id, item] as const))
+      for (const item of requestItems) {
+        const product = listingsById.get(item.listingId)
+        if (!product || !isQuantityAllowedForUnit(item.qty, product.unit)) {
+          throw new ApiError(400, 'Use a whole quantity for ' + (product?.unit || 'this product') + '.')
+        }
+      }
+      listing = listingsById.get(body.listingId!)
+      if (!listing) throw new ApiError(404, 'This product is no longer available.')
+      if (new Set(listings.map((item) => item.userId)).size !== 1) {
+        throw new ApiError(409, 'A basket enquiry can include products from only one shop.')
+      }
+
+      if (body.items) {
+        basketSnapshot = requestItems.map((item) => {
           const product = listingsById.get(item.listingId)!
           return {
             listingId: product.id,
@@ -230,27 +276,33 @@ export async function POST(request: Request) {
             unit: product.unit,
             availabilityStatus: product.availabilityStatus,
           }
-        })
-      : undefined
-    const selectedVariant = body.variantId
-      ? listing.variants.find((variant) => variant.id === body.variantId)
-      : null
-    if (body.variantId && !selectedVariant) throw new ApiError(400, 'Choose a valid option for this product.')
-    if (selectedVariant?.availabilityStatus === 'OUT_OF_STOCK' || (selectedVariant?.trackInventory && (selectedVariant.stockQuantity ?? 0) <= 0)) {
-      throw new ApiError(409, 'That option is currently out of stock.')
+        }) as Prisma.InputJsonValue
+      }
+
+      selectedVariant = body.variantId
+        ? listing.variants.find((variant) => variant.id === body.variantId) ?? null
+        : null
+      if (body.variantId && !selectedVariant) throw new ApiError(400, 'Choose a valid option for this product.')
+      if (selectedVariant?.availabilityStatus === 'OUT_OF_STOCK' || (selectedVariant?.trackInventory && (selectedVariant.stockQuantity ?? 0) <= 0)) {
+        throw new ApiError(409, 'That option is currently out of stock.')
+      }
+      variantSnapshot = selectedVariant ? {
+        id: selectedVariant.id,
+        label: selectedVariant.label,
+        options: selectedVariant.options,
+        sku: selectedVariant.sku,
+        price: selectedVariant.price ?? listing.price ?? null,
+        currency: listing.currency,
+        unit: listing.unit,
+        trackInventory: selectedVariant.trackInventory,
+        stockQuantity: selectedVariant.stockQuantity,
+        availabilityStatus: selectedVariant.availabilityStatus,
+      } as Prisma.InputJsonValue : undefined
     }
-    const variantSnapshot = selectedVariant ? {
-      id: selectedVariant.id,
-      label: selectedVariant.label,
-      options: selectedVariant.options,
-      sku: selectedVariant.sku,
-      price: selectedVariant.price ?? listing.price ?? null,
-      currency: listing.currency,
-      unit: listing.unit,
-      trackInventory: selectedVariant.trackInventory,
-      stockQuantity: selectedVariant.stockQuantity,
-      availabilityStatus: selectedVariant.availabilityStatus,
-    } : undefined
+
+    if (!listing) throw new ApiError(404, 'This product is no longer available.')
+    if (listing.userId === shopper.id) throw new ApiError(409, 'You cannot send an enquiry to your own shop.')
+    if (!listing.user.profile) throw new ApiError(409, 'This seller does not have an active shop.')
 
     const cookieStore = await cookies()
     const referralCode = cookieStore.get('mudaala_mvp_referral')?.value
