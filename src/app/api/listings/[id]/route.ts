@@ -152,6 +152,16 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       if (!isTransitionAllowed(listing.status, data.status)) {
         throw new ApiError(409, `Cannot change a ${listing.status.toLowerCase()} listing to ${data.status.toLowerCase()}`)
       }
+      // A seller cannot bypass the publication content rules by reposting an
+      // older listing without editing its title or description first.
+      if (data.status === 'ACTIVE') {
+        const prohibited = findProhibitedItem(listing.title, listing.description)
+        if (prohibited) {
+          throw new ApiError(400, prohibited.message, {
+            title: 'This listing cannot be republished - ' + prohibited.label.toLowerCase(),
+          })
+        }
+      }
       // Reposting (EXPIRED/ARCHIVED → ACTIVE) is a deliberate act: it restarts
       // freshness and expiry. FULFILLED → ACTIVE never touches timestamps.
       const now = new Date()
