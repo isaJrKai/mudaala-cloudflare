@@ -1,4 +1,72 @@
-/* Mudaala Web Push service worker. Keep this file dependency-free. */
+/* Mudaala Web Push and PWA share-target service worker. Keep dependency-free. */
+
+// Android/Chromium installed-PWA share target: accept a photo from Gallery,
+// WhatsApp or another app, then send it through Mudaala's existing authenticated
+// upload endpoint. The server performs magic-byte validation, metadata stripping
+// and image moderation before publishing the photo.
+self.addEventListener('fetch', (event) => {
+  const requestUrl = new URL(event.request.url)
+  if (
+    event.request.method !== 'POST' ||
+    requestUrl.origin !== self.location.origin ||
+    requestUrl.pathname !== '/selling-now/share'
+  ) return
+
+  event.respondWith((async () => {
+    const redirectWithError = (reason) => {
+      const destination = new URL('/', self.location.origin)
+      destination.searchParams.set('sellingNowShareError', reason)
+      destination.hash = '/home'
+      return Response.redirect(destination.href, 303)
+    }
+
+    try {
+      const incoming = await event.request.formData()
+      const sharedPhoto = incoming.getAll('photo').find((value) =>
+        value && typeof value === 'object' &&
+        typeof value.arrayBuffer === 'function' &&
+        typeof value.size === 'number',
+      )
+      if (!sharedPhoto) return redirectWithError('photo')
+      if (sharedPhoto.size < 1 || sharedPhoto.size > 8 * 1024 * 1024) {
+        return redirectWithError('size')
+      }
+
+      const uploadForm = new FormData()
+      uploadForm.append('file', sharedPhoto, sharedPhoto.name || 'shared-product-photo')
+      const uploadResponse = await fetch(new URL('/api/upload/local', self.location.origin), {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        body: uploadForm,
+      })
+      if (!uploadResponse.ok) {
+        return redirectWithError(uploadResponse.status === 401 || uploadResponse.status === 403 ? 'account' : 'upload')
+      }
+
+      const uploaded = await uploadResponse.json()
+      if (!uploaded || typeof uploaded.url !== 'string' || !uploaded.url.startsWith('/')) {
+        return redirectWithError('upload')
+      }
+
+      const destination = new URL('/', self.location.origin)
+      destination.searchParams.set('sellingNowPhoto', uploaded.url)
+      const sharedTitle = incoming.get('title')
+      const sharedText = incoming.get('text')
+      if (typeof sharedTitle === 'string' && sharedTitle.trim()) {
+        destination.searchParams.set('sellingNowTitle', sharedTitle.trim().slice(0, 80))
+      }
+      if (typeof sharedText === 'string' && sharedText.trim()) {
+        destination.searchParams.set('sellingNowText', sharedText.trim().slice(0, 300))
+      }
+      destination.hash = '/home'
+      return Response.redirect(destination.href, 303)
+    } catch {
+      return redirectWithError('upload')
+    }
+  })())
+})
+
 self.addEventListener('push', (event) => {
   let payload = {}
   try {
