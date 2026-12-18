@@ -38,6 +38,7 @@ export function diversifySellingNowOffers<T extends { sellerId: string }>(
   // offers in this compact surface so one seller cannot fill the whole strip.
   for (const offer of candidates) {
     if (selected.length >= limit) break
+    if (selected.includes(offer)) continue
     const count = counts.get(offer.sellerId) ?? 0
     if (count >= 2) continue
     selected.push(offer)
