@@ -7,6 +7,7 @@ const pages = [
   { path: '/privacy', markers: ['What we collect', 'How your data is protected', 'Deleting your data'] },
   { path: '/terms', markers: ['What Mudaala is', 'Your account', 'traditional or herbal medicines'] },
   { path: '/business-terms', markers: ['What Mudaala provides', 'Accurate business information', 'traditional or herbal medicines'] },
+  { path: '/mvp-terms', markers: ['Version:', 'Effective date:', 'single-level'] },
 ]
 
 for (const page of pages) {
