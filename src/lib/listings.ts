@@ -6,14 +6,16 @@ import { db } from '@/lib/db'
 import { ApiError } from '@/lib/api'
 import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from '@/lib/constants'
 import { haversineMeters } from '@/lib/geo'
-import type { Listing, Prisma } from '@prisma/client'
+import { Prisma, type Listing } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
 import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
-import { isPulseRankingEnabled } from '@/lib/env-flags'
-import { publicListingOwnerWhere } from '@/lib/shop-visibility'
+import { buildBuyerAffinityProfile, type BuyerAffinityProfile } from '@/lib/buyer-affinity'
+import { buildShopNicheProfiles, type ShopNicheCatalogueRow, type ShopNicheProfile } from '@/lib/shop-niche'
+import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from '@/lib/env-flags'
+import { publicListingOwnerWhere, publicShopOwnerWhere } from '@/lib/shop-visibility'
 import { selectDailyDropCandidates } from '@/lib/daily-drop-selection'
 import { ugandaCalendarDay } from '@/lib/listing-analytics'
 
@@ -76,6 +78,8 @@ export async function notifyExpiringSoon(): Promise<number> {
 interface SearchOptions {
   query: ListingQuery
   includeStatuses?: string[]
+  /** Supplied only by the public route after optional session authentication. */
+  buyerId?: string
 }
 
 // The shop identity every buyer should see next to a listing: the named
@@ -356,7 +360,111 @@ export async function getRecentlyAddedListings(options: {
   }
 }
 
-export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: SearchOptions): Promise<{
+/**
+ * Build a bounded request-local profile from existing buyer-controlled records.
+ * No raw search history, impression history, IP/device identifier or new
+ * persistent profile is created. Every query is scoped to the authenticated
+ * user and capped before it reaches the ranker.
+ */
+async function loadBuyerAffinityProfile(userId: string, now: Date): Promise<BuyerAffinityProfile> {
+  const savedSince = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
+  const [categoryInterests, savedProducts, followedShops, confirmedSales] = await Promise.all([
+    db.categoryInterest.findMany({
+      where: { userId },
+      orderBy: [{ score: 'desc' }, { lastSelectedAt: 'desc' }],
+      take: 32,
+      select: { category: true, score: true, lastSelectedAt: true },
+    }),
+    db.savedProduct.findMany({
+      where: { userId, createdAt: { gte: savedSince } },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: {
+        createdAt: true,
+        affinitySnapshot: true,
+      },
+    }),
+    db.shopFollow.findMany({
+      where: { followerId: userId, shopOwner: { is: publicShopOwnerWhere } },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: { shopOwnerId: true },
+    }),
+    // A completed purchase contributes relationship evidence only when this
+    // authenticated buyer explicitly confirmed it through their own enquiry.
+    db.sale.findMany({
+      where: {
+        status: 'COMPLETED',
+        buyerConfirmedAt: { gte: savedSince },
+        confirmations: { some: { outcome: 'CONFIRMED' } },
+        enquiry: { is: { shopperId: userId } },
+      },
+      orderBy: { buyerConfirmedAt: 'desc' },
+      take: 40,
+      select: { userId: true },
+    }),
+  ])
+
+  return buildBuyerAffinityProfile({
+    categoryInterests,
+    savedProducts,
+    followedShopIds: followedShops.map((follow) => follow.shopOwnerId),
+    confirmedShopIds: confirmedSales.map((sale) => sale.userId),
+    now,
+  })
+}
+
+/**
+ * Derive each candidate shop's separate product niches from its active public
+ * offers. Aggregate by taxonomy leaf rather than collapsing a merchant into
+ * BusinessProfile.category. The result is bounded and request-local.
+ */
+async function loadShopNicheProfiles(
+  userIds: readonly string[],
+  declaredCategories: ReadonlyMap<string, string | null>,
+  now: Date,
+): Promise<Map<string, ShopNicheProfile>> {
+  const boundedUserIds = [...new Set(userIds)].slice(0, 300)
+  if (boundedUserIds.length === 0) return new Map()
+
+  // Windowed SQL guarantees a fair per-shop niche budget: the busiest twelve
+  // active offer categories per candidate shop, not the first 2,400 rows from
+  // whichever seller happens to sort first. This query mirrors the public
+  // listing-owner/status/expiry predicates and returns only aggregate counts.
+  const rows = await db.$queryRaw<ShopNicheCatalogueRow[]>(Prisma.sql`
+    SELECT niche."userId", niche."taxonomyId", niche.category, niche."listingCount", niche."totalOfferCount"
+    FROM (
+      SELECT
+        listing."userId",
+        listing."taxonomyId",
+        listing.category,
+        COUNT(*)::int AS "listingCount",
+        SUM(COUNT(*)) OVER (PARTITION BY listing."userId")::int AS "totalOfferCount",
+        ROW_NUMBER() OVER (
+          PARTITION BY listing."userId"
+          ORDER BY COUNT(*) DESC, listing."taxonomyId" ASC NULLS LAST, listing.category ASC
+        ) AS niche_rank
+      FROM public."Listing" AS listing
+      INNER JOIN public."User" AS account
+        ON account.id = listing."userId"
+      LEFT JOIN public."BusinessProfile" AS profile
+        ON profile."userId" = listing."userId"
+      WHERE listing."userId" IN (${Prisma.join(boundedUserIds)})
+        AND listing.status = 'ACTIVE'
+        AND listing.type = 'OFFER'
+        AND listing."expiresAt" > ${now}
+        AND account."suspendedAt" IS NULL
+        AND (profile."userId" IS NULL OR profile."moderationStatus" = 'ACTIVE')
+      GROUP BY listing."userId", listing."taxonomyId", listing.category
+    ) AS niche
+    WHERE niche.niche_rank <= 12
+    ORDER BY niche."userId" ASC, niche.niche_rank ASC
+  `)
+
+  return buildShopNicheProfiles(rows, declaredCategories)
+}
+
+export async function searchListings({ query, includeStatuses = ['ACTIVE'], buyerId }: SearchOptions): Promise<{
   items: Serialized<ListingWithShop>[]
   total: number
   page: number
@@ -418,25 +526,59 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // requests as the catalogue grows.
   if (effectiveSort === 'discovery' && !searchText) {
     const pageStart = (page - 1) * pageSize
-    // P0 only instruments current discovery. The experimental 300-candidate
-    // scoring context stays off until a randomized, measured ranking test.
+    // Personalisation is a second opt-in inside Pulse. Explicit category
+    // selection remains authoritative; only unfiltered discovery is adapted.
     const pulseRankingEnabled = isPulseRankingEnabled()
     const DISCOVERY_CANDIDATE_WINDOW = 300
-    const [candidates, total] = await Promise.all([
+    const now = new Date()
+    const buyerAffinityRequested = Boolean(
+      buyerId && !query.category && pulseRankingEnabled && isBuyerPersonalisationEnabled(),
+    )
+    const buyerProfilePromise: Promise<BuyerAffinityProfile | undefined> = buyerAffinityRequested
+      ? loadBuyerAffinityProfile(buyerId!, now).catch(() => {
+          // Personalisation is optional. A failed profile read must never break Browse.
+          console.warn('[discovery] buyer affinity unavailable; using standard ranking')
+          return undefined
+        })
+      : Promise.resolve(undefined)
+    const [candidates, total, buyerProfile] = await Promise.all([
       db.listing.findMany({
         where,
         orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
         skip: pulseRankingEnabled ? undefined : pageStart,
         take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
         select: {
-          id: true, userId: true, title: true, description: true, category: true,
+          id: true, userId: true, title: true, description: true, category: true, type: true,
+          ...(pulseRankingEnabled ? {
+            taxonomyId: true,
+            attributes: true,
+            price: true,
+            currency: true,
+            unit: true,
+            availabilityStatus: true,
+          } : {}),
+          ...(buyerAffinityRequested ? { brand: true, model: true } : {}),
           county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
-          user: { select: { createdAt: true, profile: { select: { createdAt: true } } } },
+          user: { select: { createdAt: true, profile: { select: { createdAt: true, category: true } } } },
         },
       }),
       db.listing.count({ where }),
+      buyerProfilePromise,
     ])
-    const now = new Date()
+    const declaredShopCategories = new Map<string, string | null>(
+      candidates.map((candidate) => [candidate.userId, candidate.user.profile?.category ?? null]),
+    )
+    const shopNicheProfiles: Map<string, ShopNicheProfile> | undefined = buyerProfile
+      ? await loadShopNicheProfiles(
+          candidates.map((candidate) => candidate.userId),
+          declaredShopCategories,
+          now,
+        ).catch(() => {
+          // Niche enrichment is optional; catalogue or aggregate-query failure must not break Browse.
+          console.warn('[discovery] shop niche profiles unavailable; using buyer and marketplace signals')
+          return undefined
+        })
+      : undefined
     const kampalaToday = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(now)
@@ -460,6 +602,49 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
           _sum: { impressions: true },
         })
       : []
+    const outcomeSince = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
+    // Outcome evidence is an experimental Pulse signal, not a background
+    // analytics dependency. Avoid querying buyer-linked commerce tables while
+    // Pulse is disabled, and do not aggregate buyer REQUEST listings.
+    const offerCandidateIds = pulseRankingEnabled
+      ? candidates.filter((item) => item.type === 'OFFER').map((item) => item.id)
+      : []
+    const [authenticatedEnquiryRows, confirmedSaleRows] = await Promise.all([
+      offerCandidateIds.length
+        ? db.enquiry.groupBy({
+            by: ['listingId'],
+            where: {
+              listingId: { in: offerCandidateIds },
+              shopperId: { not: null },
+              status: { in: ['OPEN', 'RESOLVED'] },
+              createdAt: { gte: outcomeSince },
+            },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+      offerCandidateIds.length
+        ? db.sale.findMany({
+            where: {
+              status: 'COMPLETED',
+              buyerConfirmedAt: { gte: outcomeSince },
+              confirmations: { some: { outcome: 'CONFIRMED' } },
+              enquiry: { is: { listingId: { in: offerCandidateIds }, shopperId: { not: null } } },
+            },
+            orderBy: { buyerConfirmedAt: 'desc' },
+            take: 1200,
+            select: { enquiry: { select: { listingId: true } } },
+          })
+        : Promise.resolve([]),
+    ])
+    const enquiriesByListing = new Map<string, number>()
+    for (const row of authenticatedEnquiryRows) {
+      enquiriesByListing.set(row.listingId, Number(row._count._all))
+    }
+    const confirmedSalesByListing = new Map<string, number>()
+    for (const sale of confirmedSaleRows) {
+      const listingId = sale.enquiry?.listingId
+      if (listingId) confirmedSalesByListing.set(listingId, (confirmedSalesByListing.get(listingId) ?? 0) + 1)
+    }
     const exposureByListing = new Map<string, number>()
     for (const row of exposureRows) {
       if (row.listingId) exposureByListing.set(row.listingId, row._sum.impressions ?? 0)
@@ -476,12 +661,33 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     }
     const ranked = rankDiscoveryCandidates(candidates.map((candidate) => {
       const engagement = engagementByListing.get(candidate.id)
+      const affinityFields = candidate as typeof candidate & {
+        taxonomyId?: string | null
+        brand?: string | null
+        model?: string | null
+        attributes?: Prisma.JsonValue | null
+        price?: number | null
+        currency?: string | null
+        unit?: string | null
+        availabilityStatus?: string | null
+      }
       return {
         id: candidate.id,
         userId: candidate.userId,
         title: candidate.title,
         description: candidate.description,
         category: candidate.category,
+        type: candidate.type,
+        taxonomyId: affinityFields.taxonomyId,
+        brand: affinityFields.brand,
+        model: affinityFields.model,
+        attributes: affinityFields.attributes,
+        price: affinityFields.price,
+        currency: affinityFields.currency,
+        unit: affinityFields.unit,
+        availabilityStatus: affinityFields.availabilityStatus,
+        authenticatedEnquiries90d: enquiriesByListing.get(candidate.id) ?? 0,
+        buyerConfirmedSales90d: confirmedSalesByListing.get(candidate.id) ?? 0,
         county: candidate.county,
         area: candidate.area,
         publishedAt: candidate.publishedAt,
@@ -503,6 +709,9 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       county: pulseRankingEnabled ? query.rankCounty : undefined,
       limit: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
       rotationBucket: Number(kampalaToday.replaceAll('-', '')),
+      buyerProfile,
+      shopNicheProfiles,
+      operationalSignalsEnabled: pulseRankingEnabled,
     })
     const visibleIds = (pulseRankingEnabled ? ranked.slice(pageStart, pageStart + pageSize) : ranked)
       .map((entry) => entry.candidate.id)
