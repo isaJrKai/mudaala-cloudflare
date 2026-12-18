@@ -1,14 +1,14 @@
-// Shared server component for the legal pages (/privacy, /terms, /safety).
-// Each page renders its markdown file from /content - the text lives in
-// content/<name>.md so it can be updated by editing the file, with no code
-// change and no redeploy of the app logic. A missing file renders an honest
-// "coming soon" body instead of crashing the page.
+// Shared server component for the public policy and programme terms pages.
+// The source of truth lives in content/*.md. Documents are imported as text
+// at build time so the Cloudflare Worker does not depend on runtime disk reads.
+// A missing map entry renders an honest placeholder instead of crashing.
 // (The site footer comes from the root layout - every route gets it once.)
 
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { markdownHeadingId, renderMarkdown } from '@/lib/markdown'
 import businessTermsMarkdown from '../../../content/business-terms.md'
+import mvpPartnerTermsMarkdown from '../../../content/mvp-partner-terms.md'
 import privacyMarkdown from '../../../content/privacy.md'
 import safetyMarkdown from '../../../content/safety.md'
 import termsMarkdown from '../../../content/terms.md'
@@ -21,6 +21,7 @@ interface LegalDoc {
 
 const legalDocumentSources: Record<string, string> = {
   'business-terms.md': businessTermsMarkdown,
+  'mvp-partner-terms.md': mvpPartnerTermsMarkdown,
   'privacy.md': privacyMarkdown,
   'safety.md': safetyMarkdown,
   'terms.md': termsMarkdown,
