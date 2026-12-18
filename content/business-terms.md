@@ -1,6 +1,6 @@
 # Business Terms
 
-_Last updated: 15 October 2026._
+_Last updated: 18 December 2026._
 
 These Business Terms apply when you create or manage a business profile, shop, product listing or service listing on Mudaala. They supplement the [Terms of Service](/terms) and [Privacy Policy](/privacy). Please read those documents too.
 
@@ -31,9 +31,11 @@ Service providers remain responsible for performing their work safely and profes
 
 ## 4. Licences, qualifications and regulated work
 
-You are responsible for obtaining and maintaining any licence, registration, qualification, consent or insurance required for your business and the work you perform.
+You are responsible for obtaining and maintaining any licence, registration, qualification, consent or insurance required for your business, products and the work you perform.
 
-Do not claim to be licensed, registered, accredited or verified unless that claim is accurate and you can substantiate it. This is particularly important for healthcare, dental, therapy, financial, legal, transport and other regulated services. Mudaala does not currently promise that a business profile or listing has been independently verified merely because it appears on the platform.
+This applies to medicines, traditional or herbal medicines, medical devices and other regulated health products as well as regulated services. Before publishing a medicine or a product with therapeutic claims, confirm that the product, seller and premises meet applicable registration, notification, listing and licensing requirements. Obtain any approval required for the exact promotional material or claim before publishing it. The National Drug Authority provides a [Drug Register](https://www.nda.or.ug/drug-register/) and [guidance on medicine advertising](https://www.nda.or.ug/f-a-q/).
+
+Do not claim to be licensed, registered, accredited or verified unless that claim is accurate and you can substantiate it. Do not claim that a product treats, cures, prevents or manages a disease unless that exact claim is lawfully authorised for that product and use. Mudaala does not independently approve medicines, verify therapeutic claims, or promise that a business profile or listing has been checked merely because it appears on the platform. We may pause a listing and request evidence when a product or claim raises a regulatory or safety concern.
 
 Do not publish patient records, confidential client information, private conversations or images of identifiable people without an appropriate legal basis and permission.
 
@@ -63,4 +65,4 @@ We work to keep Mudaala available, but we cannot promise uninterrupted service o
 
 ## 10. Questions or concerns
 
-For questions about these terms, use the support contact provided in the Mudaala app. If a customer reports a problem, cooperate honestly with reasonable requests for information and do not retaliate against the person who made the report.
+For questions about these terms, use the support contact provided in the Mudaala app or email [support@mudaala.store](mailto:support@mudaala.store). If a customer reports a problem, cooperate honestly with reasonable requests for information and do not retaliate against the person who made the report.
