@@ -65,6 +65,15 @@ function money(price: number | null, currency: string): string {
   return price === null ? 'Price on request' : formatPrice(price, null, currency)
 }
 
+function moneyShort(price: number | null, currency: string): string {
+  if (price === null) return 'Price on request'
+  const amount = new Intl.NumberFormat('en', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(price)
+  return currency + ' ' + amount
+}
+
 function isCurrent(activeUntil: string, expiresAt?: string): boolean {
   const now = Date.now()
   return new Date(activeUntil).getTime() > now && (!expiresAt || new Date(expiresAt).getTime() > now)
@@ -371,7 +380,7 @@ export function SellingNowShelf({ county }: { county?: string }) {
                 )}
                 <span className="w-[150px] min-w-0">
                   <span className="block truncate text-xs font-semibold">{offer.title}</span>
-                  <span className="block truncate text-[11px] font-semibold tabular-nums text-foreground">{money(offer.price, offer.currency)}</span>
+                  <span className="block truncate text-[11px] font-semibold tabular-nums text-foreground">{moneyShort(offer.price, offer.currency)}</span>
                   <span className="block truncate text-[10px] text-muted-foreground">
                     {(offer.details ? offer.details + ' · ' : '') + offer.shopName}
                   </span>
