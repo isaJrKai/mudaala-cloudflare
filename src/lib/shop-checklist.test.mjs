@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { shopChecklistComplete, shopChecklistFor, shopProfileChecklistFor } from './shop-checklist'
+import { shopChecklistComplete, shopChecklistFor, shopProfileChecklistFor, shopNotificationGateRequired } from './shop-checklist'
 const profile = { photoUrl: '/shop.jpg', description: 'Hardware', area: 'Nakawa', hours: '8-6', whatsapp: '+256700000000' }
 
 describe('seller shop completion', () => {
@@ -20,5 +20,12 @@ describe('seller shop completion', () => {
       whatsapp: true,
     })
     expect('notifications' in publicChecklist).toBe(false)
+  })
+
+  it('requires the persistent prompt only for an existing retail shop without an acknowledged test alert', () => {
+    expect(shopNotificationGateRequired(false, false, false)).toBe(false)
+    expect(shopNotificationGateRequired(true, false, false)).toBe(true)
+    expect(shopNotificationGateRequired(true, false, true)).toBe(false)
+    expect(shopNotificationGateRequired(true, true, false)).toBe(false)
   })
 })
