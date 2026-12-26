@@ -14,7 +14,8 @@ export async function GET() {
     ])
     // Device alerts are part of operating a shop: the seller needs to know
     // when a buyer sends an enquiry or a transaction needs their attention.
-    const checklist = shopChecklistFor(profile, pushSubscriptionCount > 0)
+    const notificationsReady = profile?.retailStorefrontEnabled === false || pushSubscriptionCount > 0
+    const checklist = shopChecklistFor(profile, notificationsReady)
     return jsonOk({ profile, checklist, complete: shopChecklistComplete(checklist) })
   })
 }
