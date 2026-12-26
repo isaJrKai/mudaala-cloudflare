@@ -16,9 +16,10 @@ import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
 import {
   shopChecklistFor, shopChecklistComplete, shopProfileChecklistFor, shopProfileChecklistComplete,
-  type ShopChecklist, type ShopPublicChecklist,
+  type ShopPublicChecklist,
 } from '@/lib/shop-checklist'
-export { shopChecklistFor, shopChecklistComplete, type ShopChecklist }
+export { shopChecklistFor, shopChecklistComplete }
+export type { ShopChecklist }
 
 export interface ShopShowroomItem {
   id: string
