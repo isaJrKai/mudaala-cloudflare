@@ -33,8 +33,14 @@ export function shopChecklistComplete(checklist: ShopChecklist): boolean {
 export type ShopPublicChecklist = Omit<ShopChecklist, 'notifications'>
 
 export function shopProfileChecklistFor(profile: ShopProfileChecklistFields): ShopPublicChecklist {
-  const { notifications: _privateReadiness, ...publicChecklist } = shopChecklistFor(profile, true)
-  return publicChecklist
+  const checklist = shopChecklistFor(profile, false)
+  return {
+    photo: checklist.photo,
+    description: checklist.description,
+    area: checklist.area,
+    hours: checklist.hours,
+    whatsapp: checklist.whatsapp,
+  }
 }
 
 export function shopProfileChecklistComplete(checklist: ShopPublicChecklist): boolean {
