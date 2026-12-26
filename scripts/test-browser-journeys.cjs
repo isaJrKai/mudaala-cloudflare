@@ -540,6 +540,14 @@ async function verifyTelegramMiniAppJourney(browser) {
 }
 
 async function verifyListingLifecycle(browser) {
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  if (!process.env.DATABASE_URL) throw new Error('Listing browser fixture requires the disposable CI DATABASE_URL')
+  const fixtureDb = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 3 }),
+  })
   const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
   const page = await context.newPage();
   const browserConsoleErrors = [];
@@ -619,10 +627,50 @@ async function verifyListingLifecycle(browser) {
     await page.waitForTimeout(100);
 
     const setupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    if (await setupDialog.isVisible().catch(() => false)) {
-      await setupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await setupDialog.waitFor({ state: 'hidden', timeout });
+    await setupDialog.waitFor({ state: 'visible', timeout })
+    await setupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
+    // Permission may already be granted for this browser profile; the
+    // control then correctly changes its label to Finish setup. A denied
+    // browser permission exposes the recovery instructions instead.
+    const notificationAction = setupDialog.getByRole('button', {
+      name: /^(Turn on phone alerts|Finish setup|How to allow|Send test|I saw the alert|Turn off|Retry setup)$/,
+    })
+    if (await notificationAction.count() === 0) {
+      // Unsupported browsers and environments without configured VAPID keys
+      // intentionally show a status/recovery message instead of an enable
+      // control. They must still remain behind the non-dismissible shop gate.
+      await setupDialog.getByText(
+        /This browser cannot show Mudaala device alerts|On iPhone or iPad, open Mudaala|Mudaala cannot confirm the secure push setup right now/i,
+      ).waitFor({ state: 'visible', timeout })
+    } else {
+      await notificationAction.first().waitFor({ state: 'visible', timeout })
     }
+    if (await setupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail shop notification gate unexpectedly exposes a Later escape')
+    }
+    await page.keyboard.press('Escape')
+    await setupDialog.waitFor({ state: 'visible', timeout })
+
+    // This listing-lifecycle journey is not a real-device push test. Seed the
+    // persisted acknowledgement after proving the gate blocks, then continue
+    // testing listing workflows without a VAPID service provider dependency.
+    const acknowledgedAt = new Date()
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId: sessionPayload.user.id,
+        endpoint: 'https://push-fixture.invalid/listing-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala listing browser fixture',
+      },
+    })
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 })
+    const acknowledgedSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i })
+    await acknowledgedSetupDialog.waitFor({ state: 'visible', timeout })
+    await acknowledgedSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
+    await acknowledgedSetupDialog.waitFor({ state: 'hidden', timeout })
 
     await page.locator('#p-product-type').fill('Scrap & Recyclables · General category');
     await page.locator('#p-title').fill(title);
@@ -906,10 +954,19 @@ async function verifyListingLifecycle(browser) {
     }, null, 2));
   } finally {
     await context.close();
+    await fixtureDb.$disconnect();
   }
 }
 
 async function verifyOpeningHoursSchedule(browser) {
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  if (!process.env.DATABASE_URL) throw new Error('Opening-hours browser fixture requires the disposable CI DATABASE_URL')
+  const fixtureDb = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 3 }),
+  })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const phone = uniquePhone();
@@ -932,12 +989,21 @@ async function verifyOpeningHoursSchedule(browser) {
     }
     await syncSessionCookie(context, registration);
 
+    const sessionResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/auth/me' && response.request().method() === 'GET'
+    }, { timeout })
     const profileResponsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === '/api/profile' && response.request().method() === 'GET';
     }, { timeout });
     await page.goto(base + '/#/account', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    const profileResponse = await profileResponsePromise;
+    const [sessionResponse, profileResponse] = await Promise.all([sessionResponsePromise, profileResponsePromise])
+    if (!sessionResponse.ok()) throw new Error('Opening-hours session request failed: HTTP ' + sessionResponse.status())
+    const sessionPayload = await sessionResponse.json()
+    if (!sessionPayload.user?.id || sessionPayload.user?.name !== 'Browser Opening Hours Tester') {
+      throw new Error('Opening-hours browser session did not resolve to the expected account')
+    }
     if (!profileResponse.ok()) throw new Error('Opening-hours profile request failed: HTTP ' + profileResponse.status());
 
     // A freshly registered account has an incomplete shop, so the first-run
@@ -991,13 +1057,44 @@ async function verifyOpeningHoursSchedule(browser) {
     const saveResponse = await saveResponsePromise;
     if (!saveResponse.ok()) throw new Error('Saving opening-hours schedule failed: HTTP ' + saveResponse.status());
 
+    // Creating a retail shop activates the mandatory phone-alert gate.
+    // Assert that it cannot be dismissed before inserting a verified device
+    // acknowledgement into this disposable CI database so this separate
+    // persistence journey can continue without a real VAPID service.
+    const requiredSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i })
+    await requiredSetupDialog.waitFor({ state: 'visible', timeout })
+    await requiredSetupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
+    if (await requiredSetupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail shop notification gate unexpectedly exposes a Later escape after profile creation')
+    }
+    await page.keyboard.press('Escape')
+    await requiredSetupDialog.waitFor({ state: 'visible', timeout })
+
+    const acknowledgedAt = new Date()
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId: sessionPayload.user.id,
+        endpoint: 'https://push-fixture.invalid/opening-hours-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala opening-hours browser fixture',
+      },
+    })
+
     const reloadProfilePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === '/api/profile' && response.request().method() === 'GET';
     }, { timeout });
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout });
     const reloadProfile = await reloadProfilePromise;
     if (!reloadProfile.ok()) throw new Error('Reloading opening-hours profile failed: HTTP ' + reloadProfile.status());
+    const acknowledgedSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i })
+    if (await acknowledgedSetupDialog.isVisible().catch(() => false)) {
+      await acknowledgedSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
+      await acknowledgedSetupDialog.waitFor({ state: 'hidden', timeout })
+    }
     await page.getByText('Current hours: ' + expectedHours, { exact: true }).waitFor({ state: 'visible', timeout });
     // The weekly builder stays collapsed after a fresh load; reopen it before
     // asserting the persisted individual-day selections.
@@ -1016,7 +1113,8 @@ async function verifyOpeningHoursSchedule(browser) {
       mobile: 'pass (390px viewport, no horizontal overflow)',
     }, null, 2));
   } finally {
-    await context.close();
+    await context.close()
+    await fixtureDb.$disconnect()
   }
 }
 
@@ -1325,6 +1423,14 @@ async function verifyBusinessInsights(browser) {
 
 
 async function verifyProductCollections(browser) {
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  if (!process.env.DATABASE_URL) throw new Error('Product-collections browser fixture requires the disposable CI DATABASE_URL')
+  const fixtureDb = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 3 }),
+  })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
   const page = await context.newPage();
   const phone = uniquePhone();
@@ -1381,12 +1487,41 @@ async function verifyProductCollections(browser) {
     const sessionPayload = await sessionResponse.json();
     if (sessionPayload.user?.id !== userId) throw new Error('Collection UI browser session did not resolve to the registered seller');
 
-    // The first-run Shop Setup modal marks the page behind it aria-hidden.
-    // Dismiss it before using role-based locators for the collection manager.
+    // Creating a retail profile activates the mandatory notification gate.
+    // Prove it cannot be dismissed before seeding a verified device state in
+    // the disposable CI database, then reload to exercise the collection UI.
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await shopSetupDialog.waitFor({ state: 'visible', timeout })
+    await shopSetupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
+    if (await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail shop notification gate unexpectedly exposes a Later escape in collection journey')
+    }
+    await page.keyboard.press('Escape')
+    await shopSetupDialog.waitFor({ state: 'visible', timeout })
+
+    const acknowledgedAt = new Date()
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId,
+        endpoint: 'https://push-fixture.invalid/product-collections-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala product-collections browser fixture',
+      },
+    })
+
+    const reloaded = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/profile' && response.request().method() === 'GET'
+    }, { timeout })
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 })
+    const profileReload = await reloaded
+    if (!profileReload.ok()) throw new Error('Collection profile reload failed: HTTP ' + profileReload.status())
     if (await shopSetupDialog.isVisible().catch(() => false)) {
-      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout })
     }
     // Wait for the actual dashboard, not only its data requests. React can
     // resolve the profile/listing fetches before the post-navigation view and
@@ -1576,11 +1711,20 @@ async function verifyProductCollections(browser) {
       await context.request.delete(base + '/api/account', { data: { password: 'password321' }, headers: { origin: base, referer: base + '/' }, timeout }).catch(() => undefined);
     }
     await context.close();
+    await fixtureDb.$disconnect();
   }
 }
 
 
 async function verifyWholesalePartnerships(browser) {
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  if (!process.env.DATABASE_URL) throw new Error('Wholesale browser fixture requires the disposable CI DATABASE_URL')
+  const fixtureDb = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 3 }),
+  })
   const supplierContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
   const retailerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
   const supplierPage = await supplierContext.newPage();
@@ -1646,6 +1790,8 @@ async function verifyWholesalePartnerships(browser) {
     }
     retailerCreated = true;
     await syncSessionCookie(retailerContext, retailerLogin);
+    const retailerUser = (await retailerLogin.json()).user
+    if (!retailerUser?.id) throw new Error('Retailer fixture login did not return a user id')
 
     await createProfile(supplierContext, supplierName, supplierPhone);
     await createProfile(retailerContext, retailerName, retailerPhone);
@@ -1732,10 +1878,36 @@ async function verifyWholesalePartnerships(browser) {
     // A retailer discovers the supplier's published offer and applies through the public UI.
     await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
     const retailerSetupDialog = retailerPage.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    await retailerSetupDialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
+    await retailerSetupDialog.waitFor({ state: 'visible', timeout })
+    await retailerSetupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
+    if (await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail seller notification gate unexpectedly exposes a Later escape in wholesale journey')
+    }
+    await retailerPage.keyboard.press('Escape')
+    await retailerSetupDialog.waitFor({ state: 'visible', timeout })
+
+    const acknowledgedAt = new Date()
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId: retailerUser.id,
+        endpoint: 'https://push-fixture.invalid/wholesale-retailer-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala wholesale retailer browser fixture',
+      },
+    })
+    const retailerProfileReload = retailerPage.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/profile' && response.request().method() === 'GET'
+    }, { timeout })
+    await retailerPage.reload({ waitUntil: 'domcontentloaded', timeout: 60000 })
+    const retailerReloadResponse = await retailerProfileReload
+    if (!retailerReloadResponse.ok()) throw new Error('Wholesale retailer profile reload failed: HTTP ' + retailerReloadResponse.status())
     if (await retailerSetupDialog.isVisible().catch(() => false)) {
-      await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await retailerSetupDialog.waitFor({ state: 'hidden', timeout });
+      await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
+      await retailerSetupDialog.waitFor({ state: 'hidden', timeout })
     }
     await retailerPage.getByRole('heading', { name: 'Sell Wholesale', exact: true }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('button', { name: 'Find Suppliers', exact: true }).click();
@@ -1849,6 +2021,7 @@ async function verifyWholesalePartnerships(browser) {
     }
     await retailerContext.close();
     await supplierContext.close();
+    await fixtureDb.$disconnect();
   }
 }
 

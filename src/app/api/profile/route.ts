@@ -2,16 +2,20 @@ import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { businessProfileSchema, normalizePhone, type CountryKey } from '@/lib/validation'
 import { findProhibitedItem } from '@/lib/constants'
 import { db } from '@/lib/db'
-import { deliverPushNotification } from '@/lib/push-delivery'
+import { dispatchNotificationPush } from '@/lib/notification-dispatcher'
 import { shopChecklistFor, shopChecklistComplete, generateShopCode } from '@/lib/shop'
 
 export async function GET() {
   return route(async () => {
     const user = await requireSeller()
-    const profile = await db.businessProfile.findUnique({ where: { userId: user.id } })
-    // The honest "verify your shop" state: what the seller has actually filled
-    // in. No platform vetting is claimed - completeness is the whole story.
-    const checklist = shopChecklistFor(profile)
+    const [profile, pushSubscriptionCount] = await Promise.all([
+      db.businessProfile.findUnique({ where: { userId: user.id } }),
+      db.pushSubscription.count({ where: { userId: user.id, testPushAcknowledgedAt: { not: null } } }),
+    ])
+    // Device alerts are part of operating a shop: the seller needs to know
+    // when a buyer sends an enquiry or a transaction needs their attention.
+    const notificationsReady = profile?.retailStorefrontEnabled === false || pushSubscriptionCount > 0
+    const checklist = shopChecklistFor(profile, notificationsReady)
     return jsonOk({ profile, checklist, complete: shopChecklistComplete(checklist) })
   })
 }
@@ -84,9 +88,7 @@ export async function PUT(request: Request) {
           where: { userId_dedupeKey: { userId: user.id, dedupeKey } },
           select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
         })
-        if (welcome) await deliverPushNotification(user.id, welcome).catch((error) =>
-          console.warn('[growth-coach] welcome push delivery failed', error instanceof Error ? error.message : 'unknown error'),
-        )
+        if (welcome) await dispatchNotificationPush(user.id, welcome, 'shop-welcome')
       }
     }
     return jsonOk({ profile })

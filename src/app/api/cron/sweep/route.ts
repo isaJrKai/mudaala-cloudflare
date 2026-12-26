@@ -14,7 +14,6 @@ import { ugandaCalendarDayOffset } from '@/lib/listing-analytics'
 import { MARKETPLACE_DEMAND_RETENTION_DAYS } from '@/lib/marketplace-demand'
 import { expireOverdueListings, notifyExpiringSoon } from '@/lib/listings'
 import { recordPriceSnapshots } from '@/lib/price-trends'
-import { retryPendingEnquiryMessages } from '@/lib/enquiry-delivery'
 import { cleanupExpiredTelegramIntakeSessions } from '@/lib/intelligence/telegram-intake-store'
 
 function secretMatches(presented: string | null, configured: string | undefined): boolean {
@@ -42,9 +41,6 @@ export async function POST() {
     const expiring = await notifyExpiringSoon()
     // Daily price medians - same sweep, derived honestly from ACTIVE listings.
     const priceSnapshots = await recordPriceSnapshots()
-    // Enquiry message rows are the durable Telegram outbox; only a bounded
-    // due page is retried per maintenance sweep.
-    const enquiryDeliveries = await retryPendingEnquiryMessages(10)
     // Search telemetry is deliberately short-lived daily word aggregates.
     // Retain 90 Kampala calendar days and prune it with the existing sweep.
     const expiredMarketplaceSearchTerms = await db.marketplaceSearchTermDaily.findMany({
@@ -87,6 +83,6 @@ export async function POST() {
       telegramIntakeCleanupError = true
       console.error('[cron] Telegram intake cleanup failed:', error instanceof Error ? error.name : 'unknown error')
     }
-    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, enquiryDeliveries, marketplaceSearchTermsPruned: marketplaceSearchTermsPruned.count, listingExposurePruned: listingExposurePruned.count, telegramIntakeExpired, telegramIntakeCleanupError })
+    return jsonOk({ expired, expiringNotified: expiring, priceSnapshots, marketplaceSearchTermsPruned: marketplaceSearchTermsPruned.count, listingExposurePruned: listingExposurePruned.count, telegramIntakeExpired, telegramIntakeCleanupError })
   })
 }

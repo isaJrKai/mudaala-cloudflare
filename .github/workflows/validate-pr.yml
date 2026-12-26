@@ -105,6 +105,18 @@ jobs:
       - name: Test notification lifecycle, delivery policy and deep links
         run: npm run test:notifications
 
+      - name: Test scheduled delivery retry routing
+        run: npm run test:scheduled-jobs
+
+      - name: Test shop notification completion gate
+        run: npm run test:shop-checklist
+
+      - name: Test commerce order transition and event policies
+        run: npm run test:commerce-order-events
+
+      - name: Test transactional notification retry timing
+        run: npm run test:notification-retry-policy
+
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
@@ -165,6 +177,30 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
           DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+
+      - name: Apply full Prisma migration history to a fresh disposable PostgreSQL database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres mudaala_migration_smoke
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
+            -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;"
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_migration_smoke \
+          DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_migration_smoke \
+            npx prisma migrate deploy
+          table_count="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
+            -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('CommerceOrder', 'CommerceOrderItem', 'CommerceOrderEvent')")"
+          test "$table_count" = "3"
+          trigger_count="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
+            -c "SELECT COUNT(*) FROM pg_trigger WHERE tgname = 'CommerceOrderEvent_append_only' AND NOT tgisinternal")"
+          test "$trigger_count" = "1"
+          event_write_privileges="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
+            -c "SELECT CASE WHEN has_table_privilege('mudaala_runtime', 'public.\"CommerceOrderEvent\"', 'UPDATE') OR has_table_privilege('mudaala_runtime', 'public.\"CommerceOrderEvent\"', 'DELETE') OR has_table_privilege('mudaala_runtime', 'public.\"CommerceOrderEvent\"', 'TRUNCATE') THEN 1 ELSE 0 END")"
+          test "$event_write_privileges" = "0"
+          test_push_columns="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
+            -c "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='PushSubscription' AND column_name IN ('testPushAcceptedAt', 'testPushAcknowledgedAt')")"
+          test "$test_push_columns" = "2"
 
 
       - name: Test version-safe Next.js static asset union and manifests
@@ -2002,6 +2038,9 @@ jobs:
         run: node scripts/test-browser-journeys.cjs
         env:
           APP_URL: http://localhost:3000
+          # Only the test process gets DB owner access to seed disposable browser fixtures.
+          # The local app itself remains on the restricted mudaala_runtime role.
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
       - name: Verify notification buttons end to end in a mobile browser
         run: npm run test:notification-buttons-browser

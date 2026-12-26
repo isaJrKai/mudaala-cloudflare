@@ -7,7 +7,6 @@
 import { db } from '@/lib/db'
 import { mediaPublishingEnabled, mediaTestingModeEnabled, isMediaTestAdmin } from '@/lib/merchant-media'
 import { getSessionUser } from '@/lib/auth'
-import type { BusinessProfile } from '@prisma/client'
 import { SHOP_OWNER_INCLUDE, serializeListing } from '@/lib/listings'
 import { activeListingExpiryFilter } from '@/lib/listing-visibility'
 import type { ListingWithShop } from '@/lib/listings'
@@ -15,27 +14,12 @@ import { normalizeShopCode } from '@/lib/format'
 import { isAdminUser } from '@/lib/admin'
 import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
-export interface ShopChecklist {
-  photo: boolean
-  description: boolean
-  area: boolean
-  hours: boolean
-  whatsapp: boolean
-}
-
-export function shopChecklistFor(profile: BusinessProfile | null): ShopChecklist {
-  return {
-    photo: Boolean(profile?.photoUrl),
-    description: Boolean(profile?.description && profile.description.trim().length > 0),
-    area: Boolean(profile?.area && profile.area.trim().length > 0),
-    hours: Boolean(profile?.hours && profile.hours.trim().length > 0),
-    whatsapp: Boolean(profile?.whatsapp && profile.whatsapp.trim().length > 0),
-  }
-}
-
-export function shopChecklistComplete(checklist: ShopChecklist): boolean {
-  return Object.values(checklist).every(Boolean)
-}
+import {
+  shopChecklistFor, shopChecklistComplete, shopProfileChecklistFor, shopProfileChecklistComplete,
+  type ShopChecklist, type ShopPublicChecklist,
+} from '@/lib/shop-checklist'
+export { shopChecklistFor, shopChecklistComplete }
+export type { ShopChecklist }
 
 export interface ShopShowroomItem {
   id: string
@@ -83,7 +67,7 @@ interface ShopPageData {
     momoMerchantName: string | null
     memberSince: string
     activeCount: number
-    checklist: ShopChecklist
+    checklist: ShopPublicChecklist
     complete: boolean
   }
   listings: ReturnType<typeof serializeListing<ListingWithShop>>[]
@@ -229,7 +213,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
   ])
 
   const profile = user.profile
-  const checklist = shopChecklistFor(profile)
+  const checklist = shopProfileChecklistFor(profile)
   const country = user.country ?? 'UG'
 
   return {
@@ -267,7 +251,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
       memberSince: user.createdAt.toISOString(),
       activeCount,
       checklist,
-      complete: shopChecklistComplete(checklist),
+      complete: shopProfileChecklistComplete(checklist),
     },
     listings: listings.map(serializeListing),
     listingPagination: {

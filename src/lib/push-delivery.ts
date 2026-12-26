@@ -10,6 +10,7 @@ type NotificationForPush = {
   actionUrl: string | null
   actionLabel: string | null
   priority: string
+  pushTag?: string | null
 }
 
 export const PUSH_DELIVERY_MAX_ATTEMPTS = 4
@@ -76,6 +77,7 @@ export async function deliverPushNotification(userId: string, notification: Noti
       body: notification.body,
       url: notificationPushPath(notification.actionUrl, process.env.APP_ORIGIN || 'https://mudaala.store'),
       notificationId: notification.id,
+      tag: notification.pushTag ?? undefined,
       actionLabel: notification.actionLabel || 'Open Mudaala',
       priority: notification.priority === 'HIGH' ? 'HIGH' : 'NORMAL',
     }

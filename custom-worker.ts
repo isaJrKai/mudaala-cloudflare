@@ -1,6 +1,7 @@
 // @ts-ignore .open-next/worker.js is generated during the OpenNext build.
 import { default as handler } from './.open-next/worker.js'
 import { getWorkersDevMigrationResponse } from './src/lib/workers-dev-migration.mjs'
+import { runScheduledJobPaths, scheduledJobPaths } from './src/lib/scheduled-job-policy'
 export { RateLimitShard } from './src/lib/rate-limit-do'
 
 type MudaalaWorkerEnv = CloudflareEnv & {
@@ -53,16 +54,17 @@ async function postCronEndpoint(path: string, event: ScheduledEventLike, env: Mu
 }
 
 async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv): Promise<void> {
-  // Hourly opportunities are evaluated against each merchant's own timezone.
-  await postCronEndpoint('/api/cron/growth-coach', event, env)
-
-  // Process a bounded page of owner-requested, read-only supplier restock reviews.
-  await postCronEndpoint('/api/cron/supplier-restock-reviews', event, env)
-
-  // Preserve the existing daily expiry/price-snapshot maintenance at 03:00 UTC.
-  if (new Date(event.scheduledTime).getUTCHours() === 3 && new Date(event.scheduledTime).getUTCMinutes() === 0) {
-    await postCronEndpoint('/api/cron/sweep', event, env)
-  }
+  await runScheduledJobPaths(
+    scheduledJobPaths(event),
+    (path) => postCronEndpoint(path, event, env),
+    (path, error) => console.error(JSON.stringify({
+      event: 'mudaala_scheduled_job_failed',
+      cron: event.cron,
+      scheduledTime: event.scheduledTime,
+      path,
+      error: error instanceof Error ? error.name : 'unknown',
+    })),
+  )
 }
 
 const CANONICAL_PUBLIC_ASSET_PATHS = new Set([

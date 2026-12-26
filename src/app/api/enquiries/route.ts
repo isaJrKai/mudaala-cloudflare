@@ -7,7 +7,7 @@ import { ApiError, jsonOk, parseBody, requireUser, route } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
-import { deliverPushNotification } from '@/lib/push-delivery'
+import { dispatchNotificationPush } from '@/lib/notification-dispatcher'
 import { normalizeTagCode } from '@/lib/shop-tags'
 import { initialEnquiryFingerprint } from '@/lib/enquiry-idempotency'
 
@@ -376,9 +376,7 @@ export async function POST(request: Request) {
       throw error
     }
 
-    await deliverPushNotification(listing.userId, created.notification).catch((error) =>
-      console.warn('[notifications] new enquiry push delivery failed', error instanceof Error ? error.message : 'unknown error'),
-    )
+    await dispatchNotificationPush(listing.userId, created.notification, 'new-enquiry')
 
     return jsonOk({
       enquiry: { id: created.enquiryId, listingId: listing.id, listingTitle: listing.title },

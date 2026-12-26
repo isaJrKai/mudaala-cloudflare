@@ -4,7 +4,7 @@ import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { processEnquiryMessageDelivery } from '@/lib/enquiry-delivery'
 import { restoreEnquiryInboxForIncoming } from '@/lib/conversation-inbox-state'
-import { deliverPushNotification } from '@/lib/push-delivery'
+import { dispatchNotificationPush } from '@/lib/notification-dispatcher'
 import { followUpEnquiryFingerprint } from '@/lib/enquiry-idempotency'
 
 export const runtime = 'nodejs'
@@ -235,9 +235,7 @@ export async function POST(request: Request, { params }: Params) {
     if (created.replayed) return jsonOk({ message: created.message, replayed: true }, 200)
 
     if (created.recipientId && created.notification) {
-      await deliverPushNotification(created.recipientId, created.notification).catch((error) =>
-        console.warn('[notifications] enquiry message push delivery failed', error instanceof Error ? error.message : 'unknown error'),
-      )
+      await dispatchNotificationPush(created.recipientId, created.notification, 'enquiry-message')
     }
 
     if (created.inApp) return jsonOk({ message: created.message, replayed: false }, 201)
