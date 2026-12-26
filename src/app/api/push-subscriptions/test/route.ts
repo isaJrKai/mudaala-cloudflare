@@ -30,8 +30,9 @@ export async function POST(request: Request) {
     if (!subscription) throw new ApiError(404, 'This device is not connected to your Mudaala account. Turn alerts on again.')
 
     if (parsed.data.confirmReceived) {
-      if (!subscription.testPushAcceptedAt) {
-        throw new ApiError(409, 'Send a test alert first, then confirm after it appears on your device.')
+      const acceptedAt = subscription.testPushAcceptedAt?.getTime() ?? 0
+      if (!acceptedAt || Date.now() - acceptedAt > 30 * 60 * 1000) {
+        throw new ApiError(409, 'Send a fresh test alert, then confirm after it appears on your device.')
       }
       await db.pushSubscription.updateMany({
         where: { id: subscription.id, userId: user.id, endpoint: subscription.endpoint },
