@@ -195,6 +195,9 @@ jobs:
           trigger_count="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
             -c "SELECT COUNT(*) FROM pg_trigger WHERE tgname = 'CommerceOrderEvent_append_only' AND NOT tgisinternal")"
           test "$trigger_count" = "1"
+          test_push_columns="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
+            -c "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='PushSubscription' AND column_name IN ('testPushAcceptedAt', 'testPushAcknowledgedAt')")"
+          test "$test_push_columns" = "2"
 
 
       - name: Test version-safe Next.js static asset union and manifests
