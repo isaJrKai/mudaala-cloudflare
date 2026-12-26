@@ -65,6 +65,10 @@ ALTER TABLE public."Notification"
   ADD COLUMN "pushTag" TEXT,
   ADD COLUMN "commerceOrderEventId" TEXT;
 
+ALTER TABLE public."PushSubscription"
+  ADD COLUMN "testPushAcceptedAt" TIMESTAMP(3),
+  ADD COLUMN "testPushAcknowledgedAt" TIMESTAMP(3);
+
 CREATE UNIQUE INDEX "CommerceOrder_orderNumber_key" ON public."CommerceOrder"("orderNumber");
 CREATE UNIQUE INDEX "CommerceOrder_buyerId_idempotencyKey_key" ON public."CommerceOrder"("buyerId", "idempotencyKey");
 CREATE INDEX "CommerceOrder_buyerId_status_createdAt_idx" ON public."CommerceOrder"("buyerId", "status", "createdAt");
