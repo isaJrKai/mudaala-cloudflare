@@ -5,7 +5,7 @@ import { route, jsonError, jsonOk } from '@/lib/api'
 import { db } from '@/lib/db'
 import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { productPostGapStage, recommendMerchantActions } from '@/lib/merchant-growth'
-import { deliverPushNotification, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS } from '@/lib/push-delivery'
+import { PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS } from '@/lib/push-delivery'
 import { dispatchNotificationPush } from '@/lib/notification-dispatcher'
 import { activeNotificationDeliveryWhere, dueSnoozeWhere, pushRetryWhere } from '@/lib/notification-policy'
 import { GROWTH_COACH_DAILY_CAP, GROWTH_COACH_INACTIVITY_HOURS, GROWTH_COACH_SCHEDULED_HOURS, canCreateGrowthCoachNotification, isGrowthCoachQuietHour } from '@/lib/growth-coach-policy'
@@ -134,7 +134,7 @@ export async function POST() {
             pushDeliveryAttempts: 0,
           },
           orderBy: { id: 'asc' },
-          select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
+          select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true, pushTag: true },
         })
       : []
     for (const notification of reactivatedSnoozes) {
@@ -146,15 +146,13 @@ export async function POST() {
       orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],
       take: PUSH_RETRY_BATCH_SIZE,
       select: {
-        id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true,
+        id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true, pushTag: true,
         user: { select: { timezone: true } },
       },
     })
     for (const notification of retryCandidates) {
       if (isGrowthCoachQuietHour(localParts(now, notification.user.timezone || 'Africa/Kampala').hour)) continue
-      await deliverPushNotification(notification.userId, notification).catch((error) =>
-        console.warn('[growth-coach] push retry failed', error instanceof Error ? error.name : 'unknown error'),
-      )
+      await dispatchNotificationPush(notification.userId, notification, 'scheduled-push-retry')
     }
 
     // Rotate through fixed-size merchant pages rather than loading the entire
