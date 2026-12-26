@@ -28,3 +28,15 @@ export function shopChecklistFor(profile: ShopProfileChecklistFields, notificati
 export function shopChecklistComplete(checklist: ShopChecklist): boolean {
   return Object.values(checklist).every(Boolean)
 }
+
+/** Public shop payload omits private seller-device readiness. */
+export type ShopPublicChecklist = Omit<ShopChecklist, 'notifications'>
+
+export function shopProfileChecklistFor(profile: ShopProfileChecklistFields): ShopPublicChecklist {
+  const { notifications: _privateReadiness, ...publicChecklist } = shopChecklistFor(profile, true)
+  return publicChecklist
+}
+
+export function shopProfileChecklistComplete(checklist: ShopPublicChecklist): boolean {
+  return Object.values(checklist).every(Boolean)
+}
