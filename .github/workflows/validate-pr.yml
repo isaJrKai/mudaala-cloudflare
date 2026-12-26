@@ -181,6 +181,8 @@ jobs:
         run: |
           set -euo pipefail
           createdb -h 127.0.0.1 -U postgres mudaala_migration_smoke
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
+            -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;"
           DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_migration_smoke \
           DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5432/mudaala_migration_smoke \
             npx prisma migrate deploy
