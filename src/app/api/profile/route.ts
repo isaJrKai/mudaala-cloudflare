@@ -10,7 +10,7 @@ export async function GET() {
     const user = await requireSeller()
     const [profile, pushSubscriptionCount] = await Promise.all([
       db.businessProfile.findUnique({ where: { userId: user.id } }),
-      db.pushSubscription.count({ where: { userId: user.id } }),
+      db.pushSubscription.count({ where: { userId: user.id, testPushAcknowledgedAt: { not: null } } }),
     ])
     // Device alerts are part of operating a shop: the seller needs to know
     // when a buyer sends an enquiry or a transaction needs their attention.
