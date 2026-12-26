@@ -119,6 +119,7 @@ $$;
 -- Event records are append-only, including at the database privilege and trigger layers.
 ALTER TABLE public."CommerceOrderEvent" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public."CommerceOrderEvent" FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public."CommerceOrderEvent" FROM mudaala_runtime;
 GRANT SELECT, INSERT ON TABLE public."CommerceOrderEvent" TO mudaala_runtime;
 CREATE POLICY deny_direct_api_clients ON public."CommerceOrderEvent"
   FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
