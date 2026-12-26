@@ -16,7 +16,7 @@ import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
 import {
   shopChecklistFor, shopChecklistComplete, shopProfileChecklistFor, shopProfileChecklistComplete,
-  type ShopPublicChecklist,
+  type ShopChecklist, type ShopPublicChecklist,
 } from '@/lib/shop-checklist'
 export { shopChecklistFor, shopChecklistComplete }
 export type { ShopChecklist }
