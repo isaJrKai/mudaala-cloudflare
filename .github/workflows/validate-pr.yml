@@ -171,6 +171,9 @@ jobs:
         run: |
           npx prisma validate
           npx prisma generate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
       - name: Apply full Prisma migration history to a fresh disposable PostgreSQL database
         env:
@@ -187,9 +190,6 @@ jobs:
           trigger_count="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
             -c "SELECT COUNT(*) FROM pg_trigger WHERE tgname = 'CommerceOrderEvent_append_only' AND NOT tgisinternal")"
           test "$trigger_count" = "1"
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
-          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
 
       - name: Test version-safe Next.js static asset union and manifests
