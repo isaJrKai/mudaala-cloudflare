@@ -25,6 +25,7 @@ import {
 import { apiGet } from '@/lib/client'
 import { PushNotificationControl } from './push-notification-control'
 import type { ShopChecklistT } from '@/lib/client'
+import { shopNotificationGateRequired } from '@/lib/shop-checklist'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 
@@ -75,7 +76,11 @@ export function ShopSetupDialog() {
   })
 
   const supplierOnly = data?.profile?.retailStorefrontEnabled === false
-  const mustEnableNotifications = Boolean(user && data && !supplierOnly && !data.checklist.notifications)
+  const mustEnableNotifications = Boolean(user && data && shopNotificationGateRequired(
+    Boolean(data.profile),
+    supplierOnly,
+    data.checklist.notifications,
+  ))
   const open = Boolean(user) && (
     mustEnableNotifications
     || (!supplierOnly && data?.complete === false && !dismissed && !closed)
