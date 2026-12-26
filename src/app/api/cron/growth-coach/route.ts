@@ -384,7 +384,6 @@ export async function POST() {
       snoozesReactivated: dueSnoozes.count,
       merchantsAtDailyCap: skipped,
       merchantFailures,
-      pushRetriesConsidered: retryCandidates.length,
       cursorAdvanced,
     })
   })
