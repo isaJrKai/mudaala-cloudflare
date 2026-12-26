@@ -36,6 +36,7 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [testAwaitingConfirmation, setTestAwaitingConfirmation] = useState(false)
   const [message, setMessage] = useState('')
   const [supportMessage, setSupportMessage] = useState('')
   const [showInstructions, setShowInstructions] = useState(false)
@@ -198,12 +199,36 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
 
   async function sendTestAlert(endpoint: string) {
     setTesting(true)
+    setTestAwaitingConfirmation(false)
     setMessage('')
     try {
       await apiPost('/api/push-subscriptions/test', { endpoint })
-      setMessage('A test alert was sent to this device. Check your notification area; Focus or Do Not Disturb can hide the pop-up.')
+      setTestAwaitingConfirmation(true)
+      setMessage('A test alert was accepted for this device. Check the notification area, then confirm below only after you see it.')
+      await queryClient.invalidateQueries({ queryKey: ['profile'] })
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Mudaala could not send the test alert. Try again.')
+      await queryClient.invalidateQueries({ queryKey: ['profile'] })
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  async function confirmTestAlert() {
+    setTesting(true)
+    try {
+      const registration = await navigator.serviceWorker.getRegistration('/')
+      const subscription = await registration?.pushManager.getSubscription()
+      if (!subscription) throw new Error('This device connection is no longer active. Turn alerts on again.')
+      await apiPost('/api/push-subscriptions/test', {
+        endpoint: subscription.endpoint,
+        confirmReceived: true,
+      })
+      setTestAwaitingConfirmation(false)
+      await queryClient.invalidateQueries({ queryKey: ['profile'] })
+      setMessage('This device showed the test alert. Shop notifications are now confirmed.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Mudaala could not save your test-alert confirmation.')
     } finally {
       setTesting(false)
     }
@@ -304,6 +329,7 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
       const browserUnsubscribed = await subscription.unsubscribe()
       if (!browserUnsubscribed) throw new Error('The browser could not remove this device subscription. Check site settings and try again.')
       setEnabled(false)
+      setTestAwaitingConfirmation(false)
       try {
         await apiFetch('/api/push-subscriptions', {
           method: 'DELETE',
@@ -354,9 +380,13 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
   }
 
   const denied = permission === 'denied'
-  const title = enabled ? 'This device is set up' : denied ? 'Allow Mudaala in your browser settings' : 'Get Mudaala alerts on this device'
+  const title = enabled
+    ? testAwaitingConfirmation ? 'Check your notifications' : 'This device is connected'
+    : denied ? 'Allow Mudaala in your browser settings' : 'Get Mudaala alerts on this device'
   const description = enabled
-    ? 'Useful shop reminders can now appear as phone or desktop notifications, even when Mudaala is closed.'
+    ? testAwaitingConfirmation
+      ? 'Mudaala sent a test alert. Confirm only after it appears in your notification area.'
+      : 'Useful shop reminders can now appear as phone or desktop notifications, even when Mudaala is closed.'
     : denied
       ? 'Your browser has blocked notifications for this site. Change that setting once, then return here.'
       : 'Turn this on once. Mudaala can show useful shop reminders when you switch apps or close the site.'
@@ -381,10 +411,17 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {enabled ? (
             <>
-              <Button type="button" size="sm" variant="outline" className="h-9 gap-1.5 border-[#174a35]/25 text-[#174a35]" onClick={() => { void testCurrentDevice() }} disabled={testing || busy}>
-                {testing ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
-                {testing ? 'Sending' : 'Send test'}
-              </Button>
+              {testAwaitingConfirmation ? (
+                <Button type="button" size="sm" className="h-9 gap-1.5 bg-[#174a35] text-white hover:bg-[#103b2a]" onClick={() => { void confirmTestAlert() }} disabled={testing || busy}>
+                  {testing ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <CheckCircle2 className="size-3.5" aria-hidden />}
+                  {testing ? 'Confirming' : 'I saw the alert'}
+                </Button>
+              ) : (
+                <Button type="button" size="sm" variant="outline" className="h-9 gap-1.5 border-[#174a35]/25 text-[#174a35]" onClick={() => { void testCurrentDevice() }} disabled={testing || busy}>
+                  {testing ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
+                  {testing ? 'Sending' : 'Send test'}
+                </Button>
+              )}
               <Button type="button" size="sm" variant="ghost" className="h-9 gap-1.5 text-[#6b6c60]" onClick={() => { void disable() }} disabled={busy || testing}>
                 <BellOff className="size-3.5" aria-hidden /> Turn off
               </Button>
