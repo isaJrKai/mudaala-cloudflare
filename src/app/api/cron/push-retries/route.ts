@@ -21,23 +21,36 @@ export async function POST() {
     }
 
     const now = new Date()
-    const candidates = await db.notification.findMany({
-      where: pushRetryWhere(now, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS),
+    const select = {
+      id: true,
+      userId: true,
+      title: true,
+      body: true,
+      actionUrl: true,
+      actionLabel: true,
+      priority: true,
+      pushTag: true,
+      category: true,
+      user: { select: { timezone: true } },
+    } as const
+    const retryBase = pushRetryWhere(now, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS)
+    // Reserve capacity for transactional notifications so a large quiet-hour
+    // Growth/Social backlog cannot occupy the entire batch and starve orders.
+    const systemCandidates = await db.notification.findMany({
+      where: { ...retryBase, category: 'SYSTEM' },
       orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],
       take: PUSH_RETRY_BATCH_SIZE,
-      select: {
-        id: true,
-        userId: true,
-        title: true,
-        body: true,
-        actionUrl: true,
-        actionLabel: true,
-        priority: true,
-        pushTag: true,
-        category: true,
-        user: { select: { timezone: true } },
-      },
+      select,
     })
+    const promotionalCandidates = systemCandidates.length >= PUSH_RETRY_BATCH_SIZE
+      ? []
+      : await db.notification.findMany({
+          where: { ...retryBase, category: { in: ['GROWTH', 'SOCIAL'] } },
+          orderBy: [{ pushLastAttemptAt: 'asc' }, { id: 'asc' }],
+          take: PUSH_RETRY_BATCH_SIZE - systemCandidates.length,
+          select,
+        })
+    const candidates = [...systemCandidates, ...promotionalCandidates]
     const due = candidates.filter((notification) =>
       canRetryNotificationNow(notification.category, now, notification.user.timezone || 'Africa/Kampala'),
     )
