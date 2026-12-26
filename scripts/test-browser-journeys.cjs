@@ -540,6 +540,14 @@ async function verifyTelegramMiniAppJourney(browser) {
 }
 
 async function verifyListingLifecycle(browser) {
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  if (!process.env.DATABASE_URL) throw new Error('Listing browser fixture requires the disposable CI DATABASE_URL')
+  const fixtureDb = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 3 }),
+  })
   const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
   const page = await context.newPage();
   const browserConsoleErrors = [];
@@ -619,10 +627,35 @@ async function verifyListingLifecycle(browser) {
     await page.waitForTimeout(100);
 
     const setupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    if (await setupDialog.isVisible().catch(() => false)) {
-      await setupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await setupDialog.waitFor({ state: 'hidden', timeout });
+    await setupDialog.waitFor({ state: 'visible', timeout })
+    await setupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
+    await setupDialog.getByRole('button', { name: 'Turn on phone alerts', exact: true }).waitFor({ state: 'visible', timeout })
+    if (await setupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail shop notification gate unexpectedly exposes a Later escape')
     }
+    await page.keyboard.press('Escape')
+    await setupDialog.waitFor({ state: 'visible', timeout })
+
+    // This listing-lifecycle journey is not a real-device push test. Seed the
+    // persisted acknowledgement after proving the gate blocks, then continue
+    // testing listing workflows without a VAPID service provider dependency.
+    const acknowledgedAt = new Date()
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId: sessionPayload.user.id,
+        endpoint: 'https://push-fixture.invalid/listing-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala listing browser fixture',
+      },
+    })
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 })
+    const acknowledgedSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i })
+    await acknowledgedSetupDialog.waitFor({ state: 'visible', timeout })
+    await acknowledgedSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
+    await acknowledgedSetupDialog.waitFor({ state: 'hidden', timeout })
 
     await page.locator('#p-product-type').fill('Scrap & Recyclables · General category');
     await page.locator('#p-title').fill(title);
@@ -906,6 +939,7 @@ async function verifyListingLifecycle(browser) {
     }, null, 2));
   } finally {
     await context.close();
+    await fixtureDb.$disconnect();
   }
 }
 
