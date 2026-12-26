@@ -7,7 +7,7 @@ import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { productPostGapStage, recommendMerchantActions } from '@/lib/merchant-growth'
 import { dispatchNotificationPush } from '@/lib/notification-dispatcher'
 import { activeNotificationDeliveryWhere, dueSnoozeWhere } from '@/lib/notification-policy'
-import { GROWTH_COACH_DAILY_CAP, GROWTH_COACH_INACTIVITY_HOURS, GROWTH_COACH_SCHEDULED_HOURS, canCreateGrowthCoachNotification } from '@/lib/growth-coach-policy'
+import { GROWTH_COACH_DAILY_CAP, GROWTH_COACH_INACTIVITY_HOURS, GROWTH_COACH_SCHEDULED_HOURS, canCreateGrowthCoachNotification, isGrowthCoachQuietHour } from '@/lib/growth-coach-policy'
 
 const SCHEDULED_HOURS = new Set<number>(GROWTH_COACH_SCHEDULED_HOURS)
 const INACTIVITY_HOURS: number[] = [...GROWTH_COACH_INACTIVITY_HOURS]
