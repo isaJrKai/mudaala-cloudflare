@@ -51,7 +51,7 @@ export function dueSnoozeWhere(now: Date) {
  */
 export function pushRetryWhere(now: Date, maxAttempts: number, retryDelayMs: number) {
   return {
-    category: { in: ['GROWTH', 'SOCIAL'] },
+    category: { in: ['GROWTH', 'SOCIAL', 'SYSTEM'] },
     ...activeNotificationDeliveryWhere(),
     createdAt: { gte: new Date(now.getTime() - 48 * 60 * 60_000) },
     OR: [
