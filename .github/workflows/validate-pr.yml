@@ -114,6 +114,9 @@ jobs:
       - name: Test commerce order transition and event policies
         run: npm run test:commerce-order-events
 
+      - name: Test transactional notification retry timing
+        run: npm run test:notification-retry-policy
+
       - name: Test Web Push VAPID and encryption
         run: npm run test:web-push
 
