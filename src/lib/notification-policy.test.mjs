@@ -43,10 +43,10 @@ describe('notification lifecycle delivery policy', () => {
     })
   })
 
-  it('retries only previously attempted, active Growth and Social pushes', () => {
+  it('retries only previously attempted, active Growth, Social and System pushes', () => {
     const now = new Date('2026-11-27T12:00:00.000Z')
     const where = pushRetryWhere(now, 4, 15 * 60_000)
-    expect(where.category).toEqual({ in: ['GROWTH', 'SOCIAL'] })
+    expect(where.category).toEqual({ in: ['GROWTH', 'SOCIAL', 'SYSTEM'] })
     expect(where.read).toBe(false)
     expect(where.archivedAt).toBeNull()
     expect(where.dismissedAt).toBeNull()
