@@ -492,6 +492,7 @@ model PushSubscription {
   updatedAt      DateTime @updatedAt
 
   @@index([userId, createdAt])
+  @@index([userId, testPushAcknowledgedAt])
 }
 
 // Explicit merchant-side events are distinct from buyer engagement analytics.
