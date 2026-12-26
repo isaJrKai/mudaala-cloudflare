@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { activeListingEligibilityWhere } from '@/lib/listing-visibility'
 import { productPostGapStage, recommendMerchantActions } from '@/lib/merchant-growth'
 import { deliverPushNotification, PUSH_DELIVERY_MAX_ATTEMPTS, PUSH_DELIVERY_RETRY_DELAY_MS } from '@/lib/push-delivery'
+import { dispatchNotificationPush } from '@/lib/notification-dispatcher'
 import { activeNotificationDeliveryWhere, dueSnoozeWhere, pushRetryWhere } from '@/lib/notification-policy'
 import { GROWTH_COACH_DAILY_CAP, GROWTH_COACH_INACTIVITY_HOURS, GROWTH_COACH_SCHEDULED_HOURS, canCreateGrowthCoachNotification, isGrowthCoachQuietHour } from '@/lib/growth-coach-policy'
 
@@ -137,9 +138,7 @@ export async function POST() {
         })
       : []
     for (const notification of reactivatedSnoozes) {
-      await deliverPushNotification(notification.userId, notification).catch((error) =>
-        console.warn('[growth-coach] snooze push delivery failed', error instanceof Error ? error.message : 'unknown error'),
-      )
+      await dispatchNotificationPush(notification.userId, notification, 'snooze-reactivation')
     }
 
     const retryCandidates = await db.notification.findMany({
@@ -320,7 +319,7 @@ export async function POST() {
               where: { userId_dedupeKey: { userId: merchant.id, dedupeKey } },
               select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
             })
-            if (notification) await deliverPushNotification(merchant.id, notification)
+            if (notification) await dispatchNotificationPush(merchant.id, notification, 'growth-coach')
             sentKeys.add(dedupeKey)
             sentKeysByUser.set(merchant.id, sentKeys)
             countByUser.set(merchant.id, growthCount + 1)
@@ -381,7 +380,7 @@ export async function POST() {
               where: { userId_dedupeKey: { userId: merchant.id, dedupeKey } },
               select: { id: true, userId: true, title: true, body: true, actionUrl: true, actionLabel: true, priority: true },
             })
-            if (notification) await deliverPushNotification(merchant.id, notification)
+            if (notification) await dispatchNotificationPush(merchant.id, notification, 'growth-coach')
             sentKeys.add(dedupeKey)
             sentKeysByUser.set(merchant.id, sentKeys)
             countByUser.set(merchant.id, (countByUser.get(merchant.id) ?? 0) + 1)
