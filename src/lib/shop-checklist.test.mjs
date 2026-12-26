@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { shopChecklistComplete, shopChecklistFor } from './shop-checklist'
+import { shopChecklistComplete, shopChecklistFor, shopProfileChecklistFor } from './shop-checklist'
 const profile = { photoUrl: '/shop.jpg', description: 'Hardware', area: 'Nakawa', hours: '8-6', whatsapp: '+256700000000' }
 
 describe('seller shop completion', () => {
@@ -9,5 +9,16 @@ describe('seller shop completion', () => {
   })
   it('does not mark a missing shop profile complete when notifications are enabled', () => {
     expect(shopChecklistComplete(shopChecklistFor(null, true))).toBe(false)
+  })
+  it('never includes private device-notification readiness in the public shop checklist', () => {
+    const publicChecklist = shopProfileChecklistFor(profile)
+    expect(publicChecklist).toEqual({
+      photo: true,
+      description: true,
+      area: true,
+      hours: true,
+      whatsapp: true,
+    })
+    expect('notifications' in publicChecklist).toBe(false)
   })
 })
