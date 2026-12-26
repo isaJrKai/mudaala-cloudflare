@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'bun:test'
+import { shopChecklistComplete, shopChecklistFor } from './shop-checklist'
+const profile = { photoUrl: '/shop.jpg', description: 'Hardware', area: 'Nakawa', hours: '8-6', whatsapp: '+256700000000' }
+
+describe('seller shop completion', () => {
+  it('requires a device subscription after all profile details are complete', () => {
+    expect(shopChecklistComplete(shopChecklistFor(profile, false))).toBe(false)
+    expect(shopChecklistComplete(shopChecklistFor(profile, true))).toBe(true)
+  })
+  it('does not mark a missing shop profile complete when notifications are enabled', () => {
+    expect(shopChecklistComplete(shopChecklistFor(null, true))).toBe(false)
+  })
+})
