@@ -173,7 +173,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
 
   const now = new Date()
   const activeListingsWhere = { userId, status: 'ACTIVE' as const, ...activeListingExpiryFilter(now) }
-  const [listings, activeCount, showroomItems, standaloneShowrooms, media, pushSubscriptionCount] = await Promise.all([
+  const [listings, activeCount, showroomItems, standaloneShowrooms, media] = await Promise.all([
     db.listing.findMany({
       where: activeListingsWhere,
       orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
