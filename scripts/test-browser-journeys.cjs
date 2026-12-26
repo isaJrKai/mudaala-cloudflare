@@ -1717,6 +1717,14 @@ async function verifyProductCollections(browser) {
 
 
 async function verifyWholesalePartnerships(browser) {
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  if (!process.env.DATABASE_URL) throw new Error('Wholesale browser fixture requires the disposable CI DATABASE_URL')
+  const fixtureDb = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 3 }),
+  })
   const supplierContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
   const retailerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
   const supplierPage = await supplierContext.newPage();
@@ -1782,6 +1790,8 @@ async function verifyWholesalePartnerships(browser) {
     }
     retailerCreated = true;
     await syncSessionCookie(retailerContext, retailerLogin);
+    const retailerUser = (await retailerLogin.json()).user
+    if (!retailerUser?.id) throw new Error('Retailer fixture login did not return a user id')
 
     await createProfile(supplierContext, supplierName, supplierPhone);
     await createProfile(retailerContext, retailerName, retailerPhone);
@@ -1868,10 +1878,36 @@ async function verifyWholesalePartnerships(browser) {
     // A retailer discovers the supplier's published offer and applies through the public UI.
     await retailerPage.goto(base + '/#/partnerships', { waitUntil: 'domcontentloaded', timeout: 60000 });
     const retailerSetupDialog = retailerPage.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    await retailerSetupDialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
+    await retailerSetupDialog.waitFor({ state: 'visible', timeout })
+    await retailerSetupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
+    if (await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail seller notification gate unexpectedly exposes a Later escape in wholesale journey')
+    }
+    await retailerPage.keyboard.press('Escape')
+    await retailerSetupDialog.waitFor({ state: 'visible', timeout })
+
+    const acknowledgedAt = new Date()
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId: retailerUser.id,
+        endpoint: 'https://push-fixture.invalid/wholesale-retailer-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala wholesale retailer browser fixture',
+      },
+    })
+    const retailerProfileReload = retailerPage.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/profile' && response.request().method() === 'GET'
+    }, { timeout })
+    await retailerPage.reload({ waitUntil: 'domcontentloaded', timeout: 60000 })
+    const retailerReloadResponse = await retailerProfileReload
+    if (!retailerReloadResponse.ok()) throw new Error('Wholesale retailer profile reload failed: HTTP ' + retailerReloadResponse.status())
     if (await retailerSetupDialog.isVisible().catch(() => false)) {
-      await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await retailerSetupDialog.waitFor({ state: 'hidden', timeout });
+      await retailerSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
+      await retailerSetupDialog.waitFor({ state: 'hidden', timeout })
     }
     await retailerPage.getByRole('heading', { name: 'Sell Wholesale', exact: true }).waitFor({ state: 'visible', timeout });
     await retailerPage.getByRole('button', { name: 'Find Suppliers', exact: true }).click();
@@ -1985,6 +2021,7 @@ async function verifyWholesalePartnerships(browser) {
     }
     await retailerContext.close();
     await supplierContext.close();
+    await fixtureDb.$disconnect();
   }
 }
 
