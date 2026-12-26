@@ -629,7 +629,13 @@ async function verifyListingLifecycle(browser) {
     const setupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
     await setupDialog.waitFor({ state: 'visible', timeout })
     await setupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
-    await setupDialog.getByRole('button', { name: 'Turn on phone alerts', exact: true }).waitFor({ state: 'visible', timeout })
+    // Permission may already be granted for this browser profile; the
+    // control then correctly changes its label to Finish setup. A denied
+    // browser permission exposes the recovery instructions instead.
+    const notificationAction = setupDialog.getByRole('button', {
+      name: /^(Turn on phone alerts|Finish setup|How to allow)$/,
+    })
+    await notificationAction.waitFor({ state: 'visible', timeout })
     if (await setupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
       throw new Error('Retail shop notification gate unexpectedly exposes a Later escape')
     }
