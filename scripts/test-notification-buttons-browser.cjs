@@ -89,6 +89,22 @@ async function main() {
       throw new Error('Could not create the notification test shop: HTTP ' + profileResponse.status() + ' ' + (await profileResponse.text()).slice(0, 300))
     }
 
+    // This suite covers notification-centre actions, not physical push receipt.
+    // Seed persisted test acknowledgement so the inbox test is independent
+    // from the mandatory onboarding prompt, which has its own browser assertion.
+    const verifiedAt = new Date()
+    await prisma.pushSubscription.create({
+      data: {
+        userId,
+        endpoint: 'https://push-fixture.invalid/notification-buttons-' + randomBytes(12).toString('hex'),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: verifiedAt,
+        testPushAcknowledgedAt: verifiedAt,
+        userAgent: 'Mudaala notification-centre browser fixture',
+      },
+    })
+
     // The first profile save creates a real Growth Welcome notification.
     const welcome = await prisma.notification.findFirst({
       where: { userId, type: 'GROWTH_WELCOME' },
@@ -155,10 +171,9 @@ async function main() {
     const inboxResponse = await inboxResponsePromise
     if (!inboxResponse.ok()) throw new Error('Notification inbox failed to load: HTTP ' + inboxResponse.status())
 
-    // Creating the disposable shop intentionally triggers the real first-run
-    // welcome dialog. It is modal and correctly hides the background inbox
-    // from accessibility queries, so dismiss it just as a merchant would
-    // before testing the notification controls behind it.
+    // The shop fixture has a persisted verified-device acknowledgement. The
+    // normal first-run dialog is therefore dismissible while this suite tests
+    // the notification centre itself.
     const welcomeDialog = page.getByRole('dialog').filter({ hasText: 'Welcome to Mudaala,' })
     await welcomeDialog.waitFor({ state: 'visible', timeout })
     await welcomeDialog.getByRole('button', { name: 'Later', exact: true }).click()
