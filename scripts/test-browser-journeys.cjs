@@ -1423,6 +1423,14 @@ async function verifyBusinessInsights(browser) {
 
 
 async function verifyProductCollections(browser) {
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  if (!process.env.DATABASE_URL) throw new Error('Product-collections browser fixture requires the disposable CI DATABASE_URL')
+  const fixtureDb = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 3 }),
+  })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
   const page = await context.newPage();
   const phone = uniquePhone();
@@ -1479,12 +1487,41 @@ async function verifyProductCollections(browser) {
     const sessionPayload = await sessionResponse.json();
     if (sessionPayload.user?.id !== userId) throw new Error('Collection UI browser session did not resolve to the registered seller');
 
-    // The first-run Shop Setup modal marks the page behind it aria-hidden.
-    // Dismiss it before using role-based locators for the collection manager.
+    // Creating a retail profile activates the mandatory notification gate.
+    // Prove it cannot be dismissed before seeding a verified device state in
+    // the disposable CI database, then reload to exercise the collection UI.
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await shopSetupDialog.waitFor({ state: 'visible', timeout })
+    await shopSetupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
+    if (await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail shop notification gate unexpectedly exposes a Later escape in collection journey')
+    }
+    await page.keyboard.press('Escape')
+    await shopSetupDialog.waitFor({ state: 'visible', timeout })
+
+    const acknowledgedAt = new Date()
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId,
+        endpoint: 'https://push-fixture.invalid/product-collections-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala product-collections browser fixture',
+      },
+    })
+
+    const reloaded = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/profile' && response.request().method() === 'GET'
+    }, { timeout })
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 })
+    const profileReload = await reloaded
+    if (!profileReload.ok()) throw new Error('Collection profile reload failed: HTTP ' + profileReload.status())
     if (await shopSetupDialog.isVisible().catch(() => false)) {
-      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-      await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+      await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
+      await shopSetupDialog.waitFor({ state: 'hidden', timeout })
     }
     // Wait for the actual dashboard, not only its data requests. React can
     // resolve the profile/listing fetches before the post-navigation view and
@@ -1674,6 +1711,7 @@ async function verifyProductCollections(browser) {
       await context.request.delete(base + '/api/account', { data: { password: 'password321' }, headers: { origin: base, referer: base + '/' }, timeout }).catch(() => undefined);
     }
     await context.close();
+    await fixtureDb.$disconnect();
   }
 }
 
