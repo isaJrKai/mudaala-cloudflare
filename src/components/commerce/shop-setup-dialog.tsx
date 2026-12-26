@@ -11,7 +11,7 @@
 
 import { useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Camera, Clock, FileText, MapPin, Store } from 'lucide-react'
+import { BellRing, Camera, Clock, FileText, MapPin, Store } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { apiGet } from '@/lib/client'
+import { PushNotificationControl } from './push-notification-control'
 import type { ShopChecklistT } from '@/lib/client'
 import { useAppStore } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
@@ -50,6 +51,7 @@ const dismissStore = {
 
 // Friendly one-line asks for each missing shop detail.
 const TODO_COPY: Record<keyof ShopChecklistT, { label: string; hint: string; icon: React.ReactNode }> = {
+  notifications: { label: 'Turn on shop notifications', hint: 'know when a customer messages or an order needs you', icon: <BellRing className="size-4" aria-hidden /> },
   photo: { label: 'Add a shop photo', hint: 'a real front photo builds trust', icon: <Camera className="size-4" aria-hidden /> },
   description: { label: 'Say what you sell', hint: 'one or two honest lines are enough', icon: <FileText className="size-4" aria-hidden /> },
   area: { label: 'Say where you are', hint: 'area and town', icon: <MapPin className="size-4" aria-hidden /> },
@@ -73,10 +75,16 @@ export function ShopSetupDialog() {
   })
 
   const supplierOnly = data?.profile?.retailStorefrontEnabled === false
-  const open = Boolean(user) && !supplierOnly && data?.complete === false && !dismissed && !closed
+  const mustEnableNotifications = Boolean(user && data && !data.checklist.notifications)
+  const open = Boolean(user) && (
+    mustEnableNotifications
+    || (!supplierOnly && data?.complete === false && !dismissed && !closed)
+  )
 
   const missing = data
-    ? (Object.keys(TODO_COPY) as (keyof ShopChecklistT)[]).filter((k) => !data.checklist[k]).slice(0, 3)
+    ? (Object.keys(TODO_COPY) as (keyof ShopChecklistT)[]).filter((k) => !data.checklist[k])
+      .sort((a, b) => a === 'notifications' ? -1 : b === 'notifications' ? 1 : 0)
+      .slice(0, 3)
     : []
 
   function dismiss() {
@@ -93,15 +101,22 @@ export function ShopSetupDialog() {
   const firstName = user.name.split(' ')[0]
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? setClosed(false) : dismiss())}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+    <Dialog open={open} onOpenChange={(next) => {
+      if (next) setClosed(false)
+      else if (!mustEnableNotifications) dismiss()
+    }}>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+        onEscapeKeyDown={(event) => { if (mustEnableNotifications) event.preventDefault() }}
+        onInteractOutside={(event) => { if (mustEnableNotifications) event.preventDefault() }}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-left">
             <Store className="size-5 shrink-0 text-primary" aria-hidden />
             Welcome to Mudaala, {firstName}
           </DialogTitle>
           <DialogDescription className="text-left">
-            Your shop space is ready. Buyers see everything you sell here. Three quick things make buyers trust it:
+            Your shop space is ready. Buyers see what you sell here. Keep your shop reachable, then finish the details buyers rely on:
           </DialogDescription>
         </DialogHeader>
 
@@ -117,21 +132,19 @@ export function ShopSetupDialog() {
           ))}
         </ul>
 
-        <DialogFooter className="flex-col gap-2 sm:flex-row">
-          <Button type="button" variant="ghost" onClick={dismiss} className="sm:order-1">
-            Later
-          </Button>
-          <Button
-            type="button"
-            className="sm:order-2"
-            onClick={() => {
-              dismiss()
-              navigate({ name: 'account' })
-            }}
-          >
-            Set up my shop
-          </Button>
-        </DialogFooter>
+        <PushNotificationControl variant="prominent" />
+        {mustEnableNotifications ? (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Notification setup is required to complete your shop. Tap “Turn on phone alerts” and choose Allow. If this device cannot show alerts, open Mudaala on a supported browser or installed home-screen app.
+          </p>
+        ) : (
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <Button type="button" variant="ghost" onClick={dismiss} className="sm:order-1">Later</Button>
+            <Button type="button" className="sm:order-2" onClick={() => { dismiss(); navigate({ name: 'account' }) }}>
+              Set up my shop
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   )
