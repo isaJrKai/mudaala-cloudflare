@@ -1,7 +1,7 @@
 // @ts-ignore .open-next/worker.js is generated during the OpenNext build.
 import { default as handler } from './.open-next/worker.js'
 import { getWorkersDevMigrationResponse } from './src/lib/workers-dev-migration.mjs'
-import { scheduledJobPaths } from './src/lib/scheduled-job-policy'
+import { runScheduledJobPaths, scheduledJobPaths } from './src/lib/scheduled-job-policy'
 export { RateLimitShard } from './src/lib/rate-limit-do'
 
 type MudaalaWorkerEnv = CloudflareEnv & {
@@ -54,9 +54,17 @@ async function postCronEndpoint(path: string, event: ScheduledEventLike, env: Mu
 }
 
 async function runScheduledJobs(event: ScheduledEventLike, env: MudaalaWorkerEnv): Promise<void> {
-  for (const path of scheduledJobPaths(event)) {
-    await postCronEndpoint(path, event, env)
-  }
+  await runScheduledJobPaths(
+    scheduledJobPaths(event),
+    (path) => postCronEndpoint(path, event, env),
+    (path, error) => console.error(JSON.stringify({
+      event: 'mudaala_scheduled_job_failed',
+      cron: event.cron,
+      scheduledTime: event.scheduledTime,
+      path,
+      error: error instanceof Error ? error.name : 'unknown',
+    })),
+  )
 }
 
 const CANONICAL_PUBLIC_ASSET_PATHS = new Set([
