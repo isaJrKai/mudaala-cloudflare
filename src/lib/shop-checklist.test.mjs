@@ -3,7 +3,7 @@ import { shopChecklistComplete, shopChecklistFor, shopProfileChecklistFor } from
 const profile = { photoUrl: '/shop.jpg', description: 'Hardware', area: 'Nakawa', hours: '8-6', whatsapp: '+256700000000' }
 
 describe('seller shop completion', () => {
-  it('requires a device subscription after all profile details are complete', () => {
+  it('requires a seller-acknowledged visible test alert after profile details are complete', () => {
     expect(shopChecklistComplete(shopChecklistFor(profile, false))).toBe(false)
     expect(shopChecklistComplete(shopChecklistFor(profile, true))).toBe(true)
   })
