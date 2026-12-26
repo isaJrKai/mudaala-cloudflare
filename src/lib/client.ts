@@ -273,6 +273,9 @@ export interface ShopChecklistT {
   notifications: boolean
 }
 
+/** Public shop pages expose profile completeness, never device subscription state. */
+export type ShopPublicChecklistT = Omit<ShopChecklistT, 'notifications'>
+
 interface ShopInfo {
   id: string
   name: string
@@ -303,7 +306,7 @@ interface ShopInfo {
   momoMerchantName: string | null
   memberSince: string
   activeCount: number
-  checklist: ShopChecklistT
+  checklist: ShopPublicChecklistT
   complete: boolean
 }
 
