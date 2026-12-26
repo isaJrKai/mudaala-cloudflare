@@ -270,6 +270,7 @@ export interface ShopChecklistT {
   area: boolean
   hours: boolean
   whatsapp: boolean
+  notifications: boolean
 }
 
 interface ShopInfo {
