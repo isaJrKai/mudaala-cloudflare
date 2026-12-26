@@ -14,7 +14,10 @@ import { normalizeShopCode } from '@/lib/format'
 import { isAdminUser } from '@/lib/admin'
 import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
-import { shopChecklistFor, shopChecklistComplete, type ShopChecklist } from '@/lib/shop-checklist'
+import {
+  shopChecklistFor, shopChecklistComplete, shopProfileChecklistFor, shopProfileChecklistComplete,
+  type ShopChecklist, type ShopPublicChecklist,
+} from '@/lib/shop-checklist'
 export { shopChecklistFor, shopChecklistComplete, type ShopChecklist }
 
 export interface ShopShowroomItem {
@@ -63,7 +66,7 @@ interface ShopPageData {
     momoMerchantName: string | null
     memberSince: string
     activeCount: number
-    checklist: ShopChecklist
+    checklist: ShopPublicChecklist
     complete: boolean
   }
   listings: ReturnType<typeof serializeListing<ListingWithShop>>[]
@@ -206,11 +209,10 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
       take: 12,
       select: { id: true, kind: true, canonicalUrl: true, caption: true, durationSeconds: true, visibility: true, createdAt: true },
     }) : Promise.resolve([]),
-    db.pushSubscription.count({ where: { userId } }),
   ])
 
   const profile = user.profile
-  const checklist = shopChecklistFor(profile, pushSubscriptionCount > 0)
+  const checklist = shopProfileChecklistFor(profile)
   const country = user.country ?? 'UG'
 
   return {
@@ -248,7 +250,7 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
       memberSince: user.createdAt.toISOString(),
       activeCount,
       checklist,
-      complete: shopChecklistComplete(checklist),
+      complete: shopProfileChecklistComplete(checklist),
     },
     listings: listings.map(serializeListing),
     listingPagination: {
