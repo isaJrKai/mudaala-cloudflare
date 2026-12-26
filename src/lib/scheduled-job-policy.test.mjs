@@ -17,8 +17,8 @@ describe('Cloudflare scheduled job routing', () => {
     expect(scheduledJobPaths({ scheduledTime: Date.parse('2026-12-26T03:15:00.000Z') })).not.toContain('/api/cron/sweep')
   })
   it('continues running later tasks after an earlier endpoint fails and reports the failure', async () => {
-    const called: string[] = []
-    const failed: string[] = []
+    const called = []
+    const failed = []
     await expect(runScheduledJobPaths(
       ['/fail', '/still-run'],
       async (path) => { called.push(path); if (path === '/fail') throw new Error('test failure') },
