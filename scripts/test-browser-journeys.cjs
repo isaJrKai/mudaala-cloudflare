@@ -959,6 +959,14 @@ async function verifyListingLifecycle(browser) {
 }
 
 async function verifyOpeningHoursSchedule(browser) {
+  const [{ PrismaClient }, { PrismaPg }] = await Promise.all([
+    import('@prisma/client'),
+    import('@prisma/adapter-pg'),
+  ])
+  if (!process.env.DATABASE_URL) throw new Error('Opening-hours browser fixture requires the disposable CI DATABASE_URL')
+  const fixtureDb = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 3 }),
+  })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const phone = uniquePhone();
@@ -981,12 +989,21 @@ async function verifyOpeningHoursSchedule(browser) {
     }
     await syncSessionCookie(context, registration);
 
+    const sessionResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/auth/me' && response.request().method() === 'GET'
+    }, { timeout })
     const profileResponsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === '/api/profile' && response.request().method() === 'GET';
     }, { timeout });
     await page.goto(base + '/#/account', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    const profileResponse = await profileResponsePromise;
+    const [sessionResponse, profileResponse] = await Promise.all([sessionResponsePromise, profileResponsePromise])
+    if (!sessionResponse.ok()) throw new Error('Opening-hours session request failed: HTTP ' + sessionResponse.status())
+    const sessionPayload = await sessionResponse.json()
+    if (!sessionPayload.user?.id || sessionPayload.user?.name !== 'Browser Opening Hours Tester') {
+      throw new Error('Opening-hours browser session did not resolve to the expected account')
+    }
     if (!profileResponse.ok()) throw new Error('Opening-hours profile request failed: HTTP ' + profileResponse.status());
 
     // A freshly registered account has an incomplete shop, so the first-run
@@ -1040,13 +1057,44 @@ async function verifyOpeningHoursSchedule(browser) {
     const saveResponse = await saveResponsePromise;
     if (!saveResponse.ok()) throw new Error('Saving opening-hours schedule failed: HTTP ' + saveResponse.status());
 
+    // Creating a retail shop activates the mandatory phone-alert gate.
+    // Assert that it cannot be dismissed before inserting a verified device
+    // acknowledgement into this disposable CI database so this separate
+    // persistence journey can continue without a real VAPID service.
+    const requiredSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i })
+    await requiredSetupDialog.waitFor({ state: 'visible', timeout })
+    await requiredSetupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
+    if (await requiredSetupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail shop notification gate unexpectedly exposes a Later escape after profile creation')
+    }
+    await page.keyboard.press('Escape')
+    await requiredSetupDialog.waitFor({ state: 'visible', timeout })
+
+    const acknowledgedAt = new Date()
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId: sessionPayload.user.id,
+        endpoint: 'https://push-fixture.invalid/opening-hours-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala opening-hours browser fixture',
+      },
+    })
+
     const reloadProfilePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === '/api/profile' && response.request().method() === 'GET';
     }, { timeout });
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout });
     const reloadProfile = await reloadProfilePromise;
     if (!reloadProfile.ok()) throw new Error('Reloading opening-hours profile failed: HTTP ' + reloadProfile.status());
+    const acknowledgedSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i })
+    if (await acknowledgedSetupDialog.isVisible().catch(() => false)) {
+      await acknowledgedSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
+      await acknowledgedSetupDialog.waitFor({ state: 'hidden', timeout })
+    }
     await page.getByText('Current hours: ' + expectedHours, { exact: true }).waitFor({ state: 'visible', timeout });
     // The weekly builder stays collapsed after a fresh load; reopen it before
     // asserting the persisted individual-day selections.
@@ -1065,7 +1113,8 @@ async function verifyOpeningHoursSchedule(browser) {
       mobile: 'pass (390px viewport, no horizontal overflow)',
     }, null, 2));
   } finally {
-    await context.close();
+    await context.close()
+    await fixtureDb.$disconnect()
   }
 }
 
