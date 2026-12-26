@@ -46,3 +46,12 @@ export function shopProfileChecklistFor(profile: ShopProfileChecklistFields): Sh
 export function shopProfileChecklistComplete(checklist: ShopPublicChecklist): boolean {
   return Object.values(checklist).every(Boolean)
 }
+
+/** The gate applies only after a retail shop profile exists, never to ordinary accounts or supplier-only workspaces. */
+export function shopNotificationGateRequired(
+  profileExists: boolean,
+  supplierOnly: boolean,
+  notificationAcknowledged: boolean,
+): boolean {
+  return profileExists && !supplierOnly && !notificationAcknowledged
+}
