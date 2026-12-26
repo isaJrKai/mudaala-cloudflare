@@ -2035,6 +2035,9 @@ jobs:
         run: node scripts/test-browser-journeys.cjs
         env:
           APP_URL: http://localhost:3000
+          # Only the test process gets DB owner access to seed disposable browser fixtures.
+          # The local app itself remains on the restricted mudaala_runtime role.
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mudaala
 
       - name: Verify notification buttons end to end in a mobile browser
         run: npm run test:notification-buttons-browser
