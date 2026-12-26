@@ -633,9 +633,18 @@ async function verifyListingLifecycle(browser) {
     // control then correctly changes its label to Finish setup. A denied
     // browser permission exposes the recovery instructions instead.
     const notificationAction = setupDialog.getByRole('button', {
-      name: /^(Turn on phone alerts|Finish setup|How to allow)$/,
+      name: /^(Turn on phone alerts|Finish setup|How to allow|Send test|I saw the alert|Turn off|Retry setup)$/,
     })
-    await notificationAction.waitFor({ state: 'visible', timeout })
+    if (await notificationAction.count() === 0) {
+      // Unsupported browsers and environments without configured VAPID keys
+      // intentionally show a status/recovery message instead of an enable
+      // control. They must still remain behind the non-dismissible shop gate.
+      await setupDialog.getByText(
+        /This browser cannot show Mudaala device alerts|On iPhone or iPad, open Mudaala|Mudaala cannot confirm the secure push setup right now/i,
+      ).waitFor({ state: 'visible', timeout })
+    } else {
+      await notificationAction.first().waitFor({ state: 'visible', timeout })
+    }
     if (await setupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
       throw new Error('Retail shop notification gate unexpectedly exposes a Later escape')
     }
