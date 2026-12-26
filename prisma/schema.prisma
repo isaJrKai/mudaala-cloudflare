@@ -461,6 +461,10 @@ model Notification {
   pushLastError String?
   createdAt    DateTime @default(now())
 
+  pushTag String? // stable OS notification tag (e.g. one card per order)
+  commerceOrderEventId String?
+  commerceOrderEvent CommerceOrderEvent? @relation(fields: [commerceOrderEventId], references: [id], onDelete: SetNull)
+
   @@unique([userId, dedupeKey])
   @@index([userId, read])
   @@index([userId, createdAt])
@@ -468,9 +472,6 @@ model Notification {
   @@index([userId, scheduledFor])
   @@index([userId, snoozedUntil])
   @@index([category, pushDeliveryStatus, pushLastAttemptAt, createdAt], map: "Notification_growth_push_retry_idx")
-  pushTag String? // stable OS notification tag (e.g. one card per order)
-  commerceOrderEventId String?
-  commerceOrderEvent CommerceOrderEvent? @relation(fields: [commerceOrderEventId], references: [id], onDelete: SetNull)
   @@index([commerceOrderEventId])
 }
 
