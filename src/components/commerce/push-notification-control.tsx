@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { BellRing, BellOff, CheckCircle2, CircleAlert, LoaderCircle, Send, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { apiGet, apiPost, apiFetch } from '@/lib/client'
@@ -28,6 +29,7 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 }
 
 export function PushNotificationControl({ variant = 'compact' }: { variant?: ControlVariant }) {
+  const queryClient = useQueryClient()
   const [configured, setConfigured] = useState<boolean | null>(null)
   const [supported, setSupported] = useState(false)
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default')
@@ -98,7 +100,18 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
 
         const registration = await navigator.serviceWorker.getRegistration('/')
         const subscription = await registration?.pushManager.getSubscription()
-        if (!subscription || Notification.permission !== 'granted') {
+        if (Notification.permission !== 'granted') {
+          if (subscription) {
+            await apiFetch('/api/push-subscriptions', {
+              method: 'DELETE',
+              body: JSON.stringify({ endpoint: subscription.endpoint }),
+            }).catch(() => undefined)
+            await subscription.unsubscribe().catch(() => false)
+          }
+          if (!cancelled) setEnabled(false)
+          return
+        }
+        if (!subscription) {
           if (!cancelled) setEnabled(false)
           return
         }
@@ -108,7 +121,10 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
         if (syncExisting) await apiPost('/api/push-subscriptions', serializeSubscription(subscription))
         if (!cancelled) {
           setEnabled(true)
-          if (syncExisting) setMessage('')
+          if (syncExisting) {
+            setMessage('')
+            await queryClient.invalidateQueries({ queryKey: ['profile'] })
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -259,6 +275,7 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
 
       await apiPost('/api/push-subscriptions', serializeSubscription(subscription))
       setEnabled(true)
+      await queryClient.invalidateQueries({ queryKey: ['profile'] })
       setMessage('Device alerts are on. Sending a test pop-up…')
       await sendTestAlert(subscription.endpoint)
     } catch (error) {
@@ -295,6 +312,8 @@ export function PushNotificationControl({ variant = 'compact' }: { variant?: Con
         setMessage('Device alerts are off. Your in-app notification centre will still be available.')
       } catch {
         setMessage('Device alerts are off on this browser. Mudaala could not confirm server cleanup yet; the old device endpoint will be retired automatically.')
+      } finally {
+        await queryClient.invalidateQueries({ queryKey: ['profile'] })
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not turn off device alerts.')
