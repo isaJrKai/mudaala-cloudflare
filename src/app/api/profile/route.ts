@@ -8,10 +8,13 @@ import { shopChecklistFor, shopChecklistComplete, generateShopCode } from '@/lib
 export async function GET() {
   return route(async () => {
     const user = await requireSeller()
-    const profile = await db.businessProfile.findUnique({ where: { userId: user.id } })
-    // The honest "verify your shop" state: what the seller has actually filled
-    // in. No platform vetting is claimed - completeness is the whole story.
-    const checklist = shopChecklistFor(profile)
+    const [profile, pushSubscriptionCount] = await Promise.all([
+      db.businessProfile.findUnique({ where: { userId: user.id } }),
+      db.pushSubscription.count({ where: { userId: user.id } }),
+    ])
+    // Device alerts are part of operating a shop: the seller needs to know
+    // when a buyer sends an enquiry or a transaction needs their attention.
+    const checklist = shopChecklistFor(profile, pushSubscriptionCount > 0)
     return jsonOk({ profile, checklist, complete: shopChecklistComplete(checklist) })
   })
 }
