@@ -75,7 +75,7 @@ export function ShopSetupDialog() {
   })
 
   const supplierOnly = data?.profile?.retailStorefrontEnabled === false
-  const mustEnableNotifications = Boolean(user && data && !data.checklist.notifications)
+  const mustEnableNotifications = Boolean(user && data && !supplierOnly && !data.checklist.notifications)
   const open = Boolean(user) && (
     mustEnableNotifications
     || (!supplierOnly && data?.complete === false && !dismissed && !closed)
