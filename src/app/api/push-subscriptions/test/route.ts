@@ -9,6 +9,7 @@ const testRequestSchema = z.object({
     const url = new URL(value)
     return url.protocol === 'https:' && !url.username && !url.password
   }, 'Invalid device endpoint'),
+  confirmReceived: z.boolean().optional(),
 })
 
 export async function POST(request: Request) {
@@ -24,9 +25,20 @@ export async function POST(request: Request) {
     // The browser never chooses a notification body, destination or other user.
     const subscription = await db.pushSubscription.findFirst({
       where: { userId: user.id, endpoint: parsed.data.endpoint },
-      select: { id: true, userId: true, endpoint: true, p256dh: true, auth: true },
+      select: { id: true, userId: true, endpoint: true, p256dh: true, auth: true, testPushAcceptedAt: true },
     })
     if (!subscription) throw new ApiError(404, 'This device is not connected to your Mudaala account. Turn alerts on again.')
+
+    if (parsed.data.confirmReceived) {
+      if (!subscription.testPushAcceptedAt) {
+        throw new ApiError(409, 'Send a test alert first, then confirm after it appears on your device.')
+      }
+      await db.pushSubscription.updateMany({
+        where: { id: subscription.id, userId: user.id, endpoint: subscription.endpoint },
+        data: { testPushAcknowledgedAt: new Date() },
+      })
+      return jsonOk({ confirmed: true })
+    }
 
     const limit = await hit('push:test:user:' + user.id, 3, 60 * 60 * 1000)
     if (!limit.ok) throw new ApiError(429, 'You have sent several test alerts. Please try again later.')
@@ -58,8 +70,12 @@ export async function POST(request: Request) {
       throw new ApiError(502, 'The browser notification service did not accept the test alert. Check this site’s notification permission and try again.')
     }
 
-    // HTTP acceptance by the push service is not proof the operating system
-    // displayed it; Focus, Do Not Disturb and device settings remain in control.
-    return jsonOk({ sent: true })
+    // HTTP acceptance is only the transport stage. Shop readiness remains
+    // false until the seller confirms the visible test alert in the UI.
+    await db.pushSubscription.updateMany({
+      where: { id: subscription.id, userId: user.id, endpoint: subscription.endpoint },
+      data: { testPushAcceptedAt: new Date(), testPushAcknowledgedAt: null },
+    })
+    return jsonOk({ sent: true, confirmationRequired: true })
   })
 }
