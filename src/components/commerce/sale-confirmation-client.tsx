@@ -9,7 +9,7 @@ type SaleSummary = {
   total: number
   items: Array<{ productName: string; quantity: number; unit: string; lineTotal: number }>
 }
-type ConfirmationResponse = { status: 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 'EXPIRED'; expiresAt?: string; sale: SaleSummary }
+type ConfirmationResponse = { status: 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 'EXPIRED'; channel: 'TELEGRAM' | 'SMS' | 'WEB' | 'QR'; expiresAt?: string; sale: SaleSummary }
 
 function money(amount: number, currency: string) {
   try {
@@ -86,6 +86,7 @@ export function SaleConfirmationClient({ token }: { token: string }) {
               ))}
             </div>
             <p className="text-xs text-muted-foreground">Recorded on {new Date(data.sale.soldAt).toLocaleDateString()} · This check confirms the trade, not whether a mobile-money or bank payment cleared.</p>
+            {data.channel === 'QR' ? <p className="text-xs text-muted-foreground">A signed-in buyer can link this response to their Mudaala identity. An unsigned QR response is recorded as an unlinked buyer attestation.</p> : null}
             {data.status === 'PENDING' ? (
               <div className="space-y-3">
                 <p className="text-sm">Have you received the goods listed above?</p>
