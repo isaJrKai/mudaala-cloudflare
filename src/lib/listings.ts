@@ -8,7 +8,7 @@ import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from 
 import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
-import { getSearchTermGroups, getSearchTermGroupsFromIntent, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, parseLocationIntent, matchesSearchLocation, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
+import { getSearchTermGroupsFromIntent, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, parseLocationIntent, matchesSearchLocation, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
 import type { ParsedSearchIntent } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
