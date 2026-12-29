@@ -978,22 +978,31 @@ async function main() {
       area: 'Kamuli',
       county: 'Kampala',
     }, alice)
-    const localMilkSearch = await call('GET', `/api/listings?q=${encodeURIComponent('milk in Kamuli')}`)
     const localMilkId = localMilkListing.json?.listing?.id
+    const localMilkSearch = await call('GET', `/api/listings?q=${encodeURIComponent('milk in Kamuli')}`)
+    const milkOnlySearch = await call('GET', `/api/listings?q=${encodeURIComponent('milk')}`)
+    const localityOnlySearch = await call('GET', `/api/listings?q=${encodeURIComponent('Kamuli')}`)
+    const storedLocalMilk = localMilkId ? await db.listing.findUnique({
+      where: { id: localMilkId },
+      select: { id: true, title: true, area: true, county: true, status: true, country: true, isSeed: true, userId: true },
+    }) : null
     const localMilkMatches = (localMilkSearch.json?.items ?? []).some((item: any) => item.id === localMilkId)
+    const milkOnlyMatches = (milkOnlySearch.json?.items ?? []).some((item: any) => item.id === localMilkId)
+    const localityOnlyMatches = (localityOnlySearch.json?.items ?? []).some((item: any) => item.id === localMilkId)
     ok('locality regression fixture publishes a listing', localMilkListing.status === 201 && Boolean(localMilkId))
     ok('locality product search endpoint responds successfully', localMilkSearch.status === 200)
+    ok('product-only search finds the locality regression fixture', milkOnlySearch.status === 200 && milkOnlyMatches)
+    ok('location-only word is present in the search index', localityOnlySearch.status === 200 && localityOnlyMatches)
     ok('product search matches the product while filtering on its published locality', localMilkMatches)
     if (localMilkListing.status !== 201 || localMilkSearch.status !== 200 || !localMilkMatches) {
       console.warn('[locality-search-debug]', JSON.stringify({
         createdStatus: localMilkListing.status,
-        searchStatus: localMilkSearch.status,
-        searchTotal: localMilkSearch.json?.total,
-        resultCount: localMilkSearch.json?.items?.length,
-        createdId: localMilkId,
-        resultIds: (localMilkSearch.json?.items ?? []).slice(0, 8).map((item: any) => item.id),
+        storedLocalMilk,
+        combinedSearch: { status: localMilkSearch.status, total: localMilkSearch.json?.total, resultCount: localMilkSearch.json?.items?.length, matchesFixture: localMilkMatches },
+        milkOnlySearch: { status: milkOnlySearch.status, total: milkOnlySearch.json?.total, matchesFixture: milkOnlyMatches },
+        localityOnlySearch: { status: localityOnlySearch.status, total: localityOnlySearch.json?.total, matchesFixture: localityOnlyMatches },
         createError: localMilkListing.json?.error,
-        searchError: localMilkSearch.json?.error,
+        combinedSearchError: localMilkSearch.json?.error,
       }))
     }
 
