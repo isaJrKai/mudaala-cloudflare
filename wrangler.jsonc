@@ -65,9 +65,10 @@
       "enabled": true,
       "invocation_logs": true
     },
+    // Keep trace capture and persistence off pending an explicit privacy/retention review.
     "traces": {
-      "enabled": true,
-      "persist": true,
+      "enabled": false,
+      "persist": false,
       "head_sampling_rate": 0.01
     }
   }
