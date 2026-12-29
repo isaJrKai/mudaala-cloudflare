@@ -233,7 +233,10 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const [closingTime, setClosingTime] = useState('17:00')
   const [hoursScheduleError, setHoursScheduleError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [shopSetupStarted, setShopSetupStarted] = useState(false)
+  // Scope the explicit shop-creation intent to the active account so it
+  // cannot leak when someone signs out and another person signs in.
+  const [shopSetupStartedForUserId, setShopSetupStartedForUserId] = useState<string | null>(null)
+  const shopSetupStarted = shopSetupStartedForUserId === user.id
   const [hydratedUserId, setHydratedUserId] = useState<string | null>(null)
   const [codeCopied, setCodeCopied] = useState(false)
   const codeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -308,7 +311,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
         <div className="rounded-lg border border-dashed p-3.5">
           <p className="text-sm font-semibold">Want to sell on Mudaala?</p>
           <p className="mt-1 text-xs text-muted-foreground">Create a shop only when you are ready to offer products or services. You can keep using Mudaala as a buyer without setting one up.</p>
-          <Button type="button" className="mt-3 gap-2" onClick={() => setShopSetupStarted(true)}>
+          <Button type="button" className="mt-3 gap-2" onClick={() => setShopSetupStartedForUserId(user.id)}>
             <Store className="size-4" aria-hidden /> Create a shop
           </Button>
         </div>
