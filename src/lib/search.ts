@@ -102,9 +102,59 @@ export function parseLocationIntent(query: string): { text: string; location: Se
     (a, b) => normalizeSearchText(b.label).length - normalizeSearchText(a.label).length,
   )
   for (const location of aliases) {
-    const label = normalizeSearchText(location.label).replace(/ /g, '\\s+')
-    const pattern = new RegExp('(?:^|\\s)(?:' + LOCATION_PREPOSITIONS.join('|') + ')\\s+' + label + '
+    const label = normalizeSearchText(location.label)
+    for (const preposition of LOCATION_PREPOSITIONS) {
+      const suffix = `${preposition} ${label}`
+      if (normalized === suffix) return { text: '', location }
+      if (normalized.endsWith(` ${suffix}`)) {
+        let text = normalized.slice(0, -suffix.length).trim()
+        // In the Shops Browse scope, "shops in Ntinda" is a directory request,
+        // not a shop whose name literally contains the word "shops".
+        if (text === 'shop' || text === 'shops') text = ''
+        return { text, location }
+      }
+    }
+  }
+
+  return { text: normalized, location: null }
+}
+
+function includesPhrase(haystack: string, phrase: string): boolean {
   return (' ' + haystack + ' ').includes(' ' + normalizeSearchText(phrase) + ' ')
+}
+
+/** True when a public seller/listing location satisfies an explicitly named place. */
+export function matchesSearchLocation(
+  value: { area?: string | null; county?: string | null },
+  location: SearchLocationIntent,
+): boolean {
+  const area = normalizeSearchText(value.area ?? '')
+  const county = normalizeSearchText(value.county ?? '')
+  if (location.area && !includesPhrase(area, location.area)) return false
+  if (location.county && !includesPhrase(county, location.county)) return false
+  return Boolean(location.area || location.county)
+}
+
+/**
+ * Score a shop-name candidate when a buyer adds product words to a known shop.
+ * Exact/full-name matches rank first; for 3+ meaningful tokens, a majority
+ * match allows "Maama Jona milk" to still find "Maama Jona".
+ */
+export function scoreShopNameMatch(shopName: string, query: string): number | null {
+  const name = normalizeSearchText(shopName)
+  const needle = normalizeSearchText(query)
+  if (!name || !needle) return null
+  if (name === needle) return 10_000
+  if (name.startsWith(needle)) return 9_000
+  if (name.includes(needle)) return 8_000
+
+  const ignored = new Set(['a', 'an', 'and', 'at', 'for', 'from', 'in', 'near', 'of', 'the', 'to', 'around', 'shop', 'shops', 'find'])
+  const tokens = [...new Set(needle.split(' ').filter((token) => token.length >= 2 && !ignored.has(token)))]
+  if (tokens.length === 0) return null
+  const matched = tokens.filter((token) => name.includes(token)).length
+  const minimumMatches = tokens.length >= 3 ? Math.max(2, Math.ceil(tokens.length * 0.6)) : tokens.length
+  if (matched < minimumMatches) return null
+  return matched * 1_000 - (tokens.length - matched) * 100 + Math.min(name.length, 99)
 }
 
 /**
