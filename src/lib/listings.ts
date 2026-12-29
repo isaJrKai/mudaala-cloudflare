@@ -875,8 +875,37 @@ function whereFromQuery(query: ListingQuery): Prisma.ListingWhereInput {
   if (query.category) where.category = query.category
   if (query.county) where.county = query.county
   if (query.unit) where.unit = query.unit
-  const intent = parseSearchIntent(query.q ?? '')
-  if (intent.text) where.AND = searchWhereGroups(query.q ?? '')
+
+  const initialIntent = parseSearchIntent(query.q ?? '')
+  const locationIntent = parseLocationIntent(initialIntent.text)
+  const remainingIntent = parseSearchIntent(locationIntent.text)
+  const intent: ParsedSearchIntent = {
+    text: remainingIntent.text,
+    ...(initialIntent.minPrice !== undefined || remainingIntent.minPrice !== undefined
+      ? { minPrice: initialIntent.minPrice ?? remainingIntent.minPrice } : {}),
+    ...(initialIntent.maxPrice !== undefined || remainingIntent.maxPrice !== undefined
+      ? { maxPrice: initialIntent.maxPrice ?? remainingIntent.maxPrice } : {}),
+    ...(initialIntent.sort || remainingIntent.sort
+      ? { sort: initialIntent.sort ?? remainingIntent.sort } : {}),
+  }
+
+  const conditions: Prisma.ListingWhereInput[] = []
+  if (intent.text) conditions.push(...searchWhereGroups(intent))
+  if (locationIntent.location) {
+    conditions.push(locationIntent.location.matchAny
+      ? {
+          OR: [
+            ...(locationIntent.location.area ? [{ area: { contains: locationIntent.location.area, mode: 'insensitive' as const } }] : []),
+            ...(locationIntent.location.county ? [{ county: { contains: locationIntent.location.county, mode: 'insensitive' as const } }] : []),
+          ],
+        }
+      : {
+          ...(locationIntent.location.area ? { area: { contains: locationIntent.location.area, mode: 'insensitive' as const } } : {}),
+          ...(locationIntent.location.county ? { county: { contains: locationIntent.location.county, mode: 'insensitive' as const } } : {}),
+        })
+  }
+  if (conditions.length > 0) where.AND = conditions
+
   const minPrice = query.minPrice === undefined ? intent.minPrice
     : intent.minPrice === undefined ? query.minPrice : Math.max(query.minPrice, intent.minPrice)
   const maxPrice = query.maxPrice === undefined ? intent.maxPrice
