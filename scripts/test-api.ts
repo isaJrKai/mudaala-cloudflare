@@ -972,10 +972,16 @@ async function main() {
       })
     }
 
+    const localSellerProfileBefore = await db.businessProfile.findUnique({ where: { userId: alice.user!.id } })
+    if (localSellerProfileBefore) {
+      await db.businessProfile.update({
+        where: { id: localSellerProfileBefore.id },
+        data: { area: 'Kamuli', county: 'Kampala' },
+      })
+    }
     const localMilkListing = await call('POST', '/api/listings', {
       ...validListing,
       title: `Fresh milk for Kamuli ${RUN_TAG}`,
-      area: 'Kamuli',
       county: 'Kampala',
     }, alice)
     const localMilkId = localMilkListing.json?.listing?.id
@@ -1004,6 +1010,15 @@ async function main() {
         createError: localMilkListing.json?.error,
         combinedSearchError: localMilkSearch.json?.error,
       }))
+    } 
+    if (localSellerProfileBefore) {
+      await db.businessProfile.update({
+        where: { id: localSellerProfileBefore.id },
+        data: {
+          area: localSellerProfileBefore.area,
+          county: localSellerProfileBefore.county,
+        },
+      })
     }
 
     const badPhotoProfile = await call('PUT', '/api/profile', {
