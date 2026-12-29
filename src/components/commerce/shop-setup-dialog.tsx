@@ -75,13 +75,17 @@ export function ShopSetupDialog() {
     staleTime: 60_000,
   })
 
+  // A normal account is not a shop. Seller onboarding starts only after the
+  // person has explicitly created a BusinessProfile; buyers must never be
+  // prompted to complete a merchant checklist just because they signed in.
+  const hasShopProfile = Boolean(data?.profile)
   const supplierOnly = data?.profile?.retailStorefrontEnabled === false
-  const mustEnableNotifications = Boolean(user && data && shopNotificationGateRequired(
-    Boolean(data.profile),
+  const mustEnableNotifications = Boolean(user && data && hasShopProfile && shopNotificationGateRequired(
+    hasShopProfile,
     supplierOnly,
     data.checklist.notifications,
   ))
-  const open = Boolean(user) && (
+  const open = Boolean(user && data && hasShopProfile) && (
     mustEnableNotifications
     || (!supplierOnly && data?.complete === false && !dismissed && !closed)
   )
