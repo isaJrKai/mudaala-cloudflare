@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PhotoPicker } from '@/components/commerce/photo-picker'
 import { quantityStepForUnit } from '@/lib/quantity-policy'
 import { CATEGORIES, UNITS } from '@/lib/constants'
+import { matchesSearchLocation, normalizeSearchText, parseLocationIntent } from '@/lib/search'
 
 type Criterion = {
   id?: string; title: string; description: string
@@ -144,18 +145,26 @@ export function PartnershipsView() {
   const incoming = applicationsQuery.data?.applications ?? []
   const outgoing = retailerQuery.data?.applications ?? []
   const matchingSuppliers = useMemo(() => {
-    const query = supplierSearch.trim().toLocaleLowerCase()
+    const intent = parseLocationIntent(supplierSearch)
+    const tokens = normalizeSearchText(intent.text).split(' ').filter((token) => token.length >= 2)
     const suppliers = discoverQuery.data?.programmes ?? []
-    if (!query) return suppliers
-    return suppliers.filter((item) => [
-      item.supplier.name,
-      item.title,
-      item.description,
-      item.serviceArea ?? '',
-      item.supplier.area ?? '',
-      item.supplier.county ?? '',
-      ...item.products.flatMap((product) => [product.title, product.category]),
-    ].join(' ').toLocaleLowerCase().includes(query))
+    return suppliers.filter((item) => {
+      if (intent.location && !matchesSearchLocation({
+        area: item.supplier.area ?? item.serviceArea,
+        county: item.supplier.county,
+      }, intent.location)) return false
+      if (tokens.length === 0) return true
+      const searchable = normalizeSearchText([
+        item.supplier.name,
+        item.title,
+        item.description,
+        item.serviceArea ?? '',
+        item.supplier.area ?? '',
+        item.supplier.county ?? '',
+        ...item.products.flatMap((product) => [product.title, product.category]),
+      ].join(' '))
+      return tokens.every((token) => searchable.includes(token))
+    })
   }, [discoverQuery.data?.programmes, supplierSearch])
   const pendingCount = incoming.filter((item) => ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION'].includes(item.status)).length
   const selectedIncoming = incoming.find((item) => item.id === selectedApplication) ?? null
