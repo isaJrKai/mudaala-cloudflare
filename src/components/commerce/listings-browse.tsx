@@ -852,7 +852,7 @@ function ExploreShopsSection({
           </div>
           <div className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3" role="list" aria-label={`${group.label} shops on Mudaala`}>
             {group.sample.map((shop) => (
-              <div key={shop.id} role="listitem">
+              <div key={shop.id} role="listitem" className="w-full min-w-0">
                 <ShopBlock shop={shop} onOpenShop={onOpenShop} fallbackLabel={group.label} />
               </div>
             ))}
