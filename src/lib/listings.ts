@@ -8,7 +8,8 @@ import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from 
 import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
-import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, parseLocationIntent, matchesSearchLocation, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
+import { getSearchTermGroups, getSearchTermGroupsFromIntent, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, parseLocationIntent, matchesSearchLocation, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
+import type { ParsedSearchIntent } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
@@ -166,8 +167,9 @@ export function serializeListing<T extends { photos: string; photoMetadata: stri
   return { ...rest, photos: urls, photoMetadata: parsePhotoMetadata(photoMetadata, urls) }
 }
 
-function searchWhereGroups(query: string, includeLocation = true): Prisma.ListingWhereInput[] {
-  return getSearchTermGroups(query).map((group) => {
+function searchWhereGroups(query: string | ParsedSearchIntent, includeLocation = true): Prisma.ListingWhereInput[] {
+  const intent = typeof query === 'string' ? parseSearchIntent(query) : query
+  return getSearchTermGroupsFromIntent(intent).map((group) => {
     const alternatives: Prisma.ListingWhereInput[] = []
     for (const term of group.terms) {
       alternatives.push(
@@ -365,8 +367,21 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
 }> {
   const page = query.page ?? 1
   const pageSize = query.pageSize ?? 20
-  const locationIntent = parseLocationIntent(query.q ?? '')
-  const intent = parseSearchIntent(locationIntent.text)
+  // Parse budget/sort phrases first, then extract locality from the remaining
+  // product/service wording. This supports both "perfume in Kampala under 30k"
+  // and "milk in Kamuli" without losing sort-only intent such as "show me cheapest".
+  const initialIntent = parseSearchIntent(query.q ?? '')
+  const locationIntent = parseLocationIntent(initialIntent.text)
+  const remainingIntent = parseSearchIntent(locationIntent.text)
+  const intent: ParsedSearchIntent = {
+    text: remainingIntent.text,
+    ...(initialIntent.minPrice !== undefined || remainingIntent.minPrice !== undefined
+      ? { minPrice: initialIntent.minPrice ?? remainingIntent.minPrice } : {}),
+    ...(initialIntent.maxPrice !== undefined || remainingIntent.maxPrice !== undefined
+      ? { maxPrice: initialIntent.maxPrice ?? remainingIntent.maxPrice } : {}),
+    ...(initialIntent.sort || remainingIntent.sort
+      ? { sort: initialIntent.sort ?? remainingIntent.sort } : {}),
+  }
   const searchText = intent.text
   const minPrice = query.minPrice === undefined ? intent.minPrice
     : intent.minPrice === undefined ? query.minPrice : Math.max(query.minPrice, intent.minPrice)
@@ -404,7 +419,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // Every meaningful word must match, but each word may use customer-language
     // synonyms or an inferred category. Price phrases are extracted first, so
     // "perfume under 50k" filters by price instead of searching for "50k".
-    searchConditions.push(...searchWhereGroups(searchText))
+    searchConditions.push(...searchWhereGroups(intent))
   }
   if (locationFilter) searchConditions.push(locationFilter)
   if (searchConditions.length > 0) where.AND = searchConditions
@@ -612,7 +627,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // with database matches. Never scan the whole listings table. Count the
     // overlap in SQL so total remains correct even when the fallback finds
     // rows that also matched the ordinary database filter.
-    const groups = searchText ? getSearchTermGroups(searchText) : []
+    const groups = getSearchTermGroupsFromIntent(intent)
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group,
@@ -695,7 +710,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
         ? db.listing.findMany({ where: textFallbackWhere, orderBy: [orderBy], take: NEAREST_SCAN_CAP, include: SHOP_OWNER_INCLUDE })
         : Promise.resolve([] as ListingWithShop[]),
     ])
-    const groups = searchText ? getSearchTermGroups(searchText) : []
+    const groups = getSearchTermGroupsFromIntent(intent)
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
@@ -733,14 +748,14 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // Price-intent sorting uses a bounded in-memory merge too, so Unicode-styled
   // seller text is not lost just because the query asked for the cheapest or
   // most expensive matching products.
-  if (searchText && (effectiveSort === 'price_asc' || effectiveSort === 'price_desc')) {
+  if (effectiveSort === 'price_asc' || effectiveSort === 'price_desc') {
     const SEARCH_SCAN_CAP = 500
     const [all, total, fallbackCandidates] = await Promise.all([
       db.listing.findMany({ where, orderBy: [orderBy], take: SEARCH_SCAN_CAP, include: SHOP_OWNER_INCLUDE }),
       db.listing.count({ where }),
       db.listing.findMany({ where: textFallbackWhere, orderBy: [orderBy], take: SEARCH_SCAN_CAP, include: SHOP_OWNER_INCLUDE }),
     ])
-    const groups = getSearchTermGroups(searchText)
+    const groups = getSearchTermGroupsFromIntent(intent)
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
@@ -794,12 +809,22 @@ function listingMatchesQuery(listing: Listing, query: ListingQuery): boolean {
   if (query.category && listing.category !== query.category) return false
   if (query.county && listing.county !== query.county) return false
   if (query.unit && listing.unit !== query.unit) return false
-  const locationIntent = parseLocationIntent(query.q ?? '')
+  const initialIntent = parseSearchIntent(query.q ?? '')
+  const locationIntent = parseLocationIntent(initialIntent.text)
   if (locationIntent.location && !matchesSearchLocation(listing, locationIntent.location)) return false
-  const intent = parseSearchIntent(locationIntent.text)
+  const remainingIntent = parseSearchIntent(locationIntent.text)
+  const intent: ParsedSearchIntent = {
+    text: remainingIntent.text,
+    ...(initialIntent.minPrice !== undefined || remainingIntent.minPrice !== undefined
+      ? { minPrice: initialIntent.minPrice ?? remainingIntent.minPrice } : {}),
+    ...(initialIntent.maxPrice !== undefined || remainingIntent.maxPrice !== undefined
+      ? { maxPrice: initialIntent.maxPrice ?? remainingIntent.maxPrice } : {}),
+    ...(initialIntent.sort || remainingIntent.sort
+      ? { sort: initialIntent.sort ?? remainingIntent.sort } : {}),
+  }
   if (intent.text) {
     const values = [listing.title, listing.description, listing.category, listing.area, listing.county, listing.brand, listing.model, ...getSearchableAttributeValues(listing.attributes)]
-    if (!getSearchTermGroups(intent.text).every((group) => searchTextMatchesGroup(group, values, listing.category))) return false
+    if (!getSearchTermGroupsFromIntent(intent).every((group) => searchTextMatchesGroup(group, values, listing.category))) return false
   }
   const minPrice = query.minPrice === undefined ? intent.minPrice
     : intent.minPrice === undefined ? query.minPrice : Math.max(query.minPrice, intent.minPrice)
