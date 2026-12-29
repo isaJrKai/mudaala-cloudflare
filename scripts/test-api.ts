@@ -980,11 +980,22 @@ async function main() {
     }, alice)
     const localMilkSearch = await call('GET', `/api/listings?q=${encodeURIComponent('milk in Kamuli')}`)
     const localMilkId = localMilkListing.json?.listing?.id
-    ok(
-      'product search matches the product while filtering on its published locality',
-      localMilkListing.status === 201 && localMilkSearch.status === 200 &&
-        (localMilkSearch.json?.items ?? []).some((item: any) => item.id === localMilkId),
-    )
+    const localMilkMatches = (localMilkSearch.json?.items ?? []).some((item: any) => item.id === localMilkId)
+    ok('locality regression fixture publishes a listing', localMilkListing.status === 201 && Boolean(localMilkId))
+    ok('locality product search endpoint responds successfully', localMilkSearch.status === 200)
+    ok('product search matches the product while filtering on its published locality', localMilkMatches)
+    if (localMilkListing.status !== 201 || localMilkSearch.status !== 200 || !localMilkMatches) {
+      console.warn('[locality-search-debug]', JSON.stringify({
+        createdStatus: localMilkListing.status,
+        searchStatus: localMilkSearch.status,
+        searchTotal: localMilkSearch.json?.total,
+        resultCount: localMilkSearch.json?.items?.length,
+        createdId: localMilkId,
+        resultIds: (localMilkSearch.json?.items ?? []).slice(0, 8).map((item: any) => item.id),
+        createError: localMilkListing.json?.error,
+        searchError: localMilkSearch.json?.error,
+      }))
+    }
 
     const badPhotoProfile = await call('PUT', '/api/profile', {
       businessName: `Alice Test Shop ${RUN_TAG}`,
