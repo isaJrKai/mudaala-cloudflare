@@ -28,50 +28,34 @@ export async function GET(request: NextRequest) {
     }
 
     if (directory) {
+      const directoryWhere = {
+        ...publicShopOwnerWhere,
+        isSeed: false,
+        profile: { is: { isSeed: false, moderationStatus: 'ACTIVE' as const } },
+        OR: [
+          { listings: { some: { status: 'ACTIVE' as const, isSeed: false } } },
+          { showroomItems: { some: {} } },
+        ],
+      }
+      const directoryCount = await db.user.count({ where: directoryWhere })
+      const directoryWindowSize = 120
+      const kampalaDay = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Africa/Kampala',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date())
+      const dayNumber = Math.floor(Date.parse(`${kampalaDay}T00:00:00Z`) / 86_400_000)
+      const directoryWindows = Math.max(1, Math.ceil(directoryCount / directoryWindowSize))
+      const directoryOffset = (dayNumber % directoryWindows) * directoryWindowSize
       const directoryRows = await db.user.findMany({
-        where: {
-          ...publicShopOwnerWhere,
-          isSeed: false,
-          profile: { is: { isSeed: false, moderationStatus: 'ACTIVE' } },
-          OR: [
-            { listings: { some: { status: 'ACTIVE', isSeed: false } } },
-            { showroomItems: { some: {} } },
-          ],
-        },
+        where: directoryWhere,
         orderBy: { createdAt: 'desc' },
-        // Keep the discovery pool bounded, but broad enough for category samples
-        // to rotate beyond only the newest few shops.
-        take: 120,
+        skip: directoryOffset,
+        // A bounded daily window lets older shops rotate into discovery without
+        // loading the entire directory on every buyer visit.
+        take: directoryWindowSize,
         select: {
-          id: true,
-          name: true,
-          profile: {
-            select: {
-              businessName: true,
-              photoUrl: true,
-              coverPhotoUrl: true,
-              category: true,
-              area: true,
-              county: true,
-            },
-          },
-          showroomItems: {
-            orderBy: { createdAt: 'desc' },
-            take: 2,
-            select: {
-              id: true,
-              title: true,
-              description: true,
-              category: true,
-              price: true,
-              currency: true,
-              availability: true,
-              photoUrl: true,
-              createdAt: true,
-            },
-          },
-        },
-      })
       const publishedShowrooms = await db.shopShowroom.findMany({
         where: { status: 'PUBLISHED', publishedAt: { lte: new Date() }, user: { is: { ...publicShopOwnerWhere, isSeed: false, profile: { is: { isSeed: false, moderationStatus: 'ACTIVE' } } } } },
         orderBy: { publishedAt: 'desc' },
