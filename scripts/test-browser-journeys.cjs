@@ -1006,11 +1006,50 @@ async function verifyOpeningHoursSchedule(browser) {
     }
     if (!profileResponse.ok()) throw new Error('Opening-hours profile request failed: HTTP ' + profileResponse.status());
 
-    // A freshly registered account has an incomplete shop, so the first-run
-    // setup dialog is expected. Wait for it explicitly: checking visibility
-    // immediately after the API response races React Query hydration, and the
-    // modal can appear later and intercept the opening-hours control.
+    // A new account is a buyer by default: it must not be pushed into shop
+    // onboarding merely because it has no BusinessProfile.
+    await page.getByText('Your Mudaala account', { exact: true }).waitFor({ state: 'visible', timeout });
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    if (await shopSetupDialog.isVisible().catch(() => false)) {
+      throw new Error('A buyer without a shop was incorrectly shown merchant onboarding');
+    }
+
+    // Shop creation is an explicit buyer choice. Open the shop editor, then
+    // create the profile through the same validated API contract used by the
+    // form so this journey can continue into the existing merchant-hours UI.
+    await page.getByRole('button', { name: /Create a shop/i }).click();
+    await page.getByRole('heading', { name: 'Create your shop', exact: true }).waitFor({ state: 'visible', timeout });
+    const createShopResponse = await context.request.put(base + '/api/profile', {
+      data: {
+        businessName: 'Browser Opening Hours Shop',
+        photoUrl: null,
+        coverPhotoUrl: null,
+        websiteUrl: null,
+        category: null,
+        description: null,
+        county: null,
+        area: null,
+        phone,
+        whatsapp: null,
+        hours: null,
+        momoMerchantCode: null,
+        momoNetwork: null,
+        momoMerchantName: null,
+      },
+      headers: { origin: base, referer: base + '/' },
+      timeout,
+    });
+    if (createShopResponse.status() !== 200) {
+      throw new Error('Could not create the optional browser-test shop: HTTP ' + createShopResponse.status() + ' ' + (await createShopResponse.text()).slice(0, 300));
+    }
+
+    const reloadCreatedProfilePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/profile' && response.request().method() === 'GET';
+    }, { timeout });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout });
+    const reloadCreatedProfile = await reloadCreatedProfilePromise;
+    if (!reloadCreatedProfile.ok()) throw new Error('Reloading the newly created shop failed: HTTP ' + reloadCreatedProfile.status());
     await shopSetupDialog.waitFor({ state: 'visible', timeout });
     await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
     await shopSetupDialog.waitFor({ state: 'hidden', timeout });
