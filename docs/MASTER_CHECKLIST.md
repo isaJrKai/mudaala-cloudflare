@@ -1,4 +1,15 @@
 # Mudaala — Master Project Checklist
+
+## Current production reconciliation — 2026-12-29 (Africa/Kampala)
+
+The current live-source, database-boundary, deployment, observability, backup and owner-operation evidence has been rechecked. Read the complete [Phase 0 production safety reconciliation](./release/2026-12-29-phase0-production-reconciliation.md).
+
+- **Improved / verified:** production source pointer matches the 29 December release; Cloudflare Worker version 693 receives 100% traffic; deployment build, live app/database smoke, assets and cookie-bearing authentication steps passed; 78/78 public tables have RLS enabled; no direct table grants to `anon` or `authenticated`; current runtime role has no superuser or BYPASSRLS privilege.
+- **Still open:** the 17 December encrypted-backup workflow failed because `SUPABASE_DB_URL` was missing, and the Dropbox backup folder has no archive newer than 23 November; current-schema isolated restore therefore remains unproven. Real-phone QR/contact handoff and feedback-notification delivery remain manual checks.
+- **New privacy review item:** live Worker settings now show persisted traces enabled at 1% sampling, contrary to the November 27 snapshot that said traces were disabled. The telemetry key catalogue includes a request-cookie header field; no values were accessed. Review trace/header redaction and retention before adding browser-level discovery identifiers or richer behavioural profiling.
+- **Decision: execution freeze remains active.** Do not begin unrelated discovery/navigation application changes, add production migrations, change runtime dependencies, or deploy the next feature until the backup/restore and remaining owner/privacy gates have been closed and this checklist records the release decision.
+
+
 # Mudaala — Master Project Checklist
 
 ## Backlog and security documentation reconciliation — 2026-11-27 (Africa/Kampala)
