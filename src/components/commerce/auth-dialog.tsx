@@ -297,7 +297,7 @@ function RegisterForm({ onDone, onSwitch }: { onDone: () => void; onSwitch: () =
           id="reg-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Nalongo Hardware"
+          placeholder="e.g. Isaac Namusoke"
           maxLength={80}
           required
         />
