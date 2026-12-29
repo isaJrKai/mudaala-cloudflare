@@ -8,7 +8,7 @@ import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from 
 import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
-import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
+import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, parseLocationIntent, matchesSearchLocation, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
@@ -365,7 +365,8 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
 }> {
   const page = query.page ?? 1
   const pageSize = query.pageSize ?? 20
-  const intent = parseSearchIntent(query.q ?? '')
+  const locationIntent = parseLocationIntent(query.q ?? '')
+  const intent = parseSearchIntent(locationIntent.text)
   const searchText = intent.text
   const minPrice = query.minPrice === undefined ? intent.minPrice
     : intent.minPrice === undefined ? query.minPrice : Math.max(query.minPrice, intent.minPrice)
@@ -385,12 +386,21 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // Use the same persisted-status + live-expiry predicate as Growth Coach and
   // market-price snapshots, so a delayed sweep cannot surface stale offers.
 
+  const locationFilter: Prisma.ListingWhereInput | null = locationIntent.location
+    ? {
+        ...(locationIntent.location.area ? { area: { contains: locationIntent.location.area, mode: 'insensitive' } } : {}),
+        ...(locationIntent.location.county ? { county: { contains: locationIntent.location.county, mode: 'insensitive' } } : {}),
+      }
+    : null
+  const searchConditions: Prisma.ListingWhereInput[] = []
   if (searchText) {
     // Every meaningful word must match, but each word may use customer-language
     // synonyms or an inferred category. Price phrases are extracted first, so
     // "perfume under 50k" filters by price instead of searching for "50k".
-    where.AND = searchWhereGroups(query.q ?? '')
+    searchConditions.push(...searchWhereGroups(searchText))
   }
+  if (locationFilter) searchConditions.push(locationFilter)
+  if (searchConditions.length > 0) where.AND = searchConditions
   if (query.type) where.type = query.type
   if (query.category) where.category = query.category
   if (query.county) where.county = query.county
@@ -410,7 +420,10 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // alphanumeric letters (for example 𝐩𝐞𝐫𝐟𝐮𝐦𝐞), even though the shared
   // normalizer correctly converts them to ordinary ASCII.
   const textFallbackWhere: Prisma.ListingWhereInput = { ...where }
-  delete textFallbackWhere.AND
+  // Keep explicit locality constraints when the normalized Unicode fallback
+  // drops the raw text conditions.
+  if (locationFilter) textFallbackWhere.AND = [locationFilter]
+  else delete textFallbackWhere.AND
 
   // Plain Browse and filter pages use true database pagination: only fetch the
   // requested page plus the total count. Do not scan hundreds of listings just
@@ -592,7 +605,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // with database matches. Never scan the whole listings table. Count the
     // overlap in SQL so total remains correct even when the fallback finds
     // rows that also matched the ordinary database filter.
-    const groups = searchText ? getSearchTermGroups(query.q ?? '') : []
+    const groups = searchText ? getSearchTermGroups(searchText) : []
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group,
@@ -625,7 +638,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       }, searchText) : 0,
     }))
     ranked.sort((a, b) =>
-      (query.q ? b.relevance - a.relevance : 0) ||
+      (searchText ? b.relevance - a.relevance : 0) ||
       a.band - b.band ||
       (a.hasPhoto === b.hasPhoto ? a.index - b.index : a.hasPhoto ? -1 : 1),
     )
@@ -675,7 +688,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
         ? db.listing.findMany({ where: textFallbackWhere, orderBy: [orderBy], take: NEAREST_SCAN_CAP, include: SHOP_OWNER_INCLUDE })
         : Promise.resolve([] as ListingWithShop[]),
     ])
-    const groups = searchText ? getSearchTermGroups(query.q ?? '') : []
+    const groups = searchText ? getSearchTermGroups(searchText) : []
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
@@ -720,7 +733,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       db.listing.count({ where }),
       db.listing.findMany({ where: textFallbackWhere, orderBy: [orderBy], take: SEARCH_SCAN_CAP, include: SHOP_OWNER_INCLUDE }),
     ])
-    const groups = getSearchTermGroups(query.q ?? '')
+    const groups = getSearchTermGroups(searchText)
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
@@ -774,10 +787,12 @@ function listingMatchesQuery(listing: Listing, query: ListingQuery): boolean {
   if (query.category && listing.category !== query.category) return false
   if (query.county && listing.county !== query.county) return false
   if (query.unit && listing.unit !== query.unit) return false
-  const intent = parseSearchIntent(query.q ?? '')
+  const locationIntent = parseLocationIntent(query.q ?? '')
+  if (locationIntent.location && !matchesSearchLocation(listing, locationIntent.location)) return false
+  const intent = parseSearchIntent(locationIntent.text)
   if (intent.text) {
     const values = [listing.title, listing.description, listing.category, listing.area, listing.county, listing.brand, listing.model, ...getSearchableAttributeValues(listing.attributes)]
-    if (!getSearchTermGroups(query.q ?? '').every((group) => searchTextMatchesGroup(group, values, listing.category))) return false
+    if (!getSearchTermGroups(intent.text).every((group) => searchTextMatchesGroup(group, values, listing.category))) return false
   }
   const minPrice = query.minPrice === undefined ? intent.minPrice
     : intent.minPrice === undefined ? query.minPrice : Math.max(query.minPrice, intent.minPrice)
