@@ -39,7 +39,9 @@ export async function GET(request: NextRequest) {
           ],
         },
         orderBy: { createdAt: 'desc' },
-        take: 36,
+        // Keep the discovery pool bounded, but broad enough for category samples
+        // to rotate beyond only the newest few shops.
+        take: 120,
         select: {
           id: true,
           name: true,
