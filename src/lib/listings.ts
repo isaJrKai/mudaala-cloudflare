@@ -167,6 +167,30 @@ export function serializeListing<T extends { photos: string; photoMetadata: stri
   return { ...rest, photos: urls, photoMetadata: parsePhotoMetadata(photoMetadata, urls) }
 }
 
+function searchLocationWhere(location: NonNullable<ReturnType<typeof parseLocationIntent>['location']>): Prisma.ListingWhereInput {
+  const matches: Prisma.ListingWhereInput[] = []
+  if (location.area) {
+    matches.push({
+      OR: [
+        { area: { contains: location.area, mode: 'insensitive' } },
+        { user: { is: { profile: { is: { area: { contains: location.area, mode: 'insensitive' } } } } } },
+      ],
+    })
+  }
+  if (location.county) {
+    matches.push({
+      OR: [
+        { county: { contains: location.county, mode: 'insensitive' } },
+        { user: { is: { profile: { is: { county: { contains: location.county, mode: 'insensitive' } } } } } },
+      ],
+    })
+  }
+  if (location.matchAny) {
+    return { OR: matches.flatMap((condition) => condition.OR ?? []) }
+  }
+  return matches.length === 1 ? matches[0] : { AND: matches }
+}
+
 function searchWhereGroups(query: string | ParsedSearchIntent, includeLocation = true): Prisma.ListingWhereInput[] {
   const intent = typeof query === 'string' ? parseSearchIntent(query) : query
   return getSearchTermGroupsFromIntent(intent).map((group) => {
@@ -401,19 +425,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // Use the same persisted-status + live-expiry predicate as Growth Coach and
   // market-price snapshots, so a delayed sweep cannot surface stale offers.
 
-  const locationFilter: Prisma.ListingWhereInput | null = locationIntent.location
-    ? locationIntent.location.matchAny
-      ? {
-          OR: [
-            ...(locationIntent.location.area ? [{ area: { contains: locationIntent.location.area, mode: 'insensitive' as const } }] : []),
-            ...(locationIntent.location.county ? [{ county: { contains: locationIntent.location.county, mode: 'insensitive' as const } }] : []),
-          ],
-        }
-      : {
-          ...(locationIntent.location.area ? { area: { contains: locationIntent.location.area, mode: 'insensitive' as const } } : {}),
-          ...(locationIntent.location.county ? { county: { contains: locationIntent.location.county, mode: 'insensitive' as const } } : {}),
-        }
-    : null
+  const locationFilter = locationIntent.location ? searchLocationWhere(locationIntent.location) : null
   const searchConditions: Prisma.ListingWhereInput[] = []
   if (searchText) {
     // Every meaningful word must match, but each word may use customer-language
@@ -804,14 +816,17 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
 }
 
 // Check a listing against a saved-search query (shared matching rules).
-function listingMatchesQuery(listing: Listing, query: ListingQuery): boolean {
+function listingMatchesQuery(listing: Listing, query: ListingQuery, sellerLocation?: { area?: string | null; county?: string | null }): boolean {
   if (query.type && listing.type !== query.type) return false
   if (query.category && listing.category !== query.category) return false
   if (query.county && listing.county !== query.county) return false
   if (query.unit && listing.unit !== query.unit) return false
   const initialIntent = parseSearchIntent(query.q ?? '')
   const locationIntent = parseLocationIntent(initialIntent.text)
-  if (locationIntent.location && !matchesSearchLocation(listing, locationIntent.location)) return false
+  if (locationIntent.location && !matchesSearchLocation({
+    area: listing.area ?? sellerLocation?.area,
+    county: listing.county ?? sellerLocation?.county,
+  }, locationIntent.location)) return false
   const remainingIntent = parseSearchIntent(locationIntent.text)
   const intent: ParsedSearchIntent = {
     text: remainingIntent.text,
@@ -838,10 +853,16 @@ function listingMatchesQuery(listing: Listing, query: ListingQuery): boolean {
 // After a new listing is published, update every OTHER user's saved searches
 // that match it and send real NEW_MATCH notifications with real counts.
 export async function notifySavedSearchMatches(listing: Listing): Promise<void> {
-  const searches = await db.savedSearch.findMany({
-    where: { userId: { not: listing.userId } },
-    include: { user: { select: { id: true } } },
-  })
+  const [searches, sellerLocation] = await Promise.all([
+    db.savedSearch.findMany({
+      where: { userId: { not: listing.userId } },
+      include: { user: { select: { id: true } } },
+    }),
+    db.businessProfile.findUnique({
+      where: { userId: listing.userId },
+      select: { area: true, county: true },
+    }),
+  ])
   for (const search of searches) {
     let parsed: ListingQuery
     try {
@@ -850,7 +871,7 @@ export async function notifySavedSearchMatches(listing: Listing): Promise<void> 
       console.error(`[saved-search] corrupt queryJson for ${search.id}`)
       continue
     }
-    if (!listingMatchesQuery(listing, parsed)) continue
+    if (!listingMatchesQuery(listing, parsed, sellerLocation ?? undefined)) continue
 
     // Recompute the honest total of currently matching ACTIVE listings.
     const total = await db.listing.count({ where: { ...whereFromQuery(parsed), ...activeListingEligibilityWhere() } })
@@ -891,19 +912,7 @@ function whereFromQuery(query: ListingQuery): Prisma.ListingWhereInput {
 
   const conditions: Prisma.ListingWhereInput[] = []
   if (intent.text) conditions.push(...searchWhereGroups(intent))
-  if (locationIntent.location) {
-    conditions.push(locationIntent.location.matchAny
-      ? {
-          OR: [
-            ...(locationIntent.location.area ? [{ area: { contains: locationIntent.location.area, mode: 'insensitive' as const } }] : []),
-            ...(locationIntent.location.county ? [{ county: { contains: locationIntent.location.county, mode: 'insensitive' as const } }] : []),
-          ],
-        }
-      : {
-          ...(locationIntent.location.area ? { area: { contains: locationIntent.location.area, mode: 'insensitive' as const } } : {}),
-          ...(locationIntent.location.county ? { county: { contains: locationIntent.location.county, mode: 'insensitive' as const } } : {}),
-        })
-  }
+  if (locationIntent.location) conditions.push(searchLocationWhere(locationIntent.location))
   if (conditions.length > 0) where.AND = conditions
 
   const minPrice = query.minPrice === undefined ? intent.minPrice
