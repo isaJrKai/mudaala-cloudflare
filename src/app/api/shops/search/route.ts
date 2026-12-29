@@ -26,11 +26,19 @@ export async function GET(request: NextRequest) {
     if (!needle || tokens.length === 0) return jsonOk({ shops: [] })
 
     const locationProfile = intent.location
-      ? {
-          ...publicShopOwnerWhere.profile.is,
-          ...(intent.location.area ? { area: { contains: intent.location.area, mode: 'insensitive' as const } } : {}),
-          ...(intent.location.county ? { county: { contains: intent.location.county, mode: 'insensitive' as const } } : {}),
-        }
+      ? intent.location.matchAny
+        ? {
+            ...publicShopOwnerWhere.profile.is,
+            OR: [
+              ...(intent.location.area ? [{ area: { contains: intent.location.area, mode: 'insensitive' as const } }] : []),
+              ...(intent.location.county ? [{ county: { contains: intent.location.county, mode: 'insensitive' as const } }] : []),
+            ],
+          }
+        : {
+            ...publicShopOwnerWhere.profile.is,
+            ...(intent.location.area ? { area: { contains: intent.location.area, mode: 'insensitive' as const } } : {}),
+            ...(intent.location.county ? { county: { contains: intent.location.county, mode: 'insensitive' as const } } : {}),
+          }
       : publicShopOwnerWhere.profile.is
     const ownerWhere = {
       ...publicShopOwnerWhere,
@@ -77,8 +85,7 @@ export async function GET(request: NextRequest) {
           county: row.profile?.county ?? null,
           country: row.country ?? 'UG',
         }
-        const normalizedName = normalizeSearchText(shop.name)
-        return { shop, normalizedName, score: scoreShopNameMatch(shop.name, intent.text) }
+        return { shop, score: scoreShopNameMatch(shop.name, intent.text) }
       })
       .filter(({ score }) => score !== null)
 
