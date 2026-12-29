@@ -33,7 +33,7 @@ import { TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { chooseFeaturedShopId, eligibleFeaturedShopIds, FEATURED_SHOP_ROTATION_INTERVAL_MS } from '@/lib/featured-shop-rotation'
 import { BrowseDiscoveryScope, ShopBlock, ShopDirectoryResults, type BrowseDiscoveryScopeValue } from './browse-discovery-scope'
-import { getShopShuffleSeed, groupShopsByCategory, sampleShops } from '@/lib/shop-sampling'
+import { getShopShuffleSeed, groupShopsByCategory, sampleShops, shopCategoryLabel } from '@/lib/shop-sampling'
 
 // Two shops can legally share a name - when they appear in the SAME feed,
 // suffix each with their area so buyers tap the right one. The shop's own
