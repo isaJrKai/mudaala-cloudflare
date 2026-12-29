@@ -5,8 +5,11 @@ import {
   getSearchableAttributeValues,
   getSearchTermGroups,
   normalizeSearchText,
+  parseLocationIntent,
   parseSearchIntent,
   scoreListingSearch,
+  scoreShopNameMatch,
+  matchesSearchLocation,
   searchTextMatchesGroup,
 } from './search'
 
@@ -189,5 +192,59 @@ describe('Uganda-style search relevance benchmark v1', () => {
 
     const meanReciprocalRank = reciprocalRanks.reduce((sum, value) => sum + value, 0) / reciprocalRanks.length
     expect(meanReciprocalRank).toBeGreaterThanOrEqual(0.9)
+  })
+})
+
+
+describe('explicit Ugandan locality intent', () => {
+  it('separates a district from the product words without forcing the buyer to share GPS', () => {
+    expect(parseLocationIntent('milk in Kamuli')).toEqual({
+      text: 'milk',
+      location: { label: 'Kamuli', county: 'Kamuli' },
+    })
+  })
+
+  it('recognises a familiar Kampala neighbourhood and keeps its parent district', () => {
+    expect(parseLocationIntent('milk around Ntinda')).toEqual({
+      text: 'milk',
+      location: { label: 'Ntinda', area: 'Ntinda', county: 'Kampala' },
+    })
+  })
+
+  it('does not mistake ordinary product wording for a location', () => {
+    expect(parseLocationIntent('dress in floral print')).toEqual({
+      text: 'dress in floral print',
+      location: null,
+    })
+  })
+
+  it('treats a location-only shop request as a directory request', () => {
+    expect(parseLocationIntent('shops in Ntinda')).toEqual({
+      text: '',
+      location: { label: 'Ntinda', area: 'Ntinda', county: 'Kampala' },
+    })
+  })
+
+  it('matches seller-reported area and county without using buyer coordinates', () => {
+    const ntinda = { label: 'Ntinda', area: 'Ntinda', county: 'Kampala' }
+    expect(matchesSearchLocation({ area: 'Ntinda', county: 'Kampala' }, ntinda)).toBe(true)
+    expect(matchesSearchLocation({ area: 'Bukoto', county: 'Kampala' }, ntinda)).toBe(false)
+    expect(matchesSearchLocation({ area: 'Ntinda', county: 'Wakiso' }, ntinda)).toBe(false)
+  })
+})
+
+describe('shop-name search with extra product words', () => {
+  it('finds a known shop when the buyer adds another product word', () => {
+    expect(scoreShopNameMatch('Maama Jona', 'Maama Jona milk')).toBeGreaterThan(0)
+  })
+
+  it('does not return an unrelated shop on one shared word', () => {
+    expect(scoreShopNameMatch('Other Shop', 'Maama Jona milk')).toBeNull()
+  })
+
+  it('keeps exact and prefix shop-name matches ahead of partial token matches', () => {
+    expect(scoreShopNameMatch('Maama Jona', 'Maama Jona')).toBeGreaterThan(
+      scoreShopNameMatch('Maama Jona', 'Maama Jona milk') ?? 0,
+    )
   })
 })
