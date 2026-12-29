@@ -1,7 +1,6 @@
 'use client'
 
-import { Compass, Handshake, Package, Store } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Store } from 'lucide-react'
 import { matchesSearchLocation } from '@/lib/search'
 import type { SearchLocationIntent } from '@/lib/search'
 
@@ -23,22 +22,21 @@ export function BrowseDiscoveryScope({
   onFindSuppliers: () => void
 }) {
   return (
-    <div className="-mx-1 flex min-w-0 items-center gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Choose what you want to find">
+    <div className="flex min-w-0 items-center gap-6 overflow-x-auto border-b border-border/60" role="group" aria-label="Choose what you want to find">
       {scopeOptions.map((option) => {
         const active = value === option.value
-        const Icon = option.value === 'all' ? Compass : option.value === 'products' ? Package : Store
         return (
           <button
             key={option.value}
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={cn(
-              'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-              active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-secondary',
-            )}
+            className={`relative shrink-0 whitespace-nowrap pb-2 pt-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+              active
+                ? 'text-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-primary'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
           >
-            <Icon className="size-3.5" aria-hidden />
             {option.label}
           </button>
         )
@@ -46,9 +44,8 @@ export function BrowseDiscoveryScope({
       <button
         type="button"
         onClick={onFindSuppliers}
-        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className="ml-auto shrink-0 whitespace-nowrap pb-2 pt-1 text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
       >
-        <Handshake className="size-3.5" aria-hidden />
         Suppliers
       </button>
     </div>
