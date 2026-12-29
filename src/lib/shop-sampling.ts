@@ -63,5 +63,6 @@ export function groupShopsByCategory<T extends ShopCategoryEntry>(
     if (group) group.shops.push(shop)
     else groups.set(key, { key, label: shopCategoryLabel(shop.category), shops: [shop] })
   }
-  return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label))
+  // Preserve the caller's category priority (including buyer preferences).
+  return [...groups.values()]
 }
