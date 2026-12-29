@@ -36,7 +36,7 @@ export function BottomNav() {
   const items = workspace ? workspaceItems : publicItems
 
   function isActive(item: NavItem): boolean {
-    if (item.name === 'browse' && ['browse', 'listing', 'shop'].includes(view.name)) return true
+    if (item.name === 'browse' && (['browse', 'listing', 'shop', 'retailer-programme'].includes(view.name) || (view.name === 'partnerships' && view.id === 'discover'))) return true
     if (item.name === 'my-listings' && view.name === 'edit') return true
     return view.name === item.name
   }
