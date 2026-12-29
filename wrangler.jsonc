@@ -63,7 +63,10 @@
     "redact_query_string": true,
     "logs": {
       "enabled": true,
-      "invocation_logs": true
+      "head_sampling_rate": 1,
+      // Keep request headers and client IP metadata out of persisted invocation logs.
+      "invocation_logs": false,
+      "persist": true
     },
     // Keep trace capture and persistence off pending an explicit privacy/retention review.
     "traces": {
