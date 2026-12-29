@@ -292,16 +292,16 @@ function RegisterForm({ onDone, onSwitch }: { onDone: () => void; onSwitch: () =
   return (
     <form onSubmit={submit} className="mt-4 space-y-3" noValidate>
       <div className="space-y-1.5">
-        <Label htmlFor="reg-name">Your name or shop name</Label>
+        <Label htmlFor="reg-name">Your name</Label>
         <Input
           id="reg-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Nalongo Hardware"
+          placeholder="e.g. Isaac Namusoke"
           maxLength={80}
           required
         />
-        <p className="text-xs text-muted-foreground">This is the name buyers will see on your listings.</p>
+        <p className="text-xs text-muted-foreground">You can create a separate shop profile later if you decide to sell on Mudaala.</p>
         {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
       </div>
       {/* Uganda is the only market for now - shown as fixed fact, not a

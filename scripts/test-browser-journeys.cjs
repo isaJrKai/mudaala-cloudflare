@@ -1006,18 +1006,81 @@ async function verifyOpeningHoursSchedule(browser) {
     }
     if (!profileResponse.ok()) throw new Error('Opening-hours profile request failed: HTTP ' + profileResponse.status());
 
-    // A freshly registered account has an incomplete shop, so the first-run
-    // setup dialog is expected. Wait for it explicitly: checking visibility
-    // immediately after the API response races React Query hydration, and the
-    // modal can appear later and intercept the opening-hours control.
+    // A new account is a buyer by default: it must not be pushed into shop
+    // onboarding merely because it has no BusinessProfile.
+    await page.getByText('Your Mudaala account', { exact: true }).waitFor({ state: 'visible', timeout });
     const shopSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
-    await shopSetupDialog.waitFor({ state: 'visible', timeout });
-    await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
-    await shopSetupDialog.waitFor({ state: 'hidden', timeout });
+    if (await shopSetupDialog.isVisible().catch(() => false)) {
+      throw new Error('A buyer without a shop was incorrectly shown merchant onboarding');
+    }
 
-    // The profile API response can arrive before React Query data has been
-    // hydrated into the form. Wait for the actual hours control (which is
-    // rendered only after hydration) before looking for its schedule action.
+    // Shop creation is an explicit buyer choice. Exercise the real form
+    // submit path, not just the profile API, before testing merchant onboarding.
+    await page.getByRole('button', { name: /Create a shop/i }).click();
+    await page.getByRole('heading', { name: 'Create your shop', exact: true }).waitFor({ state: 'visible', timeout });
+    await page.locator('#bp-name').fill('Browser Opening Hours Shop ' + phone.slice(-4));
+    const createShopResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/profile' && response.request().method() === 'PUT';
+    }, { timeout });
+    await page.getByRole('button', { name: 'Create shop', exact: true }).click();
+    const createShopResponse = await createShopResponsePromise;
+    if (!createShopResponse.ok()) {
+      throw new Error('Could not create the optional browser-test shop through the UI: HTTP ' + createShopResponse.status() + ' ' + (await createShopResponse.text()).slice(0, 300));
+    }
+    await page.getByText('Shop saved', { exact: false }).waitFor({ state: 'visible', timeout });
+
+    const reloadCreatedProfilePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/profile' && response.request().method() === 'GET';
+    }, { timeout });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout });
+    const reloadCreatedProfile = await reloadCreatedProfilePromise;
+    if (!reloadCreatedProfile.ok()) throw new Error('Reloading the newly created shop failed: HTTP ' + reloadCreatedProfile.status());
+
+    // Creating the first retail shop activates the mandatory phone-alert gate.
+    // It must not offer a "Later" escape until a device has acknowledged alerts.
+    const requiredSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    await requiredSetupDialog.waitFor({ state: 'visible', timeout });
+    await requiredSetupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout });
+    if (await requiredSetupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
+      throw new Error('Retail shop notification gate unexpectedly exposes a Later escape after profile creation');
+    }
+    await page.keyboard.press('Escape');
+    await requiredSetupDialog.waitFor({ state: 'visible', timeout });
+
+    // Acknowledge a disposable test-device push subscription so this browser
+    // journey can continue without contacting a real VAPID service.
+    const acknowledgedAt = new Date();
+    await fixtureDb.pushSubscription.create({
+      data: {
+        userId: sessionPayload.user.id,
+        endpoint: 'https://push-fixture.invalid/opening-hours-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        p256dh: 'A'.repeat(87),
+        auth: 'B'.repeat(22),
+        testPushAcceptedAt: acknowledgedAt,
+        testPushAcknowledgedAt: acknowledgedAt,
+        userAgent: 'Mudaala opening-hours browser fixture',
+      },
+    });
+
+    const reloadAcknowledgedProfilePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/profile' && response.request().method() === 'GET';
+    }, { timeout });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout });
+    const reloadAcknowledgedProfile = await reloadAcknowledgedProfilePromise;
+    if (!reloadAcknowledgedProfile.ok()) throw new Error('Reloading acknowledged shop profile failed: HTTP ' + reloadAcknowledgedProfile.status());
+
+    // Once an alert-enabled device is acknowledged, the incomplete-shop prompt
+    // is dismissible. Close it before editing shop hours.
+    const acknowledgedSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    if (await acknowledgedSetupDialog.isVisible().catch(() => false)) {
+      await acknowledgedSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await acknowledgedSetupDialog.waitFor({ state: 'hidden', timeout });
+    }
+
+    // Wait for the hydrated hours control before opening its schedule builder.
     await page.getByRole('button', { name: 'Set weekly schedule', exact: true }).waitFor({ state: 'visible', timeout });
     const scheduleToggle = page.locator('button[aria-controls="bp-weekly-schedule"]');
     await scheduleToggle.waitFor({ state: 'visible', timeout });
@@ -1057,32 +1120,6 @@ async function verifyOpeningHoursSchedule(browser) {
     const saveResponse = await saveResponsePromise;
     if (!saveResponse.ok()) throw new Error('Saving opening-hours schedule failed: HTTP ' + saveResponse.status());
 
-    // Creating a retail shop activates the mandatory phone-alert gate.
-    // Assert that it cannot be dismissed before inserting a verified device
-    // acknowledgement into this disposable CI database so this separate
-    // persistence journey can continue without a real VAPID service.
-    const requiredSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i })
-    await requiredSetupDialog.waitFor({ state: 'visible', timeout })
-    await requiredSetupDialog.getByText(/Notification setup is required to complete your shop/i).waitFor({ state: 'visible', timeout })
-    if (await requiredSetupDialog.getByRole('button', { name: 'Later', exact: true }).count()) {
-      throw new Error('Retail shop notification gate unexpectedly exposes a Later escape after profile creation')
-    }
-    await page.keyboard.press('Escape')
-    await requiredSetupDialog.waitFor({ state: 'visible', timeout })
-
-    const acknowledgedAt = new Date()
-    await fixtureDb.pushSubscription.create({
-      data: {
-        userId: sessionPayload.user.id,
-        endpoint: 'https://push-fixture.invalid/opening-hours-' + Date.now() + '-' + Math.random().toString(36).slice(2),
-        p256dh: 'A'.repeat(87),
-        auth: 'B'.repeat(22),
-        testPushAcceptedAt: acknowledgedAt,
-        testPushAcknowledgedAt: acknowledgedAt,
-        userAgent: 'Mudaala opening-hours browser fixture',
-      },
-    })
-
     const reloadProfilePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === '/api/profile' && response.request().method() === 'GET';
@@ -1090,11 +1127,16 @@ async function verifyOpeningHoursSchedule(browser) {
     await page.reload({ waitUntil: 'domcontentloaded', timeout });
     const reloadProfile = await reloadProfilePromise;
     if (!reloadProfile.ok()) throw new Error('Reloading opening-hours profile failed: HTTP ' + reloadProfile.status());
-    const acknowledgedSetupDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i })
-    if (await acknowledgedSetupDialog.isVisible().catch(() => false)) {
-      await acknowledgedSetupDialog.getByRole('button', { name: 'Later', exact: true }).click()
-      await acknowledgedSetupDialog.waitFor({ state: 'hidden', timeout })
+
+    const postSaveDialog = page.getByRole('dialog').filter({ hasText: /Welcome to Mudaala/i });
+    if (await postSaveDialog.isVisible().catch(() => false)) {
+      if (!(await postSaveDialog.getByRole('button', { name: 'Later', exact: true }).count())) {
+        throw new Error('Mandatory shop notifications gate returned despite an acknowledged test device');
+      }
+      await postSaveDialog.getByRole('button', { name: 'Later', exact: true }).click();
+      await postSaveDialog.waitFor({ state: 'hidden', timeout });
     }
+
     await page.getByText('Current hours: ' + expectedHours, { exact: true }).waitFor({ state: 'visible', timeout });
     // The weekly builder stays collapsed after a fresh load; reopen it before
     // asserting the persisted individual-day selections.

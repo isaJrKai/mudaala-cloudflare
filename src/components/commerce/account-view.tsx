@@ -155,7 +155,7 @@ export function AccountView() {
         </span>
         <h1 className="mt-3 text-lg font-semibold">You are browsing as a visitor</h1>
         <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          Sign in to publish listings, save searches, get alerts and manage your business profile.
+          Sign in to buy, save products, follow shops, get alerts and manage your account.
         </p>
         <Button className="mt-4" onClick={() => setAuthOpen(true)}>
           Sign in or create account
@@ -233,6 +233,10 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   const [closingTime, setClosingTime] = useState('17:00')
   const [hoursScheduleError, setHoursScheduleError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Scope the explicit shop-creation intent to the active account so it
+  // cannot leak when someone signs out and another person signs in.
+  const [shopSetupStartedForUserId, setShopSetupStartedForUserId] = useState<string | null>(null)
+  const shopSetupStarted = shopSetupStartedForUserId === user.id
   const [hydratedUserId, setHydratedUserId] = useState<string | null>(null)
   const [codeCopied, setCodeCopied] = useState(false)
   const codeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -287,7 +291,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
       apiGet<{ taken: boolean; matches: { area: string | null; county: string | null }[] }>(
         `/api/shops/check-name?name=${encodeURIComponent(checkedName)}&exclude=${user.id}`,
       ),
-    enabled: checkedName !== '',
+    enabled: Boolean(data?.profile || shopSetupStarted) && checkedName !== '',
     staleTime: 30_000,
   })
 
@@ -295,6 +299,25 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   if (isError) return <ErrorState message={error instanceof Error ? error.message : 'Could not load profile'} onRetry={() => refetch()} />
   // Do not expose or allow saving another account's form while this user's profile hydrates.
   if (hydratedUserId !== user.id) return <ListingListSkeleton count={1} />
+
+  if (!data?.profile && !shopSetupStarted) {
+    return (
+      <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="buyer-account-heading">
+        <div className="flex items-center gap-2">
+          <User className="size-5 text-primary" aria-hidden />
+          <h2 id="buyer-account-heading" className="text-base font-semibold">Your Mudaala account</h2>
+        </div>
+        <p className="text-sm text-muted-foreground">Your account is ready. You can browse shops, buy products, save items and follow sellers without owning a shop.</p>
+        <div className="rounded-lg border border-dashed p-3.5">
+          <p className="text-sm font-semibold">Want to sell on Mudaala?</p>
+          <p className="mt-1 text-xs text-muted-foreground">Create a shop only when you are ready to offer products or services. You can keep using Mudaala as a buyer without setting one up.</p>
+          <Button type="button" className="mt-3 gap-2" onClick={() => setShopSetupStartedForUserId(user.id)}>
+            <Store className="size-4" aria-hidden /> Create a shop
+          </Button>
+        </div>
+      </section>
+    )
+  }
 
   const nameClash = checkedName !== '' && nameCheck?.taken === true
   const clashPlace = [nameCheck?.matches?.[0]?.area, nameCheck?.matches?.[0]?.county].filter(Boolean).join(', ')
@@ -419,8 +442,8 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
   return (
     <form onSubmit={submit} noValidate className="space-y-7">
       <header className="space-y-1">
-        <h2 className="flex items-center gap-1.5 text-base font-semibold"><Store className="size-4" aria-hidden /> My Shop</h2>
-        <p className="text-sm text-muted-foreground">This is your space on Mudaala. Give it the name of your shop. Buyers see it on every listing you post.</p>
+        <h2 className="flex items-center gap-1.5 text-base font-semibold"><Store className="size-4" aria-hidden /> {data?.profile ? 'My Shop' : 'Create your shop'}</h2>
+        <p className="text-sm text-muted-foreground">This shop is separate from your personal account. Buyers see its name and details when you publish offers.</p>
         {shopCode && shopUrl ? (
           <div className="mt-2 rounded-md border bg-secondary/30 p-2.5">
             <div className="flex min-w-0 items-center gap-2">
@@ -641,7 +664,7 @@ function BusinessProfileSection({ user }: { user: SessionUser }) {
       </section>
 
       <div className="border-t border-border/70 pt-5">
-        <Button type="submit" disabled={busy} className="press">{busy ? 'Saving…' : 'Save shop'}</Button>
+        <Button type="submit" disabled={busy} className="press">{busy ? 'Saving…' : data?.profile ? 'Save shop' : 'Create shop'}</Button>
       </div>
     </form>
   )
