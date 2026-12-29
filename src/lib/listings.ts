@@ -8,11 +8,12 @@ import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from 
 import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
-import { getSearchTermGroupsFromIntent, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, parseLocationIntent, matchesSearchLocation, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
+import { getSearchTermGroupsFromIntent, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, parseLocationIntent, matchesSearchLocation, getSearchableAttributeValues } from '@/lib/search'
 import type { ParsedSearchIntent } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
+import { mixByShop } from '@/lib/shop-mixing'
 import { isPulseRankingEnabled } from '@/lib/env-flags'
 import { publicListingOwnerWhere } from '@/lib/shop-visibility'
 import { selectDailyDropCandidates } from '@/lib/daily-drop-selection'
@@ -382,6 +383,21 @@ export async function getRecentlyAddedListings(options: {
   }
 }
 
+const SHOP_MIX_WINDOW = 5000
+
+/** Page of listing ids, mixed across shops before pagination. Reads ids only. */
+async function mixedPageIds(where: Prisma.ListingWhereInput, start: number, take: number): Promise<string[]> {
+  const orderBy: Prisma.ListingOrderByWithRelationInput[] = [{ refreshedAt: 'desc' }, { id: 'desc' }]
+  const recent = await db.listing.findMany({ where, orderBy, take: SHOP_MIX_WINDOW, select: { id: true, userId: true } })
+  const ids = mixByShop(recent, (row) => row.userId).slice(start, start + take).map((row) => row.id)
+  // Past the window, carry on in date order so later pages are never empty.
+  if (ids.length < take && recent.length === SHOP_MIX_WINDOW) {
+    const older = await db.listing.findMany({ where, orderBy, skip: Math.max(start, SHOP_MIX_WINDOW), take: take - ids.length, select: { id: true } })
+    ids.push(...older.map((row) => row.id))
+  }
+  return ids
+}
+
 export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: SearchOptions): Promise<{
   items: Serialized<ListingWithShop>[]
   total: number
@@ -469,20 +485,20 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // scoring context stays off until a randomized, measured ranking test.
     const pulseRankingEnabled = isPulseRankingEnabled()
     const DISCOVERY_CANDIDATE_WINDOW = 300
-    const [candidates, total] = await Promise.all([
-      db.listing.findMany({
-        where,
-        orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
-        skip: pulseRankingEnabled ? undefined : pageStart,
-        take: pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize,
-        select: {
-          id: true, userId: true, title: true, description: true, category: true,
-          county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
-          user: { select: { createdAt: true, profile: { select: { createdAt: true } } } },
-        },
-      }),
+    const [candidateIds, total] = await Promise.all([
+      mixedPageIds(where, pulseRankingEnabled ? 0 : pageStart, pulseRankingEnabled ? DISCOVERY_CANDIDATE_WINDOW : pageSize),
       db.listing.count({ where }),
     ])
+    const candidates = candidateIds.length
+      ? await db.listing.findMany({
+          where: { AND: [where, { id: { in: candidateIds } }] },
+          select: {
+            id: true, userId: true, title: true, description: true, category: true,
+            county: true, area: true, publishedAt: true, refreshedAt: true, viewCount: true,
+            user: { select: { createdAt: true, profile: { select: { createdAt: true } } } },
+          },
+        })
+      : []
     const now = new Date()
     const kampalaToday = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -571,16 +587,15 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
 
   if ((effectiveSort === 'newest' || effectiveSort === undefined) && !searchText) {
     const pageStart = (page - 1) * pageSize
-    const [pageRows, total] = await Promise.all([
-      db.listing.findMany({
-        where,
-        orderBy: [orderBy],
-        skip: pageStart,
-        take: pageSize,
-        include: SHOP_OWNER_INCLUDE,
-      }),
+    const [pageIds, total] = await Promise.all([
+      mixedPageIds(where, pageStart, pageSize),
       db.listing.count({ where }),
     ])
+    const rows = pageIds.length
+      ? await db.listing.findMany({ where: { AND: [where, { id: { in: pageIds } }] }, include: SHOP_OWNER_INCLUDE })
+      : []
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    const pageRows = pageIds.flatMap((id) => byId.get(id) ?? [])
     return {
       items: pageRows.map(serializeListing),
       total,
@@ -679,7 +694,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // Keep relevance ranking as the primary order, but prevent one shop's
     // catalogue from occupying the first results when other relevant shops
     // have matching listings. Pagination happens after diversification.
-    const diversified = diversifySearchResultsBySeller(ranked, (entry) => entry.row.userId)
+    const diversified = mixByShop(ranked, (entry) => entry.row.userId)
     let pageIds = diversified.slice(pageStart, pageStart + pageSize).map((entry) => entry.row.id)
 
     // Only the current page needs the seller join and full fields used by cards.
@@ -747,7 +762,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       if (b.meters === null) return -1
       return a.meters - b.meters || a.index - b.index
     })
-    const pageRows = ranked.slice((page - 1) * pageSize, page * pageSize).map((entry) => entry.row)
+    const pageRows = mixByShop(ranked, (entry) => entry.row.userId).slice((page - 1) * pageSize, page * pageSize).map((entry) => entry.row)
     return {
       items: pageRows.map(serializeListing),
       total: adjustedTotal,
