@@ -29,3 +29,13 @@ describe('request prefill navigation', () => {
     expect(hashToView('#/publish')).toEqual({ name: 'publish', id: undefined })
   })
 })
+
+
+describe('public supplier discovery navigation', () => {
+  it('keeps supplier discovery in the public Explore route with a direct deep link', () => {
+    const view = { name: 'partnerships' as const, id: 'discover' }
+    expect(viewToHash(view)).toBe('#/partnerships/discover')
+    expect(hashToView('#/partnerships/discover')).toEqual(view)
+    expect(viewToHash({ name: 'partnerships' })).toBe('#/partnerships')
+  })
+})
