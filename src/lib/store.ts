@@ -115,7 +115,7 @@ export function viewToHash(view: View): string {
     case 'mvps':
       return '#/mvps'
     case 'partnerships':
-      return '#/partnerships'
+      return view.id === 'discover' ? '#/partnerships/discover' : '#/partnerships'
     case 'retailer-programme':
       return view.id ? `#/retailer-programme/${view.id}` : '#/browse'
   }

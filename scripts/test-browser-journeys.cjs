@@ -109,7 +109,7 @@ async function verifySavedSearch(browser) {
     await accountButton.waitFor({ state: 'visible', timeout });
     // The first-run dialog can briefly race the header during profile hydration.
     // Wait for the actual Browse search control to be interactable after it closes.
-    const browseSearch = page.getByPlaceholder('Search products, shops or MU-CODE');
+    const browseSearch = page.getByRole('searchbox', { name: /search/i });
     if (await shopSetupDialog.isVisible().catch(() => false)) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
@@ -126,6 +126,21 @@ async function verifySavedSearch(browser) {
     if (boundedSearch.length !== 80) {
       throw new Error('Browse search input must stop at the 80-character API limit; received ' + boundedSearch.length);
     }
+
+    // The discovery scope switcher keeps products/services, shops and suppliers
+    // distinct without changing the existing public search contracts.
+    await page.getByRole('button', { name: 'Shops', exact: true }).click();
+    await page.getByRole('heading', { name: 'Browse shops', exact: true }).waitFor({ state: 'visible', timeout });
+    await browseSearch.fill(searchTerm);
+    await page.getByRole('button', { name: 'Suppliers', exact: true }).click();
+    await page.getByRole('heading', { name: 'Find suppliers', exact: true }).waitFor({ state: 'visible', timeout });
+    const supplierSearch = page.getByRole('textbox', { name: 'Search suppliers by business, product or area' });
+    const preservedSupplierQuery = await supplierSearch.inputValue();
+    if (preservedSupplierQuery !== searchTerm) {
+      throw new Error('Supplier discovery must preserve the buyer search term; received ' + JSON.stringify(preservedSupplierQuery));
+    }
+    await page.evaluate(() => { window.location.hash = '#/browse' });
+    await browseSearch.waitFor({ state: 'visible', timeout });
 
     // Give the saved search meaningful filters so Apply is verified as a
     // state-restoring action, not merely a navigation to Browse.
@@ -314,7 +329,7 @@ async function verifyBuyerBoards(browser) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    const browseSearch = page.getByPlaceholder('Search products, shops or MU-CODE');
+    const browseSearch = page.getByRole('searchbox', { name: /search/i });
     await browseSearch.waitFor({ state: 'visible', timeout });
 
     const lovedToggle = page.getByRole('button', { name: /show your loved items/i });

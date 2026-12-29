@@ -32,6 +32,7 @@ import QRCode from 'react-qr-code'
 import { TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { chooseFeaturedShopId, eligibleFeaturedShopIds, FEATURED_SHOP_ROTATION_INTERVAL_MS } from '@/lib/featured-shop-rotation'
+import { BrowseDiscoveryScope, ShopDirectoryResults, type BrowseDiscoveryScopeValue } from './browse-discovery-scope'
 
 // Two shops can legally share a name - when they appear in the SAME feed,
 // suffix each with their area so buyers tap the right one. The shop's own
@@ -85,6 +86,7 @@ export function ListingsBrowse() {
   const lovedIds = useLovedIds(lovedScope)
   const [lovedOnly, setLovedOnly] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
+  const [discoveryScope, setDiscoveryScope] = useState<BrowseDiscoveryScopeValue>('all')
   const [searchInput, setSearchInput] = useState(filters.q)
   const [recentCounty, setRecentCounty] = useState('')
   const [nearMe, setNearMe] = useState<NearMeState>(NEARME_IDLE)
@@ -109,7 +111,7 @@ export function ListingsBrowse() {
   const trackedSearches = useRef(new Set<string>())
   useEffect(() => {
     const query = searchInput.trim()
-    if (query.length < 2 || trackedSearches.current.has(query)) return
+    if (discoveryScope === 'shops' || query.length < 2 || trackedSearches.current.has(query)) return
 
     const timer = setTimeout(() => {
       if (trackedSearches.current.has(query)) return
@@ -120,7 +122,7 @@ export function ListingsBrowse() {
     }, 1200)
 
     return () => clearTimeout(timer)
-  }, [searchInput])
+  }, [searchInput, discoveryScope])
 
   // Location is requested ONLY on this tap - never on app open, so nobody is
   // greeted by a permission wall. Denial keeps the whole feed usable.
@@ -178,6 +180,7 @@ export function ListingsBrowse() {
     nearOn && nearMe.lat !== null && nearMe.lng !== null ? `&lat=${nearMe.lat}&lng=${nearMe.lng}` : ''
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['listings', query, nearParams],
+    enabled: discoveryScope !== 'shops',
     queryFn: () => apiGet<ListingsPage>(`/api/listings?${query}${nearParams}`),
     // Retry transient transport/edge/server failures, not client errors such as
     // invalid filters or an expired session. This helps cold Browse loads recover
@@ -296,13 +299,13 @@ export function ListingsBrowse() {
 
   // Discovery is inserted only into the unfiltered first-page feed. A search
   // or explicit filter stays focused on the results the buyer asked for.
-  const showDiscoverySections = !filters.q.trim() && activeFilterCount === 0 && (data?.page ?? 1) === 1
+  const showDiscoverySections = discoveryScope !== 'shops' && !filters.q.trim() && activeFilterCount === 0 && (data?.page ?? 1) === 1
   // Shop discovery is independent of the current product page: include
   // public shops with active listings OR real showroom items, grouped by
   // the merchant's declared business category.
   const discoveryQuery = useQuery({
     queryKey: ['browse-shop-directory'],
-    enabled: showDiscoverySections,
+    enabled: showDiscoverySections || (discoveryScope === 'shops' && !filters.q.trim() && codeQuery === ''),
     staleTime: 5 * 60_000,
     retry: 1,
     queryFn: () => apiGet<ShopDiscoveryResponse>('/api/shops/discover?directory=1'),
@@ -423,7 +426,7 @@ export function ListingsBrowse() {
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             type="search"
-            placeholder="Search products, shops or MU-CODE"
+            placeholder={discoveryScope === 'shops' ? 'Search a shop name or MU-CODE' : 'Search products, shops or MU-CODE'}
             className="h-11 min-w-0 pl-9 text-sm"
             maxLength={80}
             value={searchInput}
@@ -431,24 +434,39 @@ export function ListingsBrowse() {
             aria-label={copy.browse.searchLabel}
           />
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setShowFilters(true)}
-          className="h-11 shrink-0 gap-1.5 px-3"
-          aria-label={copy.browse.openFiltersAria}
-        >
-          <SlidersHorizontal className="size-4" aria-hidden />
-          <span className="hidden sm:inline">{copy.browse.filters}</span>
-          {activeFilterCount > 0 ? (
-            <span className="flex size-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-              {activeFilterCount}
-            </span>
-          ) : null}
-        </Button>
+        {discoveryScope !== 'shops' ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowFilters(true)}
+            className="h-11 shrink-0 gap-1.5 px-3"
+            aria-label={copy.browse.openFiltersAria}
+          >
+            <SlidersHorizontal className="size-4" aria-hidden />
+            <span className="hidden sm:inline">{copy.browse.filters}</span>
+            {activeFilterCount > 0 ? (
+              <span className="flex size-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                {activeFilterCount}
+              </span>
+            ) : null}
+          </Button>
+        ) : null}
       </div>
 
-      {filters.q.trim() && (inferredSearchCategories.length > 0 || priceIntentHint || priceSortHint) ? (
+      <BrowseDiscoveryScope
+        value={discoveryScope}
+        onChange={(value) => {
+          setDiscoveryScope(value)
+          setLovedOnly(false)
+          setShowFilters(false)
+        }}
+        onFindSuppliers={() => {
+          if (searchInput !== filters.q) setFilters({ q: searchInput })
+          navigate({ name: 'partnerships', id: 'discover' })
+        }}
+      />
+
+      {discoveryScope !== 'shops' && filters.q.trim() && (inferredSearchCategories.length > 0 || priceIntentHint || priceSortHint) ? (
         <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
           {inferredSearchCategories.length > 0
             ? `Also matching ${inferredSearchCategories.map(categoryLabel).join(', ')} products`
@@ -458,6 +476,8 @@ export function ListingsBrowse() {
         </p>
       ) : null}
 
+{discoveryScope !== 'shops' ? (
+      <>
       {/* Active filter chips + sort */}
       <div className="browse-filter-scroller flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-0.5">
         <div role="group" aria-label="Sort results" className="flex shrink-0 items-center gap-2">
@@ -530,8 +550,10 @@ export function ListingsBrowse() {
           </Button>
         ) : null}
       </div>
+      </>
+) : null}
 
-      {!lovedOnly && codeQuery === '' && appliedFilterChips.length > 0 ? (
+      {discoveryScope !== 'shops' && !lovedOnly && codeQuery === '' && appliedFilterChips.length > 0 ? (
         <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Applied filters">
           <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Filters applied</span>
           {appliedFilterChips.map((chip) => (
@@ -549,6 +571,8 @@ export function ListingsBrowse() {
         </div>
       ) : null}
 
+{discoveryScope !== 'shops' ? (
+      <>
       {nearMe.status === 'denied' ? (
         <p
           role="status"
@@ -558,21 +582,54 @@ export function ListingsBrowse() {
           <span>Location is off. Allow it when the browser asks and shops closest to you come first. You can still browse everything.</span>
         </p>
       ) : null}
+      </>
+) : null}
 
-      <FilterDialog
-        open={showFilters}
-        onOpenChange={setShowFilters}
-        onCategorySelected={(category) => { void recordCategorySelection(category) }}
-      />
+{discoveryScope !== 'shops' ? (
+        <FilterDialog
+          open={showFilters}
+          onOpenChange={setShowFilters}
+          onCategorySelected={(category) => { void recordCategorySelection(category) }}
+        />
+      ) : null}
 
-      {!lovedOnly && codeQuery === '' ? (
-        <ShopNameSearchResults query={filters.q} onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })} />
+      {discoveryScope !== 'products' && !lovedOnly && codeQuery === '' ? (
+        <ShopNameSearchResults
+          query={filters.q}
+          focusSearch={discoveryScope === 'shops'}
+          onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
+        />
       ) : null}
 
       {/* Loved mode replaces the whole feed - the buyer asked for their
           shortlist, not the market. Explicit intent wins over every other
           mode (search, filters, code punch all wait their turn). */}
-      {lovedOnly ? (
+      {discoveryScope === 'shops' ? (
+        codeQuery !== '' ? (
+          codeLookup.isLoading ? (
+            <p className="text-sm text-muted-foreground" role="status">{copy.browse.codeFinding(codeQuery)}</p>
+          ) : codeLookup.isError ? (
+            <p role="status" className="text-sm text-muted-foreground">{codeLookup.error instanceof Error ? codeLookup.error.message : copy.browse.codeError}</p>
+          ) : codeShop ? (
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground" role="status">{copy.browse.codeShopLabel(codeQuery)}</p>
+              <ShopCodeCard shop={codeShop} onOpen={() => navigate({ name: 'shop', id: codeShop.id })} />
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground" role="status">No shop was found for this MU-CODE.</p>
+          )
+        ) : filters.q.trim().length >= 2 ? null : filters.q.trim().length === 1 ? (
+          <p className="text-sm text-muted-foreground" role="status">Type at least 2 characters to search for a shop.</p>
+        ) : (
+          <ShopDirectoryResults
+            shops={discoveryShops}
+            loading={discoveryQuery.isLoading}
+            error={discoveryQuery.isError}
+            onRetry={() => void discoveryQuery.refetch()}
+            onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
+          />
+        )
+      ) : lovedOnly ? (
         <LovedShelf
           scope={lovedScope}
           onOpen={(id) => navigate({ name: 'listing', id })}
@@ -890,7 +947,7 @@ function ExploreShowroomsSection({
 // Shop names are searched independently from product listings. This means a
 // customer can reach a known shop even when its current catalogue is empty or
 // its listing titles do not contain the shop's name.
-function ShopNameSearchResults({ query, onOpenShop }: { query: string; onOpenShop: (shopId: string) => void }) {
+function ShopNameSearchResults({ query, onOpenShop, focusSearch = false }: { query: string; onOpenShop: (shopId: string) => void; focusSearch?: boolean }) {
   const q = query.trim()
   const search = useQuery({
     queryKey: ['shop-name-search', q.toLocaleLowerCase()],
@@ -904,7 +961,7 @@ function ShopNameSearchResults({ query, onOpenShop }: { query: string; onOpenSho
   if (search.isError) {
     return (
       <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        Shop-name search is temporarily unavailable; product results are still shown.
+        {focusSearch ? 'Shop-name search is temporarily unavailable.' : 'Shop-name search is temporarily unavailable; product results are still shown.'}
         <button type="button" className="font-semibold text-primary underline underline-offset-2" onClick={() => void search.refetch()}>
           Try again
         </button>
@@ -912,9 +969,13 @@ function ShopNameSearchResults({ query, onOpenShop }: { query: string; onOpenSho
     )
   }
 
-  if (search.isLoading || !search.data) return null
+  if (search.isLoading || !search.data) {
+    return focusSearch ? <p className="text-sm text-muted-foreground" role="status">Searching shop names…</p> : null
+  }
   if (search.data.shops.length === 0) {
-    return <p className="text-xs text-muted-foreground" role="status">No shop names matched “{q}”. Product matches, if any, appear below.</p>
+    return <p className="text-xs text-muted-foreground" role="status">
+      {focusSearch ? `No shop names matched “${q}”. Try another spelling or search by MU-CODE.` : `No shop names matched “${q}”. Product matches, if any, appear below.`}
+    </p>
   }
 
   return (

@@ -88,9 +88,9 @@ const defaultCriteria: Criterion[] = [
 
 export function PartnershipsView() {
   const { user } = useSession()
-  const { navigate } = useAppStore()
+  const { navigate, filters, view } = useAppStore()
   const qc = useQueryClient()
-  const [tab, setTab] = useState<'programme' | 'applications' | 'retailer' | 'discover'>('programme')
+  const [tab, setTab] = useState<'programme' | 'applications' | 'retailer' | 'discover'>(view.id === 'discover' ? 'discover' : 'programme')
   const [programmeDraft, setProgrammeDraft] = useState<ProgrammeDraft | null>(null)
   const [selectedApplication, setSelectedApplication] = useState('')
   const [reviewMessage, setReviewMessage] = useState('')
@@ -106,7 +106,7 @@ export function PartnershipsView() {
   const [newProductUnit, setNewProductUnit] = useState('')
   const [newProductPhotos, setNewProductPhotos] = useState<string[]>([])
   const [newProductPreview, setNewProductPreview] = useState(true)
-  const [supplierSearch, setSupplierSearch] = useState('')
+  const [supplierSearch, setSupplierSearch] = useState(filters.q)
 
   const discoverQuery = useQuery({
     queryKey: ['public-wholesale-programmes'],
@@ -193,7 +193,7 @@ export function PartnershipsView() {
   const activeTab = !user
     ? 'discover'
     : programmeAccessDenied && (tab === 'programme' || tab === 'applications')
-      ? 'retailer'
+      ? 'discover'
       : tab
 
   const saveProgramme = useMutation({
@@ -299,8 +299,8 @@ export function PartnershipsView() {
       <header className="flex flex-col gap-3 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Commerce relationships</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Sell Wholesale</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Supply other businesses, manage retailer relationships and find suppliers for the stock your business needs.</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight">{activeTab === 'discover' ? 'Find suppliers' : 'Sell Wholesale'}</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{activeTab === 'discover' ? 'Browse suppliers that are accepting retailer applications. Product previews are public; supplier prices and terms stay private until the right stage.' : 'Supply other businesses, manage retailer relationships and find suppliers for the stock your business needs.'}</p>
         </div>
         {user ? <div className="flex gap-2">
           <Button variant="outline" onClick={() => navigate({ name: 'mvps' })}>Manage MVPs</Button>
