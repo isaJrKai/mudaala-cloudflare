@@ -69,6 +69,7 @@ export interface SearchLocationIntent {
   label: string
   area?: string
   county?: string
+  matchAny?: boolean
 }
 
 const KAMPALA_AREAS = [
@@ -81,7 +82,7 @@ const WAKISO_AREAS = ['Nansana', 'Kira', 'Kajjansi', 'Kasangati', 'Matugga'] as 
 
 const LOCATION_ALIASES: SearchLocationIntent[] = [
   ...COUNTIES.filter((value) => value !== 'Other').map((value) => ({ label: value, county: value })),
-  { label: 'Kamuli', county: 'Kamuli' },
+  { label: 'Kamuli', area: 'Kamuli', county: 'Kamuli', matchAny: true },
   ...KAMPALA_AREAS.map((area) => ({ label: area, area, county: 'Kampala' })),
   ...WAKISO_AREAS.map((area) => ({ label: area, area, county: 'Wakiso' })),
 ]
@@ -130,9 +131,12 @@ export function matchesSearchLocation(
 ): boolean {
   const area = normalizeSearchText(value.area ?? '')
   const county = normalizeSearchText(value.county ?? '')
-  if (location.area && !includesPhrase(area, location.area)) return false
-  if (location.county && !includesPhrase(county, location.county)) return false
-  return Boolean(location.area || location.county)
+  const areaMatches = Boolean(location.area && includesPhrase(area, location.area))
+  const countyMatches = Boolean(location.county && includesPhrase(county, location.county))
+  if (location.matchAny) return areaMatches || countyMatches
+  if (location.area && !areaMatches) return false
+  if (location.county && !countyMatches) return false
+  return areaMatches || countyMatches
 }
 
 /**
