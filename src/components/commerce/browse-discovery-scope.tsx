@@ -2,6 +2,7 @@
 
 import { Store } from 'lucide-react'
 import { matchesSearchLocation } from '@/lib/search'
+import { getShopShuffleSeed, groupShopsByCategory, sampleShops } from '@/lib/shop-sampling'
 import type { SearchLocationIntent } from '@/lib/search'
 
 export type BrowseDiscoveryScopeValue = 'all' | 'products' | 'shops'
@@ -61,6 +62,48 @@ export interface PublicShopDirectoryEntry {
   county: string | null
 }
 
+const SHOP_DIRECTORY_SAMPLE_SIZE = 4
+
+export function ShopBlock({
+  shop,
+  onOpenShop,
+  fallbackLabel,
+}: {
+  shop: PublicShopDirectoryEntry
+  onOpenShop: (shopId: string) => void
+  fallbackLabel?: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenShop(shop.id)}
+      aria-label={`Open shop ${shop.name}`}
+      className="group min-w-0 overflow-hidden rounded-xl border bg-card text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <span className="block aspect-[5/3] w-full overflow-hidden bg-muted/40">
+        {shop.photoUrl ? (
+          <img
+            src={shop.photoUrl}
+            alt=""
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center text-muted-foreground">
+            <Store className="size-7" aria-hidden />
+          </span>
+        )}
+      </span>
+      <span className="block min-w-0 px-3 py-2.5">
+        <span className="block truncate text-sm font-semibold">{shop.name}</span>
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+          {[shop.area, shop.county].filter(Boolean).join(' · ') || fallbackLabel || 'Shop on Mudaala'}
+        </span>
+      </span>
+    </button>
+  )
+}
+
 export function ShopDirectoryResults({
   shops,
   loading,
@@ -79,17 +122,22 @@ export function ShopDirectoryResults({
   const visibleShops = location
     ? shops.filter((shop) => matchesSearchLocation({ area: shop.area, county: shop.county }, location))
     : shops
+  const shuffleSeed = getShopShuffleSeed()
+  const groups = groupShopsByCategory(visibleShops).map((group) => ({
+    ...group,
+    sample: sampleShops(group.shops, SHOP_DIRECTORY_SAMPLE_SIZE, shuffleSeed),
+  }))
 
   return (
-    <section className="space-y-3" aria-labelledby="shop-directory-heading">
+    <section className="space-y-5" aria-labelledby="shop-directory-heading">
       <div>
         <h1 id="shop-directory-heading" className="text-2xl font-semibold tracking-tight">{location ? `Browse shops in ${location.label}` : 'Browse shops'}</h1>
         <p className="mt-1 text-sm text-muted-foreground">Find a business by name, town or its Mudaala code.</p>
       </div>
 
       {loading ? (
-        <div className="space-y-2" role="status" aria-label="Loading shops">
-          {[0, 1, 2].map((item) => <div key={item} className="h-[72px] animate-pulse rounded-xl border bg-muted/40" />)}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" role="status" aria-label="Loading shops">
+          {[0, 1, 2, 3].map((item) => <div key={item} className="aspect-[5/4] animate-pulse rounded-xl border bg-muted/40" />)}
         </div>
       ) : error ? (
         <div className="rounded-xl border p-4 text-sm text-muted-foreground" role="alert">
@@ -103,30 +151,21 @@ export function ShopDirectoryResults({
           <p className="mt-1 text-xs text-muted-foreground">Search by shop name or MU-CODE, or try a wider area.</p>
         </div>
       ) : (
-        <div className="divide-y rounded-xl border bg-card">
-          {visibleShops.map((shop) => (
-            <button
-              key={shop.id}
-              type="button"
-              onClick={() => onOpenShop(shop.id)}
-              aria-label={`Open shop ${shop.name}`}
-              className="flex min-h-[76px] w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-            >
-              {shop.photoUrl ? (
-                <img src={shop.photoUrl} alt="" loading="lazy" className="size-11 shrink-0 rounded-lg border object-cover" />
-              ) : (
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-muted/40 text-muted-foreground">
-                  <Store className="size-5" aria-hidden />
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{shop.name}</span>
-                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                  {[shop.area, shop.county, shop.category].filter(Boolean).join(' · ') || 'Shop on Mudaala'}
-                </span>
-              </span>
-              <span className="text-xs font-medium text-primary">View shop</span>
-            </button>
+        <div className="space-y-6">
+          {groups.map((group) => (
+            <section key={group.key} className="min-w-0 space-y-3" aria-labelledby={`shop-category-${group.key}`}>
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 id={`shop-category-${group.key}`} className="text-base font-semibold tracking-tight">{group.label}</h2>
+                <span className="shrink-0 text-xs text-muted-foreground">{group.shops.length} {group.shops.length === 1 ? 'shop' : 'shops'}</span>
+              </div>
+              <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" role="list" aria-label={`${group.label} shops`}>
+                {group.sample.map((shop) => (
+                  <div key={shop.id} role="listitem">
+                    <ShopBlock shop={shop} onOpenShop={onOpenShop} fallbackLabel={group.label} />
+                  </div>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
