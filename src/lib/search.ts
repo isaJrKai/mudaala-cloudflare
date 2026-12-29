@@ -81,7 +81,7 @@ const KAMPALA_AREAS = [
 const WAKISO_AREAS = ['Nansana', 'Kira', 'Kajjansi', 'Kasangati', 'Matugga'] as const
 
 const LOCATION_ALIASES: SearchLocationIntent[] = [
-  ...COUNTIES.filter((value) => value !== 'Other').map((value) => ({ label: value, county: value })),
+  ...COUNTIES.filter((value) => value !== 'Other' && normalizeSearchText(value) !== 'kamuli').map((value) => ({ label: value, county: value })),
   { label: 'Kamuli', area: 'Kamuli', county: 'Kamuli', matchAny: true },
   ...KAMPALA_AREAS.map((area) => ({ label: area, area, county: 'Kampala' })),
   ...WAKISO_AREAS.map((area) => ({ label: area, area, county: 'Wakiso' })),
@@ -251,11 +251,15 @@ export function parseSearchIntent(query: string): ParsedSearchIntent {
 }
 
 export function getSearchTermGroups(query: string): SearchTermGroup[] {
-  const intent = parseSearchIntent(query)
+  return getSearchTermGroupsFromIntent(parseSearchIntent(query))
+}
+
+/** Keep pre-parsed price/sort intent attached while product terms are grouped. */
+export function getSearchTermGroupsFromIntent(intent: ParsedSearchIntent): SearchTermGroup[] {
   const normalized = normalizeSearchText(intent.text)
   if (!normalized) {
     if (intent.minPrice !== undefined || intent.maxPrice !== undefined || intent.sort) return []
-    return [{ terms: [query.trim()], categories: [] }]
+    return [{ terms: [intent.text.trim()], categories: [] }]
   }
 
   // "Essentials" on its own is deliberately broad. Let buyers discover a few
