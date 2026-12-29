@@ -387,10 +387,17 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // market-price snapshots, so a delayed sweep cannot surface stale offers.
 
   const locationFilter: Prisma.ListingWhereInput | null = locationIntent.location
-    ? {
-        ...(locationIntent.location.area ? { area: { contains: locationIntent.location.area, mode: 'insensitive' } } : {}),
-        ...(locationIntent.location.county ? { county: { contains: locationIntent.location.county, mode: 'insensitive' } } : {}),
-      }
+    ? locationIntent.location.matchAny
+      ? {
+          OR: [
+            ...(locationIntent.location.area ? [{ area: { contains: locationIntent.location.area, mode: 'insensitive' as const } }] : []),
+            ...(locationIntent.location.county ? [{ county: { contains: locationIntent.location.county, mode: 'insensitive' as const } }] : []),
+          ],
+        }
+      : {
+          ...(locationIntent.location.area ? { area: { contains: locationIntent.location.area, mode: 'insensitive' as const } } : {}),
+          ...(locationIntent.location.county ? { county: { contains: locationIntent.location.county, mode: 'insensitive' as const } } : {}),
+        }
     : null
   const searchConditions: Prisma.ListingWhereInput[] = []
   if (searchText) {
