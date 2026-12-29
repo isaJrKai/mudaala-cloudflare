@@ -2,11 +2,11 @@ name: Mudaala encrypted production backup
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/mudaala-production-backup.yml
+    inputs:
+      confirmation:
+        description: "Type BACKUP PRODUCTION to authorize a read-only export and encrypted off-site upload"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   backup:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[backup-production]'))
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'BACKUP PRODUCTION' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
