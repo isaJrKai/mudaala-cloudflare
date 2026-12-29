@@ -32,7 +32,8 @@ import QRCode from 'react-qr-code'
 import { TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { chooseFeaturedShopId, eligibleFeaturedShopIds, FEATURED_SHOP_ROTATION_INTERVAL_MS } from '@/lib/featured-shop-rotation'
-import { BrowseDiscoveryScope, ShopDirectoryResults, type BrowseDiscoveryScopeValue } from './browse-discovery-scope'
+import { BrowseDiscoveryScope, ShopBlock, ShopDirectoryResults, type BrowseDiscoveryScopeValue } from './browse-discovery-scope'
+import { getShopShuffleSeed, groupShopsByCategory, sampleShops, shopCategoryLabel } from '@/lib/shop-sampling'
 
 // Two shops can legally share a name - when they appear in the SAME feed,
 // suffix each with their area so buyers tap the right one. The shop's own
@@ -824,19 +825,7 @@ function ExploreStandaloneShowroomsSection({
   )
 }
 
-function shopCategoryLabel(category: string | null): string {
-  if (!category) return 'Local shop'
-  const labels: Record<string, string> = {
-    'textiles-clothing': 'Fashion & shoes',
-    electronics: 'Electronics',
-    'beauty-personal-care': 'Beauty',
-    'home-kitchen': 'Home & living',
-    'household-essentials': 'Home essentials',
-    'hardware-building': 'Hardware',
-    'food-groceries': 'Food & groceries',
-  }
-  return labels[category] ?? categoryLabel(category)
-}
+const EXPLORE_SHOP_SAMPLE_SIZE = 4
 
 function ExploreShopsSection({
   shops,
@@ -847,56 +836,32 @@ function ExploreShopsSection({
   loading: boolean
   onOpenShop: (shopId: string) => void
 }) {
-  const groups = shops.reduce<Array<{ key: string; label: string; shops: ShopDiscoveryResponse['shops'] }>>((all, shop) => {
-    const key = shop.category || 'local'
-    const current = all.find((group) => group.key === key)
-    if (current) current.shops.push(shop)
-    else all.push({ key, label: shopCategoryLabel(shop.category), shops: [shop] })
-    return all
-  }, [])
+  const shuffleSeed = getShopShuffleSeed()
+  const groups = groupShopsByCategory(shops).map((group) => ({
+    ...group,
+    sample: sampleShops(group.shops, EXPLORE_SHOP_SAMPLE_SIZE, shuffleSeed),
+  }))
   if (groups.length === 0 && !loading) return null
   return (
-    <div className="space-y-2.5" aria-label="Shop discovery by business category">
+    <div className="space-y-4" aria-label="Shop discovery by business category">
       {groups.map((group) => (
-        <section key={group.key} className="min-w-0 space-y-1.5" aria-label={`${group.label} shops`}>
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-xs font-semibold text-foreground">Shops in this category</h3>
-            <span className="text-[11px] text-muted-foreground">{group.shops.length} local {group.shops.length === 1 ? 'shop' : 'shops'}</span>
+        <section key={group.key} className="min-w-0 space-y-2.5" aria-labelledby={`explore-shops-${group.key}`}>
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 id={`explore-shops-${group.key}`} className="text-sm font-semibold">{group.label}</h3>
+            <span className="shrink-0 text-xs text-muted-foreground">{group.shops.length} {group.shops.length === 1 ? 'shop' : 'shops'}</span>
           </div>
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 scrollbar-slim" role="list" aria-label={`${group.label} shops on Mudaala`}>
-            {group.shops.map((shop) => (
-              <button
-                key={shop.id}
-                type="button"
-                role="listitem"
-                onClick={() => onOpenShop(shop.id)}
-                className="press flex w-48 shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-secondary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                aria-label={`Explore ${shop.name}, ${group.label} shop`}
-              >
-                {shop.photoUrl ? (
-                  <img src={shop.photoUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />
-                ) : (
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-secondary text-primary">
-                    <Store className="size-4" aria-hidden />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block line-clamp-1 break-words text-xs font-semibold leading-tight">{shop.name}</span>
-                  <span className="mt-0.5 block line-clamp-1 text-[10px] leading-tight text-muted-foreground">
-                    {[shop.area, shop.county].filter(Boolean).join(', ') || group.label}
-                  </span>
-                </span>
-              </button>
+          <div className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3" role="list" aria-label={`${group.label} shops on Mudaala`}>
+            {group.sample.map((shop) => (
+              <div key={shop.id} role="listitem" className="w-full min-w-0">
+                <ShopBlock shop={shop} onOpenShop={onOpenShop} fallbackLabel={group.label} />
+              </div>
             ))}
           </div>
         </section>
       ))}
       {groups.length === 0 && loading ? (
-        <div className="space-y-2" aria-label="Loading shop categories" aria-busy="true">
-          <div className="h-3 w-28 animate-pulse rounded bg-muted" />
-          <div className="flex gap-2 overflow-hidden" aria-hidden>
-            {[0, 1, 2, 3, 4].map((key) => <span key={key} className="h-12 w-40 shrink-0 animate-pulse rounded-md bg-muted" />)}
-          </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" aria-label="Loading shop categories" aria-busy="true">
+          {[0, 1, 2, 3].map((key) => <span key={key} className="aspect-[5/4] animate-pulse rounded-xl border bg-muted/40" />)}
         </div>
       ) : null}
     </div>
