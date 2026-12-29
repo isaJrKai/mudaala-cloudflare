@@ -1,40 +1,25 @@
 # Mudaala — Master Project Checklist
 
-## Production release reconciliation — 2026-12-30 (Africa/Kampala)
+## Current production release — 2026-12-30 (Africa/Kampala)
 
-**Release:** unified and locality-aware discovery  
-**Source commit:** `c70bb996896a084e866f776796fdd54167a0475f`  
-**Deployment:** [GitHub Actions run #52616114927](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/52616114927) — workflow run #475, completed successfully  
-**Live Worker:** version **695**, ID `006a3a64-c717-4022-b3a9-9d1498c7eb7e`, receiving **100% traffic** via deployment `c3838d82-c02c-4276-a0f0-9499ea3f6027`  
-**Live origin:** https://mudaala.store
+**Status: live and verified.** The unified discovery front door and locality-aware discovery slice are deployed to `https://mudaala.store`.
 
-- [x] **Unified discovery shipped:** one buyer-facing entry point spans Everything, Products & services, Shops, and supplier discovery; buyer access remains public-first and does not require a seller shop.
-- [x] **Locality-aware discovery shipped:** recognised Uganda locations can constrain product and shop discovery, including supported Kampala/Wakiso areas and Kamuli. Mixed queries such as `Maama Jona milk in Kamuli` retain shop-name intent while applying the recognised locality. Location matching uses seller-published area/county values; buyer GPS is not required.
-- [x] **Existing search and data model reused:** the release changes existing search and Browse flows. The shipped change set contains no production database migration or runtime dependency change.
-- [x] **Guarded deployment passed:** the previous production app was first deployed as a compatibility bridge (Worker v694); bridge app/database health and both generations of static assets passed before v695 received traffic.
-- [x] **Post-deployment verification passed:** live app/database health, JavaScript/CSS asset propagation, cookie-bearing authentication, and workers.dev legacy-host migration/API/asset checks all completed successfully. Rollback steps were skipped because the release smoke passed.
-- [x] **Production source pointer updated:** `ops/production-source-sha.txt` now records `c70bb996896a084e866f776796fdd54167a0475f`.
-- [x] **Privacy settings reconciled on the live Worker:** traces and trace persistence are disabled; automatic invocation logs are disabled; query strings remain redacted. Custom Workers Logs remain enabled and persisted for the configured retention window. Continue to minimise custom log content; do not log request headers, tokens, or personal data.
-- [x] **Backup workflow authorization hardened:** PR [#598](https://github.com/isaJrKai/mudaala-cloudflare/pull/598) merged as `a827fb7446ab9d47ed2a117180d350ff2f0348f2`; the duplicate main-repository backup workflow is manual-only and requires typed `BACKUP PRODUCTION` confirmation.
+- **Release source:** `c70bb996896a084e866f776796fdd54167a0475f` (recorded in `ops/production-source-sha.txt`).
+- **Live Worker:** version **695**, `006a3a64-c717-4022-b3a9-9d1498c7eb7e`, on deployment `c3838d82-c02c-4276-a0f0-9499ea3f6027`, receiving **100% of traffic**.
+- **Deployment proof:** GitHub Actions [#52616114927](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/52616114927) completed successfully. The compatibility bridge health/database smoke, both-generation static-asset check, production Worker deployment, live health/database smoke, JavaScript/CSS propagation, cookie-bearing authentication, and legacy workers.dev migration checks all passed.
+- **Post-deploy proof:** [#52616840109](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/52616840109) passed its read-only checks for app/database health, homepage HTML, robots.txt, sitemap.xml, anonymous auth boundary and five canonical static assets.
+- **Feature CI:** unified discovery PR [#607](https://github.com/isaJrKai/mudaala-cloudflare/pull/607) and locality discovery PR [#612](https://github.com/isaJrKai/mudaala-cloudflare/pull/612) are merged. The exact locality head passed full validation, browser journeys, mobile viewport checks, CodeQL and shop/listing verification before merge.
+- **Discovery behavior:** Browse now offers Everything, Products & services, and Shops scopes. Locality phrases such as `in Kamuli` or `near Ntinda` use seller-published locality for product, shop and supplier discovery; buyers do not need to share GPS or create a shop account to browse.
+- **Privacy settings:** traces are disabled and not persisted. Automatic invocation logs are disabled, while custom operational logs remain enabled with query-string redaction. A post-change telemetry key-catalogue check found no request-header or request-location fields in new events. Custom application logs still require ongoing content minimisation review. Cloudflare's documented Workers Logs retention maximum is seven days.
+- **Database:** the active Supabase project is healthy. The current schema includes the 26 December commerce-order event foundation; a current table inventory showed 78/78 public tables with RLS enabled and the critical-severity advisor query returned no findings. No production migration was part of this discovery release.
 
-### Remaining operational gates — not marked complete
+### Remaining owner and recovery gates — still open
 
-- [ ] **Fresh backup and current-schema restore:** the most recent successful full database + Storage backup and isolated restore drill remain dated 23 November 2026. Run the protected workflow in [the private backup repository](https://github.com/isaJrKai/mudaala_backup/actions/workflows/complete-recovery.yml), verify fresh encrypted database and Storage packages, checksums, and isolated restore. Never restore into production.
-- [ ] **Duplicate backup workflow credentials:** the 17 December main-repository workflow failed preflight because `SUPABASE_DB_URL` was missing. The new authorization guard is merged, but the duplicate workflow has not been run and must not be considered a recovery proof.
-- [ ] **Real-device acceptance:** verify a real-phone MU-CODE/QR scan, call/WhatsApp handoff, and end-to-end feedback-notification delivery.
-- [ ] **Owner security review:** revalidate account-level MFA enforcement and complete the remaining log-content/IP minimisation review.
-- [ ] **Further release freeze:** the discovery release is complete. Keep unrelated feature expansion, production schema migrations, runtime dependency changes, and richer behavioural profiling frozen until the fresh recovery drill and owner/device gates above are closed and this checklist records the next release decision.
+- [ ] **Fresh encrypted backup and isolated restore:** the newest known complete database + Storage + restore-drill artifacts are from 23 November 2026. No current-schema backup/restore was completed in this release. Run the protected [complete recovery workflow](https://github.com/isaJrKai/mudaala_backup/actions/workflows/complete-recovery.yml) on `main`, type `BACKUP PRODUCTION`, and verify database, Storage, checksums and isolated restore. It requires the repository secrets `BACKUP_READER_PASSWORD`, `BACKUP_PASSPHRASE` (at least 24 characters), and `STORAGE_BACKUP_SECRET_KEY`. Never paste these values into chat.
+- [ ] **Cloudflare account MFA:** account-wide enforcement is currently off, and the sole account member has not enrolled a factor. Enrol and test at least one 2FA method (preferably two), securely save recovery codes, then enable enforcement. Do not turn on enforcement before the owner can authenticate with a working factor.
+- [ ] **Physical-device acceptance:** scan a real Mudaala QR code on a phone; verify telephone/WhatsApp contact handoff and delivery of a feedback notification end to end.
 
-This reconciliation supersedes the 29 December pre-release production snapshot below for live Worker version and source-pointer status. The earlier snapshot is retained as historical evidence.
-
-## Pre-release production reconciliation — 2026-12-29 (Africa/Kampala)
-
-The current live-source, database-boundary, deployment, observability, backup and owner-operation evidence has been rechecked. Read the complete [Phase 0 production safety reconciliation](./release/2026-12-29-phase0-production-reconciliation.md).
-
-- **Improved / verified:** production source pointer matches the 29 December release; Cloudflare Worker version 693 receives 100% traffic; deployment build, live app/database smoke, assets and cookie-bearing authentication steps passed; 78/78 public tables have RLS enabled; no direct table grants to `anon` or `authenticated`; current runtime role has no superuser or BYPASSRLS privilege.
-- **Still open:** the 17 December encrypted-backup workflow failed because `SUPABASE_DB_URL` was missing, and the Dropbox backup folder has no archive newer than 23 November; current-schema isolated restore therefore remains unproven. Real-phone QR/contact handoff and feedback-notification delivery remain manual checks.
-- **Privacy mitigation completed; review remains open:** persisted Worker traces are disabled. On 30 December, invocation logs were disabled while custom Workers Logs remain enabled and persist for Cloudflare's documented maximum of 7 days. This removes the automatically captured request/response/header metadata (including client-IP headers) from new invocation logs; custom application logs remain and must not include request headers, tokens, or personal data. A read-only key-catalogue inspection found request-header keys, but no header values were accessed. Cloudflare documents heuristic redaction for headers named `cookie`, `set-cookie`, or containing `auth`, `jwt`, `key`, `secret`, or `token`, while warning that client IP headers may remain. Query strings remain redacted. Keep this review open for custom-log content minimisation and retention review before adding browser-level discovery identifiers or richer behavioural profiling. Source: https://developers.cloudflare.com/workers/observability/logs/workers-logs/ (reviewed 30 December 2026).
-- **Decision: execution freeze remains active.** Do not begin unrelated discovery/navigation application changes, add production migrations, change runtime dependencies, or deploy the next feature until the backup/restore and remaining owner/privacy gates have been closed and this checklist records the release decision.
+**Release rule:** this was a bounded discovery release with no production schema migration and no runtime dependency change. It does not clear the wider production-maturity freeze for new migrations, payment flows, service-provider implementation or unrelated feature work. Keep those workstreams frozen until the recovery, MFA and physical-device gates above are evidenced and this checklist is updated.
 
 
 # Mudaala — Master Project Checklist
