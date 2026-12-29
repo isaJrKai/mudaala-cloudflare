@@ -155,7 +155,7 @@ export function AccountView() {
         </span>
         <h1 className="mt-3 text-lg font-semibold">You are browsing as a visitor</h1>
         <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          Sign in to publish listings, save searches, get alerts and manage your business profile.
+          Sign in to buy, save products, follow shops, get alerts and manage your account.
         </p>
         <Button className="mt-4" onClick={() => setAuthOpen(true)}>
           Sign in or create account
