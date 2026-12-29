@@ -56,6 +56,35 @@ export async function GET(request: NextRequest) {
         // loading the entire directory on every buyer visit.
         take: directoryWindowSize,
         select: {
+          id: true,
+          name: true,
+          profile: {
+            select: {
+              businessName: true,
+              photoUrl: true,
+              coverPhotoUrl: true,
+              category: true,
+              area: true,
+              county: true,
+            },
+          },
+          showroomItems: {
+            orderBy: { createdAt: 'desc' },
+            take: 2,
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              category: true,
+              price: true,
+              currency: true,
+              availability: true,
+              photoUrl: true,
+              createdAt: true,
+            },
+          },
+        },
+      })
       const publishedShowrooms = await db.shopShowroom.findMany({
         where: { status: 'PUBLISHED', publishedAt: { lte: new Date() }, user: { is: { ...publicShopOwnerWhere, isSeed: false, profile: { is: { isSeed: false, moderationStatus: 'ACTIVE' } } } } },
         orderBy: { publishedAt: 'desc' },
