@@ -78,7 +78,7 @@ export function ShopBlock({
       type="button"
       onClick={() => onOpenShop(shop.id)}
       aria-label={`Open shop ${shop.name}`}
-      className="group min-w-0 overflow-hidden rounded-xl border bg-card text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="group block w-full min-w-0 overflow-hidden rounded-xl border bg-card text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <span className="block aspect-[5/3] w-full overflow-hidden bg-muted/40">
         {shop.photoUrl ? (
@@ -160,7 +160,7 @@ export function ShopDirectoryResults({
               </div>
               <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" role="list" aria-label={`${group.label} shops`}>
                 {group.sample.map((shop) => (
-                  <div key={shop.id} role="listitem">
+                  <div key={shop.id} role="listitem" className="w-full min-w-0">
                     <ShopBlock shop={shop} onOpenShop={onOpenShop} fallbackLabel={group.label} />
                   </div>
                 ))}
