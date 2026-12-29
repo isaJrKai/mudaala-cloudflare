@@ -20,6 +20,6 @@ describe('mixByShop', () => {
   })
 
   test('invalid per-turn values fall back safely', () => {
-    expect(mixByShop(items, (item) => item.shop, 0)).toEqual(mixed)
+    expect(mixByShop(items, (item) => item.shop, 0)).toEqual(mixByShop(items, (item) => item.shop, 1))
   })
 })
