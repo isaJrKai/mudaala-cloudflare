@@ -8,7 +8,8 @@ import { LISTING_ACTIVE_DAYS, REFRESH_COOLDOWN_HOURS, EXPIRING_SOON_DAYS } from 
 import { haversineMeters } from '@/lib/geo'
 import type { Listing, Prisma } from '@prisma/client'
 import type { ListingQuery } from '@/lib/validation'
-import { getSearchTermGroups, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
+import { getSearchTermGroupsFromIntent, searchTextMatchesGroup, scoreListingSearch, parseSearchIntent, parseLocationIntent, matchesSearchLocation, diversifySearchResultsBySeller, getSearchableAttributeValues } from '@/lib/search'
+import type { ParsedSearchIntent } from '@/lib/search'
 import { activeListingEligibilityWhere, activePublicOfferWhere } from '@/lib/listing-visibility'
 import { afterRecentListingCursor, encodeRecentListingsCursor, type RecentListingsCursor } from '@/lib/recent-listing-pagination'
 import { rankDiscoveryCandidates } from '@/lib/discovery-ranking'
@@ -166,8 +167,33 @@ export function serializeListing<T extends { photos: string; photoMetadata: stri
   return { ...rest, photos: urls, photoMetadata: parsePhotoMetadata(photoMetadata, urls) }
 }
 
-function searchWhereGroups(query: string, includeLocation = true): Prisma.ListingWhereInput[] {
-  return getSearchTermGroups(query).map((group) => {
+function searchLocationWhere(location: NonNullable<ReturnType<typeof parseLocationIntent>['location']>): Prisma.ListingWhereInput {
+  const matches: Prisma.ListingWhereInput[] = []
+  if (location.area) {
+    matches.push({
+      OR: [
+        { area: { contains: location.area, mode: 'insensitive' } },
+        { user: { is: { profile: { is: { area: { contains: location.area, mode: 'insensitive' } } } } } },
+      ],
+    })
+  }
+  if (location.county) {
+    matches.push({
+      OR: [
+        { county: { contains: location.county, mode: 'insensitive' } },
+        { user: { is: { profile: { is: { county: { contains: location.county, mode: 'insensitive' } } } } } },
+      ],
+    })
+  }
+  if (location.matchAny) {
+    return { OR: matches.flatMap((condition) => condition.OR ?? []) }
+  }
+  return matches.length === 1 ? matches[0] : { AND: matches }
+}
+
+function searchWhereGroups(query: string | ParsedSearchIntent, includeLocation = true): Prisma.ListingWhereInput[] {
+  const intent = typeof query === 'string' ? parseSearchIntent(query) : query
+  return getSearchTermGroupsFromIntent(intent).map((group) => {
     const alternatives: Prisma.ListingWhereInput[] = []
     for (const term of group.terms) {
       alternatives.push(
@@ -365,7 +391,21 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
 }> {
   const page = query.page ?? 1
   const pageSize = query.pageSize ?? 20
-  const intent = parseSearchIntent(query.q ?? '')
+  // Parse budget/sort phrases first, then extract locality from the remaining
+  // product/service wording. This supports both "perfume in Kampala under 30k"
+  // and "milk in Kamuli" without losing sort-only intent such as "show me cheapest".
+  const initialIntent = parseSearchIntent(query.q ?? '')
+  const locationIntent = parseLocationIntent(initialIntent.text)
+  const remainingIntent = parseSearchIntent(locationIntent.text)
+  const intent: ParsedSearchIntent = {
+    text: remainingIntent.text,
+    ...(initialIntent.minPrice !== undefined || remainingIntent.minPrice !== undefined
+      ? { minPrice: initialIntent.minPrice ?? remainingIntent.minPrice } : {}),
+    ...(initialIntent.maxPrice !== undefined || remainingIntent.maxPrice !== undefined
+      ? { maxPrice: initialIntent.maxPrice ?? remainingIntent.maxPrice } : {}),
+    ...(initialIntent.sort || remainingIntent.sort
+      ? { sort: initialIntent.sort ?? remainingIntent.sort } : {}),
+  }
   const searchText = intent.text
   const minPrice = query.minPrice === undefined ? intent.minPrice
     : intent.minPrice === undefined ? query.minPrice : Math.max(query.minPrice, intent.minPrice)
@@ -385,12 +425,16 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // Use the same persisted-status + live-expiry predicate as Growth Coach and
   // market-price snapshots, so a delayed sweep cannot surface stale offers.
 
+  const locationFilter = locationIntent.location ? searchLocationWhere(locationIntent.location) : null
+  const searchConditions: Prisma.ListingWhereInput[] = []
   if (searchText) {
     // Every meaningful word must match, but each word may use customer-language
     // synonyms or an inferred category. Price phrases are extracted first, so
     // "perfume under 50k" filters by price instead of searching for "50k".
-    where.AND = searchWhereGroups(query.q ?? '')
+    searchConditions.push(...searchWhereGroups(intent))
   }
+  if (locationFilter) searchConditions.push(locationFilter)
+  if (searchConditions.length > 0) where.AND = searchConditions
   if (query.type) where.type = query.type
   if (query.category) where.category = query.category
   if (query.county) where.county = query.county
@@ -410,7 +454,10 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // alphanumeric letters (for example 𝐩𝐞𝐫𝐟𝐮𝐦𝐞), even though the shared
   // normalizer correctly converts them to ordinary ASCII.
   const textFallbackWhere: Prisma.ListingWhereInput = { ...where }
-  delete textFallbackWhere.AND
+  // Keep explicit locality constraints when the normalized Unicode fallback
+  // drops the raw text conditions.
+  if (locationFilter) textFallbackWhere.AND = [locationFilter]
+  else delete textFallbackWhere.AND
 
   // Plain Browse and filter pages use true database pagination: only fetch the
   // requested page plus the total count. Do not scan hundreds of listings just
@@ -592,7 +639,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
     // with database matches. Never scan the whole listings table. Count the
     // overlap in SQL so total remains correct even when the fallback finds
     // rows that also matched the ordinary database filter.
-    const groups = searchText ? getSearchTermGroups(query.q ?? '') : []
+    const groups = getSearchTermGroupsFromIntent(intent)
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group,
@@ -625,7 +672,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
       }, searchText) : 0,
     }))
     ranked.sort((a, b) =>
-      (query.q ? b.relevance - a.relevance : 0) ||
+      (searchText ? b.relevance - a.relevance : 0) ||
       a.band - b.band ||
       (a.hasPhoto === b.hasPhoto ? a.index - b.index : a.hasPhoto ? -1 : 1),
     )
@@ -675,7 +722,7 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
         ? db.listing.findMany({ where: textFallbackWhere, orderBy: [orderBy], take: NEAREST_SCAN_CAP, include: SHOP_OWNER_INCLUDE })
         : Promise.resolve([] as ListingWithShop[]),
     ])
-    const groups = searchText ? getSearchTermGroups(query.q ?? '') : []
+    const groups = getSearchTermGroupsFromIntent(intent)
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
@@ -713,14 +760,14 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
   // Price-intent sorting uses a bounded in-memory merge too, so Unicode-styled
   // seller text is not lost just because the query asked for the cheapest or
   // most expensive matching products.
-  if (searchText && (effectiveSort === 'price_asc' || effectiveSort === 'price_desc')) {
+  if (effectiveSort === 'price_asc' || effectiveSort === 'price_desc') {
     const SEARCH_SCAN_CAP = 500
     const [all, total, fallbackCandidates] = await Promise.all([
       db.listing.findMany({ where, orderBy: [orderBy], take: SEARCH_SCAN_CAP, include: SHOP_OWNER_INCLUDE }),
       db.listing.count({ where }),
       db.listing.findMany({ where: textFallbackWhere, orderBy: [orderBy], take: SEARCH_SCAN_CAP, include: SHOP_OWNER_INCLUDE }),
     ])
-    const groups = getSearchTermGroups(query.q ?? '')
+    const groups = getSearchTermGroupsFromIntent(intent)
     const normalizedFallback = fallbackCandidates.filter((row) =>
       groups.length > 0 && groups.every((group) => searchTextMatchesGroup(
         group, [row.title, row.description, row.category, row.area, row.county, row.brand, row.model, ...getSearchableAttributeValues(row.attributes)], row.category,
@@ -769,15 +816,30 @@ export async function searchListings({ query, includeStatuses = ['ACTIVE'] }: Se
 }
 
 // Check a listing against a saved-search query (shared matching rules).
-function listingMatchesQuery(listing: Listing, query: ListingQuery): boolean {
+function listingMatchesQuery(listing: Listing, query: ListingQuery, sellerLocation?: { area?: string | null; county?: string | null }): boolean {
   if (query.type && listing.type !== query.type) return false
   if (query.category && listing.category !== query.category) return false
   if (query.county && listing.county !== query.county) return false
   if (query.unit && listing.unit !== query.unit) return false
-  const intent = parseSearchIntent(query.q ?? '')
+  const initialIntent = parseSearchIntent(query.q ?? '')
+  const locationIntent = parseLocationIntent(initialIntent.text)
+  if (locationIntent.location && !matchesSearchLocation({
+    area: [listing.area, sellerLocation?.area].filter(Boolean).join(' '),
+    county: [listing.county, sellerLocation?.county].filter(Boolean).join(' '),
+  }, locationIntent.location)) return false
+  const remainingIntent = parseSearchIntent(locationIntent.text)
+  const intent: ParsedSearchIntent = {
+    text: remainingIntent.text,
+    ...(initialIntent.minPrice !== undefined || remainingIntent.minPrice !== undefined
+      ? { minPrice: initialIntent.minPrice ?? remainingIntent.minPrice } : {}),
+    ...(initialIntent.maxPrice !== undefined || remainingIntent.maxPrice !== undefined
+      ? { maxPrice: initialIntent.maxPrice ?? remainingIntent.maxPrice } : {}),
+    ...(initialIntent.sort || remainingIntent.sort
+      ? { sort: initialIntent.sort ?? remainingIntent.sort } : {}),
+  }
   if (intent.text) {
     const values = [listing.title, listing.description, listing.category, listing.area, listing.county, listing.brand, listing.model, ...getSearchableAttributeValues(listing.attributes)]
-    if (!getSearchTermGroups(query.q ?? '').every((group) => searchTextMatchesGroup(group, values, listing.category))) return false
+    if (!getSearchTermGroupsFromIntent(intent).every((group) => searchTextMatchesGroup(group, values, listing.category))) return false
   }
   const minPrice = query.minPrice === undefined ? intent.minPrice
     : intent.minPrice === undefined ? query.minPrice : Math.max(query.minPrice, intent.minPrice)
@@ -791,10 +853,16 @@ function listingMatchesQuery(listing: Listing, query: ListingQuery): boolean {
 // After a new listing is published, update every OTHER user's saved searches
 // that match it and send real NEW_MATCH notifications with real counts.
 export async function notifySavedSearchMatches(listing: Listing): Promise<void> {
-  const searches = await db.savedSearch.findMany({
-    where: { userId: { not: listing.userId } },
-    include: { user: { select: { id: true } } },
-  })
+  const [searches, sellerLocation] = await Promise.all([
+    db.savedSearch.findMany({
+      where: { userId: { not: listing.userId } },
+      include: { user: { select: { id: true } } },
+    }),
+    db.businessProfile.findUnique({
+      where: { userId: listing.userId },
+      select: { area: true, county: true },
+    }),
+  ])
   for (const search of searches) {
     let parsed: ListingQuery
     try {
@@ -803,7 +871,7 @@ export async function notifySavedSearchMatches(listing: Listing): Promise<void> 
       console.error(`[saved-search] corrupt queryJson for ${search.id}`)
       continue
     }
-    if (!listingMatchesQuery(listing, parsed)) continue
+    if (!listingMatchesQuery(listing, parsed, sellerLocation ?? undefined)) continue
 
     // Recompute the honest total of currently matching ACTIVE listings.
     const total = await db.listing.count({ where: { ...whereFromQuery(parsed), ...activeListingEligibilityWhere() } })
@@ -828,8 +896,25 @@ function whereFromQuery(query: ListingQuery): Prisma.ListingWhereInput {
   if (query.category) where.category = query.category
   if (query.county) where.county = query.county
   if (query.unit) where.unit = query.unit
-  const intent = parseSearchIntent(query.q ?? '')
-  if (intent.text) where.AND = searchWhereGroups(query.q ?? '')
+
+  const initialIntent = parseSearchIntent(query.q ?? '')
+  const locationIntent = parseLocationIntent(initialIntent.text)
+  const remainingIntent = parseSearchIntent(locationIntent.text)
+  const intent: ParsedSearchIntent = {
+    text: remainingIntent.text,
+    ...(initialIntent.minPrice !== undefined || remainingIntent.minPrice !== undefined
+      ? { minPrice: initialIntent.minPrice ?? remainingIntent.minPrice } : {}),
+    ...(initialIntent.maxPrice !== undefined || remainingIntent.maxPrice !== undefined
+      ? { maxPrice: initialIntent.maxPrice ?? remainingIntent.maxPrice } : {}),
+    ...(initialIntent.sort || remainingIntent.sort
+      ? { sort: initialIntent.sort ?? remainingIntent.sort } : {}),
+  }
+
+  const conditions: Prisma.ListingWhereInput[] = []
+  if (intent.text) conditions.push(...searchWhereGroups(intent))
+  if (locationIntent.location) conditions.push(searchLocationWhere(locationIntent.location))
+  if (conditions.length > 0) where.AND = conditions
+
   const minPrice = query.minPrice === undefined ? intent.minPrice
     : intent.minPrice === undefined ? query.minPrice : Math.max(query.minPrice, intent.minPrice)
   const maxPrice = query.maxPrice === undefined ? intent.maxPrice

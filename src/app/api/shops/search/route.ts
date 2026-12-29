@@ -3,7 +3,7 @@ import { route, jsonOk, ApiError } from '@/lib/api'
 import { db } from '@/lib/db'
 import { hit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
-import { normalizeSearchText } from '@/lib/search'
+import { normalizeSearchText, parseLocationIntent, scoreShopNameMatch } from '@/lib/search'
 import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
 // Public, sign-in-free shop-name search. Returns only fields needed to choose
@@ -17,11 +17,33 @@ export async function GET(request: NextRequest) {
     const verdict = await hit(`shop-search:ip:${getClientIp(request)}`, 60, 60_000)
     if (!verdict.ok) throw new ApiError(429, 'You are searching too quickly. Please try again shortly')
 
-    // Match words, not only the exact raw phrase. "Karungi traders", "Karungi-Traders"
-    // and different Unicode letter styles should lead to the same shop.
-    const needle = normalizeSearchText(q)
+    // Split a recognised location from a mixed shop/product phrase.
+    // "Maama Jona milk in Kamuli" still searches for the named shop and
+    // constrains candidates to the seller's published Kamuli location.
+    const intent = parseLocationIntent(q)
+    const needle = normalizeSearchText(intent.text)
     const tokens = [...new Set(needle.split(' ').filter((token) => token.length >= 2))]
     if (!needle || tokens.length === 0) return jsonOk({ shops: [] })
+
+    const locationProfile = intent.location
+      ? intent.location.matchAny
+        ? {
+            ...publicShopOwnerWhere.profile.is,
+            OR: [
+              ...(intent.location.area ? [{ area: { contains: intent.location.area, mode: 'insensitive' as const } }] : []),
+              ...(intent.location.county ? [{ county: { contains: intent.location.county, mode: 'insensitive' as const } }] : []),
+            ],
+          }
+        : {
+            ...publicShopOwnerWhere.profile.is,
+            ...(intent.location.area ? { area: { contains: intent.location.area, mode: 'insensitive' as const } } : {}),
+            ...(intent.location.county ? { county: { contains: intent.location.county, mode: 'insensitive' as const } } : {}),
+          }
+      : publicShopOwnerWhere.profile.is
+    const ownerWhere = {
+      ...publicShopOwnerWhere,
+      profile: { is: locationProfile },
+    }
 
     const select = {
       id: true,
@@ -38,7 +60,7 @@ export async function GET(request: NextRequest) {
     // styling that PostgreSQL's raw text contains() cannot see.
     const matchedCandidates = await db.user.findMany({
       where: {
-        ...publicShopOwnerWhere,
+        ...ownerWhere,
         OR: tokens.flatMap((token) => [
           { name: { contains: token, mode: 'insensitive' as const } },
           { profile: { is: { businessName: { contains: token, mode: 'insensitive' as const } } } },
@@ -63,18 +85,16 @@ export async function GET(request: NextRequest) {
           county: row.profile?.county ?? null,
           country: row.country ?? 'UG',
         }
-        return { shop, normalizedName: normalizeSearchText(shop.name) }
+        return { shop, score: scoreShopNameMatch(shop.name, intent.text) }
       })
-      .filter(({ normalizedName }) =>
-        normalizedName.includes(needle) || tokens.every((token) => normalizedName.includes(token)),
-      )
+      .filter(({ score }) => score !== null)
 
     let candidates = toShops(matchedCandidates)
     // Only pay for the bounded Unicode fallback when ordinary DB candidates
     // fail to produce a normalized match.
     if (candidates.length === 0) {
       const recentCandidates = await db.user.findMany({
-        where: publicShopOwnerWhere,
+        where: ownerWhere,
         select,
         orderBy: { updatedAt: 'desc' },
         take: 100,
@@ -82,10 +102,8 @@ export async function GET(request: NextRequest) {
       candidates = toShops(recentCandidates)
     }
 
-    const score = (normalized: string) =>
-      normalized === needle ? 0 : normalized.startsWith(needle) ? 1 : normalized.includes(needle) ? 2 : 3
     const shops = candidates
-      .sort((a, b) => score(a.normalizedName) - score(b.normalizedName) || a.shop.name.localeCompare(b.shop.name))
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.shop.name.localeCompare(b.shop.name))
       .slice(0, 8)
       .map(({ shop }) => shop)
 

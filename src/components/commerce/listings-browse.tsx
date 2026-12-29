@@ -14,7 +14,7 @@ import type { ListingsPage, ShopLookupResponse, ShopNameSearchResponse, ListingD
 import { normalizeShopName, normalizeShopCode } from '@/lib/format'
 import { haversineMeters, formatDistance } from '@/lib/geo'
 import { CATEGORIES, COUNTIES, UNITS, categoryLabel } from '@/lib/constants'
-import { getSearchTermGroups, parseSearchIntent } from '@/lib/search'
+import { getSearchTermGroups, parseLocationIntent, parseSearchIntent } from '@/lib/search'
 import { useAppStore, filtersToQuery, DEFAULT_FILTERS } from '@/lib/store'
 import { useSession } from '@/hooks/use-session'
 import { useCategoryPreferences } from '@/hooks/use-category-preferences'
@@ -151,7 +151,8 @@ export function ListingsBrowse() {
     )
   }
 
-  const searchIntent = useMemo(() => parseSearchIntent(filters.q), [filters.q])
+  const locationIntent = useMemo(() => parseLocationIntent(filters.q), [filters.q])
+  const searchIntent = useMemo(() => parseSearchIntent(locationIntent.text), [locationIntent.text])
   const inferredSearchCategories = useMemo(
     () => [...new Set(getSearchTermGroups(searchIntent.text).flatMap((group) => group.categories))],
     [searchIntent.text],
@@ -305,7 +306,7 @@ export function ListingsBrowse() {
   // the merchant's declared business category.
   const discoveryQuery = useQuery({
     queryKey: ['browse-shop-directory'],
-    enabled: showDiscoverySections || (discoveryScope === 'shops' && !filters.q.trim() && codeQuery === ''),
+    enabled: showDiscoverySections || (discoveryScope === 'shops' && !locationIntent.text.trim() && codeQuery === ''),
     staleTime: 5 * 60_000,
     retry: 1,
     queryFn: () => apiGet<ShopDiscoveryResponse>('/api/shops/discover?directory=1'),
@@ -466,7 +467,12 @@ export function ListingsBrowse() {
         }}
       />
 
-      {discoveryScope !== 'shops' && filters.q.trim() && (inferredSearchCategories.length > 0 || priceIntentHint || priceSortHint) ? (
+      {locationIntent.location ? (
+        <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+          Showing seller-reported matches in {locationIntent.location.label}. Your current location is not required.
+        </p>
+      ) : null}
+      {discoveryScope !== 'shops' && locationIntent.text.trim() && (inferredSearchCategories.length > 0 || priceIntentHint || priceSortHint) ? (
         <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
           {inferredSearchCategories.length > 0
             ? `Also matching ${inferredSearchCategories.map(categoryLabel).join(', ')} products`
@@ -593,7 +599,7 @@ export function ListingsBrowse() {
         />
       ) : null}
 
-      {discoveryScope !== 'products' && !lovedOnly && codeQuery === '' ? (
+      {discoveryScope !== 'products' && !lovedOnly && codeQuery === '' && locationIntent.text.trim().length >= 2 ? (
         <ShopNameSearchResults
           query={filters.q}
           focusSearch={discoveryScope === 'shops'}
@@ -618,11 +624,12 @@ export function ListingsBrowse() {
           ) : (
             <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground" role="status">No shop was found for this MU-CODE.</p>
           )
-        ) : filters.q.trim().length >= 2 ? null : filters.q.trim().length === 1 ? (
+        ) : locationIntent.text.trim().length >= 2 ? null : locationIntent.text.trim().length === 1 ? (
           <p className="text-sm text-muted-foreground" role="status">Type at least 2 characters to search for a shop.</p>
         ) : (
           <ShopDirectoryResults
             shops={discoveryShops}
+            location={locationIntent.location}
             loading={discoveryQuery.isLoading}
             error={discoveryQuery.isError}
             onRetry={() => void discoveryQuery.refetch()}
