@@ -1014,34 +1014,21 @@ async function verifyOpeningHoursSchedule(browser) {
       throw new Error('A buyer without a shop was incorrectly shown merchant onboarding');
     }
 
-    // Shop creation is an explicit buyer choice. Open the shop editor, then
-    // create the profile through the same validated API contract used by the
-    // form so this journey can continue into the existing merchant-hours UI.
+    // Shop creation is an explicit buyer choice. Exercise the real form
+    // submit path, not just the profile API, before testing merchant onboarding.
     await page.getByRole('button', { name: /Create a shop/i }).click();
     await page.getByRole('heading', { name: 'Create your shop', exact: true }).waitFor({ state: 'visible', timeout });
-    const createShopResponse = await context.request.put(base + '/api/profile', {
-      data: {
-        businessName: 'Browser Opening Hours Shop',
-        photoUrl: null,
-        coverPhotoUrl: null,
-        websiteUrl: null,
-        category: null,
-        description: null,
-        county: null,
-        area: null,
-        phone,
-        whatsapp: null,
-        hours: null,
-        momoMerchantCode: null,
-        momoNetwork: null,
-        momoMerchantName: null,
-      },
-      headers: { origin: base, referer: base + '/' },
-      timeout,
-    });
-    if (createShopResponse.status() !== 200) {
-      throw new Error('Could not create the optional browser-test shop: HTTP ' + createShopResponse.status() + ' ' + (await createShopResponse.text()).slice(0, 300));
+    await page.locator('#bp-name').fill('Browser Opening Hours Shop ' + phone.slice(-4));
+    const createShopResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/profile' && response.request().method() === 'PUT';
+    }, { timeout });
+    await page.getByRole('button', { name: 'Create shop', exact: true }).click();
+    const createShopResponse = await createShopResponsePromise;
+    if (!createShopResponse.ok()) {
+      throw new Error('Could not create the optional browser-test shop through the UI: HTTP ' + createShopResponse.status() + ' ' + (await createShopResponse.text()).slice(0, 300));
     }
+    await page.getByText('Shop saved', { exact: false }).waitFor({ state: 'visible', timeout });
 
     const reloadCreatedProfilePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
