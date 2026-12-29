@@ -1095,8 +1095,8 @@ async function verifyOpeningHoursSchedule(browser) {
       await acknowledgedSetupDialog.waitFor({ state: 'hidden', timeout });
     }
 
-    // Wait for the hydrated hours control before opening its schedule builder.
-    await page.getByRole('button', { name: 'Set weekly schedule', exact: true }).waitFor({ state: 'visible', timeout });
+    // The button label depends on whether this profile already has a saved
+    // schedule. Target the stable control relationship, not the initial label.
     const scheduleToggle = page.locator('button[aria-controls="bp-weekly-schedule"]');
     await scheduleToggle.waitFor({ state: 'visible', timeout });
     await scheduleToggle.click();
