@@ -434,21 +434,23 @@ export function ListingsBrowse() {
             aria-label={copy.browse.searchLabel}
           />
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setShowFilters(true)}
-          className="h-11 shrink-0 gap-1.5 px-3"
-          aria-label={copy.browse.openFiltersAria}
-        >
-          <SlidersHorizontal className="size-4" aria-hidden />
-          <span className="hidden sm:inline">{copy.browse.filters}</span>
-          {activeFilterCount > 0 ? (
-            <span className="flex size-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-              {activeFilterCount}
-            </span>
-          ) : null}
-        </Button>
+        {discoveryScope !== 'shops' ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowFilters(true)}
+            className="h-11 shrink-0 gap-1.5 px-3"
+            aria-label={copy.browse.openFiltersAria}
+          >
+            <SlidersHorizontal className="size-4" aria-hidden />
+            <span className="hidden sm:inline">{copy.browse.filters}</span>
+            {activeFilterCount > 0 ? (
+              <span className="flex size-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                {activeFilterCount}
+              </span>
+            ) : null}
+          </Button>
+        ) : null}
       </div>
 
       <BrowseDiscoveryScope
@@ -475,6 +477,7 @@ export function ListingsBrowse() {
       ) : null}
 
 {discoveryScope !== 'shops' ? (
+      <>
       {/* Active filter chips + sort */}
       <div className="browse-filter-scroller flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-0.5">
         <div role="group" aria-label="Sort results" className="flex shrink-0 items-center gap-2">
@@ -547,7 +550,7 @@ export function ListingsBrowse() {
           </Button>
         ) : null}
       </div>
-
+      </>
 ) : null}
 
       {!lovedOnly && codeQuery === '' && appliedFilterChips.length > 0 ? (
@@ -569,6 +572,7 @@ export function ListingsBrowse() {
       ) : null}
 
 {discoveryScope !== 'shops' ? (
+      <>
       {nearMe.status === 'denied' ? (
         <p
           role="status"
@@ -578,7 +582,7 @@ export function ListingsBrowse() {
           <span>Location is off. Allow it when the browser asks and shops closest to you come first. You can still browse everything.</span>
         </p>
       ) : null}
-
+      </>
 ) : null}
 
 {discoveryScope !== 'shops' ? (
