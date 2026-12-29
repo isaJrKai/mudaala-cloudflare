@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server'
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
+import { getSessionUser } from '@/lib/auth'
+import { isBuyerPersonalisationEnabled } from '@/lib/env-flags'
 import { getClientIp } from '@/lib/client-ip'
 import { listingCreateSchema, listingQuerySchema } from '@/lib/validation'
 import { searchListings, serializeListing } from '@/lib/listings'
@@ -32,7 +34,22 @@ export async function GET(request: NextRequest) {
       throw new ApiError(429, 'You are browsing very quickly. Please wait a little before searching again.', undefined, { 'Retry-After': String(verdict.retryAfterSeconds) })
     }
 
-    const result = await searchListings({ query: query.data })
+    // Only resolve a session when both experimental ranking and buyer
+    // affinity are explicitly enabled. Public/guest Browse remains unchanged.
+    let buyerId: string | undefined
+    const unfilteredDiscovery = !query.data.q?.trim()
+      && !query.data.category
+      && (query.data.sort === undefined || query.data.sort === 'discovery')
+    if (unfilteredDiscovery && isBuyerPersonalisationEnabled()) {
+      try {
+        buyerId = (await getSessionUser())?.id
+      } catch {
+        // Authentication lookup must not turn public discovery into a hard dependency.
+        buyerId = undefined
+      }
+    }
+
+    const result = await searchListings({ query: query.data, buyerId })
     return jsonOk(result)
   })
 }

@@ -1,8 +1,10 @@
 // Bun executes this test file in CI; Bun's ambient test types are not part of the Next.js TypeScript build.
 // @ts-nocheck
 import { describe, expect, it } from 'bun:test'
-import { rankDiscoveryCandidates } from './discovery-ranking'
-import { isPulseRankingEnabled } from './env-flags'
+import { rankDiscoveryCandidates, scoreDiscoveryOutcomeEvidence, scoreServiceFit } from './discovery-ranking'
+import { buildBuyerAffinityProfile, createBuyerAffinitySnapshot, scoreBuyerAffinity } from './buyer-affinity'
+import { buildShopNicheProfiles, scoreShopNicheAffinity } from './shop-niche'
+import { isBuyerPersonalisationEnabled, isPulseRankingEnabled } from './env-flags'
 import { findTaxonomyNode, isValidTaxonomyAttributes, isValidTaxonomyPath, taxonomyAncestors, taxonomyChildren } from './product-taxonomy'
 
 const now = new Date('2026-11-17T12:00:00.000Z')
@@ -10,6 +12,8 @@ const candidate = (overrides: Record<string, unknown> = {}) => ({
   id: 'listing-1',
   userId: 'seller-1',
   category: 'electronics',
+  type: 'OFFER',
+  taxonomyId: 'electronics-smartphones',
   title: 'Samsung Galaxy smartphone',
   description: '128GB Android smartphone in good condition',
   county: 'Kampala',
@@ -105,6 +109,694 @@ describe('discovery ranking', () => {
   })
 })
 
+
+
+describe('shop niche intelligence', () => {
+  const nicheNow = new Date('2026-12-17T00:00:00.000Z')
+  const buyer = buildBuyerAffinityProfile({
+    categoryInterests: [],
+    savedProducts: [{
+      createdAt: nicheNow,
+      affinitySnapshot: createBuyerAffinitySnapshot({
+        category: 'electronics',
+        taxonomyId: 'electronics-smartphones',
+        brand: 'Samsung',
+        model: 'Galaxy A54',
+        attributes: { storage: '256GB' },
+      }),
+    }],
+    followedShopIds: [],
+    now: nicheNow,
+  })
+
+  it('models several independent catalogue niches for one multi-category shop', () => {
+    const profiles = buildShopNicheProfiles([
+      { userId: 'specialist', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 8 },
+      { userId: 'specialist', taxonomyId: 'electronics-computers', category: 'electronics', listingCount: 2 },
+      { userId: 'general', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 2 },
+      { userId: 'general', taxonomyId: 'electronics-accessories', category: 'electronics', listingCount: 9 },
+      { userId: 'other', taxonomyId: 'electronics-computers', category: 'electronics', listingCount: 10 },
+    ])
+
+    const smartphone = {
+      userId: 'specialist',
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+    }
+    const specialistScore = scoreShopNicheAffinity(smartphone, buyer, profiles).score
+    const generalScore = scoreShopNicheAffinity({
+      ...smartphone,
+      userId: 'general',
+    }, buyer, profiles).score
+    const unrelatedSubsetScore = scoreShopNicheAffinity({
+      ...smartphone,
+      taxonomyId: 'electronics-computers',
+    }, buyer, profiles).score
+
+    expect(specialistScore).toBeGreaterThan(generalScore)
+    expect(generalScore).toBeGreaterThan(unrelatedSubsetScore)
+  })
+
+
+  it('does not infer a shop niche from one isolated offer', () => {
+    const profiles = buildShopNicheProfiles([
+      { userId: 'mixed-shop', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 1 },
+      { userId: 'mixed-shop', taxonomyId: 'electronics-accessories', category: 'electronics', listingCount: 5 },
+      { userId: 'mixed-shop', taxonomyId: 'home-appliances', category: 'home-kitchen', listingCount: 4 },
+    ])
+    const result = scoreShopNicheAffinity({
+      userId: 'mixed-shop',
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+    }, buyer, profiles)
+
+    expect(result.score).toBe(0)
+    expect(result.evidence).toBe('unknown')
+  })
+
+  it('uses the full active catalogue denominator, not only retained niche rows', () => {
+    const sameShare = buildShopNicheProfiles([
+      {
+        userId: 'shop',
+        taxonomyId: 'electronics-smartphones',
+        category: 'electronics',
+        listingCount: 8,
+        totalOfferCount: 10,
+      },
+    ])
+    const dilutedShare = buildShopNicheProfiles([
+      {
+        userId: 'shop',
+        taxonomyId: 'electronics-smartphones',
+        category: 'electronics',
+        listingCount: 8,
+        totalOfferCount: 100,
+      },
+    ])
+    const item = {
+      userId: 'shop',
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+    }
+
+    const stronger = scoreShopNicheAffinity(item, buyer, sameShare).score
+    const weaker = scoreShopNicheAffinity(item, buyer, dilutedShare).score
+
+    expect(stronger).toBeGreaterThan(weaker)
+  })
+
+  it('does not treat a declared shop category as strong proof of a niche', () => {
+    const profiles = buildShopNicheProfiles([], new Map([['new-shop', 'electronics']]))
+    const result = scoreShopNicheAffinity({
+      userId: 'new-shop',
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+    }, buyer, profiles)
+
+    expect(result.evidence).toBe('declared-category')
+    expect(result.score).toBeLessThanOrEqual(0.2)
+  })
+
+  it('adds shop specialization without replacing product-level affinity', () => {
+    const profiles = buildShopNicheProfiles([
+      { userId: 'specialist', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 8 },
+      { userId: 'specialist', taxonomyId: 'electronics-computers', category: 'electronics', listingCount: 2 },
+    ])
+    const ranked = rankDiscoveryCandidates([
+      candidate({ userId: 'specialist', taxonomyId: 'electronics-smartphones' }),
+    ], {
+      now: nicheNow,
+      buyerProfile: buyer,
+      shopNicheProfiles: profiles,
+    })[0]!
+
+    expect(ranked.scoreBreakdown.shopNiche).toBeGreaterThan(0)
+    expect(ranked.scoreBreakdown.personalisation).toBeGreaterThan(ranked.scoreBreakdown.shopNiche)
+    expect(ranked.reasons).toContain('From a shop with a strong match in this product niche')
+  })
+
+  it('does not apply a shop catalogue niche to request listings', () => {
+    const profiles = buildShopNicheProfiles([
+      { userId: 'specialist', taxonomyId: 'electronics-smartphones', category: 'electronics', listingCount: 8 },
+    ])
+    const ranked = rankDiscoveryCandidates([
+      candidate({ userId: 'specialist', type: 'REQUEST', taxonomyId: 'electronics-smartphones' }),
+    ], {
+      now: nicheNow,
+      buyerProfile: buyer,
+      shopNicheProfiles: profiles,
+    })[0]!
+
+    expect(ranked.scoreBreakdown.shopNiche).toBe(0)
+  })
+})
+
+describe('availability, service fit and commerce outcomes', () => {
+  it('rewards explicit in-stock status and matching declared service coverage only modestly', () => {
+    const covered = scoreServiceFit(candidate({
+      taxonomyId: 'transport-delivery',
+      availabilityStatus: 'IN_STOCK',
+      attributes: { serviceArea: 'Kampala, Wakiso' },
+    }), { area: 'Wakiso', county: 'Wakiso' })
+    const unconfirmed = scoreServiceFit(candidate({
+      taxonomyId: 'transport-delivery',
+      availabilityStatus: 'UNKNOWN',
+      attributes: { serviceArea: 'Kampala, Wakiso' },
+    }), { area: 'Ntinda', county: 'Kampala' })
+    const outOfStock = scoreServiceFit(candidate({
+      availabilityStatus: 'OUT_OF_STOCK',
+    }), { area: 'Ntinda', county: 'Kampala' })
+
+    const genericProduct = scoreServiceFit(candidate({
+      taxonomyId: 'electronics-smartphones',
+      availabilityStatus: 'IN_STOCK',
+      attributes: { serviceArea: 'Ntinda' },
+    }), { area: 'Ntinda', county: 'Kampala' })
+
+    expect(covered).toBe(0.8)
+    expect(unconfirmed).toBe(0.35)
+    expect(outOfStock).toBeLessThan(0)
+    // A similarly named but taxonomy-undefined attribute cannot assert service coverage.
+    expect(genericProduct).toBe(0.3)
+  })
+
+  it('weights buyer-confirmed purchases above authenticated enquiries and caps outcome evidence', () => {
+    const none = scoreDiscoveryOutcomeEvidence({})
+    const enquiry = scoreDiscoveryOutcomeEvidence({ authenticatedEnquiries90d: 1, buyerConfirmedSales90d: 0 })
+    const sale = scoreDiscoveryOutcomeEvidence({ authenticatedEnquiries90d: 0, buyerConfirmedSales90d: 1 })
+    const saturated = scoreDiscoveryOutcomeEvidence({ authenticatedEnquiries90d: 10000, buyerConfirmedSales90d: 10000 })
+
+    expect(none).toBe(0)
+    expect(sale).toBeGreaterThan(enquiry)
+    expect(saturated).toBeLessThanOrEqual(1.6)
+  })
+
+  it('includes commerce outcomes as a separate, bounded ranking component', () => {
+    const ranked = rankDiscoveryCandidates([
+      candidate({ id: 'no-outcome' }),
+      candidate({ id: 'verified-outcome', authenticatedEnquiries90d: 4, buyerConfirmedSales90d: 2 }),
+    ], { now, operationalSignalsEnabled: true })
+    const outcome = ranked.find((item) => item.candidate.id === 'verified-outcome')!
+    const baseline = ranked.find((item) => item.candidate.id === 'no-outcome')!
+
+    expect(outcome.scoreBreakdown.outcomeEvidence).toBeGreaterThan(0)
+    expect(outcome.score - baseline.score).toBeGreaterThan(0)
+  })
+
+  it('keeps availability and outcome additions disabled outside Pulse', () => {
+    const ranked = rankDiscoveryCandidates([
+      candidate({
+        id: 'operational-signals',
+        availabilityStatus: 'IN_STOCK',
+        attributes: { serviceArea: 'Ntinda' },
+        authenticatedEnquiries90d: 8,
+        buyerConfirmedSales90d: 3,
+      }),
+    ], { now })
+    expect(ranked[0]!.scoreBreakdown.serviceFit).toBe(0)
+    expect(ranked[0]!.scoreBreakdown.outcomeEvidence).toBe(0)
+  })
+  it('never applies seller availability or conversion evidence to buyer REQUEST listings', () => {
+    const ranked = rankDiscoveryCandidates([
+      candidate({
+        id: 'buyer-request',
+        type: 'REQUEST',
+        availabilityStatus: 'IN_STOCK',
+        attributes: { serviceArea: 'Ntinda' },
+        authenticatedEnquiries90d: 8,
+        buyerConfirmedSales90d: 3,
+      }),
+    ], { now, operationalSignalsEnabled: true })
+    expect(ranked[0]!.scoreBreakdown.serviceFit).toBe(0)
+    expect(ranked[0]!.scoreBreakdown.outcomeEvidence).toBe(0)
+    expect(ranked[0]!.reasons).not.toContain('Marked in stock')
+    expect(ranked[0]!.reasons).not.toContain('Buyers have confirmed purchases from this listing')
+  })
+})
+
+describe('buyer affinity personalisation', () => {
+  const affinityNow = new Date('2026-12-17T00:00:00.000Z')
+  const savedPhone = {
+    affinitySnapshot: createBuyerAffinitySnapshot({
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+      shopOwnerId: 'seller-1',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB', ram: '8GB', condition: 'USED', tags: ['ignored'], verified: true },
+      price: 450000,
+      currency: 'UGX',
+      unit: 'piece',
+    }),
+  }
+
+  it('matches existing category, brand, model and structured product details', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [{
+        category: 'electronics',
+        score: 12,
+        lastSelectedAt: affinityNow,
+      }],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const result = scoreBuyerAffinity(candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    }), profile)
+
+    expect(result.score).toBeGreaterThan(2)
+    expect(result.reasons).toContain('Matches categories you have explored')
+    expect(result.reasons).toContain('Similar to products you have saved')
+  })
+
+  it('caps the combined affinity adjustment across all dimensions', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [{ category: 'electronics', score: 100, lastSelectedAt: affinityNow }],
+      savedProducts: Array.from({ length: 40 }, () => ({
+        ...savedPhone,
+        createdAt: affinityNow,
+      })),
+      followedShopIds: ['seller-1'],
+      now: affinityNow,
+    })
+    const result = scoreBuyerAffinity(candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB', ram: '8GB', condition: 'USED' },
+    }), profile)
+
+    expect(result.score).toBe(7)
+  })
+
+  it('does not let long-term affinity override an explicit search or category choice', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [{ category: 'electronics', score: 15, lastSelectedAt: affinityNow }],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: ['seller-1'],
+      now: affinityNow,
+    })
+    const item = candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    })
+    const queryRank = rankDiscoveryCandidates([item], {
+      now: affinityNow,
+      query: 'Samsung Galaxy',
+      buyerProfile: profile,
+    })[0]!
+    const categoryRank = rankDiscoveryCandidates([item], {
+      now: affinityNow,
+      category: 'electronics',
+      buyerProfile: profile,
+    })[0]!
+
+    expect(queryRank.scoreBreakdown.personalisation).toBe(0)
+    expect(categoryRank.scoreBreakdown.personalisation).toBe(0)
+  })
+
+  it('lets saved-product signals decay with a 45-day half-life', () => {
+    const recent = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const older = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{
+        ...savedPhone,
+        createdAt: new Date(affinityNow.getTime() - 45 * 86_400_000),
+      }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const item = candidate({ brand: 'Samsung', model: 'Galaxy A54', attributes: { storage: '256GB' } })
+
+    expect(scoreBuyerAffinity(item, recent).score).toBeCloseTo(scoreBuyerAffinity(item, older).score * 2)
+  })
+
+  it('keeps a followed-shop signal small and bounded', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [],
+      followedShopIds: ['seller-followed'],
+      now: affinityNow,
+    })
+    const followed = scoreBuyerAffinity(candidate({ userId: 'seller-followed' }), profile)
+    const other = scoreBuyerAffinity(candidate({ userId: 'seller-other' }), profile)
+
+    expect(followed.score).toBeCloseTo(0.9)
+    expect(followed.score - other.score).toBeLessThanOrEqual(0.9)
+    expect(followed.reasons).toContain('From a shop you follow')
+  })
+
+  it('remembers the shop that supplied an explicitly saved product', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const savedShop = scoreBuyerAffinity(candidate({
+      userId: 'seller-1',
+      category: 'home-kitchen',
+      taxonomyId: 'home-appliances',
+    }), profile)
+    const otherShop = scoreBuyerAffinity(candidate({
+      userId: 'seller-other',
+      category: 'home-kitchen',
+      taxonomyId: 'home-appliances',
+    }), profile)
+
+    expect(savedShop.score - otherShop.score).toBeCloseTo(0.35)
+    expect(savedShop.reasons).toContain('From a shop where you saved a product')
+  })
+
+  it('uses price anchors only within the same taxonomy, currency and selling unit', () => {
+    const snapshot = createBuyerAffinitySnapshot({
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ affinitySnapshot: snapshot, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const match = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    }), profile).score
+    const doublePrice = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 500000,
+      currency: 'UGX',
+      unit: 'piece',
+    }), profile).score
+    const otherUnit = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'box',
+    }), profile).score
+    const otherNiche = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-computers',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    }), profile).score
+
+    expect(match).toBeGreaterThan(doublePrice)
+    expect(match).toBeGreaterThan(otherUnit)
+    expect(match).toBeGreaterThan(otherNiche)
+    expect(match).toBeGreaterThan(1)
+  })
+
+  it('does not infer model, facet or price matches without a taxonomy leaf', () => {
+    const snapshot = createBuyerAffinitySnapshot({
+      category: 'electronics',
+      taxonomyId: null,
+      brand: null,
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ affinitySnapshot: snapshot, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const broadCandidate = candidate({
+      taxonomyId: null,
+      brand: null,
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const noSubsetEvidence = candidate({
+      taxonomyId: null,
+      brand: null,
+      model: null,
+      attributes: null,
+      price: null,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const exactLeafCandidate = candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+
+    expect(scoreBuyerAffinity(broadCandidate, profile).score).toBe(scoreBuyerAffinity(noSubsetEvidence, profile).score)
+    expect(scoreBuyerAffinity(exactLeafCandidate, profile).score).toBeCloseTo(scoreBuyerAffinity(noSubsetEvidence, profile).score)
+    expect(profile.priceAnchors.size).toBe(0)
+  })
+
+  it('lets saved price preference decay with the age of its evidence', () => {
+    const snapshot = createBuyerAffinitySnapshot({
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: 250000,
+      currency: 'UGX',
+      unit: 'piece',
+    })
+    const freshProfile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ affinitySnapshot: snapshot, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const staleAt = new Date(affinityNow.getTime() - 80 * 24 * 60 * 60 * 1000)
+    const staleProfile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ affinitySnapshot: snapshot, createdAt: staleAt }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const candidateWithoutPrice = candidate({
+      taxonomyId: 'electronics-smartphones',
+      brand: null,
+      model: null,
+      attributes: null,
+      price: null,
+      unit: 'piece',
+    })
+    const candidateWithPrice = { ...candidateWithoutPrice, price: 250000 }
+    const freshPriceEffect = scoreBuyerAffinity(candidateWithPrice, freshProfile).score
+      - scoreBuyerAffinity(candidateWithoutPrice, freshProfile).score
+    const stalePriceEffect = scoreBuyerAffinity(candidateWithPrice, staleProfile).score
+      - scoreBuyerAffinity(candidateWithoutPrice, staleProfile).score
+
+    expect(freshPriceEffect).toBeGreaterThan(stalePriceEffect)
+    expect(stalePriceEffect).toBeGreaterThan(0)
+  })
+
+  it('uses a buyer-confirmed completed purchase as a small shop relationship signal', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [],
+      followedShopIds: [],
+      confirmedShopIds: ['seller-confirmed'],
+      now: affinityNow,
+    })
+    const confirmed = scoreBuyerAffinity(candidate({ userId: 'seller-confirmed' }), profile)
+    const unfamiliar = scoreBuyerAffinity(candidate({ userId: 'seller-other' }), profile)
+
+    expect(confirmed.score - unfamiliar.score).toBeCloseTo(0.75)
+    expect(confirmed.reasons).toContain('A shop where you previously confirmed a purchase')
+  })
+
+  it('does not change the ranker when the buyer has no affinity evidence', () => {
+    const emptyProfile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const baseline = rankDiscoveryCandidates([candidate()], { now: affinityNow })[0]!
+    const personalised = rankDiscoveryCandidates([candidate()], {
+      now: affinityNow,
+      buyerProfile: emptyProfile,
+    })[0]!
+
+    expect(personalised.score).toBe(baseline.score)
+    expect(personalised.scoreBreakdown.personalisation).toBe(0)
+  })
+
+  it('ignores boolean and array attributes rather than treating them as buyer preferences', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const result = scoreBuyerAffinity(candidate({
+      userId: 'seller-other',
+      category: 'home-kitchen',
+      taxonomyId: 'home-appliances',
+      attributes: { tags: ['Samsung'], verified: true },
+    }), profile)
+
+    expect(result.score).toBe(0)
+  })
+
+  it('uses the saved-time snapshot instead of mutable current listing fields', () => {
+    const savedSnapshot = createBuyerAffinitySnapshot({
+      category: 'electronics',
+      taxonomyId: 'electronics-smartphones',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    })
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ createdAt: affinityNow, affinitySnapshot: savedSnapshot }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+
+    const originallySaved = scoreBuyerAffinity(candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    }), profile)
+    const merchantEdited = scoreBuyerAffinity(candidate({
+      userId: 'seller-other',
+      category: 'home-kitchen',
+      taxonomyId: 'home-appliances',
+      brand: 'Other',
+      model: 'Changed listing',
+      attributes: { material: 'wood' },
+    }), profile)
+
+    expect(originallySaved.score).toBeGreaterThan(0)
+    expect(merchantEdited.score).toBe(0)
+  })
+
+  it('does not infer buyer affinities from legacy saves without a feature snapshot', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ createdAt: affinityNow, affinitySnapshot: null }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+
+    expect(scoreBuyerAffinity(candidate({
+      category: 'electronics',
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      attributes: { storage: '256GB' },
+    }), profile).score).toBe(0)
+  })
+
+  it('bounds and normalises the product features stored in a snapshot', () => {
+    const attributes = Object.fromEntries(
+      Array.from({ length: 40 }, (_, index) => [`feature${index}`, `Value ${index}`]),
+    )
+    const snapshot = createBuyerAffinitySnapshot({
+      category: ' Electronics ',
+      taxonomyId: 'electronics-smartphones',
+      brand: 'SAMSUNG',
+      model: 'Galaxy A54',
+      attributes,
+    })
+
+    expect(snapshot.category).toBe('electronics')
+    expect(snapshot.taxonomyId).toBe('electronics-smartphones')
+    expect(snapshot.brand).toBe('samsung')
+    expect(snapshot.version).toBe(4)
+    expect(snapshot.priceAmount).toBeNull()
+    expect(snapshot.currency).toBe('UGX')
+    expect(snapshot.unit).toBeNull()
+    expect(snapshot.attributes).toHaveLength(32)
+    expect(snapshot.attributes[0]).toBe('feature0:value 0')
+  })
+
+  it('propagates a niche preference to siblings more weakly than to the exact leaf', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const exact = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-smartphones',
+      category: 'electronics',
+    }), profile).score
+    const sibling = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-feature-phones',
+      category: 'electronics',
+    }), profile).score
+    const differentSubset = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-computers',
+      category: 'electronics',
+    }), profile).score
+
+    expect(exact).toBeGreaterThan(sibling)
+    expect(sibling).toBeGreaterThan(differentSubset)
+  })
+
+  it('keeps product facets scoped to their taxonomy leaf', () => {
+    const profile = buildBuyerAffinityProfile({
+      categoryInterests: [],
+      savedProducts: [{ ...savedPhone, createdAt: affinityNow }],
+      followedShopIds: [],
+      now: affinityNow,
+    })
+    const phone = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-smartphones',
+      attributes: { storage: '256GB' },
+    }), profile)
+    const laptop = scoreBuyerAffinity(candidate({
+      taxonomyId: 'electronics-computers',
+      attributes: { storage: '256GB' },
+    }), profile)
+
+    expect(phone.score).toBeGreaterThan(laptop.score)
+    expect(laptop.reasons).not.toContain('Similar to products you have saved')
+  })
+})
 
 // Synthetic, human-reviewed Uganda-style fixtures. These are invented catalogue
 // records, not copied from buyer accounts or production listing data.
@@ -243,5 +935,19 @@ describe('Pulse P1 baseline benchmark (synthetic catalogue)', () => {
     expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: 'TRUE' })).toBe(false)
     expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: ' true ' })).toBe(false)
     expect(isPulseRankingEnabled({ PULSE_RANKING_ENABLED: 'true' })).toBe(true)
+  })
+
+  it('requires both Pulse and buyer-personalisation flags to be exactly enabled', () => {
+    expect(isBuyerPersonalisationEnabled({})).toBe(false)
+    expect(isBuyerPersonalisationEnabled({ BUYER_PERSONALISATION_ENABLED: 'true' })).toBe(false)
+    expect(isBuyerPersonalisationEnabled({ PULSE_RANKING_ENABLED: 'true' })).toBe(false)
+    expect(isBuyerPersonalisationEnabled({
+      PULSE_RANKING_ENABLED: 'true',
+      BUYER_PERSONALISATION_ENABLED: 'TRUE',
+    })).toBe(false)
+    expect(isBuyerPersonalisationEnabled({
+      PULSE_RANKING_ENABLED: 'true',
+      BUYER_PERSONALISATION_ENABLED: 'true',
+    })).toBe(true)
   })
 })
