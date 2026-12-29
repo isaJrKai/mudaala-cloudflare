@@ -1,6 +1,33 @@
 # Mudaala — Master Project Checklist
 
-## Current production reconciliation — 2026-12-29 (Africa/Kampala)
+## Production release reconciliation — 2026-12-30 (Africa/Kampala)
+
+**Release:** unified and locality-aware discovery  
+**Source commit:** `c70bb996896a084e866f776796fdd54167a0475f`  
+**Deployment:** [GitHub Actions run #52616114927](https://github.com/isaJrKai/mudaala-cloudflare/actions/runs/52616114927) — workflow run #475, completed successfully  
+**Live Worker:** version **695**, ID `006a3a64-c717-4022-b3a9-9d1498c7eb7e`, receiving **100% traffic** via deployment `c3838d82-c02c-4276-a0f0-9499ea3f6027`  
+**Live origin:** https://mudaala.store
+
+- [x] **Unified discovery shipped:** one buyer-facing entry point spans Everything, Products & services, Shops, and supplier discovery; buyer access remains public-first and does not require a seller shop.
+- [x] **Locality-aware discovery shipped:** recognised Uganda locations can constrain product and shop discovery, including supported Kampala/Wakiso areas and Kamuli. Mixed queries such as `Maama Jona milk in Kamuli` retain shop-name intent while applying the recognised locality. Location matching uses seller-published area/county values; buyer GPS is not required.
+- [x] **Existing search and data model reused:** the release changes existing search and Browse flows. The shipped change set contains no production database migration or runtime dependency change.
+- [x] **Guarded deployment passed:** the previous production app was first deployed as a compatibility bridge (Worker v694); bridge app/database health and both generations of static assets passed before v695 received traffic.
+- [x] **Post-deployment verification passed:** live app/database health, JavaScript/CSS asset propagation, cookie-bearing authentication, and workers.dev legacy-host migration/API/asset checks all completed successfully. Rollback steps were skipped because the release smoke passed.
+- [x] **Production source pointer updated:** `ops/production-source-sha.txt` now records `c70bb996896a084e866f776796fdd54167a0475f`.
+- [x] **Privacy settings reconciled on the live Worker:** traces and trace persistence are disabled; automatic invocation logs are disabled; query strings remain redacted. Custom Workers Logs remain enabled and persisted for the configured retention window. Continue to minimise custom log content; do not log request headers, tokens, or personal data.
+- [x] **Backup workflow authorization hardened:** PR [#598](https://github.com/isaJrKai/mudaala-cloudflare/pull/598) merged as `a827fb7446ab9d47ed2a117180d350ff2f0348f2`; the duplicate main-repository backup workflow is manual-only and requires typed `BACKUP PRODUCTION` confirmation.
+
+### Remaining operational gates — not marked complete
+
+- [ ] **Fresh backup and current-schema restore:** the most recent successful full database + Storage backup and isolated restore drill remain dated 23 November 2026. Run the protected workflow in [the private backup repository](https://github.com/isaJrKai/mudaala_backup/actions/workflows/complete-recovery.yml), verify fresh encrypted database and Storage packages, checksums, and isolated restore. Never restore into production.
+- [ ] **Duplicate backup workflow credentials:** the 17 December main-repository workflow failed preflight because `SUPABASE_DB_URL` was missing. The new authorization guard is merged, but the duplicate workflow has not been run and must not be considered a recovery proof.
+- [ ] **Real-device acceptance:** verify a real-phone MU-CODE/QR scan, call/WhatsApp handoff, and end-to-end feedback-notification delivery.
+- [ ] **Owner security review:** revalidate account-level MFA enforcement and complete the remaining log-content/IP minimisation review.
+- [ ] **Further release freeze:** the discovery release is complete. Keep unrelated feature expansion, production schema migrations, runtime dependency changes, and richer behavioural profiling frozen until the fresh recovery drill and owner/device gates above are closed and this checklist records the next release decision.
+
+This reconciliation supersedes the 29 December pre-release production snapshot below for live Worker version and source-pointer status. The earlier snapshot is retained as historical evidence.
+
+## Pre-release production reconciliation — 2026-12-29 (Africa/Kampala)
 
 The current live-source, database-boundary, deployment, observability, backup and owner-operation evidence has been rechecked. Read the complete [Phase 0 production safety reconciliation](./release/2026-12-29-phase0-production-reconciliation.md).
 
