@@ -57,8 +57,8 @@ The current production-backup workflow is **not operationally verified**:
 
 ## 6. Privacy and owner-operation gates
 
-- The current Worker settings show query-string redaction enabled and persisted invocation logs enabled. They also show **persisted traces enabled at a 1% sampling rate**. The November 27 checklist snapshot said trace capture was disabled; that record is now stale.
-- The telemetry key catalogue includes a request-cookie header field. No cookie values were accessed in this review. Because Mudaala session cookies are authentication credentials, review trace/header redaction and retention before adding any browser-level discovery identity or expanding behavioural profiling. Do not infer that query-string redaction also redacts request headers.
+- The Worker initially had persisted traces enabled at a 1% sampling rate. On 29 December, the trace setting was changed to `enabled=false` and `persist=false`; a subsequent read-back verified both values. Existing invocation logs remain enabled and persisted at a 100% sample rate, and query-string redaction remains enabled. This settings change did not create a new Worker deployment; version 693 continues to receive 100% traffic.
+- The telemetry key catalogue includes a request-cookie header field. No cookie values were accessed. Disabling trace persistence reduces exposure, but does **not** establish that request-cookie headers are excluded from persisted invocation logs or settle retention. Keep this privacy review open until header logging and retention are checked. Do not add browser-level discovery identity or expand behavioural profiling before then.
 - The account-level two-factor-enforcement status was not revalidated in this review. The November 27 checklist recorded it as off; an owner/security recheck is required.
 - Real-phone QR scanning and call/WhatsApp handoff, plus end-to-end feedback-notification delivery, remain manual checks. They cannot be proven by a code review or an API smoke.
 
