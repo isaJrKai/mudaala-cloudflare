@@ -824,8 +824,8 @@ function listingMatchesQuery(listing: Listing, query: ListingQuery, sellerLocati
   const initialIntent = parseSearchIntent(query.q ?? '')
   const locationIntent = parseLocationIntent(initialIntent.text)
   if (locationIntent.location && !matchesSearchLocation({
-    area: listing.area ?? sellerLocation?.area,
-    county: listing.county ?? sellerLocation?.county,
+    area: [listing.area, sellerLocation?.area].filter(Boolean).join(' '),
+    county: [listing.county, sellerLocation?.county].filter(Boolean).join(' '),
   }, locationIntent.location)) return false
   const remainingIntent = parseSearchIntent(locationIntent.text)
   const intent: ParsedSearchIntent = {
