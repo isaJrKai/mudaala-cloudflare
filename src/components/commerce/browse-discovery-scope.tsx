@@ -2,6 +2,8 @@
 
 import { Compass, Handshake, Package, Store } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { matchesSearchLocation } from '@/lib/search'
+import type { SearchLocationIntent } from '@/lib/search'
 
 export type BrowseDiscoveryScopeValue = 'all' | 'products' | 'shops'
 
@@ -68,17 +70,23 @@ export function ShopDirectoryResults({
   error,
   onRetry,
   onOpenShop,
+  location,
 }: {
   shops: PublicShopDirectoryEntry[]
   loading: boolean
   error: boolean
   onRetry: () => void
   onOpenShop: (shopId: string) => void
+  location?: SearchLocationIntent | null
 }) {
+  const visibleShops = location
+    ? shops.filter((shop) => matchesSearchLocation({ area: shop.area, county: shop.county }, location))
+    : shops
+
   return (
     <section className="space-y-3" aria-labelledby="shop-directory-heading">
       <div>
-        <h1 id="shop-directory-heading" className="text-2xl font-semibold tracking-tight">Browse shops</h1>
+        <h1 id="shop-directory-heading" className="text-2xl font-semibold tracking-tight">{location ? `Browse shops in ${location.label}` : 'Browse shops'}</h1>
         <p className="mt-1 text-sm text-muted-foreground">Find a business by name, town or its Mudaala code.</p>
       </div>
 
@@ -91,15 +99,15 @@ export function ShopDirectoryResults({
           Shops could not be loaded right now.
           <button type="button" onClick={onRetry} className="ml-2 font-semibold text-primary underline underline-offset-2">Try again</button>
         </div>
-      ) : shops.length === 0 ? (
+      ) : visibleShops.length === 0 ? (
         <div className="rounded-xl border border-dashed p-7 text-center">
           <Store className="mx-auto size-7 text-muted-foreground" aria-hidden />
-          <p className="mt-2 text-sm font-semibold">No public shops to show yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">Search for a shop name or MU-CODE to find a business directly.</p>
+          <p className="mt-2 text-sm font-semibold">{location ? `No public shops found in ${location.label} yet` : 'No public shops to show yet'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Search by shop name or MU-CODE, or try a wider area.</p>
         </div>
       ) : (
         <div className="divide-y rounded-xl border bg-card">
-          {shops.map((shop) => (
+          {visibleShops.map((shop) => (
             <button
               key={shop.id}
               type="button"
