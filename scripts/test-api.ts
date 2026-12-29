@@ -945,6 +945,47 @@ async function main() {
       shopSearch.status === 200 && shopSearch.json?.shops?.some((shop: any) => shop.id === alice.user!.id && shop.name === `Alice Test Shop ${RUN_TAG}`),
     )
 
+    // A buyer can add product words to a known shop name and a place. The
+    // shop query should retain the named seller and filter by seller-published
+    // location, without requiring the buyer to share device GPS.
+    const localityProfileBefore = await db.businessProfile.findUnique({ where: { userId: alice.user!.id } })
+    if (localityProfileBefore) {
+      await db.businessProfile.update({
+        where: { id: localityProfileBefore.id },
+        data: { businessName: 'Maama Jona', area: 'Kamuli', county: 'Kampala' },
+      })
+    }
+    const mixedLocalShopSearch = await call('GET', `/api/shops/search?q=${encodeURIComponent('Maama Jona milk in Kamuli')}`)
+    ok(
+      'shop search keeps a known shop when product words and a locality are added',
+      Boolean(localityProfileBefore) && mixedLocalShopSearch.status === 200 &&
+        mixedLocalShopSearch.json?.shops?.some((shop: any) => shop.id === alice.user!.id && shop.name === 'Maama Jona' && shop.area === 'Kamuli'),
+    )
+    if (localityProfileBefore) {
+      await db.businessProfile.update({
+        where: { id: localityProfileBefore.id },
+        data: {
+          businessName: localityProfileBefore.businessName,
+          area: localityProfileBefore.area,
+          county: localityProfileBefore.county,
+        },
+      })
+    }
+
+    const localMilkListing = await call('POST', '/api/listings', {
+      ...validListing,
+      title: `Fresh milk for Kamuli ${RUN_TAG}`,
+      area: 'Kamuli',
+      county: 'Kampala',
+    }, alice)
+    const localMilkSearch = await call('GET', `/api/listings?q=${encodeURIComponent('milk in Kamuli')}`)
+    const localMilkId = localMilkListing.json?.listing?.id
+    ok(
+      'product search matches the product while filtering on its published locality',
+      localMilkListing.status === 201 && localMilkSearch.status === 200 &&
+        (localMilkSearch.json?.items ?? []).some((item: any) => item.id === localMilkId),
+    )
+
     const badPhotoProfile = await call('PUT', '/api/profile', {
       businessName: `Alice Test Shop ${RUN_TAG}`,
       photoUrl: 'javascript:alert(1)',
