@@ -200,7 +200,7 @@ describe('explicit Ugandan locality intent', () => {
   it('separates a district from the product words without forcing the buyer to share GPS', () => {
     expect(parseLocationIntent('milk in Kamuli')).toEqual({
       text: 'milk',
-      location: { label: 'Kamuli', county: 'Kamuli' },
+      location: { label: 'Kamuli', area: 'Kamuli', county: 'Kamuli', matchAny: true },
     })
   })
 
