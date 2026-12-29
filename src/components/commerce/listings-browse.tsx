@@ -32,6 +32,7 @@ import QRCode from 'react-qr-code'
 import { TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { chooseFeaturedShopId, eligibleFeaturedShopIds, FEATURED_SHOP_ROTATION_INTERVAL_MS } from '@/lib/featured-shop-rotation'
+import { dedupeSellerProductOffers } from '@/lib/canonical-offer-dedupe'
 
 // Two shops can legally share a name - when they appear in the SAME feed,
 // suffix each with their area so buyers tap the right one. The shop's own
@@ -199,9 +200,13 @@ export function ListingsBrowse() {
   })
   const codeShop = codeQuery !== '' && codeLookup.data ? codeLookup.data.shop : null
 
-  const shopLabels = useMemo(() => computeShopLabels(data?.items), [data])
-
-  const discoveryFeedItems = data?.items ?? []
+  // Collapse repeated rows for the same seller and exact canonical product.
+  // Different sellers remain separate offers, and REQUEST rows are never merged.
+  const discoveryFeedItems = useMemo(
+    () => dedupeSellerProductOffers(data?.items ?? []),
+    [data?.items],
+  )
+  const shopLabels = useMemo(() => computeShopLabels(discoveryFeedItems), [discoveryFeedItems])
 
   // Turn the mixed discovery feed into real category shelves. Only categories
   // represented by actual listings are rendered; no placeholder inventory.
