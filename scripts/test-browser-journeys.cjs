@@ -109,7 +109,7 @@ async function verifySavedSearch(browser) {
     await accountButton.waitFor({ state: 'visible', timeout });
     // The first-run dialog can briefly race the header during profile hydration.
     // Wait for the actual Browse search control to be interactable after it closes.
-    const browseSearch = page.getByPlaceholder('Search products, shops or MU-CODE');
+    const browseSearch = page.getByRole('searchbox', { name: /search/i });
     if (await shopSetupDialog.isVisible().catch(() => false)) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
@@ -329,7 +329,7 @@ async function verifyBuyerBoards(browser) {
       await shopSetupDialog.getByRole('button', { name: 'Later', exact: true }).click();
       await shopSetupDialog.waitFor({ state: 'hidden', timeout });
     }
-    const browseSearch = page.getByPlaceholder('Search products, shops or MU-CODE');
+    const browseSearch = page.getByRole('searchbox', { name: /search/i });
     await browseSearch.waitFor({ state: 'visible', timeout });
 
     const lovedToggle = page.getByRole('button', { name: /show your loved items/i });
