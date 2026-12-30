@@ -51,7 +51,7 @@ export async function recordListingDailyEvent(input: {
   })
 }
 
-export type ListingExposureSurface = 'browse' | 'home' | 'related' | 'shop' | 'daily-drop'
+export type ListingExposureSurface = 'browse' | 'home' | 'related' | 'shop' | 'daily-drop' | 'recommendations'
 export type ListingExposureKind = 'IMPRESSION' | 'OPEN'
 
 /** Store only a Kampala-day aggregate by listing, surface and coarse position. */
