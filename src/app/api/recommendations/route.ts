@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server'
 import { CATEGORY_KEYS } from '@/lib/constants'
+import { getClientIp } from '@/lib/client-ip'
+import { hit } from '@/lib/rate-limit'
 import { ApiError, jsonOk, route } from '@/lib/api'
 import { getSessionUser } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -60,6 +62,8 @@ function seedFromListing(row: {
  */
 export async function GET(request: NextRequest) {
   return route(async () => {
+    const verdict = await hit(`buyer-recommendations:ip:${getClientIp(request)}`, 60, 60_000)
+    if (!verdict.ok) throw new ApiError(429, 'You are browsing recommendations too quickly. Please try again shortly.')
     const params = request.nextUrl.searchParams
     const lat = finiteCoordinate(params.get('lat'), -90, 90)
     const lng = finiteCoordinate(params.get('lng'), -180, 180)
