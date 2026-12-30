@@ -1,9 +1,7 @@
 /**
- * Buyer-facing interpretation of seller-reported listing availability.
- *
- * This deliberately does not read BusinessProduct stock. A public Listing and
- * a private stock record are separate sources until an explicit, tested
- * inventory mapping is made authoritative.
+ * Buyer-facing interpretation of shop-reported listing availability.
+ * Freshness uses the existing availability timestamp, whether the status was
+ * entered manually or updated by an explicit, validated stock link.
  */
 
 export type ListingAvailabilityStatus =
