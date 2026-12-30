@@ -784,19 +784,10 @@ export function ListingsBrowse() {
                     </div>
                     <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
                       {buyerRecommendationsQuery.data.items.map((listing, index) => {
-                        const spot = listing.user?.profile
-                        const recommendationDistance = nearOn && nearMe.lat !== null && nearMe.lng !== null
-                          && spot && spot.lat !== null && spot.lng !== null
-                          ? formatDistance(haversineMeters(
-                              { lat: nearMe.lat, lng: nearMe.lng },
-                              { lat: spot.lat, lng: spot.lng },
-                            ))
-                          : undefined
                         return (
                           <ListingBlock
                             key={listing.id}
                             listing={listing}
-                            distanceLabel={recommendationDistance}
                             onOpen={(id) => navigate({ name: 'listing', id })}
                             onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
                             onAdd={addToBasket}
