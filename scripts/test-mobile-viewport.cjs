@@ -120,35 +120,27 @@ async function inspectRoute(browser, width, route) {
       const spotlight = page.locator('[data-testid="home-product-hero"]');
       if (await spotlight.count()) {
         const geometry = await spotlight.evaluate(root => {
-          const layout = root.querySelector('[data-testid="home-product-hero-layout"]');
           const media = root.querySelector('[data-testid="home-product-hero-media"]');
-          const frame = root.querySelector('[data-testid="home-product-hero-media-frame"]');
-          if (!layout || !media || !frame) throw new Error('Spotlight is missing its layout or media frame');
+          const action = media?.querySelector('span');
+          if (!media || !action) throw new Error('Spotlight must contain one photo surface and one product action');
           const rootRect = root.getBoundingClientRect();
           const mediaRect = media.getBoundingClientRect();
-          const frameRect = frame.getBoundingClientRect();
           return {
             width: rootRect.width,
             height: rootRect.height,
-            columns: getComputedStyle(layout).gridTemplateColumns.split(' ').length,
             mediaShare: mediaRect.width / rootRect.width,
-            mediaHeight: frameRect.height,
-            mediaRatio: frameRect.width / Math.max(1, frameRect.height),
+            mediaHeight: mediaRect.height,
+            mediaRatio: mediaRect.width / Math.max(1, mediaRect.height),
+            action: (action.textContent || '').trim(),
+            visibleText: (root.innerText || '').trim(),
           };
         });
-        const wide = geometry.width >= 680;
-        const expectedColumns = wide ? 2 : 1;
-        if (geometry.columns !== expectedColumns) {
-          throw new Error('Spotlight container breakpoint mismatch: ' + JSON.stringify({ viewport: width, geometry, expectedColumns }));
-        }
-        if (wide) {
-          const incorrectSplit = Math.abs(geometry.mediaShare - 0.42) > 0.035;
-          const incorrectRatio = Math.abs(geometry.mediaRatio - 1.5) > 0.08;
-          if (incorrectSplit || incorrectRatio || geometry.height < 280 || geometry.height > 360) {
-            throw new Error('Desktop Spotlight geometry is outside its design bounds: ' + JSON.stringify({ viewport: width, geometry }));
-          }
-        } else if (geometry.mediaHeight > 241 || geometry.height > 500) {
-          throw new Error('Compact Spotlight exceeds its mobile/tablet height budget: ' + JSON.stringify({ viewport: width, geometry }));
+        if (Math.abs(geometry.mediaShare - 1) > 0.01 ||
+            geometry.height < 110 || geometry.height > 192 ||
+            geometry.mediaRatio < 2.4 ||
+            geometry.action !== 'Visit product →' ||
+            geometry.visibleText !== 'Visit product →') {
+          throw new Error('Spotlight should be a compact, full-width photo with one action: ' + JSON.stringify({ viewport: width, geometry }));
         }
         console.log(JSON.stringify({ viewport: width, spotlight: 'pass', geometry }));
       } else {
