@@ -120,7 +120,6 @@ export function ShopDirectoryResults({
   const visibleShops = location
     ? shops.filter((shop) => matchesSearchLocation({ area: shop.area, county: shop.county }, location))
     : shops
-  const shuffleSeed = getShopShuffleSeed()
   const groups = groupShopsByCategory(visibleShops)
 
   return (
