@@ -37,7 +37,7 @@ export interface AvailabilityEvidenceAssessment {
 export function availabilityFreshnessWindowHours(category: string | null | undefined): number {
   const key = (category ?? '').trim().toLowerCase()
 
-  if (key === 'farm-produce' || key === 'food-groceries') return 12
+  if (key === 'farm-produce' || key === 'food-groceries' || key === 'prepared-food-drinks') return 12
   if (key === 'electronics') return 168
 
   // Textiles, home/kitchen, services and uncategorised offers use the
