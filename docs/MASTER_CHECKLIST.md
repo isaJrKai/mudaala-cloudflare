@@ -22,6 +22,18 @@
 **Release rule:** this was a bounded discovery release with no production schema migration and no runtime dependency change. It does not clear the wider production-maturity freeze for new migrations, payment flows, service-provider implementation or unrelated feature work. Keep those workstreams frozen until the recovery, MFA and physical-device gates above are evidenced and this checklist is updated.
 
 
+## Phase 3 candidate — 2026-12-31 (Africa/Kampala)
+
+**Status: implemented in source, not yet released.**
+
+- [x] Seller-side availability reconfirmation uses the existing owner-only API path and updates the existing evidence timestamp; tracked-inventory ownership remains intact.
+- [x] Existing buyer receipt confirmation, dispute, moderation feedback, and merchant outcome analytics have been inspected and recorded as the current accountability/evidence foundation. No new payment or delivery claims were introduced.
+- [ ] Exact-head CI, API integration tests, lint, schema/migration validation and Cloudflare Worker build must pass before production release.
+- [ ] Category freshness windows remain uncalibrated hypotheses until merchant and buyer outcome evidence is reviewed across regions.
+- [ ] Existing owner recovery/security gates above remain open. Phase 3 is not approved for production deployment until the encrypted backup + isolated restore, Cloudflare account MFA and real-device acceptance gates are evidenced and the freeze is explicitly cleared.
+
+See [Phase 3 evidence-loop record](research/mudaala-commerce-system-review/18-phase-3-feedback-freshness-outcomes.md).
+
 # Mudaala — Master Project Checklist
 
 ## Production maturity programme — 2026-12-18 (Africa/Kampala)
