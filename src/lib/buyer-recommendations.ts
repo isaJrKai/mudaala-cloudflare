@@ -215,7 +215,7 @@ export function rankBuyerRecommendations(
 
       return {
         candidate,
-        score: buyerIntent + relationships + near.score + freshness + exposureFairness + confirmedOutcomes,
+        score: buyerIntent + relationships + near.score + freshness + confirmedOutcomes,
         reasons: [...new Set(reasons)].slice(0, 3),
         scoreBreakdown: {
           buyerIntent,
