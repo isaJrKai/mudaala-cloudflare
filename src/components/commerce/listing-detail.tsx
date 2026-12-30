@@ -216,8 +216,8 @@ export function ListingDetail({ id }: { id: string }) {
   const availabilitySummary = availability.kind === 'UNKNOWN'
     ? 'Availability not confirmed'
     : availability.kind === 'STALE'
-      ? `Last seller confirmation: ${availabilityStatusLabel(availability.status).toLowerCase()} · ${timeAgo(availability.confirmedAt!)} · please reconfirm with the shop`
-      : `${availabilityStatusLabel(availability.status)} · seller-confirmed · updated ${timeAgo(availability.confirmedAt!)}`
+      ? `Last shop update: ${availabilityStatusLabel(availability.status).toLowerCase()} · ${timeAgo(availability.confirmedAt!)} · please reconfirm with the shop`
+      : `${availabilityStatusLabel(availability.status)} · shop-reported · updated ${timeAgo(availability.confirmedAt!)}`
 
   return (
     <div className="space-y-4">
