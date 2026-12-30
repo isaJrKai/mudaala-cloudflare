@@ -20,6 +20,7 @@
     "test:commerce-discovery": "bun test src/lib/commerce-discovery.test.ts src/lib/buyer-recommendations.test.ts src/lib/daily-drop-selection.test.ts src/lib/search.test.ts src/lib/store.test.ts src/lib/marketplace-demand.test.ts src/lib/category-interest.test.ts src/lib/recent-listing-pagination.test.ts src/lib/loved.test.ts src/lib/telegram-product-details.test.mjs src/lib/telegram-listing-photo.test.ts src/lib/telegram-photo-proxy.test.ts src/lib/shop-mixing.test.ts src/lib/shop-sampling.test.ts",
     "test:web-push": "bun test src/lib/web-push.test.mjs",
     "test:listing-visibility": "bun test scripts/test-listing-visibility.test.mjs",
+    "test:catalogue-truth": "bun test src/lib/catalogue-truth.test.mjs",
     "test:shop-tags": "bun test src/lib/shop-tags.test.ts",
     "test:merchant-kb": "bun test src/lib/merchant-kb/merchant-kb.test.ts src/lib/telegram-merchant-kb.test.ts",
     "test:telegram-intelligence": "bun test src/lib/intelligence/*.test.mjs",
