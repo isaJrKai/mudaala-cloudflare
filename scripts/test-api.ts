@@ -4221,11 +4221,11 @@ async function main() {
     ok('21a.1g tracked sale atomically marks the linked offer OUT_OF_STOCK', linkedSale.status === 201 && linkedSaleId !== '' && soldOutListing?.availabilityStatus === 'OUT_OF_STOCK')
     ok('21a.1h public listing response never exposes private stock balance or linked ledger records', publicLinkedListing.status === 200 && !Object.prototype.hasOwnProperty.call(publicLinkedListing.json?.listing ?? {}, 'businessProducts') && !Object.prototype.hasOwnProperty.call(publicLinkedListing.json?.listing ?? {}, 'stockOnHand'))
 
-    const linkedReturn = await call('POST', '/api/my/business-products/' + syncProductId + '/stock', {
+    const linkedStockReturn = await call('POST', '/api/my/business-products/' + syncProductId + '/stock', {
       type: 'RETURN', saleId: linkedSaleId, quantity: 1, note: 'Return one of the linked sale units',
     }, seller)
     const returnedListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
-    ok('21a.1h1 linked return atomically restores IN_STOCK availability', linkedReturn.status === 201 && returnedListing?.availabilityStatus === 'IN_STOCK')
+    ok('21a.1h1 linked return atomically restores IN_STOCK availability', linkedStockReturn.status === 201 && returnedListing?.availabilityStatus === 'IN_STOCK')
 
     const voidLinkedSale = await call('POST', '/api/my/sales/' + linkedSaleId + '/void', { reason: 'Restore stock sync fixture' }, seller)
     const restoredListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
