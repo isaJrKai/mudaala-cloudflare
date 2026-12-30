@@ -10,12 +10,16 @@ export async function GET() {
     const listings = await db.listing.findMany({
       where: { userId: user.id },
       orderBy: { refreshedAt: 'desc' },
+      include: { _count: { select: { variants: true } } },
     })
     const now = new Date()
-    return jsonOk({ listings: listings.map((listing) => serializeListing({
-      ...listing,
-      // Seller reads stay truthful without making a write/notification pass.
-      status: visibleListingStatus(listing.status, listing.expiresAt, now) as typeof listing.status,
+    return jsonOk({ listings: listings.map((listing) => ({
+      ...serializeListing({
+        ...listing,
+        // Seller reads stay truthful without making a write/notification pass.
+        status: visibleListingStatus(listing.status, listing.expiresAt, now) as typeof listing.status,
+      }),
+      hasVariants: listing._count.variants > 0,
     })) })
   })
 }
