@@ -77,7 +77,7 @@ export function HomeProductHero({
             }}
           />
         ) : (
-          <PlaceholderTile category={listing.category} className="absolute inset-0 size-full" />
+          <PlaceholderTile className="absolute inset-0 size-full" />
         )}
         <span className="absolute bottom-3 left-3 inline-flex min-h-8 items-center rounded-md bg-background/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition-colors group-hover:bg-background">
           Visit product →
