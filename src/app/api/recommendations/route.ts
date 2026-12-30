@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { CATEGORY_KEYS } from '@/lib/constants'
 import { ApiError, jsonOk, route } from '@/lib/api'
 import { getSessionUser } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -62,7 +63,7 @@ export async function GET(request: NextRequest) {
     const params = request.nextUrl.searchParams
     const lat = finiteCoordinate(params.get('lat'), -90, 90)
     const lng = finiteCoordinate(params.get('lng'), -180, 180)
-    if (Number.isNaN(lat) || Number.isNaN(lng) || (lat === null) !== (lng === null)) {
+    if ((lat !== null && !Number.isFinite(lat)) || (lng !== null && !Number.isFinite(lng)) || (lat === null) !== (lng === null)) {
       throw new ApiError(400, 'Send both valid location coordinates or leave location off')
     }
 
@@ -71,7 +72,8 @@ export async function GET(request: NextRequest) {
       ? Math.max(1, Math.min(MAX_RESULT_LIMIT, Math.trunc(requestedLimit)))
       : 12
     const personalization = params.get('personalize') !== '0'
-    const preferredCategory = params.get('category')?.trim() || null
+    const requestedCategory = params.get('category')?.trim() || null
+    const preferredCategory = requestedCategory && CATEGORY_KEYS.includes(requestedCategory as typeof CATEGORY_KEYS[number]) ? requestedCategory : null
     const viewer = await getSessionUser()
     const now = new Date()
 
@@ -221,7 +223,8 @@ export async function GET(request: NextRequest) {
     }
     const confirmedSalesBySeller = new Map(confirmedSaleRows.map((row) => [row.userId, row._count._all]))
 
-    const ranked = rankBuyerRecommendations(candidateRows.map((row) => {
+    const eligibleCandidates = candidateRows.filter((row) => !savedListingIds.includes(row.id))
+    const ranked = rankBuyerRecommendations(eligibleCandidates.map((row) => {
       const shopSpot = row.user.profile
       const distanceMeters = lat !== null && lng !== null && shopSpot?.lat !== null && shopSpot?.lat !== undefined && shopSpot?.lng !== null && shopSpot?.lng !== undefined
         ? haversineMeters({ lat, lng }, { lat: shopSpot.lat, lng: shopSpot.lng })
@@ -246,13 +249,12 @@ export async function GET(request: NextRequest) {
       }
     }), profile, {
       now,
-      limit: Math.min(limit + savedListingIds.length, MAX_RESULT_LIMIT + 40),
+      limit,
       personalization,
       rotationBucket: Number(new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
       }).format(now).replaceAll('-', '')),
-    }).filter((item) => !savedListingIds.includes(item.candidate.id))
-      .slice(0, limit)
+    })
 
     const rankedIds = ranked.map((item) => item.candidate.id)
     const rows = rankedIds.length > 0
