@@ -166,11 +166,12 @@ describe('buyer-aware recommendations', () => {
       item('matooke-kalerwe', 'seller-a', 'farm-produce', 'Fresh matooke bunches', { area: 'Kalerwe', county: 'Kampala' }),
       item('dodo-wandegeya', 'seller-b', 'farm-produce', 'Fresh dodo greens', { area: 'Wandegeya', county: 'Kampala' }),
       item('tomatoes-ntinda', 'seller-c', 'farm-produce', 'Fresh tomatoes', { area: 'Ntinda', county: 'Kampala' }),
+      item('amatooke-kamuli', 'seller-g', 'farm-produce', 'Amatooke bunches', { area: 'Kamuli', county: 'Kamuli' }),
       item('rice-jinja', 'seller-d', 'food-groceries', 'Rice 2kg pack', { area: 'Jinja', county: 'Jinja' }),
       item('shoes-kampala', 'seller-e', 'textiles-clothing', 'Leather shoes', { area: 'Kampala', county: 'Kampala' }),
       item('phone-kampala', 'seller-f', 'electronics', 'Samsung Galaxy smartphone', { area: 'Kampala', county: 'Kampala' }),
     ]
-    const relevant = new Set(['matooke-kalerwe', 'dodo-wandegeya', 'tomatoes-ntinda', 'rice-jinja'])
+    const relevant = new Set(['matooke-kalerwe', 'dodo-wandegeya', 'tomatoes-ntinda', 'amatooke-kamuli', 'rice-jinja'])
     const results = rankBuyerRecommendations(catalog, profile, { now, limit: 5, rotationBucket: 20261230 })
     expect(precisionAtK(results, relevant, 5)).toBeGreaterThanOrEqual(0.8)
     expect(ndcgAtK(results, relevant, 5)).toBeGreaterThanOrEqual(0.9)
