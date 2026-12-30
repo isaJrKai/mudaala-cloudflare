@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { listingThumbnailUrl } from '@/lib/image'
 import { queueListingExposure } from '@/lib/listing-exposure-client'
 import type { Listing, ListingShopOwner } from '@/lib/client'
 import { PlaceholderTile } from './placeholder-tile'
@@ -61,16 +62,19 @@ export function HomeProductHero({
         type="button"
         onClick={openProduct}
         data-testid="home-product-hero-media"
-        className="group relative block h-[clamp(112px,18vw,190px)] w-full overflow-hidden bg-secondary text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+        className="group relative block h-[clamp(124px,19vw,204px)] w-full overflow-hidden bg-secondary text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
         aria-label={`Visit product: ${listing.title}`}
       >
         {photo ? (
           <img
-            src={photo}
+            src={listingThumbnailUrl(photo)}
             alt=""
             loading="eager"
             decoding="async"
-            className="absolute inset-0 size-full object-contain"
+            className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.015]"
+            onError={(event) => {
+              if (event.currentTarget.src !== photo) event.currentTarget.src = photo
+            }}
           />
         ) : (
           <PlaceholderTile className="absolute inset-0 size-full" />
