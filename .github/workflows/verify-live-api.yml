@@ -2,6 +2,10 @@ name: Verify production's non-mutating release surface
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/verify-live-api.yml"
   workflow_run:
     workflows: ["Deploy Mudaala to Cloudflare Workers"]
     types: [completed]
@@ -11,7 +15,7 @@ permissions:
 
 jobs:
   verify-live:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
