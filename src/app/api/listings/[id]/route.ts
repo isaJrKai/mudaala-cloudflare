@@ -48,6 +48,8 @@ export async function GET(request: NextRequest, { params }: Params) {
                 description: true,
                 hours: true,
                 moderationStatus: true,
+                lat: true,
+                lng: true,
               },
             },
           },
