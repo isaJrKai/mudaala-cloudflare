@@ -280,13 +280,14 @@ export async function GET(request: NextRequest) {
       profile.savedSearches?.some((item) => item.category || item.query) ||
       profile.followedShopIds?.length ||
       profile.recentEnquiries?.length ||
-      profile.confirmedPurchases?.length,
+      profile.confirmedPurchases?.length ||
+      profile.preferredCategory,
     )
 
     return jsonOk({
       items,
       reasons,
-      personalized: Boolean(viewer && personalization && hasPersonalSignals),
+      personalized: Boolean(personalization && hasPersonalSignals),
       hasPersonalSignals,
     })
   })
