@@ -200,8 +200,8 @@ export default async function AdPage({ params, searchParams }: PageProps) {
   const availabilitySummary = availability.kind === 'UNKNOWN'
     ? 'Availability not confirmed'
     : availability.kind === 'STALE'
-      ? `Last seller confirmation: ${availabilityStatusLabel(availability.status).toLowerCase()} · ${timeAgo(availability.confirmedAt!)} · please reconfirm with the shop`
-      : `${availabilityStatusLabel(availability.status)} · seller-confirmed · updated ${timeAgo(availability.confirmedAt!)}`
+      ? `Last shop update: ${availabilityStatusLabel(availability.status).toLowerCase()} · ${timeAgo(availability.confirmedAt!)} · please reconfirm with the shop`
+      : `${availabilityStatusLabel(availability.status)} · shop-reported · updated ${timeAgo(availability.confirmedAt!)}`
   const productAttributes = displayTaxonomyAttributes(listing.taxonomyId, listing.attributes)
     .filter((attribute) => attribute.key !== 'brand' && attribute.key !== 'model')
   const shopDisplayName = owner.profile?.businessName?.trim() || owner.name
