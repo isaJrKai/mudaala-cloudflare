@@ -65,7 +65,7 @@ async function run() {
     data: {
       userId: merchant.id, type: 'OFFER', title: 'MVP test shoes ' + suffix,
       description: 'A test product for the Most Valuable Partner workflow.',
-      category: 'fashion', price: 100000, currency: 'UGX', county: 'Kampala',
+      category: 'fashion', price: 100000, currency: 'UGX', unit: 'piece', county: 'Kampala',
       country: 'UG', contactPhone: merchant.phone, photos: '[]',
       status: 'ACTIVE', expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
     },
@@ -218,7 +218,7 @@ async function run() {
       items: [{ productId: ledgerProduct.id, quantity: 1, unitPrice: 100000 }],
     }),
   }, merchant.token)
-  assertStatus(ledgerSaleResponse.status, 201, 'merchant records the referred sale in the existing sales ledger')
+  assertStatus(ledgerSaleResponse.status, 201, 'merchant records the referred sale in the existing sales ledger: ' + JSON.stringify(ledgerSaleResponse.body))
   const ledgerSaleId = ledgerSaleResponse.body.sale.id
   const linkedReward = await db.affiliateConversion.findUnique({ where: { id: conversion.body.conversion.id }, select: { saleId: true, productSubtotal: true, commissionAmount: true } })
   assert.equal(linkedReward?.saleId, ledgerSaleId, 'waiting MVP reward links to the exact sale record')
