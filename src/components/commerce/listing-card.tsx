@@ -217,7 +217,7 @@ interface ListingBlockProps {
 // saved-product shelves. A consistent 4:3 photo and fixed two-line title keep
 // grid rows aligned. No nested buttons: the open affordance is a click layer
 // under the photo overlays.
-export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, impressionSurface, impressionPosition = 0 }: ListingBlockProps) {
+export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, distanceLabel, showPublishedAt, impressionSurface, impressionPosition = 0, recommendationReason }: ListingBlockProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const posBucket = impressionPosition < 4 ? 0 : impressionPosition < 12 ? 1 : impressionPosition < 24 ? 2 : 3
   useEffect(() => {
@@ -345,6 +345,9 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
             <Store className="size-3 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         </div>
+      ) : null}
+      {recommendationReason ? (
+        <p className="mt-1 px-0.5 text-[10px] leading-snug text-muted-foreground sm:px-1" title={recommendationReason}>{recommendationReason}</p>
       ) : null}
     </div>
   )
