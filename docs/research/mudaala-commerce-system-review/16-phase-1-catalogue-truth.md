@@ -8,7 +8,7 @@ release record. CI and review are still required before merge or deployment.
 
 - Public listing availability is interpreted using its existing seller-update
   timestamp. A status without a valid timestamp is shown as unconfirmed.
-- Food/grocery and farm-produce offers use a 12-hour initial freshness window.
+- Food/grocery, prepared-food-drinks and farm-produce offers use a 12-hour initial freshness window.
 - Electronics use a 7-day initial freshness window.
 - Other categories use a 72-hour initial freshness window.
 - Old reports remain visible as historical seller evidence, but are labelled
