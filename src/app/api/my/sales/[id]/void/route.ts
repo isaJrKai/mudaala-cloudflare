@@ -1,6 +1,7 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { saleVoidSchema } from '@/lib/business-records'
 import { db } from '@/lib/db'
+import { syncLinkedBusinessProductAvailability } from '@/lib/catalogue-inventory-sync'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -60,6 +61,7 @@ export async function POST(request: Request, context: Context) {
             note: `Stock reversal for voided sale ${sale.id}`,
           },
         })
+        await syncLinkedBusinessProductAvailability(tx, user.id, movement.productId)
       }
 
       const updated = await tx.sale.updateMany({
