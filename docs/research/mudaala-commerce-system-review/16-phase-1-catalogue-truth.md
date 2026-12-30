@@ -8,7 +8,7 @@ release record. CI and review are still required before merge or deployment.
 
 - Public listing availability is interpreted using its existing seller-update
   timestamp. A status without a valid timestamp is shown as unconfirmed.
-- Food/grocery, prepared-food-drinks and farm-produce offers use a 12-hour initial freshness window.
+- Food/grocery, prepared-food-drinks and farm-produce offers use a 12-hour\n  initial freshness window.
 - Electronics use a 7-day initial freshness window.
 - Other categories use a 72-hour initial freshness window.
 - Old reports remain visible as historical shop evidence, but are labelled
@@ -16,6 +16,8 @@ release record. CI and review are still required before merge or deployment.
 - Materially future-dated and invalid timestamps are not accepted as freshness
   evidence. A five-minute clock-skew allowance is clamped to zero.
 - The policy is deterministic and dependency-free, with boundary tests.
+- Existing taxonomy validation is reused for category-specific attribute
+  constraints; this phase does not create a second product-attribute schema.
 - Exact physical-unit comparability is now available for mass
   (gram/kg/tonne), liquid volume (ml/litre/cubic-metre), length
   (metre/yard/foot/inch) and square metres. Arithmetic uses integer-scaled
@@ -49,7 +51,9 @@ checkout gate.
   path) and sale void reversals refresh the linked listing atomically.
 - Unlinking, archiving or disabling inventory tracking clears the
   inventory-derived listing state to UNKNOWN. Manual availability edits are
-  blocked while tracked inventory is authoritative.
+  blocked while tracked inventory is authoritative; the seller's My Listings
+  control visibly indicates when availability is stock-managed and returns
+  when the link is removed.
 - Variant availability is derived from that exact variant's own stock
   quantity when tracking is enabled, including through the dedicated variant
   API. Generic BusinessProduct stock can never be attached to a listing that
@@ -63,21 +67,25 @@ checkout gate.
   their own ledger as intended; this new contract updates only the linked
   listing's availability state in the same transaction.
 
-## Remaining Phase 1 gates
+## Human review and rollout gates
 
-1. Complete a merchant-reviewed catalogue alias set. Do not publish guessed
-   Luganda, Swahili or other local-language synonyms as if native-reviewed.
-2. Integrate the exact physical-unit helper into category-aware search and
-   comparison only where product identity and unit semantics both match.
-   Never equate pieces, packs, cartons, sacks or bales.
-3. Complete native-speaker and merchant review of the extracted legacy
-   catalogue vocabulary before assigning Luganda, Swahili or other language
-   tags or promoting any term to reviewed status.
-4. Run the migration-free database-backed API workflow against a staging
-   deployment and observe the linked stock lifecycle before production rollout.
-5. Evaluate the initial freshness windows and buyer-facing language with
+1. Complete merchant/native-speaker review of the extracted legacy catalogue
+   vocabulary before assigning Luganda, Swahili or other language tags or
+   promoting any term to reviewed status. No translation has been invented.
+2. Evaluate the initial freshness windows and buyer-facing language with
    merchants outside Kampala before treating them as calibrated. The 12-hour,
    72-hour and 7-day windows are starting hypotheses, not measured truths.
+3. Run the database-backed API workflow against a staging deployment and
+   observe the linked stock lifecycle before production rollout.
+
+## Later integration opportunities
+
+- Apply exact physical-unit comparison to category-aware cross-offer
+  comparison only when product identity and unit semantics both match. The
+  helper currently provides safe normalization primitives; it does not
+  broaden keyword search or equate package/count units.
+- Item-level historical price observations belong to a separate price-integrity
+  stage. A category median snapshot is not a seller's item price history.
 
 ## Production safety
 
