@@ -16,6 +16,12 @@ release record. CI and review are still required before merge or deployment.
 - Materially future-dated and invalid timestamps are not accepted as freshness
   evidence. A five-minute clock-skew allowance is clamped to zero.
 - The policy is deterministic and dependency-free, with boundary tests.
+- Exact physical-unit comparability is now available for mass
+  (gram/kg/tonne), liquid volume (ml/litre/cubic-metre), length
+  (metre/yard/foot/inch) and square metres. Arithmetic uses integer-scaled
+  quantities and exact factors rather than binary floating point.
+- Count, package, carton, bag, sack, crate, bottle, jerrycan and gallon units
+  remain incomparable because their contents or definitions are not fixed.
 
 These windows are operational starting points from the catalogue intelligence
 design, not calibrated probabilities. They must be evaluated against actual
@@ -40,8 +46,9 @@ checkout gate.
 
 1. Complete a merchant-reviewed catalogue alias set. Do not publish guessed
    Luganda, Swahili or other local-language synonyms as if native-reviewed.
-2. Add category- and unit-aware quantity comparability only where unit
-   semantics are explicit; never equate pieces, packs, cartons, sacks or bales.
+2. Integrate the exact physical-unit helper into category-aware search and
+   comparison only where product identity and unit semantics both match.
+   Never equate pieces, packs, cartons, sacks or bales.
 3. Decide and test an explicit, auditable Listing-to-BusinessProduct stock
    synchronization contract, including unlinking, voids, corrections,
    concurrent edits and historical behavior. The current live data audit found
