@@ -22,6 +22,7 @@
     "test:listing-visibility": "bun test scripts/test-listing-visibility.test.mjs",
     "test:catalogue-truth": "bun test src/lib/catalogue-truth.test.mjs",
     "test:catalogue-units": "bun test src/lib/catalogue-units.test.mjs",
+    "test:local-catalogue-terms": "bun test src/lib/local-catalogue-terms.test.mjs",
     "test:shop-tags": "bun test src/lib/shop-tags.test.ts",
     "test:merchant-kb": "bun test src/lib/merchant-kb/merchant-kb.test.ts src/lib/telegram-merchant-kb.test.ts",
     "test:telegram-intelligence": "bun test src/lib/intelligence/*.test.mjs",
