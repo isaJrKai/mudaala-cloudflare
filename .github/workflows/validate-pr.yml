@@ -144,6 +144,9 @@ jobs:
       - name: Test merchant product taxonomy coverage
         run: bun test src/lib/product-taxonomy.test.mjs
 
+      - name: Test catalogue availability evidence and freshness
+        run: npm run test:catalogue-truth
+
       - name: Test MVP reward money precision
         run: bun test src/lib/mvp-affiliates.test.mjs
 
