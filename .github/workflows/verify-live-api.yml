@@ -84,9 +84,12 @@ jobs:
             !recommendationPayload ||
             !Array.isArray(recommendationPayload.items) ||
             !recommendationPayload.reasons ||
+            typeof recommendationPayload.reasons !== 'object' ||
             typeof recommendationPayload.personalized !== 'boolean' ||
             typeof recommendationPayload.hasPersonalSignals !== 'boolean' ||
-            Object.keys(recommendationPayload).sort().join(',') !== 'hasPersonalSignals,items,personalized,reasons'
+            !(recommendationPayload.hero === null || (typeof recommendationPayload.hero === 'object' && typeof recommendationPayload.hero.id === 'string')) ||
+            typeof recommendationPayload.policyVersion !== 'string' ||
+            Object.keys(recommendationPayload).sort().join(',') !== 'hasPersonalSignals,hero,items,personalized,policyVersion,reasons'
           ) {
             fail('Live recommendation endpoint returned an unexpected or private response shape', {
               keys: recommendationPayload && typeof recommendationPayload === 'object'
