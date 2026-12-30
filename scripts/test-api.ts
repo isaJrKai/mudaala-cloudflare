@@ -4197,6 +4197,11 @@ async function main() {
     })
     ok('21a.1c explicit link publishes only IN_STOCK and keeps public quantity separate', syncProductRes.status === 201 && syncLink.status === 200 && linkedState?.availabilityStatus === 'IN_STOCK' && linkedState.availabilityUpdatedAt instanceof Date && linkedState.quantity === null)
 
+    const blockedDedicatedVariantAdd = await call('PUT', '/api/listings/' + syncListing.id + '/variants', {
+      variants: [{ label: 'Medium', options: { size: 'M' }, stockQuantity: 2, trackInventory: true, availabilityStatus: 'IN_STOCK' }],
+    }, seller)
+    ok('21a.1c1 dedicated variant endpoint cannot bypass a linked generic inventory source', blockedDedicatedVariantAdd.status === 409)
+
     const blockedManualAvailability = await call('PATCH', '/api/listings/' + syncListing.id, { availabilityStatus: 'OUT_OF_STOCK' }, seller)
     ok('21a.1d seller cannot manually override a tracked listing availability source', blockedManualAvailability.status === 409)
 
