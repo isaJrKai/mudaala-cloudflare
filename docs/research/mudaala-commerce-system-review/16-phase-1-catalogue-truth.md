@@ -22,6 +22,10 @@ release record. CI and review are still required before merge or deployment.
   quantities and exact factors rather than binary floating point.
 - Count, package, carton, bag, sack, crate, bottle, jerrycan and gallon units
   remain incomparable because their contents or definitions are not fixed.
+- Existing search synonyms are extracted into a provenance-aware catalogue term
+  registry. They retain existing search behavior but are marked
+  `LEGACY_UNREVIEWED` with language tag `und` until merchants/native speakers
+  confirm their meaning, spelling and locale.
 
 These windows are operational starting points from the catalogue intelligence
 design, not calibrated probabilities. They must be evaluated against actual
