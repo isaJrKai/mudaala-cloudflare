@@ -309,6 +309,70 @@ async function main() {
     const bobInterest = await call('POST', '/api/category-preferences', { category: 'hardware-building' }, categoryBob)
     ok('second account can store its own category interest', bobInterest.status === 200 && bobInterest.json?.interest?.category === 'hardware-building')
 
+    const aliceRecommendationListing = await call('POST', '/api/listings', {
+      ...validListing,
+      title: `Samsung Galaxy recommendation fixture ${RUN_TAG}`,
+      category: 'electronics',
+      price: 650000,
+    }, alice)
+    const bobRecommendationListing = await call('POST', '/api/listings', {
+      ...validListing,
+      title: `Cement recommendation fixture ${RUN_TAG}`,
+      category: 'hardware-building',
+      price: 35000,
+    }, categoryBob)
+    const aliceRecommendationId = aliceRecommendationListing.json?.listing?.id
+    const bobRecommendationId = bobRecommendationListing.json?.listing?.id
+    ok(
+      'recommendation API fixtures publish as two separate merchants',
+      aliceRecommendationListing.status === 201 && bobRecommendationListing.status === 201 &&
+        Boolean(aliceRecommendationId) && Boolean(bobRecommendationId),
+    )
+
+    const anonymousRecommendations = await call('GET', '/api/recommendations?limit=12')
+    ok(
+      'anonymous buyers receive general recommendations without private history',
+      anonymousRecommendations.status === 200 && Array.isArray(anonymousRecommendations.json?.items) &&
+        anonymousRecommendations.json?.personalized === false &&
+        anonymousRecommendations.json?.hasPersonalSignals === false &&
+        /no-store/i.test(anonymousRecommendations.cacheControl),
+    )
+
+    const aliceRecommendations = await call('GET', '/api/recommendations?limit=12', undefined, alice)
+    const bobRecommendations = await call('GET', '/api/recommendations?limit=12', undefined, categoryBob)
+    ok(
+      'recommendation results never contain the requesting buyer own listings',
+      aliceRecommendations.status === 200 && bobRecommendations.status === 200 &&
+        !(aliceRecommendations.json?.items ?? []).some((item: any) => item.id === aliceRecommendationId) &&
+        !(bobRecommendations.json?.items ?? []).some((item: any) => item.id === bobRecommendationId),
+    )
+    ok(
+      'recommendation response exposes no buyer profile or account-history payload',
+      aliceRecommendations.status === 200 &&
+        Object.keys(aliceRecommendations.json ?? {}).sort().join(',') === 'hasPersonalSignals,items,personalized,reasons' &&
+        !JSON.stringify(aliceRecommendations.json).includes(categoryBob.user!.id),
+    )
+    ok(
+      'signed-in recommendation responses are private and no-store',
+      /private/i.test(aliceRecommendations.cacheControl) && /no-store/i.test(aliceRecommendations.cacheControl) &&
+        /no-store/i.test(aliceRecommendations.cdnCacheControl),
+    )
+
+    const saveRecommendationFixture = await call('POST', '/api/saved-products', { listingId: bobRecommendationId }, alice)
+    const recommendationsAfterSave = await call('GET', '/api/recommendations?limit=18', undefined, alice)
+    ok(
+      'a product already saved by the buyer is omitted from recommendations',
+      saveRecommendationFixture.status === 201 && recommendationsAfterSave.status === 200 &&
+        !(recommendationsAfterSave.json?.items ?? []).some((item: any) => item.id === bobRecommendationId),
+    )
+    const generalRecommendations = await call('GET', '/api/recommendations?personalize=0&limit=12', undefined, alice)
+    ok(
+      'buyer can disable personalization and receive the general recommendation mode',
+      generalRecommendations.status === 200 && generalRecommendations.json?.personalized === false,
+    )
+    const invalidRecommendationLocation = await call('GET', '/api/recommendations?lat=91&lng=0')
+    ok('recommendation API rejects out-of-range browser location values', invalidRecommendationLocation.status === 400)
+
     const bobProduct = await call('POST', '/api/my/business-products', {
       name: 'Private tenant fixture ' + RUN_TAG,
       unit: 'piece', currency: 'UGX', sellingPrice: 1234, costPrice: 700,
