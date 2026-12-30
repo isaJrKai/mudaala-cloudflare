@@ -76,9 +76,9 @@ export function ShopBlock({
       type="button"
       onClick={() => onOpenShop(shop.id)}
       aria-label={`Open shop ${shop.name}`}
-      className="group flex min-w-0 flex-col items-center gap-1.5 rounded-lg px-1.5 py-2 text-center transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="group flex w-full min-w-0 max-w-full flex-col items-center gap-1.5 overflow-hidden rounded-lg px-1 py-2 text-center transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
-      <span className="block size-[4.5rem] shrink-0 overflow-hidden rounded-full border bg-muted/40 ring-1 ring-border/50 transition-transform duration-200 group-hover:scale-[1.04] sm:size-20">
+      <span className="block size-14 shrink-0 overflow-hidden rounded-full border bg-muted/40 ring-1 ring-border/50 transition-transform duration-200 group-hover:scale-[1.04] sm:size-20">
         {shop.photoUrl ? (
           <img
             src={shop.photoUrl}
