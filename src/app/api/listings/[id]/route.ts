@@ -11,6 +11,7 @@ import { recordListingDailyEvent } from '@/lib/listing-analytics'
 import { hit, PUBLIC_CATALOGUE_WINDOW_MS, PUBLIC_LISTING_DETAIL_MAX } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
+import { effectiveVariantAvailabilityStatus } from '@/lib/catalogue-inventory'
 type Params = { params: Promise<{ id: string }> }
 
 // Public detail view. Also expires overdue listings so status is always truthful.
@@ -140,6 +141,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       const allowed = ['UNKNOWN', 'IN_STOCK', 'AVAILABLE_ON_ORDER', 'OUT_OF_STOCK']
       if (typeof value !== 'string' || !allowed.includes(value)) throw new ApiError(400, 'Choose a valid availability status.')
       if (listing.status !== 'ACTIVE') throw new ApiError(409, 'Only active listings can update availability.')
+      const trackedStock = await db.businessProduct.findFirst({
+        where: { listingId: id, userId: user.id, trackInventory: true, archived: false },
+        select: { id: true },
+      })
+      if (trackedStock) {
+        throw new ApiError(409, 'This listing availability is controlled by its linked tracked stock. Update the stock record instead.')
+      }
       const changed = await db.listing.updateMany({ where: { id, userId: user.id, status: 'ACTIVE', updatedAt: listing.updatedAt }, data: { availabilityStatus: value, availabilityUpdatedAt: new Date() } })
       if (!changed.count) throw new ApiError(409, 'This listing changed while you were editing. Reload and try again.')
       const updated = await db.listing.findFirst({ where: { id, userId: user.id } })
@@ -347,6 +355,26 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       if (current.updatedAt.getTime() !== listing.updatedAt.getTime()) {
         throw new ApiError(409, 'This listing changed while you were editing. Reload and try again.')
       }
+
+      // A one-to-one tracked stock link is valid only for a variantless offer.
+      // Keep unit/currency stable while linked and keep variant stock independent.
+      const linkedStock = await tx.businessProduct.findFirst({
+        where: { listingId: id, userId: user.id },
+        select: { id: true, unit: true, currency: true },
+      })
+      if (linkedStock && current.type !== 'OFFER') {
+        throw new ApiError(409, 'This listing is linked to tracked stock. Unlink the stock record before changing it from a product offer.')
+      }
+      if (linkedStock && (
+        linkedStock.unit.trim().toLowerCase() !== (merged.unit ?? '').trim().toLowerCase()
+        || linkedStock.currency !== merged.currency
+      )) {
+        throw new ApiError(409, 'This listing is linked to a stock item. Unlink the stock record before changing its unit or currency.')
+      }
+      if (linkedStock && variantInputs !== undefined && variantInputs.length > 0) {
+        throw new ApiError(409, 'This listing is linked to one stock item. Remove the link before adding product variants; each variant must own its inventory.')
+      }
+
       if (merged.unit !== current.unit && variantInputs === undefined) {
         const variants = await tx.listingVariant.findMany({
           where: { listingId: id },
@@ -389,7 +417,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
               price: variant.price ?? null,
               stockQuantity: variant.stockQuantity ?? null,
               trackInventory: variant.trackInventory,
-              availabilityStatus: variant.availabilityStatus,
+              availabilityStatus: effectiveVariantAvailabilityStatus({
+                trackInventory: variant.trackInventory,
+                stockQuantity: variant.stockQuantity ?? null,
+                reportedStatus: variant.availabilityStatus,
+              }),
               photos: JSON.stringify(sanitizePhotos(variant.photos)),
               sortOrder: index,
             })),

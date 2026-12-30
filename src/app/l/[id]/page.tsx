@@ -53,6 +53,8 @@ import {
 import { categoryLabel, countryDef, unitLabel, type ListingStatus } from '@/lib/constants'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
+import { assessListingAvailability, availabilityStatusLabel } from '@/lib/catalogue-truth'
+import { effectiveVariantAvailabilityStatus } from '@/lib/catalogue-inventory'
 
 export const dynamic = 'force-dynamic'
 
@@ -191,6 +193,16 @@ export default async function AdPage({ params, searchParams }: PageProps) {
   const quantity = formatQuantity(listing.quantity, listing.unit)
   const priceLabel = priceLabelOf(listing)
   const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
+  const availability = assessListingAvailability({
+    status: listing.availabilityStatus,
+    updatedAt: listing.availabilityUpdatedAt,
+    category: listing.category,
+  })
+  const availabilitySummary = availability.kind === 'UNKNOWN'
+    ? 'Availability not confirmed'
+    : availability.kind === 'STALE'
+      ? `Last shop update: ${availabilityStatusLabel(availability.status).toLowerCase()} · ${timeAgo(availability.confirmedAt!)} · please reconfirm with the shop`
+      : `${availabilityStatusLabel(availability.status)} · shop-reported · updated ${timeAgo(availability.confirmedAt!)}`
   const productAttributes = displayTaxonomyAttributes(listing.taxonomyId, listing.attributes)
     .filter((attribute) => attribute.key !== 'brand' && attribute.key !== 'model')
   const shopDisplayName = owner.profile?.businessName?.trim() || owner.name
@@ -275,6 +287,7 @@ export default async function AdPage({ params, searchParams }: PageProps) {
               <div className="flex flex-wrap items-center gap-2">
                 {listing.type === 'REQUEST' ? <TypeBadge type="REQUEST" /> : null}
                 <StatusBadge status={listing.status as ListingStatus} />
+                {listing.type === 'OFFER' ? <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{availabilitySummary}</span> : null}
                 <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
               </div>
               <h1 className="mt-2.5 text-2xl font-bold tracking-tight">{listing.title}</h1>
@@ -360,15 +373,20 @@ export default async function AdPage({ params, searchParams }: PageProps) {
                     <div className="text-right">
                       <p className="text-sm font-semibold tabular-nums">{formatPrice(variant.price ?? listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}</p>
                       <p className="text-xs text-muted-foreground">
-                        {variant.availabilityStatus === 'OUT_OF_STOCK' || (variant.trackInventory && (variant.stockQuantity ?? 0) <= 0)
-                          ? 'Out of stock'
-                          : variant.trackInventory
-                            ? `${variant.stockQuantity} in stock · seller reported`
-                            : variant.availabilityStatus === 'UNKNOWN'
-                              ? 'Availability not confirmed'
-                              : variant.availabilityStatus === 'AVAILABLE_ON_ORDER'
-                                ? 'Available on order · seller reported'
-                                : 'In stock · seller reported'}
+                        {(() => {
+                          const status = effectiveVariantAvailabilityStatus({
+                            trackInventory: variant.trackInventory,
+                            stockQuantity: variant.stockQuantity,
+                            reportedStatus: variant.availabilityStatus,
+                          })
+                          return status === 'UNKNOWN'
+                            ? 'Availability not confirmed'
+                            : status === 'OUT_OF_STOCK'
+                              ? 'Out of stock · shop-reported'
+                              : status === 'AVAILABLE_ON_ORDER'
+                                ? 'Available on order · shop-reported'
+                                : 'In stock · shop-reported'
+                        })()}
                       </p>
                     </div>
                   </div>
@@ -427,8 +445,7 @@ export default async function AdPage({ params, searchParams }: PageProps) {
             <div className="flex items-center gap-2">
               <dt className="text-muted-foreground">Seller-reported availability:</dt>
               <dd className="font-medium">
-                {listing.availabilityStatus === 'IN_STOCK' ? 'In stock' : listing.availabilityStatus === 'AVAILABLE_ON_ORDER' ? 'Available on order' : listing.availabilityStatus === 'OUT_OF_STOCK' ? 'Out of stock' : 'Not confirmed'}
-                {listing.availabilityUpdatedAt ? ' · updated ' + new Date(listing.availabilityUpdatedAt).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}
+                {availabilitySummary}
               </dd>
             </div>
             <div className="flex items-center gap-2">

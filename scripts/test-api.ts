@@ -4161,6 +4161,126 @@ async function main() {
     const productId = productRes.json?.product?.id ?? ''
     ok('21a.1 create product captures opening stock and cost', productRes.status === 201 && productId !== '' && productRes.json?.product?.stockOnHand === 5 && productRes.json?.product?.costPrice === 30000 && productRes.json?.product?.reorderLevel === 2)
 
+    // Explicit stock-link contract: stock status changes are atomic with the
+    // ledger and affect only the linked variantless offer, never its quantity.
+    const syncProductRes = await call('POST', '/api/my/business-products', {
+      name: 'Availability sync fixture ' + RUN_TAG,
+      sku: 'SYNC-' + RUN_TAG,
+      unit: 'piece',
+      currency: 'UGX',
+      sellingPrice: 12000,
+      openingStock: 2,
+      reorderLevel: 0,
+      trackInventory: true,
+    }, seller)
+    const syncProductId = syncProductRes.json?.product?.id ?? ''
+    const syncListing = await db.listing.create({
+      data: {
+        userId: seller.user!.id,
+        type: 'OFFER',
+        title: 'Availability sync listing ' + RUN_TAG,
+        description: 'Fixture for explicit stock to listing availability sync.',
+        category: 'textiles-clothing',
+        county: 'Kampala',
+        contactPhone: seller.user!.phone,
+        unit: 'piece',
+        currency: 'UGX',
+        price: 12000,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      select: { id: true },
+    })
+    const syncLink = await call('PATCH', '/api/my/business-products/' + syncProductId, { listingId: syncListing.id }, seller)
+    const linkedState = await db.listing.findUnique({
+      where: { id: syncListing.id },
+      select: { availabilityStatus: true, availabilityUpdatedAt: true, quantity: true },
+    })
+    ok('21a.1c explicit link publishes only IN_STOCK and keeps public quantity separate', syncProductRes.status === 201 && syncLink.status === 200 && linkedState?.availabilityStatus === 'IN_STOCK' && linkedState.availabilityUpdatedAt instanceof Date && linkedState.quantity === null)
+
+    const sellerListingsWithStock = await call('GET', '/api/my/listings', undefined, seller)
+    const linkedSellerView = sellerListingsWithStock.json?.listings?.find((item: any) => item.id === syncListing.id)
+    ok('21a.1c2 seller listing UI receives tracked-availability ownership state', sellerListingsWithStock.status === 200 && linkedSellerView?.hasTrackedInventory === true)
+
+    const blockedDedicatedVariantAdd = await call('PUT', '/api/listings/' + syncListing.id + '/variants', {
+      variants: [{ label: 'Medium', options: { size: 'M' }, stockQuantity: 2, trackInventory: true, availabilityStatus: 'IN_STOCK' }],
+    }, seller)
+    ok('21a.1c1 dedicated variant endpoint cannot bypass a linked generic inventory source', blockedDedicatedVariantAdd.status === 409)
+
+    const blockedManualAvailability = await call('PATCH', '/api/listings/' + syncListing.id, { availabilityStatus: 'OUT_OF_STOCK' }, seller)
+    ok('21a.1d seller cannot manually override a tracked listing availability source', blockedManualAvailability.status === 409)
+
+    const removeLinkedStock = await call('POST', '/api/my/business-products/' + syncProductId + '/stock', {
+      type: 'ADJUSTMENT', direction: 'REMOVE', quantity: 2, note: 'Test linked public stock depletion',
+    }, seller)
+    const depletedListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    ok('21a.1e full stock removal atomically publishes OUT_OF_STOCK', removeLinkedStock.status === 201 && depletedListing?.availabilityStatus === 'OUT_OF_STOCK')
+
+    const restockLinkedStock = await call('POST', '/api/my/business-products/' + syncProductId + '/stock', {
+      type: 'RESTOCK', quantity: 2, note: 'Test linked public restock',
+    }, seller)
+    const restockedListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    ok('21a.1f restock atomically returns the linked offer to IN_STOCK', restockLinkedStock.status === 201 && restockedListing?.availabilityStatus === 'IN_STOCK')
+
+    const linkedSale = await call('POST', '/api/my/sales', {
+      idempotencyKey: randomUUID(), channel: 'IN_PERSON', items: [{ productId: syncProductId, quantity: 2 }],
+    }, seller)
+    const linkedSaleId = linkedSale.json?.sale?.id ?? ''
+    const soldOutListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    const publicLinkedListing = await call('GET', '/api/listings/' + syncListing.id)
+    ok('21a.1g tracked sale atomically marks the linked offer OUT_OF_STOCK', linkedSale.status === 201 && linkedSaleId !== '' && soldOutListing?.availabilityStatus === 'OUT_OF_STOCK')
+    ok('21a.1h public listing response never exposes private stock balance or linked ledger records', publicLinkedListing.status === 200 && !Object.prototype.hasOwnProperty.call(publicLinkedListing.json?.listing ?? {}, 'businessProducts') && !Object.prototype.hasOwnProperty.call(publicLinkedListing.json?.listing ?? {}, 'stockOnHand'))
+
+    const linkedStockReturn = await call('POST', '/api/my/business-products/' + syncProductId + '/stock', {
+      type: 'RETURN', saleId: linkedSaleId, quantity: 1, note: 'Return one of the linked sale units',
+    }, seller)
+    const returnedListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    ok('21a.1h1 linked return atomically restores IN_STOCK availability', linkedStockReturn.status === 201 && returnedListing?.availabilityStatus === 'IN_STOCK')
+
+    const voidLinkedSale = await call('POST', '/api/my/sales/' + linkedSaleId + '/void', { reason: 'Restore stock sync fixture' }, seller)
+    const restoredListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    ok('21a.1i sale void reversal atomically restores linked availability', voidLinkedSale.status === 200 && restoredListing?.availabilityStatus === 'IN_STOCK')
+
+    const unlinkStock = await call('PATCH', '/api/my/business-products/' + syncProductId, { listingId: null }, seller)
+    const unlinkedState = await db.listing.findUnique({
+      where: { id: syncListing.id },
+      select: { availabilityStatus: true, availabilityUpdatedAt: true },
+    })
+    ok('21a.1j unlink clears inventory-derived availability back to UNKNOWN', unlinkStock.status === 200 && unlinkedState?.availabilityStatus === 'UNKNOWN' && unlinkedState.availabilityUpdatedAt === null)
+
+    const sellerListingsAfterUnlink = await call('GET', '/api/my/listings', undefined, seller)
+    const unlinkedSellerView = sellerListingsAfterUnlink.json?.listings?.find((item: any) => item.id === syncListing.id)
+    ok('21a.1j1 seller availability control returns after unlinking tracked stock', sellerListingsAfterUnlink.status === 200 && unlinkedSellerView?.hasTrackedInventory === false)
+
+    const variantListing = await db.listing.create({
+      data: {
+        userId: seller.user!.id,
+        type: 'OFFER',
+        title: 'Variant isolation fixture ' + RUN_TAG,
+        description: 'Fixture proving generic stock cannot be attached to variants.',
+        category: 'textiles-clothing',
+        county: 'Kampala',
+        contactPhone: seller.user!.phone,
+        unit: 'piece',
+        currency: 'UGX',
+        price: 12000,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      select: { id: true },
+    })
+    await db.listingVariant.create({
+      data: {
+        listingId: variantListing.id,
+        label: 'Size medium',
+        options: { size: 'M' },
+        stockQuantity: 3,
+        trackInventory: true,
+        availabilityStatus: 'IN_STOCK',
+      },
+    })
+    const variantLink = await call('PATCH', '/api/my/business-products/' + syncProductId, { listingId: variantListing.id }, seller)
+    const myListings = await call('GET', '/api/my/listings', undefined, seller)
+    ok('21a.1k generic stock link is rejected for variant listings and seller listing options identify variants', variantLink.status === 409 && myListings.status === 200 && myListings.json?.listings?.some((listing: any) => listing.id === variantListing.id && listing.hasVariants === true))
+
     const changeUnitAfterOpening = await call('PATCH', '/api/my/business-products/' + productId, { unit: 'carton' }, seller)
     const toggleTrackingAfterOpening = await call('PATCH', '/api/my/business-products/' + productId, { trackInventory: false }, seller)
     const afterRejectedProductEdits = await db.businessProduct.findUnique({ where: { id: productId } })
@@ -4243,6 +4363,7 @@ async function main() {
       data: {
         userId: seller.user!.id,
         type: 'OFFER',
+        unit: 'piece',
         title: 'Attribution listing ' + RUN_TAG,
         description: 'Listing fixture for seller-to-enquiry trade attribution.',
         category: 'scrap-recyclables',
@@ -4346,10 +4467,10 @@ async function main() {
     }
     const attributedSale = await call('POST', '/api/my/sales', attributedBody, seller)
     const attributedSaleId = attributedSale.json?.sale?.id ?? ''
-    ok('21a.20 valid enquiry attribution is stored independently of in-person payment channel', attributedSale.status === 201 && attributedSaleId !== '' && attributedSale.json?.sale?.attribution === 'MUDAALA_ENQUIRY' && attributedSale.json?.sale?.enquiryId === ownedEnquiry.id && attributedSale.json?.sale?.channel === 'IN_PERSON')
+    ok('21a.20 valid enquiry attribution is stored independently of in-person payment channel', attributedSale.status === 201 && attributedSaleId !== '' && attributedSale.json?.sale?.attribution === 'MUDAALA_ENQUIRY' && attributedSale.json?.sale?.enquiryId === ownedEnquiry.id && attributedSale.json?.sale?.channel === 'IN_PERSON', JSON.stringify({ status: attributedSale.status, response: attributedSale.json, saleId: attributedSaleId }))
     const attributedRetry = await call('POST', '/api/my/sales', attributedBody, seller)
     const matchedStockAfterRetry = await db.businessProduct.findUnique({ where: { id: matchedProduct.id } })
-    ok('21a.21 same idempotency key cannot duplicate an attributed sale or stock decrement', attributedRetry.status === 200 && attributedRetry.json?.replayed === true && attributedRetry.json?.sale?.id === attributedSaleId && Number(matchedStockAfterRetry?.stockOnHand) === 4)
+    ok('21a.21 same idempotency key cannot duplicate an attributed sale or stock decrement', attributedRetry.status === 200 && attributedRetry.json?.replayed === true && attributedRetry.json?.sale?.id === attributedSaleId && Number(matchedStockAfterRetry?.stockOnHand) === 4, JSON.stringify({ status: attributedRetry.status, response: attributedRetry.json, stockOnHand: matchedStockAfterRetry?.stockOnHand?.toString() }))
 
     const unatttributedBody = {
       idempotencyKey: randomUUID(),
@@ -4383,22 +4504,29 @@ async function main() {
 
 
     // Buyer confirmation is a separate, single-use response - not a seller assertion.
-    const buyerConfirmToken = randomBytes(32).toString('base64url')
-    await db.saleConfirmation.create({
-      data: {
-        saleId: attributedSaleId,
-        tokenHash: createHash('sha256').update(buyerConfirmToken).digest('hex'),
-        channel: 'TELEGRAM',
-        deliveryStatus: 'SENT',
-        deliveredAt: new Date(),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    })
-    const buyerPreview = await call('GET', '/api/sale-confirmations/' + buyerConfirmToken)
-    ok('21a.26 buyer link returns a minimal pending trade summary', buyerPreview.status === 200 && buyerPreview.json?.status === 'PENDING' && buyerPreview.json?.sale?.items?.some((item: any) => item.productName === 'Matched listing product ' + RUN_TAG))
-    const buyerConfirmed = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
-    const confirmedSaleDb = await db.sale.findUnique({ where: { id: attributedSaleId }, select: { buyerConfirmedAt: true, buyerConfirmationChannel: true, buyerKey: true } })
-    ok('21a.27 buyer response records confirmation channel and private identity digest', buyerConfirmed.status === 200 && buyerConfirmed.json?.status === 'CONFIRMED' && confirmedSaleDb?.buyerConfirmedAt instanceof Date && confirmedSaleDb?.buyerConfirmationChannel === 'TELEGRAM' && Boolean(confirmedSaleDb?.buyerKey))
+    let buyerConfirmToken = ''
+    let confirmedSaleDb: { buyerConfirmedAt: Date | null; buyerConfirmationChannel: string | null; buyerKey: string | null } | null = null
+    if (attributedSaleId) {
+      buyerConfirmToken = randomBytes(32).toString('base64url')
+      await db.saleConfirmation.create({
+        data: {
+          saleId: attributedSaleId,
+          tokenHash: createHash('sha256').update(buyerConfirmToken).digest('hex'),
+          channel: 'TELEGRAM',
+          deliveryStatus: 'SENT',
+          deliveredAt: new Date(),
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      })
+      const buyerPreview = await call('GET', '/api/sale-confirmations/' + buyerConfirmToken)
+      ok('21a.26 buyer link returns a minimal pending trade summary', buyerPreview.status === 200 && buyerPreview.json?.status === 'PENDING' && buyerPreview.json?.sale?.items?.some((item: any) => item.productName === 'Matched listing product ' + RUN_TAG))
+      const buyerConfirmed = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
+      confirmedSaleDb = await db.sale.findUnique({ where: { id: attributedSaleId }, select: { buyerConfirmedAt: true, buyerConfirmationChannel: true, buyerKey: true } })
+      ok('21a.27 buyer response records confirmation channel and private identity digest', buyerConfirmed.status === 200 && buyerConfirmed.json?.status === 'CONFIRMED' && confirmedSaleDb?.buyerConfirmedAt instanceof Date && confirmedSaleDb?.buyerConfirmationChannel === 'TELEGRAM' && Boolean(confirmedSaleDb?.buyerKey))
+    } else {
+      ok('21a.26 buyer confirmation test is skipped because attributed sale creation failed', false)
+      ok('21a.27 buyer response test is skipped because attributed sale creation failed', false)
+    }
 
     const repeatProduct = await db.businessProduct.create({
       data: {
@@ -4451,8 +4579,10 @@ async function main() {
     ok('21a.27b another seller cannot see repeat contact aggregates', otherRepeatAnalytics.status === 200 && otherRepeatStats?.identifiedContacts === (otherRepeatBaseline?.identifiedContacts ?? 0) && otherRepeatStats?.repeatContacts === (otherRepeatBaseline?.repeatContacts ?? 0) && otherRepeatStats?.repeatSales === (otherRepeatBaseline?.repeatSales ?? 0))
     ok('21a.27c analytics exposes counts but never buyer identity keys', !JSON.stringify(repeatAnalytics.json?.repeatBuyers ?? {}).includes(confirmedSaleDb?.buyerKey ?? 'private-key-not-returned'))
 
-    const buyerReplay = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
-    ok('21a.28 confirmation link is single-use and replay-safe', buyerReplay.status === 200 && buyerReplay.json?.replayed === true && buyerReplay.json?.status === 'CONFIRMED')
+    const buyerReplay = buyerConfirmToken
+      ? await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
+      : { status: 0, json: null }
+    ok('21a.28 confirmation link is single-use and replay-safe', buyerConfirmToken !== '' && buyerReplay.status === 200 && buyerReplay.json?.replayed === true && buyerReplay.json?.status === 'CONFIRMED')
     const sellerSalesAfterProof = await call('GET', '/api/my/sales?limit=100', undefined, seller)
     const sellerSaleAfterProof = sellerSalesAfterProof.json?.sales?.find((item: any) => item.id === attributedSaleId)
     ok('21a.29 seller sees buyer-confirmed state but never receives private buyerKey', sellerSalesAfterProof.status === 200 && sellerSaleAfterProof?.buyerConfirmationStatus === 'CONFIRMED' && !Object.prototype.hasOwnProperty.call(sellerSaleAfterProof ?? {}, 'buyerKey'))
@@ -4462,20 +4592,25 @@ async function main() {
       items: [{ productId: matchedProduct.id, quantity: 1 }],
     }, seller)
     const disputedSaleId = disputedSaleResponse.json?.sale?.id ?? ''
-    const disputeToken = randomBytes(32).toString('base64url')
-    await db.saleConfirmation.create({
-      data: {
-        saleId: disputedSaleId,
-        tokenHash: createHash('sha256').update(disputeToken).digest('hex'),
-        channel: 'TELEGRAM',
-        deliveryStatus: 'SENT',
-        deliveredAt: new Date(),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    })
-    const buyerDispute = await call('POST', '/api/sale-confirmations/' + disputeToken, { action: 'DISPUTE', reason: 'The goods have not been delivered to me.' })
-    const disputedSaleDb = await db.sale.findUnique({ where: { id: disputedSaleId }, select: { buyerConfirmedAt: true, confirmations: { select: { outcome: true, outcomeReason: true } } } })
-    ok('21a.30 buyer can dispute a sale without falsely confirming receipt', disputedSaleResponse.status === 201 && buyerDispute.status === 200 && buyerDispute.json?.status === 'DISPUTED' && disputedSaleDb?.buyerConfirmedAt === null && disputedSaleDb.confirmations[0]?.outcome === 'DISPUTED' && disputedSaleDb.confirmations[0]?.outcomeReason?.includes('not been delivered') === true)
+    let buyerDispute: { status: number; json: any } | null = null
+    if (disputedSaleId) {
+      const disputeToken = randomBytes(32).toString('base64url')
+      await db.saleConfirmation.create({
+        data: {
+          saleId: disputedSaleId,
+          tokenHash: createHash('sha256').update(disputeToken).digest('hex'),
+          channel: 'TELEGRAM',
+          deliveryStatus: 'SENT',
+          deliveredAt: new Date(),
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      })
+      buyerDispute = await call('POST', '/api/sale-confirmations/' + disputeToken, { action: 'DISPUTE', reason: 'The goods have not been delivered to me.' })
+    }
+    const disputedSaleDb = disputedSaleId
+      ? await db.sale.findUnique({ where: { id: disputedSaleId }, select: { buyerConfirmedAt: true, confirmations: { select: { outcome: true, outcomeReason: true } } } })
+      : null
+    ok('21a.30 buyer can dispute a sale without falsely confirming receipt', disputedSaleResponse.status === 201 && buyerDispute?.status === 200 && buyerDispute.json?.status === 'DISPUTED' && disputedSaleDb?.buyerConfirmedAt === null && disputedSaleDb.confirmations[0]?.outcome === 'DISPUTED' && disputedSaleDb.confirmations[0]?.outcomeReason?.includes('not been delivered') === true, JSON.stringify({ saleStatus: disputedSaleResponse.status, saleResponse: disputedSaleResponse.json }))
 
     const exportHeaders = { cookie: seller.cookie, ...(seller.token ? { authorization: 'Bearer ' + seller.token } : {}) }
     const [exportProducts, exportSales, exportStock] = await Promise.all([

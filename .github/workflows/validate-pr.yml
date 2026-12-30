@@ -144,6 +144,18 @@ jobs:
       - name: Test merchant product taxonomy coverage
         run: bun test src/lib/product-taxonomy.test.mjs
 
+      - name: Test catalogue availability evidence and freshness
+        run: npm run test:catalogue-truth
+
+      - name: Test exact catalogue unit comparability
+        run: npm run test:catalogue-units
+
+      - name: Test provenance-aware local catalogue vocabulary
+        run: npm run test:local-catalogue-terms
+
+      - name: Test linked inventory availability and variant isolation
+        run: npm run test:catalogue-inventory
+
       - name: Test MVP reward money precision
         run: bun test src/lib/mvp-affiliates.test.mjs
 

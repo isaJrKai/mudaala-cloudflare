@@ -18,7 +18,7 @@ import { roundLineTotalWhole, toScaledInteger } from '@/lib/exact-decimal'
 import { isQuantityAllowedForUnit, quantityStepForUnit } from '@/lib/quantity-policy'
 
 type Product = { id: string; name: string; sku: string | null; unit: string; currency: string; sellingPrice: number; costPrice: number | null; stockOnHand: number; reorderLevel: number; trackInventory: boolean; archived: boolean; listingId: string | null }
-type ListingChoice = { id: string; title: string; type: 'OFFER' | 'REQUEST'; status: string; unit: string | null; currency: string }
+type ListingChoice = { id: string; title: string; type: 'OFFER' | 'REQUEST'; status: string; unit: string | null; currency: string; hasVariants: boolean }
 type Sale = { id: string; status: string; channel: string; currency: string; soldAt: string; notes: string | null; enquiryId: string | null; attribution: string; buyerConfirmedAt: string | null; buyerConfirmationChannel: string | null; buyerConfirmationStatus?: string; revenue: number; grossProfit: number | null; items: { productId: string; productName: string; quantity: number; returnableQuantity: number; unit: string; unitPrice: number }[] }
 type Enquiry = { id: string; status: string; role: string; listing: { id: string; title: string }; lastMessageAt: string }
 type StockMovement = { id: string; type: string; quantityDelta: number; note: string | null; createdAt: string; saleId: string | null }
@@ -109,7 +109,8 @@ export function BusinessRecordsPanel() {
   const stockHistoryProduct = active.find((p) => p.id === stockHistoryProductId)
   const compatibleListingsFor = (product: Product) => (listingsQuery.data?.listings ?? []).filter((listing) => (
     listing.id === product.listingId
-    || (listing.type === 'OFFER'
+    || (!listing.hasVariants
+      && listing.type === 'OFFER'
       && listing.status === 'ACTIVE'
       && listing.unit?.trim().toLocaleLowerCase() === product.unit.trim().toLocaleLowerCase()
       && listing.currency === product.currency)
@@ -452,7 +453,7 @@ export function BusinessRecordsPanel() {
                   <option value="">No linked listing</option>
                   {compatibleListingsFor(p).map((listing) => <option key={listing.id} value={listing.id}>{listing.title}{listing.id === p.listingId && listing.status !== 'ACTIVE' ? ' · no longer active' : ''}</option>)}
                 </select>
-                <p className="text-xs text-muted-foreground">This only links the records. It does not copy price, stock, sales or availability in either direction.</p>
+                <p className="text-xs text-muted-foreground">Tracked stock updates this listing’s availability only. Prices and public quantities stay separate; listings with variants manage stock per variant.</p>
               </div>
               <Button type="submit" size="sm" disabled={updateListingLink.isPending || linkListingId === (p.listingId ?? '')}>{updateListingLink.isPending ? 'Saving…' : 'Save link'}</Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setLinkingProductId('')}>Cancel</Button>

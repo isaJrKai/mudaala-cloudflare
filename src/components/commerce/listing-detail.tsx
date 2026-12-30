@@ -38,6 +38,8 @@ import { copy } from '@/lib/copy'
 import { cn } from '@/lib/utils'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
+import { assessListingAvailability, availabilityStatusLabel } from '@/lib/catalogue-truth'
+import { effectiveVariantAvailabilityStatus } from '@/lib/catalogue-inventory'
 import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
 
@@ -153,6 +155,13 @@ export function ListingDetail({ id }: { id: string }) {
   const listing = data?.listing
   const variants = listing?.variants ?? []
   const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? variants[0] ?? null
+  const selectedVariantAvailability = selectedVariant
+    ? effectiveVariantAvailabilityStatus({
+        trackInventory: selectedVariant.trackInventory,
+        stockQuantity: selectedVariant.stockQuantity,
+        reportedStatus: selectedVariant.availabilityStatus,
+      })
+    : null
   const displayedPrice = selectedVariant?.price ?? listing?.price ?? null
   const shareUrl = listing ? `${window.location.origin}/l/${listing.id}` : null
   const trackEngagement = (event: 'SHARE_CLICK') => {
@@ -207,6 +216,16 @@ export function ListingDetail({ id }: { id: string }) {
     lat: listing.user.profile?.lat,
     lng: listing.user.profile?.lng,
   })
+  const availability = assessListingAvailability({
+    status: listing.availabilityStatus,
+    updatedAt: listing.availabilityUpdatedAt,
+    category: listing.category,
+  })
+  const availabilitySummary = availability.kind === 'UNKNOWN'
+    ? 'Availability not confirmed'
+    : availability.kind === 'STALE'
+      ? `Last shop update: ${availabilityStatusLabel(availability.status).toLowerCase()} · ${timeAgo(availability.confirmedAt!)} · please reconfirm with the shop`
+      : `${availabilityStatusLabel(availability.status)} · shop-reported · updated ${timeAgo(availability.confirmedAt!)}`
 
   return (
     <div className="space-y-4">
@@ -227,10 +246,10 @@ export function ListingDetail({ id }: { id: string }) {
             <StatusBadge status={listing.status} />
             {selectedVariant ? (
               <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                {selectedVariant.availabilityStatus === 'UNKNOWN' ? 'Availability not confirmed' : ({ IN_STOCK: 'In stock', AVAILABLE_ON_ORDER: 'Available on order', OUT_OF_STOCK: 'Out of stock' } as const)[selectedVariant.availabilityStatus]}
-                {selectedVariant.trackInventory ? ` · ${selectedVariant.stockQuantity ?? 0} in stock` : ' · seller-reported'}
+                {selectedVariantAvailability === 'UNKNOWN' ? 'Availability not confirmed' : ({ IN_STOCK: 'In stock', AVAILABLE_ON_ORDER: 'Available on order', OUT_OF_STOCK: 'Out of stock' } as const)[selectedVariantAvailability!]}
+                {selectedVariant.trackInventory ? ' · inventory-tracked' : ' · shop-reported'}
               </span>
-            ) : listing.availabilityStatus && listing.availabilityStatus !== 'UNKNOWN' ? <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{({ IN_STOCK: 'In stock', AVAILABLE_ON_ORDER: 'Available on order', OUT_OF_STOCK: 'Out of stock' } as const)[listing.availabilityStatus]} · seller-reported{listing.availabilityUpdatedAt ? ' · updated ' + timeAgo(listing.availabilityUpdatedAt) : ''}</span> : <span className="text-xs text-muted-foreground">Availability not confirmed</span>}
+            ) : <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{availabilitySummary}</span>}
             <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
           </div>
 
@@ -257,22 +276,29 @@ export function ListingDetail({ id }: { id: string }) {
                 <span className="text-xs text-muted-foreground">{variants.length} options</span>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
-                {variants.map((variant) => (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    aria-pressed={selectedVariant?.id === variant.id}
-                    onClick={() => setSelectedVariantId(variant.id)}
-                    disabled={variant.availabilityStatus === 'OUT_OF_STOCK' || (variant.trackInventory && (variant.stockQuantity ?? 0) <= 0)}
-                    className={cn(
-                      'rounded-md border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-                      selectedVariant?.id === variant.id ? 'border-primary bg-primary/10 text-foreground' : 'bg-card hover:bg-accent',
-                    )}
-                  >
-                    {variant.label}
-                    {variant.availabilityStatus === 'OUT_OF_STOCK' || (variant.trackInventory && (variant.stockQuantity ?? 0) <= 0) ? ' · Out of stock' : ''}
-                  </button>
-                ))}
+                {variants.map((variant) => {
+                  const status = effectiveVariantAvailabilityStatus({
+                    trackInventory: variant.trackInventory,
+                    stockQuantity: variant.stockQuantity,
+                    reportedStatus: variant.availabilityStatus,
+                  })
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      aria-pressed={selectedVariant?.id === variant.id}
+                      onClick={() => setSelectedVariantId(variant.id)}
+                      disabled={status === 'OUT_OF_STOCK'}
+                      className={cn(
+                        'rounded-md border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                        selectedVariant?.id === variant.id ? 'border-primary bg-primary/10 text-foreground' : 'bg-card hover:bg-accent',
+                      )}
+                    >
+                      {variant.label}
+                      {status === 'OUT_OF_STOCK' ? ' · Out of stock' : status === 'UNKNOWN' ? ' · Unconfirmed' : ''}
+                    </button>
+                  )
+                })}
               </div>
               {selectedVariant ? (
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">

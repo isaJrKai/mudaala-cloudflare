@@ -4,6 +4,7 @@ import { businessProductUpdateSchema } from '@/lib/business-records'
 import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 import { canonicalDecimal } from '@/lib/exact-decimal'
 import { visibleListingStatus } from '@/lib/listing-visibility'
+import { clearLinkedBusinessProductAvailability, syncLinkedBusinessProductAvailability } from '@/lib/catalogue-inventory-sync'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -37,7 +38,12 @@ export async function PATCH(request: Request, context: Context) {
         const nextListingId = data.listingId !== undefined ? data.listingId : existing.listingId
         const isChangingListingLink = data.listingId !== undefined && data.listingId !== existing.listingId
 
-        if (nextListingId && (isChangingListingLink || nextUnit !== existing.unit)) {
+        if (nextListingId) {
+          // Lock the target listing before validating it. Listing edits also
+          // lock this row, so a concurrent variant add cannot race this link.
+          const lockedListing = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Listing" WHERE "id" = ${nextListingId} AND "userId" = ${user.id} FOR UPDATE`
+          if (lockedListing.length === 0) throw new ApiError(404, 'Public listing not found')
+
           const linkedListing = await tx.listing.findFirst({
             where: { id: nextListingId, userId: user.id },
             select: { id: true, type: true, status: true, unit: true, currency: true, expiresAt: true },
@@ -47,10 +53,19 @@ export async function PATCH(request: Request, context: Context) {
             || visibleListingStatus(linkedListing.status, linkedListing.expiresAt, new Date()) !== 'ACTIVE')) {
             throw new ApiError(409, 'Only your own active product offers can be linked to stock.')
           }
+          if (linkedListing.type !== 'OFFER') {
+            throw new ApiError(409, 'Only public product offers can be linked to business stock.')
+          }
           if ((linkedListing.unit ?? '').trim().toLocaleLowerCase() !== nextUnit.trim().toLocaleLowerCase()
             || linkedListing.currency !== existing.currency) {
             throw new ApiError(409, 'The public listing and stock item must use the same unit and currency. No conversion or price sync is performed.')
           }
+
+          const variantCount = await tx.listingVariant.count({ where: { listingId: nextListingId } })
+          if (variantCount > 0) {
+            throw new ApiError(409, 'This listing has separate variant stock. Link stock only to a product offer without variants.')
+          }
+
           if (isChangingListingLink) {
             const alreadyLinked = await tx.businessProduct.findFirst({
               where: { listingId: nextListingId, id: { not: id } },
@@ -73,7 +88,7 @@ export async function PATCH(request: Request, context: Context) {
           throw new ApiError(409, 'Inventory tracking cannot be changed after a sale or stock movement exists. Reconcile stock or create a new stock item.')
         }
 
-        return tx.businessProduct.update({
+        const updatedProduct = await tx.businessProduct.update({
           where: { id, userId: user.id },
           data: {
             ...(data.name !== undefined ? { name: data.name } : {}),
@@ -87,6 +102,19 @@ export async function PATCH(request: Request, context: Context) {
             ...(data.listingId !== undefined ? { listingId: data.listingId } : {}),
           },
         })
+
+        const inventorySourceRemoved = existing.trackInventory
+          && existing.listingId !== null
+          && (
+            nextListingId !== existing.listingId
+            || data.trackInventory === false
+            || data.archived === true
+          )
+        if (inventorySourceRemoved) {
+          await clearLinkedBusinessProductAvailability(tx, user.id, existing.listingId!)
+        }
+        await syncLinkedBusinessProductAvailability(tx, user.id, id)
+        return updatedProduct
       })
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {

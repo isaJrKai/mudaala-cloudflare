@@ -1,6 +1,8 @@
 import { route, jsonOk, parseBody, requireSeller, ApiError } from '@/lib/api'
 import { saleVoidSchema } from '@/lib/business-records'
 import { db } from '@/lib/db'
+import { formatScaledInteger, toScaledInteger } from '@/lib/exact-decimal'
+import { syncLinkedBusinessProductAvailability } from '@/lib/catalogue-inventory-sync'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -30,11 +32,13 @@ export async function POST(request: Request, context: Context) {
         where: { userId: user.id, saleId: sale.id, type: 'RETURN' },
         select: { productId: true, quantityDelta: true },
       })
-      const returnedByProduct = new Map<string, number>()
+      const returnedByProduct = new Map<string, bigint>()
       for (const movement of returns) {
+        const returned = toScaledInteger(movement.quantityDelta.toString(), 3)
+        if (returned === null || returned < BigInt(0)) throw new ApiError(409, 'The recorded return quantity is invalid. Reconcile stock before voiding this sale.')
         returnedByProduct.set(
           movement.productId,
-          (returnedByProduct.get(movement.productId) ?? 0) + Number(movement.quantityDelta),
+          (returnedByProduct.get(movement.productId) ?? BigInt(0)) + returned,
         )
       }
 
@@ -42,24 +46,31 @@ export async function POST(request: Request, context: Context) {
       // already put returned goods back into stock and must not be reversed a
       // second time. The reversal itself is another immutable movement.
       for (const movement of movements) {
-        const originallySold = -Number(movement.quantityDelta)
-        const alreadyReturned = returnedByProduct.get(movement.productId) ?? 0
-        const reversal = Math.max(0, originallySold - alreadyReturned)
-        if (reversal === 0) continue
-        await tx.businessProduct.updateMany({
+        const sold = toScaledInteger(movement.quantityDelta.toString(), 3)
+        if (sold === null || sold > BigInt(0)) throw new ApiError(409, 'The recorded sale quantity is invalid. Reconcile stock before voiding this sale.')
+        const originallySold = -sold
+        const alreadyReturned = returnedByProduct.get(movement.productId) ?? BigInt(0)
+        const reversal = originallySold - alreadyReturned
+        if (reversal <= BigInt(0)) continue
+
+        await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "BusinessProduct" WHERE "id" = ${movement.productId} AND "userId" = ${user.id} FOR UPDATE`
+        const reversalText = formatScaledInteger(reversal, 3)
+        const restored = await tx.businessProduct.updateMany({
           where: { id: movement.productId, userId: user.id },
-          data: { stockOnHand: { increment: reversal.toFixed(3) } },
+          data: { stockOnHand: { increment: reversalText } },
         })
+        if (restored.count !== 1) throw new ApiError(409, 'The stock item for this sale is no longer available to restore.')
         await tx.stockMovement.create({
           data: {
             userId: user.id,
             productId: movement.productId,
             saleId: sale.id,
             type: 'CORRECTION',
-            quantityDelta: reversal.toFixed(3),
+            quantityDelta: reversalText,
             note: `Stock reversal for voided sale ${sale.id}`,
           },
         })
+        await syncLinkedBusinessProductAvailability(tx, user.id, movement.productId)
       }
 
       const updated = await tx.sale.updateMany({
