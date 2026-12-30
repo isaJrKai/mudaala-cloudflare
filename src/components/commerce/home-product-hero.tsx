@@ -78,18 +78,19 @@ export function HomeProductHero({
   return (
     <section
       ref={rootRef}
-      className="min-w-0 overflow-hidden rounded-xl border bg-card"
+      className="@container min-w-0 overflow-hidden rounded-xl border bg-card md:min-h-[280px]"
       aria-labelledby="home-product-hero-title"
       data-testid="home-product-hero"
     >
-      <div className="grid min-w-0 md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+      <div data-testid="home-product-hero-layout" className="grid min-w-0 grid-cols-1 @min-[680px]:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] @min-[680px]:items-center">
         <button
           type="button"
           onClick={openProduct}
-          className="group relative block min-w-0 overflow-hidden bg-secondary text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          data-testid="home-product-hero-media"
+          className="group relative flex min-w-0 items-center justify-center overflow-hidden bg-secondary text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           aria-label={`View ${listing.title}`}
         >
-          <div className="aspect-[16/10] w-full overflow-hidden sm:aspect-[16/9] md:aspect-[4/3]">
+          <div data-testid="home-product-hero-media-frame" className="aspect-[16/9] max-h-[240px] w-full overflow-hidden @min-[680px]:aspect-[3/2] @min-[680px]:max-h-[280px]">
             {photo ? (
               <img
                 src={listingThumbnailUrl(photo)}
@@ -110,24 +111,24 @@ export function HomeProductHero({
           </span>
         </button>
 
-        <div className="flex min-w-0 flex-col justify-between gap-5 p-4 sm:p-5 lg:p-6">
-          <div className="min-w-0 space-y-3">
+        <div className="flex min-w-0 flex-col justify-between gap-3 p-4">
+          <div className="min-w-0 space-y-2">
             <div>
-              <p className="text-xs text-muted-foreground">A product from an active Mudaala shop</p>
-              <h2 id="home-product-hero-title" className="mt-1 line-clamp-3 text-xl font-semibold leading-tight tracking-tight sm:text-2xl">
+              <p className="text-[11px] leading-snug text-muted-foreground">A product from an active Mudaala shop</p>
+              <h2 id="home-product-hero-title" className="mt-1 line-clamp-2 text-lg font-semibold leading-tight tracking-tight @min-[680px]:text-xl">
                 {listing.title}
               </h2>
             </div>
             <p className="text-lg font-semibold tabular-nums">{formatPrice(listing.price, listing.unit, listing.currency)}</p>
             {listing.description ? (
-              <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{listing.description}</p>
+              <p className="line-clamp-1 text-sm leading-snug text-muted-foreground @min-[680px]:line-clamp-2">{listing.description}</p>
             ) : null}
-            <div className="space-y-1 border-t pt-3 text-xs">
-              <p className="font-medium text-foreground">{shopName}</p>
-              {location ? <p className="text-muted-foreground">{location}</p> : null}
-              <p className="text-muted-foreground">{availabilityLabel}</p>
+            <div className="space-y-0.5 border-t pt-2 text-[11px] leading-snug">
+              <p className="truncate font-medium text-foreground">{shopName}</p>
+              {location ? <p className="line-clamp-1 text-muted-foreground">{location}</p> : null}
+              <p className="line-clamp-2 text-muted-foreground">{availabilityLabel}</p>
             </div>
-            {reason ? <p className="text-xs text-muted-foreground">{reason}</p> : null}
+            {reason ? <p className="hidden line-clamp-1 text-[11px] leading-snug text-muted-foreground @min-[680px]:block">{reason}</p> : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
