@@ -288,7 +288,7 @@ export default async function AdPage({ params, searchParams }: PageProps) {
                 <MapPin className="size-4 shrink-0" aria-hidden />
                 <span className="truncate">{shopLocationLabel || placeOf(listing)}</span>
                 <span className="shrink-0 font-medium text-primary">
-                  {hasShopCoordinates ? 'View shop location' : 'View area on map'}
+                  {hasShopCoordinates ? 'View shop on map' : 'View area on map'}
                 </span>
               </a>
             </div>
