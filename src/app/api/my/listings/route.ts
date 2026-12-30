@@ -10,7 +10,10 @@ export async function GET() {
     const listings = await db.listing.findMany({
       where: { userId: user.id },
       orderBy: { refreshedAt: 'desc' },
-      include: { _count: { select: { variants: true } } },
+      include: {
+        _count: { select: { variants: true } },
+        businessProducts: { select: { trackInventory: true, archived: true } },
+      },
     })
     const now = new Date()
     return jsonOk({ listings: listings.map((listing) => ({
@@ -20,6 +23,7 @@ export async function GET() {
         status: visibleListingStatus(listing.status, listing.expiresAt, now) as typeof listing.status,
       }),
       hasVariants: listing._count.variants > 0,
+      hasTrackedInventory: listing.businessProducts.some((product) => product.trackInventory && !product.archived),
     })) })
   })
 }
