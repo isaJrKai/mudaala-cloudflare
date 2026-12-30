@@ -10,6 +10,7 @@ import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, MapPin, Navigation, Package, Plus, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { apiFetch, apiGet } from '@/lib/client'
 import type { ListingDetail as ListingDetailT } from '@/lib/client'
@@ -42,8 +43,9 @@ import { assessListingAvailability, availabilityStatusLabel } from '@/lib/catalo
 import { effectiveVariantAvailabilityStatus } from '@/lib/catalogue-inventory'
 import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
+import { ListingFulfilmentSettings } from './listing-fulfilment-settings'
 
-function PhotoGallery({ listing, discountPercent }: { listing: ListingDetailT; discountPercent: number | null }) {
+function PhotoGallery({ listing, discountPercent, className }: { listing: ListingDetailT; discountPercent: number | null; className?: string }) {
   const galleryRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
 
@@ -51,7 +53,7 @@ function PhotoGallery({ listing, discountPercent }: { listing: ListingDetailT; d
     // PLACEHOLDER RULE - no photo yet: the neutral tile (flat grey, category
     // name, small camera icon), never a stock or illustrated stand-in.
     return (
-      <div className="h-56 w-full sm:h-72">
+      <div className={cn("h-56 w-full sm:h-72", className)}>
         <PlaceholderTile
           category={listing.category}
           note={copy.listing.noPhotoNote}
@@ -75,7 +77,7 @@ function PhotoGallery({ listing, discountPercent }: { listing: ListingDetailT; d
   }
 
   return (
-    <section className="relative" aria-label={copy.listing.photosOfAria(listing.title)}>
+    <section className={cn("relative min-w-0", className)} aria-label={copy.listing.photosOfAria(listing.title)}>
       {discountPercent !== null ? (
         <SaleSticker percent={discountPercent} className="absolute right-3 top-3 z-20 h-11 w-11 sm:right-4 sm:top-4 sm:h-12 sm:w-12" />
       ) : null}
@@ -142,6 +144,7 @@ export function ListingDetail({ id }: { id: string }) {
   const [added, flashAdded] = useAddedFlash()
   const { user } = useSession()
   const [selectedVariantId, setSelectedVariantId] = useState('')
+  const [offerAmount, setOfferAmount] = useState('')
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['listing', id],
@@ -233,14 +236,15 @@ export function ListingDetail({ id }: { id: string }) {
         <ArrowLeft className="size-4" aria-hidden /> {copy.listing.backToBrowse}
       </Button>
 
-      <article className="overflow-hidden rounded-lg border bg-card">
+      <article className="overflow-hidden rounded-lg border bg-card lg:grid lg:grid-cols-2 lg:items-start">
         <PhotoGallery
-          key={selectedVariant?.id ?? 'base'}
+          key={listing.id + ':' + (selectedVariant?.id ?? 'base')}
           listing={selectedVariant?.photos.length ? { ...listing, photos: selectedVariant.photos } : listing}
           discountPercent={listing.status === 'ACTIVE' && priceSummary?.isDiscounted ? priceSummary.discountPercent : null}
+          className="lg:sticky lg:top-4 lg:self-start"
         />
 
-        <div className="p-4 sm:p-5">
+        <div className="min-w-0 p-4 sm:p-5 lg:p-6">
           <div className="flex flex-wrap items-center gap-2">
             {listing.type === 'REQUEST' ? <TypeBadge type="REQUEST" /> : null}
             <StatusBadge status={listing.status} />
