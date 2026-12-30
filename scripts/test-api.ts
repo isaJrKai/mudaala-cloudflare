@@ -4467,10 +4467,10 @@ async function main() {
     }
     const attributedSale = await call('POST', '/api/my/sales', attributedBody, seller)
     const attributedSaleId = attributedSale.json?.sale?.id ?? ''
-    ok('21a.20 valid enquiry attribution is stored independently of in-person payment channel', attributedSale.status === 201 && attributedSaleId !== '' && attributedSale.json?.sale?.attribution === 'MUDAALA_ENQUIRY' && attributedSale.json?.sale?.enquiryId === ownedEnquiry.id && attributedSale.json?.sale?.channel === 'IN_PERSON')
+    ok('21a.20 valid enquiry attribution is stored independently of in-person payment channel', attributedSale.status === 201 && attributedSaleId !== '' && attributedSale.json?.sale?.attribution === 'MUDAALA_ENQUIRY' && attributedSale.json?.sale?.enquiryId === ownedEnquiry.id && attributedSale.json?.sale?.channel === 'IN_PERSON', JSON.stringify({ status: attributedSale.status, response: attributedSale.json, saleId: attributedSaleId }))
     const attributedRetry = await call('POST', '/api/my/sales', attributedBody, seller)
     const matchedStockAfterRetry = await db.businessProduct.findUnique({ where: { id: matchedProduct.id } })
-    ok('21a.21 same idempotency key cannot duplicate an attributed sale or stock decrement', attributedRetry.status === 200 && attributedRetry.json?.replayed === true && attributedRetry.json?.sale?.id === attributedSaleId && Number(matchedStockAfterRetry?.stockOnHand) === 4)
+    ok('21a.21 same idempotency key cannot duplicate an attributed sale or stock decrement', attributedRetry.status === 200 && attributedRetry.json?.replayed === true && attributedRetry.json?.sale?.id === attributedSaleId && Number(matchedStockAfterRetry?.stockOnHand) === 4, JSON.stringify({ status: attributedRetry.status, response: attributedRetry.json, stockOnHand: matchedStockAfterRetry?.stockOnHand?.toString() }))
 
     const unatttributedBody = {
       idempotencyKey: randomUUID(),
@@ -4504,22 +4504,27 @@ async function main() {
 
 
     // Buyer confirmation is a separate, single-use response - not a seller assertion.
-    const buyerConfirmToken = randomBytes(32).toString('base64url')
-    await db.saleConfirmation.create({
-      data: {
-        saleId: attributedSaleId,
-        tokenHash: createHash('sha256').update(buyerConfirmToken).digest('hex'),
-        channel: 'TELEGRAM',
-        deliveryStatus: 'SENT',
-        deliveredAt: new Date(),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    })
-    const buyerPreview = await call('GET', '/api/sale-confirmations/' + buyerConfirmToken)
-    ok('21a.26 buyer link returns a minimal pending trade summary', buyerPreview.status === 200 && buyerPreview.json?.status === 'PENDING' && buyerPreview.json?.sale?.items?.some((item: any) => item.productName === 'Matched listing product ' + RUN_TAG))
-    const buyerConfirmed = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
-    const confirmedSaleDb = await db.sale.findUnique({ where: { id: attributedSaleId }, select: { buyerConfirmedAt: true, buyerConfirmationChannel: true, buyerKey: true } })
-    ok('21a.27 buyer response records confirmation channel and private identity digest', buyerConfirmed.status === 200 && buyerConfirmed.json?.status === 'CONFIRMED' && confirmedSaleDb?.buyerConfirmedAt instanceof Date && confirmedSaleDb?.buyerConfirmationChannel === 'TELEGRAM' && Boolean(confirmedSaleDb?.buyerKey))
+    if (attributedSaleId) {
+      const buyerConfirmToken = randomBytes(32).toString('base64url')
+      await db.saleConfirmation.create({
+        data: {
+          saleId: attributedSaleId,
+          tokenHash: createHash('sha256').update(buyerConfirmToken).digest('hex'),
+          channel: 'TELEGRAM',
+          deliveryStatus: 'SENT',
+          deliveredAt: new Date(),
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      })
+      const buyerPreview = await call('GET', '/api/sale-confirmations/' + buyerConfirmToken)
+      ok('21a.26 buyer link returns a minimal pending trade summary', buyerPreview.status === 200 && buyerPreview.json?.status === 'PENDING' && buyerPreview.json?.sale?.items?.some((item: any) => item.productName === 'Matched listing product ' + RUN_TAG))
+      const buyerConfirmed = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
+      const confirmedSaleDb = await db.sale.findUnique({ where: { id: attributedSaleId }, select: { buyerConfirmedAt: true, buyerConfirmationChannel: true, buyerKey: true } })
+      ok('21a.27 buyer response records confirmation channel and private identity digest', buyerConfirmed.status === 200 && buyerConfirmed.json?.status === 'CONFIRMED' && confirmedSaleDb?.buyerConfirmedAt instanceof Date && confirmedSaleDb?.buyerConfirmationChannel === 'TELEGRAM' && Boolean(confirmedSaleDb?.buyerKey))
+    } else {
+      ok('21a.26 buyer confirmation test is skipped because attributed sale creation failed', false)
+      ok('21a.27 buyer response test is skipped because attributed sale creation failed', false)
+    }
 
     const repeatProduct = await db.businessProduct.create({
       data: {
