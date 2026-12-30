@@ -4197,6 +4197,10 @@ async function main() {
     })
     ok('21a.1c explicit link publishes only IN_STOCK and keeps public quantity separate', syncProductRes.status === 201 && syncLink.status === 200 && linkedState?.availabilityStatus === 'IN_STOCK' && linkedState.availabilityUpdatedAt instanceof Date && linkedState.quantity === null)
 
+    const sellerListingsWithStock = await call('GET', '/api/my/listings', undefined, seller)
+    const linkedSellerView = sellerListingsWithStock.json?.listings?.find((item: any) => item.id === syncListing.id)
+    ok('21a.1c2 seller listing UI receives tracked-availability ownership state', sellerListingsWithStock.status === 200 && linkedSellerView?.hasTrackedInventory === true)
+
     const blockedDedicatedVariantAdd = await call('PUT', '/api/listings/' + syncListing.id + '/variants', {
       variants: [{ label: 'Medium', options: { size: 'M' }, stockQuantity: 2, trackInventory: true, availabilityStatus: 'IN_STOCK' }],
     }, seller)
@@ -4242,6 +4246,10 @@ async function main() {
       select: { availabilityStatus: true, availabilityUpdatedAt: true },
     })
     ok('21a.1j unlink clears inventory-derived availability back to UNKNOWN', unlinkStock.status === 200 && unlinkedState?.availabilityStatus === 'UNKNOWN' && unlinkedState.availabilityUpdatedAt === null)
+
+    const sellerListingsAfterUnlink = await call('GET', '/api/my/listings', undefined, seller)
+    const unlinkedSellerView = sellerListingsAfterUnlink.json?.listings?.find((item: any) => item.id === syncListing.id)
+    ok('21a.1j1 seller availability control returns after unlinking tracked stock', sellerListingsAfterUnlink.status === 200 && unlinkedSellerView?.hasTrackedInventory === false)
 
     const variantListing = await db.listing.create({
       data: {
