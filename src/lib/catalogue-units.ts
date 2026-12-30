@@ -27,16 +27,16 @@ const MEASURED_UNITS: Readonly<Record<string, UnitMeasure>> = {
   kg: { dimension: 'mass', baseUnit: 'gram', factor: BigInt(1_000) },
   tonne: { dimension: 'mass', baseUnit: 'gram', factor: BigInt(1_000_000) },
 
-  ml: { dimension: 'volume', baseUnit: 'ml', factor: 1n },
-  litre: { dimension: 'volume', baseUnit: 'ml', factor: 1_000n },
-  'cubic-metre': { dimension: 'volume', baseUnit: 'ml', factor: 1_000_000n },
+  ml: { dimension: 'volume', baseUnit: 'ml', factor: BigInt(1) },
+  litre: { dimension: 'volume', baseUnit: 'ml', factor: BigInt(1000) },
+  'cubic-metre': { dimension: 'volume', baseUnit: 'ml', factor: BigInt(1000000) },
 
-  metre: { dimension: 'length', baseUnit: 'micrometre', factor: 1_000_000n },
+  metre: { dimension: 'length', baseUnit: 'micrometre', factor: BigInt(1000000) },
   yard: { dimension: 'length', baseUnit: 'micrometre', factor: BigInt(914_400) },
   foot: { dimension: 'length', baseUnit: 'micrometre', factor: BigInt(304_800) },
   inch: { dimension: 'length', baseUnit: 'micrometre', factor: BigInt(25_400) },
 
-  'square-metre': { dimension: 'area', baseUnit: 'square-metre', factor: 1n },
+  'square-metre': { dimension: 'area', baseUnit: 'square-metre', factor: BigInt(1) },
 }
 
 export interface NormalizedMeasuredQuantity {
