@@ -269,6 +269,41 @@ export default async function AdPage({ params, searchParams }: PageProps) {
             Recommended by a Mudaala Most Valuable Partner. The person who shared this product may earn a reward if you complete a purchase. You buy directly from the shop. <a href="/mvp-terms" className="font-medium underline underline-offset-2">Read the programme terms</a>.
           </aside>
         ) : null}
+        <section className="rounded-lg border bg-card p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {listing.type === 'REQUEST' ? <TypeBadge type="REQUEST" /> : null}
+                <StatusBadge status={listing.status as ListingStatus} />
+                <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
+              </div>
+              <h1 className="mt-2.5 text-2xl font-bold tracking-tight">{listing.title}</h1>
+              <a
+                href={directionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
+                aria-label={copy.listing.directionsAria(shopLocationLabel || placeOf(listing))}
+              >
+                <MapPin className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{shopLocationLabel || placeOf(listing)}</span>
+                <span className="shrink-0 font-medium text-primary">
+                  {hasShopCoordinates ? 'View shop location' : 'View area on map'}
+                </span>
+              </a>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <p className="text-2xl font-bold text-primary tabular-nums">{priceLabel ?? 'Ask seller'}</p>
+              {priceSummary.isDiscounted && listing.compareAtPrice !== null ? (
+                <span className="text-sm text-muted-foreground line-through">
+                  was {formatPrice(listing.compareAtPrice, null, listing.currency)}
+                </span>
+              ) : null}
+              {listing.priceNegotiable ? <span className="text-sm text-muted-foreground">Negotiable</span> : null}
+            </div>
+          </div>
+        </section>
+
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
           <div className="min-w-0 space-y-4">
         {/* Large, uncropped product images with the same arrow-based viewer as the in-app detail page. */}
@@ -296,40 +331,6 @@ export default async function AdPage({ params, searchParams }: PageProps) {
         )}
 
         <article className="rounded-lg border bg-card p-4 sm:p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            {listing.type === 'REQUEST' ? <TypeBadge type="REQUEST" /> : null}
-            <StatusBadge status={listing.status as ListingStatus} />
-            <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
-          </div>
-
-          <h1 className="mt-2.5 text-2xl font-bold tracking-tight">{listing.title}</h1>
-
-          <a
-            href={directionsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
-            aria-label={copy.listing.directionsAria(shopLocationLabel || placeOf(listing))}
-          >
-            <MapPin className="size-4 shrink-0" aria-hidden />
-            <span className="truncate">{shopLocationLabel || placeOf(listing)}</span>
-            <span className="shrink-0 font-medium text-primary">
-              {hasShopCoordinates ? 'View shop location' : 'View area on map'}
-            </span>
-          </a>
-
-          <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <p className="text-2xl font-bold text-primary">{priceLabel ?? 'Ask seller'}</p>
-            {priceSummary.isDiscounted && listing.compareAtPrice !== null ? (
-              <>
-                <span className="text-sm text-muted-foreground line-through">
-                  was {formatPrice(listing.compareAtPrice, null, listing.currency)}
-                </span>
-              </>
-            ) : null}
-            {listing.priceNegotiable ? <span className="text-sm text-muted-foreground">Negotiable</span> : null}
-          </div>
-
           {market ? (
             <div
               className="mt-3 flex items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-2"
