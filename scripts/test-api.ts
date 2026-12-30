@@ -4161,6 +4161,107 @@ async function main() {
     const productId = productRes.json?.product?.id ?? ''
     ok('21a.1 create product captures opening stock and cost', productRes.status === 201 && productId !== '' && productRes.json?.product?.stockOnHand === 5 && productRes.json?.product?.costPrice === 30000 && productRes.json?.product?.reorderLevel === 2)
 
+    // Explicit stock-link contract: stock status changes are atomic with the
+    // ledger and affect only the linked variantless offer, never its quantity.
+    const syncProductRes = await call('POST', '/api/my/business-products', {
+      name: 'Availability sync fixture ' + RUN_TAG,
+      sku: 'SYNC-' + RUN_TAG,
+      unit: 'piece',
+      currency: 'UGX',
+      sellingPrice: 12000,
+      openingStock: 2,
+      reorderLevel: 0,
+      trackInventory: true,
+    }, seller)
+    const syncProductId = syncProductRes.json?.product?.id ?? ''
+    const syncListing = await db.listing.create({
+      data: {
+        userId: seller.user!.id,
+        type: 'OFFER',
+        title: 'Availability sync listing ' + RUN_TAG,
+        description: 'Fixture for explicit stock to listing availability sync.',
+        category: 'textiles-clothing',
+        county: 'Kampala',
+        contactPhone: seller.user!.phone,
+        unit: 'piece',
+        currency: 'UGX',
+        price: 12000,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      select: { id: true },
+    })
+    const syncLink = await call('PATCH', '/api/my/business-products/' + syncProductId, { listingId: syncListing.id }, seller)
+    const linkedState = await db.listing.findUnique({
+      where: { id: syncListing.id },
+      select: { availabilityStatus: true, availabilityUpdatedAt: true, quantity: true },
+    })
+    ok('21a.1c explicit link publishes only IN_STOCK and keeps public quantity separate', syncProductRes.status === 201 && syncLink.status === 200 && linkedState?.availabilityStatus === 'IN_STOCK' && linkedState.availabilityUpdatedAt instanceof Date && linkedState.quantity === null)
+
+    const blockedManualAvailability = await call('PATCH', '/api/listings/' + syncListing.id, { availabilityStatus: 'OUT_OF_STOCK' }, seller)
+    ok('21a.1d seller cannot manually override a tracked listing availability source', blockedManualAvailability.status === 409)
+
+    const removeLinkedStock = await call('POST', '/api/my/business-products/' + syncProductId + '/stock', {
+      type: 'ADJUSTMENT', direction: 'REMOVE', quantity: 2, note: 'Test linked public stock depletion',
+    }, seller)
+    const depletedListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    ok('21a.1e full stock removal atomically publishes OUT_OF_STOCK', removeLinkedStock.status === 201 && depletedListing?.availabilityStatus === 'OUT_OF_STOCK')
+
+    const restockLinkedStock = await call('POST', '/api/my/business-products/' + syncProductId + '/stock', {
+      type: 'RESTOCK', quantity: 2, note: 'Test linked public restock',
+    }, seller)
+    const restockedListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    ok('21a.1f restock atomically returns the linked offer to IN_STOCK', restockLinkedStock.status === 201 && restockedListing?.availabilityStatus === 'IN_STOCK')
+
+    const linkedSale = await call('POST', '/api/my/sales', {
+      idempotencyKey: randomUUID(), channel: 'IN_PERSON', items: [{ productId: syncProductId, quantity: 2 }],
+    }, seller)
+    const linkedSaleId = linkedSale.json?.sale?.id ?? ''
+    const soldOutListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    const publicLinkedListing = await call('GET', '/api/listings/' + syncListing.id)
+    ok('21a.1g tracked sale atomically marks the linked offer OUT_OF_STOCK', linkedSale.status === 201 && linkedSaleId !== '' && soldOutListing?.availabilityStatus === 'OUT_OF_STOCK')
+    ok('21a.1h public listing response never exposes private stock balance or linked ledger records', publicLinkedListing.status === 200 && !Object.prototype.hasOwnProperty.call(publicLinkedListing.json?.listing ?? {}, 'businessProducts') && !Object.prototype.hasOwnProperty.call(publicLinkedListing.json?.listing ?? {}, 'stockOnHand'))
+
+    const voidLinkedSale = await call('POST', '/api/my/sales/' + linkedSaleId + '/void', { reason: 'Restore stock sync fixture' }, seller)
+    const restoredListing = await db.listing.findUnique({ where: { id: syncListing.id }, select: { availabilityStatus: true } })
+    ok('21a.1i sale void reversal atomically restores linked availability', voidLinkedSale.status === 200 && restoredListing?.availabilityStatus === 'IN_STOCK')
+
+    const unlinkStock = await call('PATCH', '/api/my/business-products/' + syncProductId, { listingId: null }, seller)
+    const unlinkedState = await db.listing.findUnique({
+      where: { id: syncListing.id },
+      select: { availabilityStatus: true, availabilityUpdatedAt: true },
+    })
+    ok('21a.1j unlink clears inventory-derived availability back to UNKNOWN', unlinkStock.status === 200 && unlinkedState?.availabilityStatus === 'UNKNOWN' && unlinkedState.availabilityUpdatedAt === null)
+
+    const variantListing = await db.listing.create({
+      data: {
+        userId: seller.user!.id,
+        type: 'OFFER',
+        title: 'Variant isolation fixture ' + RUN_TAG,
+        description: 'Fixture proving generic stock cannot be attached to variants.',
+        category: 'textiles-clothing',
+        county: 'Kampala',
+        contactPhone: seller.user!.phone,
+        unit: 'piece',
+        currency: 'UGX',
+        price: 12000,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      select: { id: true },
+    })
+    await db.listingVariant.create({
+      data: {
+        listingId: variantListing.id,
+        label: 'Size medium',
+        options: { size: 'M' },
+        stockQuantity: 3,
+        trackInventory: true,
+        availabilityStatus: 'IN_STOCK',
+      },
+    })
+    const variantLink = await call('PATCH', '/api/my/business-products/' + syncProductId, { listingId: variantListing.id }, seller)
+    const myListings = await call('GET', '/api/my/listings', undefined, seller)
+    ok('21a.1k generic stock link is rejected for variant listings and seller listing options identify variants', variantLink.status === 409 && myListings.status === 200 && myListings.json?.listings?.some((listing: any) => listing.id === variantListing.id && listing.hasVariants === true))
+
     const changeUnitAfterOpening = await call('PATCH', '/api/my/business-products/' + productId, { unit: 'carton' }, seller)
     const toggleTrackingAfterOpening = await call('PATCH', '/api/my/business-products/' + productId, { trackInventory: false }, seller)
     const afterRejectedProductEdits = await db.businessProduct.findUnique({ where: { id: productId } })
