@@ -150,6 +150,9 @@ jobs:
       - name: Test exact catalogue unit comparability
         run: npm run test:catalogue-units
 
+      - name: Test provenance-aware local catalogue vocabulary
+        run: npm run test:local-catalogue-terms
+
       - name: Test MVP reward money precision
         run: bun test src/lib/mvp-affiliates.test.mjs
 
