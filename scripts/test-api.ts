@@ -4504,8 +4504,10 @@ async function main() {
 
 
     // Buyer confirmation is a separate, single-use response - not a seller assertion.
+    let buyerConfirmToken = ''
+    let confirmedSaleDb: { buyerConfirmedAt: Date | null; buyerConfirmationChannel: string | null; buyerKey: string | null } | null = null
     if (attributedSaleId) {
-      const buyerConfirmToken = randomBytes(32).toString('base64url')
+      buyerConfirmToken = randomBytes(32).toString('base64url')
       await db.saleConfirmation.create({
         data: {
           saleId: attributedSaleId,
@@ -4519,7 +4521,7 @@ async function main() {
       const buyerPreview = await call('GET', '/api/sale-confirmations/' + buyerConfirmToken)
       ok('21a.26 buyer link returns a minimal pending trade summary', buyerPreview.status === 200 && buyerPreview.json?.status === 'PENDING' && buyerPreview.json?.sale?.items?.some((item: any) => item.productName === 'Matched listing product ' + RUN_TAG))
       const buyerConfirmed = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
-      const confirmedSaleDb = await db.sale.findUnique({ where: { id: attributedSaleId }, select: { buyerConfirmedAt: true, buyerConfirmationChannel: true, buyerKey: true } })
+      confirmedSaleDb = await db.sale.findUnique({ where: { id: attributedSaleId }, select: { buyerConfirmedAt: true, buyerConfirmationChannel: true, buyerKey: true } })
       ok('21a.27 buyer response records confirmation channel and private identity digest', buyerConfirmed.status === 200 && buyerConfirmed.json?.status === 'CONFIRMED' && confirmedSaleDb?.buyerConfirmedAt instanceof Date && confirmedSaleDb?.buyerConfirmationChannel === 'TELEGRAM' && Boolean(confirmedSaleDb?.buyerKey))
     } else {
       ok('21a.26 buyer confirmation test is skipped because attributed sale creation failed', false)
@@ -4577,8 +4579,10 @@ async function main() {
     ok('21a.27b another seller cannot see repeat contact aggregates', otherRepeatAnalytics.status === 200 && otherRepeatStats?.identifiedContacts === (otherRepeatBaseline?.identifiedContacts ?? 0) && otherRepeatStats?.repeatContacts === (otherRepeatBaseline?.repeatContacts ?? 0) && otherRepeatStats?.repeatSales === (otherRepeatBaseline?.repeatSales ?? 0))
     ok('21a.27c analytics exposes counts but never buyer identity keys', !JSON.stringify(repeatAnalytics.json?.repeatBuyers ?? {}).includes(confirmedSaleDb?.buyerKey ?? 'private-key-not-returned'))
 
-    const buyerReplay = await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
-    ok('21a.28 confirmation link is single-use and replay-safe', buyerReplay.status === 200 && buyerReplay.json?.replayed === true && buyerReplay.json?.status === 'CONFIRMED')
+    const buyerReplay = buyerConfirmToken
+      ? await call('POST', '/api/sale-confirmations/' + buyerConfirmToken, { action: 'CONFIRM' })
+      : { status: 0, json: null }
+    ok('21a.28 confirmation link is single-use and replay-safe', buyerConfirmToken !== '' && buyerReplay.status === 200 && buyerReplay.json?.replayed === true && buyerReplay.json?.status === 'CONFIRMED')
     const sellerSalesAfterProof = await call('GET', '/api/my/sales?limit=100', undefined, seller)
     const sellerSaleAfterProof = sellerSalesAfterProof.json?.sales?.find((item: any) => item.id === attributedSaleId)
     ok('21a.29 seller sees buyer-confirmed state but never receives private buyerKey', sellerSalesAfterProof.status === 200 && sellerSaleAfterProof?.buyerConfirmationStatus === 'CONFIRMED' && !Object.prototype.hasOwnProperty.call(sellerSaleAfterProof ?? {}, 'buyerKey'))
@@ -4588,20 +4592,25 @@ async function main() {
       items: [{ productId: matchedProduct.id, quantity: 1 }],
     }, seller)
     const disputedSaleId = disputedSaleResponse.json?.sale?.id ?? ''
-    const disputeToken = randomBytes(32).toString('base64url')
-    await db.saleConfirmation.create({
-      data: {
-        saleId: disputedSaleId,
-        tokenHash: createHash('sha256').update(disputeToken).digest('hex'),
-        channel: 'TELEGRAM',
-        deliveryStatus: 'SENT',
-        deliveredAt: new Date(),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    })
-    const buyerDispute = await call('POST', '/api/sale-confirmations/' + disputeToken, { action: 'DISPUTE', reason: 'The goods have not been delivered to me.' })
-    const disputedSaleDb = await db.sale.findUnique({ where: { id: disputedSaleId }, select: { buyerConfirmedAt: true, confirmations: { select: { outcome: true, outcomeReason: true } } } })
-    ok('21a.30 buyer can dispute a sale without falsely confirming receipt', disputedSaleResponse.status === 201 && buyerDispute.status === 200 && buyerDispute.json?.status === 'DISPUTED' && disputedSaleDb?.buyerConfirmedAt === null && disputedSaleDb.confirmations[0]?.outcome === 'DISPUTED' && disputedSaleDb.confirmations[0]?.outcomeReason?.includes('not been delivered') === true)
+    let buyerDispute: { status: number; json: any } | null = null
+    if (disputedSaleId) {
+      const disputeToken = randomBytes(32).toString('base64url')
+      await db.saleConfirmation.create({
+        data: {
+          saleId: disputedSaleId,
+          tokenHash: createHash('sha256').update(disputeToken).digest('hex'),
+          channel: 'TELEGRAM',
+          deliveryStatus: 'SENT',
+          deliveredAt: new Date(),
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      })
+      buyerDispute = await call('POST', '/api/sale-confirmations/' + disputeToken, { action: 'DISPUTE', reason: 'The goods have not been delivered to me.' })
+    }
+    const disputedSaleDb = disputedSaleId
+      ? await db.sale.findUnique({ where: { id: disputedSaleId }, select: { buyerConfirmedAt: true, confirmations: { select: { outcome: true, outcomeReason: true } } } })
+      : null
+    ok('21a.30 buyer can dispute a sale without falsely confirming receipt', disputedSaleResponse.status === 201 && buyerDispute?.status === 200 && buyerDispute.json?.status === 'DISPUTED' && disputedSaleDb?.buyerConfirmedAt === null && disputedSaleDb.confirmations[0]?.outcome === 'DISPUTED' && disputedSaleDb.confirmations[0]?.outcomeReason?.includes('not been delivered') === true, JSON.stringify({ saleStatus: disputedSaleResponse.status, saleResponse: disputedSaleResponse.json }))
 
     const exportHeaders = { cookie: seller.cookie, ...(seller.token ? { authorization: 'Bearer ' + seller.token } : {}) }
     const [exportProducts, exportSales, exportStock] = await Promise.all([
