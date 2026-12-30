@@ -15,6 +15,7 @@ type Availability = 'UNKNOWN' | 'IN_STOCK' | 'AVAILABLE_ON_ORDER' | 'OUT_OF_STOC
 type Props = {
   listingId: string
   availabilityStatus: Availability
+  availabilityUpdatedAt: string | null
   collectionAvailable: boolean
   sellerDeliveryAvailable: boolean
   deliveryNotes: string | null
@@ -24,6 +25,7 @@ type Props = {
 export function ListingFulfilmentSettings({
   listingId,
   availabilityStatus: initialAvailability,
+  availabilityUpdatedAt,
   collectionAvailable: initialCollection,
   sellerDeliveryAvailable: initialDelivery,
   deliveryNotes: initialNotes,
@@ -36,6 +38,30 @@ export function ListingFulfilmentSettings({
   const [delivery, setDelivery] = useState(initialDelivery)
   const [notes, setNotes] = useState(initialNotes ?? '')
   const [saving, setSaving] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+
+  async function confirmAvailability() {
+    if (hasTrackedInventory || availability === 'UNKNOWN') return
+    setConfirming(true)
+    try {
+      // Re-sending the selected status uses the existing owner-only API path
+      // to refresh availabilityUpdatedAt without changing stock quantities.
+      await apiPatch('/api/listings/' + encodeURIComponent(listingId), {
+        availabilityStatus: availability,
+      })
+      await queryClient.invalidateQueries({ queryKey: ['listing', listingId] })
+      await queryClient.invalidateQueries({ queryKey: ['my-listings'] })
+      toast({ title: 'Availability confirmed' })
+    } catch (error) {
+      toast({
+        title: 'Could not confirm availability',
+        description: error instanceof Error ? error.message : 'Try again.',
+        variant: 'destructive',
+      })
+    } finally {
+      setConfirming(false)
+    }
+  }
 
   async function save() {
     setSaving(true)
@@ -106,6 +132,22 @@ export function ListingFulfilmentSettings({
                   <SelectItem value="OUT_OF_STOCK">Out of stock</SelectItem>
                 </SelectContent>
               </Select>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] text-muted-foreground">
+                  {availabilityUpdatedAt && Number.isFinite(new Date(availabilityUpdatedAt).getTime())
+                    ? 'Last confirmed ' + new Date(availabilityUpdatedAt).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' })
+                    : 'Not confirmed yet'}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void confirmAvailability()}
+                  disabled={confirming || saving || availability === 'UNKNOWN'}
+                >
+                  {confirming ? 'Confirming…' : 'Confirm availability'}
+                </Button>
+              </div>
             </>
           )}
         </div>
