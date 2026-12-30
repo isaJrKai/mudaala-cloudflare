@@ -80,13 +80,14 @@ const NEARME_IDLE: NearMeState = { status: 'idle', lat: null, lng: null }
 // Browse - the primary user task: find who buys/sells what, nearby.
 export function ListingsBrowse() {
   const { filters, setFilters, resetFilters, navigate } = useAppStore()
-  const { orderedCategories, recordCategorySelection, resetCategoryPreferences, hasCategoryPreferences } = useCategoryPreferences()
+  const { orderedCategories, preferredCategory, recordCategorySelection, resetCategoryPreferences, hasCategoryPreferences } = useCategoryPreferences()
   const addToBasket = useAddToBasket()
   const { user } = useSession()
   const lovedScope = lovedScopeForUser(user?.id)
   const lovedIds = useLovedIds(lovedScope)
   const [lovedOnly, setLovedOnly] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
+  const [personalizedDiscoveryEnabled, setPersonalizedDiscoveryEnabled] = useState(true)
   const [discoveryScope, setDiscoveryScope] = useState<BrowseDiscoveryScopeValue>('all')
   const [searchInput, setSearchInput] = useState(filters.q)
   const [recentCounty, setRecentCounty] = useState('')
@@ -319,6 +320,33 @@ export function ListingsBrowse() {
     staleTime: 60_000,
     retry: 1,
     queryFn: () => apiGet<MediaDiscoveryResponse>('/api/media/discovery'),
+  })
+
+  // Recommendations use only explicit account signals. Location is attached
+  // only while the buyer has actively enabled Near me; the server never stores it.
+  const buyerRecommendationsQuery = useQuery({
+    queryKey: [
+      'buyer-recommendations',
+      nearOn,
+      nearMe.lat,
+      nearMe.lng,
+      preferredCategory,
+      personalizedDiscoveryEnabled,
+    ],
+    enabled: showDiscoverySections,
+    staleTime: 120_000,
+    retry: 1,
+    queryFn: () => {
+      const params = new URLSearchParams()
+      if (nearOn && nearMe.lat !== null && nearMe.lng !== null) {
+        params.set('lat', String(nearMe.lat))
+        params.set('lng', String(nearMe.lng))
+      }
+      if (preferredCategory) params.set('category', preferredCategory)
+      if (!personalizedDiscoveryEnabled) params.set('personalize', '0')
+      params.set('limit', '12')
+      return apiGet<BuyerRecommendationsResponse>(`/api/recommendations?${params.toString()}`)
+    },
   })
   const discoveryShops = useMemo(() => {
     const rank = new Map<string, number>()
@@ -729,6 +757,65 @@ export function ListingsBrowse() {
               <>
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
                 <ExploreMerchantVideosSection videos={mediaDiscoveryQuery.data?.videos ?? []} loading={mediaDiscoveryQuery.isLoading} />
+                {buyerRecommendationsQuery.data?.items.length ? (
+                  <section className="min-w-0 space-y-3" aria-labelledby="buyer-recommendations-heading">
+                    <div className="flex min-w-0 items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 id="buyer-recommendations-heading" className="text-base font-semibold tracking-tight">
+                          {buyerRecommendationsQuery.data.personalized ? 'Picked for you' : 'Fresh picks'}
+                        </h2>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {buyerRecommendationsQuery.data.personalized
+                            ? 'Your saved products, followed shops and chosen categories help shape these suggestions.'
+                            : nearOn
+                              ? 'A fresh mix ordered with your shared location in mind.'
+                              : 'Fresh products with a fair mix of shops. You can browse without an account.'}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 shrink-0 px-2 text-[11px]"
+                        onClick={() => setPersonalizedDiscoveryEnabled((value) => !value)}
+                      >
+                        {personalizedDiscoveryEnabled ? 'General picks' : 'Use my interests'}
+                      </Button>
+                    </div>
+                    <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
+                      {buyerRecommendationsQuery.data.items.map((listing, index) => {
+                        const spot = listing.user?.profile
+                        const recommendationDistance = nearOn && nearMe.lat !== null && nearMe.lng !== null
+                          && spot && spot.lat !== null && spot.lng !== null
+                          ? formatDistance(haversineMeters(
+                              { lat: nearMe.lat, lng: nearMe.lng },
+                              { lat: spot.lat, lng: spot.lng },
+                            ))
+                          : undefined
+                        return (
+                          <ListingBlock
+                            key={listing.id}
+                            listing={listing}
+                            distanceLabel={recommendationDistance}
+                            onOpen={(id) => navigate({ name: 'listing', id })}
+                            onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
+                            onAdd={addToBasket}
+                            impressionSurface="recommendations"
+                            impressionPosition={index}
+                            recommendationReason={buyerRecommendationsQuery.data.reasons[listing.id]}
+                          />
+                        )
+                      })}
+                    </div>
+                  </section>
+                ) : buyerRecommendationsQuery.isLoading ? (
+                  <section aria-label="Finding products for you" className="space-y-3">
+                    <div className="h-5 w-32 animate-pulse rounded bg-muted/60" />
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                      {[0, 1, 2, 3].map((item) => <div key={item} className="aspect-[4/3] animate-pulse rounded-md bg-muted/40" />)}
+                    </div>
+                  </section>
+                ) : null}
                 <RecentlyAddedShelf
                   county={recentCounty}
                   onCountyChange={setRecentCounty}
@@ -758,6 +845,13 @@ export function ListingsBrowse() {
       ) : null}
     </div>
   )
+}
+
+type BuyerRecommendationsResponse = {
+  items: ListingsPage['items']
+  reasons: Record<string, string>
+  personalized: boolean
+  hasPersonalSignals: boolean
 }
 
 type MediaDiscoveryResponse = {
