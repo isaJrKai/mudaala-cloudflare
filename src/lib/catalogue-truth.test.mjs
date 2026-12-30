@@ -28,6 +28,7 @@ describe('catalogue availability evidence', () => {
   it('uses a short freshness window for food and produce', () => {
     expect(availabilityFreshnessWindowHours('food-groceries')).toBe(12)
     expect(availabilityFreshnessWindowHours('farm-produce')).toBe(12)
+    expect(availabilityFreshnessWindowHours('prepared-food-drinks')).toBe(12)
     expect(assessListingAvailability({
       status: 'IN_STOCK',
       updatedAt: atAge(12),
