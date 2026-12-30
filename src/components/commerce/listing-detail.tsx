@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
 import { assessListingAvailability, availabilityStatusLabel } from '@/lib/catalogue-truth'
+import { effectiveVariantAvailabilityStatus } from '@/lib/catalogue-inventory'
 import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
 
@@ -154,6 +155,13 @@ export function ListingDetail({ id }: { id: string }) {
   const listing = data?.listing
   const variants = listing?.variants ?? []
   const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? variants[0] ?? null
+  const selectedVariantAvailability = selectedVariant
+    ? effectiveVariantAvailabilityStatus({
+        trackInventory: selectedVariant.trackInventory,
+        stockQuantity: selectedVariant.stockQuantity,
+        reportedStatus: selectedVariant.availabilityStatus,
+      })
+    : null
   const displayedPrice = selectedVariant?.price ?? listing?.price ?? null
   const shareUrl = listing ? `${window.location.origin}/l/${listing.id}` : null
   const trackEngagement = (event: 'SHARE_CLICK') => {
@@ -230,8 +238,8 @@ export function ListingDetail({ id }: { id: string }) {
             <StatusBadge status={listing.status} />
             {selectedVariant ? (
               <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                {selectedVariant.availabilityStatus === 'UNKNOWN' ? 'Availability not confirmed' : ({ IN_STOCK: 'In stock', AVAILABLE_ON_ORDER: 'Available on order', OUT_OF_STOCK: 'Out of stock' } as const)[selectedVariant.availabilityStatus]}
-                {selectedVariant.trackInventory ? ` · ${selectedVariant.stockQuantity ?? 0} in stock` : ' · seller-reported'}
+                {selectedVariantAvailability === 'UNKNOWN' ? 'Availability not confirmed' : ({ IN_STOCK: 'In stock', AVAILABLE_ON_ORDER: 'Available on order', OUT_OF_STOCK: 'Out of stock' } as const)[selectedVariantAvailability!]}
+                {selectedVariant.trackInventory ? ` · ${selectedVariant.stockQuantity ?? 'not recorded'} in stock` : ' · seller-reported'}
               </span>
             ) : <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{availabilitySummary}</span>}
             <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
