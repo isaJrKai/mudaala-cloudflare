@@ -766,7 +766,7 @@ export function ListingsBrowse() {
                         </h2>
                         <p className="mt-0.5 text-[11px] text-muted-foreground">
                           {buyerRecommendationsQuery.data.personalized
-                            ? 'Your saved products, followed shops and chosen categories help shape these suggestions.'
+                            ? 'Your category choices and, when signed in, saved products and followed shops help shape these suggestions.'
                             : nearOn
                               ? 'A fresh mix ordered with your shared location in mind.'
                               : 'Fresh products with a fair mix of shops. You can browse without an account.'}
