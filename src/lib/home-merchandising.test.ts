@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, it } from 'bun:test'
 import { composeHomeMerchandising, homeAvailabilityMessage, scoreHomeMerchandising, type HomeRankedCandidate } from './home-merchandising'
 

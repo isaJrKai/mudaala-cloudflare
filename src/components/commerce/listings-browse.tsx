@@ -802,7 +802,7 @@ export function ListingsBrowse() {
                     listing={heroListing}
                     reason={buyerRecommendationsQuery.data?.reasons[heroListing.id]}
                     onOpen={(id) => navigate({ name: 'listing', id })}
-                    onOpenShop={(shopId) => navigate({ name: 'shop', id })}
+                    onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
                   />
                 ) : null}
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
