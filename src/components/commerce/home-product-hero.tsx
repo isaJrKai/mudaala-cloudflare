@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { listingThumbnailUrl } from '@/lib/image'
 import { queueListingExposure } from '@/lib/listing-exposure-client'
 import type { Listing, ListingShopOwner } from '@/lib/client'
 import { PlaceholderTile } from './placeholder-tile'
@@ -67,14 +66,11 @@ export function HomeProductHero({
       >
         {photo ? (
           <img
-            src={listingThumbnailUrl(photo)}
+            src={photo}
             alt=""
             loading="eager"
             decoding="async"
-            className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.015]"
-            onError={(event) => {
-              if (event.currentTarget.src !== photo) event.currentTarget.src = photo
-            }}
+            className="absolute inset-0 size-full object-contain"
           />
         ) : (
           <PlaceholderTile className="absolute inset-0 size-full" />
