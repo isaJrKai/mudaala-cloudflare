@@ -239,7 +239,7 @@ export function ListingDetail({ id }: { id: string }) {
             {selectedVariant ? (
               <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
                 {selectedVariantAvailability === 'UNKNOWN' ? 'Availability not confirmed' : ({ IN_STOCK: 'In stock', AVAILABLE_ON_ORDER: 'Available on order', OUT_OF_STOCK: 'Out of stock' } as const)[selectedVariantAvailability!]}
-                {selectedVariant.trackInventory ? ` · ${selectedVariant.stockQuantity ?? 'not recorded'} in stock` : ' · seller-reported'}
+                {selectedVariant.trackInventory ? ' · inventory-tracked' : ' · shop-reported'}
               </span>
             ) : <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{availabilitySummary}</span>}
             <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
@@ -254,22 +254,29 @@ export function ListingDetail({ id }: { id: string }) {
                 <span className="text-xs text-muted-foreground">{variants.length} options</span>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
-                {variants.map((variant) => (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    aria-pressed={selectedVariant?.id === variant.id}
-                    onClick={() => setSelectedVariantId(variant.id)}
-                    disabled={variant.availabilityStatus === 'OUT_OF_STOCK' || (variant.trackInventory && (variant.stockQuantity ?? 0) <= 0)}
-                    className={cn(
-                      'rounded-md border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-                      selectedVariant?.id === variant.id ? 'border-primary bg-primary/10 text-foreground' : 'bg-card hover:bg-accent',
-                    )}
-                  >
-                    {variant.label}
-                    {variant.availabilityStatus === 'OUT_OF_STOCK' || (variant.trackInventory && (variant.stockQuantity ?? 0) <= 0) ? ' · Out of stock' : ''}
-                  </button>
-                ))}
+                {variants.map((variant) => {
+                  const status = effectiveVariantAvailabilityStatus({
+                    trackInventory: variant.trackInventory,
+                    stockQuantity: variant.stockQuantity,
+                    reportedStatus: variant.availabilityStatus,
+                  })
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      aria-pressed={selectedVariant?.id === variant.id}
+                      onClick={() => setSelectedVariantId(variant.id)}
+                      disabled={status === 'OUT_OF_STOCK'}
+                      className={cn(
+                        'rounded-md border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                        selectedVariant?.id === variant.id ? 'border-primary bg-primary/10 text-foreground' : 'bg-card hover:bg-accent',
+                      )}
+                    >
+                      {variant.label}
+                      {status === 'OUT_OF_STOCK' ? ' · Out of stock' : status === 'UNKNOWN' ? ' · Unconfirmed' : ''}
+                    </button>
+                  )
+                })}
               </div>
               {selectedVariant ? (
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
