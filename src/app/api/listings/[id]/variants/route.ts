@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { getOwnedListingOr404, sanitizePhotos } from '@/lib/listings'
 import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
 import { listingVariantsSchema } from '@/lib/validation'
+import { effectiveVariantAvailabilityStatus } from '@/lib/catalogue-inventory'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -49,6 +50,13 @@ export async function PUT(_request: Request, { params }: Params) {
       if (!currentListing || currentListing.type !== 'OFFER' || currentListing.status !== 'ACTIVE') {
         throw new ApiError(409, 'Only active offers can have purchasable variants.')
       }
+      const linkedStock = await tx.businessProduct.findFirst({
+        where: { listingId: id, userId: seller.id },
+        select: { id: true },
+      })
+      if (linkedStock) {
+        throw new ApiError(409, 'This product is linked to one tracked stock item. Unlink it before adding variants; each variant must own its inventory.')
+      }
       for (const variant of body.variants) {
         if (variant.stockQuantity !== undefined && variant.stockQuantity !== null
           && !isQuantityAllowedForUnit(variant.stockQuantity, currentListing.unit)) {
@@ -66,7 +74,11 @@ export async function PUT(_request: Request, { params }: Params) {
             price: variant.price ?? null,
             stockQuantity: variant.stockQuantity ?? null,
             trackInventory: variant.trackInventory,
-            availabilityStatus: variant.availabilityStatus,
+            availabilityStatus: effectiveVariantAvailabilityStatus({
+              trackInventory: variant.trackInventory,
+              stockQuantity: variant.stockQuantity ?? null,
+              reportedStatus: variant.availabilityStatus,
+            }),
             photos: JSON.stringify(sanitizePhotos(variant.photos)),
             sortOrder: index,
           })),
