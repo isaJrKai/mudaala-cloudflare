@@ -2,7 +2,7 @@
 
 import { Store } from 'lucide-react'
 import { matchesSearchLocation } from '@/lib/search'
-import { getShopShuffleSeed, groupShopsByCategory, sampleShops } from '@/lib/shop-sampling'
+import { groupShopsByCategory } from '@/lib/shop-sampling'
 import type { SearchLocationIntent } from '@/lib/search'
 
 export type BrowseDiscoveryScopeValue = 'all' | 'products' | 'shops'
@@ -61,8 +61,6 @@ export interface PublicShopDirectoryEntry {
   area: string | null
   county: string | null
 }
-
-const SHOP_DIRECTORY_SAMPLE_SIZE = 4
 
 export function ShopBlock({
   shop,
