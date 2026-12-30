@@ -38,6 +38,7 @@ import { copy } from '@/lib/copy'
 import { cn } from '@/lib/utils'
 import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
+import { assessListingAvailability, availabilityStatusLabel } from '@/lib/catalogue-truth'
 import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
 
@@ -199,6 +200,16 @@ export function ListingDetail({ id }: { id: string }) {
     county: listing.county,
     country: countryDef(listing.country ?? 'UG').name,
   })
+  const availability = assessListingAvailability({
+    status: listing.availabilityStatus,
+    updatedAt: listing.availabilityUpdatedAt,
+    category: listing.category,
+  })
+  const availabilitySummary = availability.kind === 'UNKNOWN'
+    ? 'Availability not confirmed'
+    : availability.kind === 'STALE'
+      ? `Last seller confirmation: ${availabilityStatusLabel(availability.status).toLowerCase()} · ${timeAgo(availability.confirmedAt!)} · please reconfirm with the shop`
+      : `${availabilityStatusLabel(availability.status)} · seller-confirmed · updated ${timeAgo(availability.confirmedAt!)}`
 
   return (
     <div className="space-y-4">
@@ -222,7 +233,7 @@ export function ListingDetail({ id }: { id: string }) {
                 {selectedVariant.availabilityStatus === 'UNKNOWN' ? 'Availability not confirmed' : ({ IN_STOCK: 'In stock', AVAILABLE_ON_ORDER: 'Available on order', OUT_OF_STOCK: 'Out of stock' } as const)[selectedVariant.availabilityStatus]}
                 {selectedVariant.trackInventory ? ` · ${selectedVariant.stockQuantity ?? 0} in stock` : ' · seller-reported'}
               </span>
-            ) : listing.availabilityStatus && listing.availabilityStatus !== 'UNKNOWN' ? <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{({ IN_STOCK: 'In stock', AVAILABLE_ON_ORDER: 'Available on order', OUT_OF_STOCK: 'Out of stock' } as const)[listing.availabilityStatus]} · seller-reported{listing.availabilityUpdatedAt ? ' · updated ' + timeAgo(listing.availabilityUpdatedAt) : ''}</span> : <span className="text-xs text-muted-foreground">Availability not confirmed</span>}
+            ) : <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{availabilitySummary}</span>}
             <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
           </div>
 
