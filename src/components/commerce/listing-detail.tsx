@@ -467,6 +467,7 @@ export function ListingDetail({ id }: { id: string }) {
               key={listing.id}
               listingId={listing.id}
               availabilityStatus={listing.availabilityStatus ?? 'UNKNOWN'}
+              availabilityUpdatedAt={listing.availabilityUpdatedAt ?? null}
               collectionAvailable={listing.collectionAvailable ?? false}
               sellerDeliveryAvailable={listing.sellerDeliveryAvailable ?? false}
               deliveryNotes={listing.deliveryNotes ?? null}
