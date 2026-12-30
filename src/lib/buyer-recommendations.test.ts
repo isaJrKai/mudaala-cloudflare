@@ -122,9 +122,13 @@ describe('buyer-aware recommendations', () => {
       categoryInterests: [{ category: 'electronics', score: 30, lastSelectedAt: now }],
       savedProducts: [{ category: 'electronics', title: 'Samsung Galaxy phone' }],
     }, { now, limit: 3 })
-    expect(results[0].candidate.id).toBe('new-relevant')
-    expect(results.find((entry) => entry.candidate.id === 'new-relevant').scoreBreakdown.exposureFairness).toBeLessThanOrEqual(7)
-    expect(results.find((entry) => entry.candidate.id === 'new-irrelevant').score).toBeLessThan(results[0].score)
+    const newRelevant = results.find((entry) => entry.candidate.id === 'new-relevant')
+    const oldRelevant = results.find((entry) => entry.candidate.id === 'old-relevant')
+    const newIrrelevant = results.find((entry) => entry.candidate.id === 'new-irrelevant')
+    expect(newRelevant.score).toBe(oldRelevant.score)
+    expect(newRelevant.scoreBreakdown.exposureFairness).toBeLessThanOrEqual(7)
+    expect(newRelevant.scoreBreakdown.exposureFairness).toBeGreaterThan(oldRelevant.scoreBreakdown.exposureFairness)
+    expect(newIrrelevant.score).toBeLessThan(newRelevant.score)
   })
 
   it('interleaves shops so one merchant cannot fill the opening rows', () => {

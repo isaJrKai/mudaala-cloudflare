@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,8 @@ export function RecentlyAddedShelf({
   onOpen,
   onOpenShop,
   onAdd,
+  excludedListingIds = [],
+  onVisibleIdsChange,
 }: {
   county: string
   onCountyChange: (county: string) => void
@@ -21,6 +24,8 @@ export function RecentlyAddedShelf({
   onOpen: (id: string) => void
   onOpenShop: (shopId: string) => void
   onAdd: (listing: RecentListingsResponse['items'][number]) => boolean | void
+  excludedListingIds?: readonly string[]
+  onVisibleIdsChange?: (ids: string[], ready: boolean) => void
 }) {
   const query = useQuery({
     queryKey: ['recent-listings-shelf', county],
@@ -34,6 +39,16 @@ export function RecentlyAddedShelf({
     refetchIntervalInBackground: false,
     retry: 1,
   })
+  const excluded = useMemo(() => new Set(excludedListingIds), [excludedListingIds])
+  const visibleItems = useMemo(
+    () => (query.data?.items ?? []).filter((listing) => !excluded.has(listing.id)),
+    [query.data?.items, excluded],
+  )
+  useEffect(() => {
+    onVisibleIdsChange?.(visibleItems.map((listing) => listing.id), query.isSuccess || query.isError)
+  }, [visibleItems, query.isSuccess, query.isError, onVisibleIdsChange])
+
+  if (query.data && query.data.items.length > 0 && visibleItems.length === 0) return null
 
   return (
     <section className="min-w-0 space-y-3" aria-labelledby="recently-added-shelf-heading">
@@ -51,8 +66,8 @@ export function RecentlyAddedShelf({
 
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <RecentLocationSelect county={county} onChange={onCountyChange} />
-        {query.data?.items.length ? (
-          <span className="text-[11px] text-muted-foreground">{query.data.items.length} recent {query.data.items.length === 1 ? 'offer' : 'offers'}</span>
+        {visibleItems.length ? (
+          <span className="text-[11px] text-muted-foreground">{visibleItems.length} recent {visibleItems.length === 1 ? 'offer' : 'offers'}</span>
         ) : null}
       </div>
 
@@ -65,9 +80,9 @@ export function RecentlyAddedShelf({
           <span>Recently added products are temporarily unavailable.</span>
           <Button type="button" size="sm" variant="outline" onClick={() => query.refetch()}>Retry</Button>
         </div>
-      ) : query.data?.items.length ? (
+      ) : visibleItems.length ? (
         <div className="-mx-1 flex min-w-0 gap-3 overflow-x-auto px-1 pb-2 scrollbar-slim">
-          {query.data.items.map((listing, index) => (
+          {visibleItems.map((listing, index) => (
             <div key={listing.id} className="w-[min(78vw,15rem)] shrink-0">
               <ListingBlock
                 listing={listing}

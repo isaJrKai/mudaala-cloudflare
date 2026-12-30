@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, Bookmark, X, ChevronLeft, ChevronRight, Hash, Heart, MapPin, Play, Info, Store } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -23,6 +23,7 @@ import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
 import { DailyDropShelf } from './daily-drop-shelf'
+import { HomeProductHero } from './home-product-hero'
 import { BuyerBoards } from './buyer-boards'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
@@ -91,8 +92,16 @@ export function ListingsBrowse() {
   const [discoveryScope, setDiscoveryScope] = useState<BrowseDiscoveryScopeValue>('all')
   const [searchInput, setSearchInput] = useState(filters.q)
   const [recentCounty, setRecentCounty] = useState('')
+  const [recentShelfState, setRecentShelfState] = useState<{ ids: string[]; ready: boolean }>({ ids: [], ready: false })
   const [nearMe, setNearMe] = useState<NearMeState>(NEARME_IDLE)
   const nearOn = nearMe.status === 'on' && nearMe.lat !== null && nearMe.lng !== null
+  const reportRecentShelfIds = useCallback((ids: string[], ready: boolean) => {
+    setRecentShelfState((current) => {
+      const unchanged = current.ready === ready && current.ids.length === ids.length
+        && current.ids.every((id, index) => id === ids[index])
+      return unchanged ? current : { ids, ready }
+    })
+  }, [])
 
   // Debounced search input → store. Typing is a different intent than
   // shortlisting, so it also steps out of Loved mode.
@@ -208,6 +217,10 @@ export function ListingsBrowse() {
   const shopLabels = useMemo(() => computeShopLabels(data?.items), [data])
 
   const discoveryFeedItems = data?.items ?? []
+  const excludedHomeListingIds = useMemo(
+    () => [...new Set(discoveryFeedItems.map((listing) => listing.id))].slice(0, 30),
+    [discoveryFeedItems],
+  )
 
   // Turn the mixed discovery feed into real category shelves. Only categories
   // represented by actual listings are rendered; no placeholder inventory.
@@ -322,16 +335,16 @@ export function ListingsBrowse() {
     queryFn: () => apiGet<MediaDiscoveryResponse>('/api/media/discovery'),
   })
 
+  // Keep only the public hero listing ID in this tab session. Never persist
+  // account preferences, a buyer identity or precise location coordinates.
+  const homeHeroSessionKey = `mudaala:home-hero:v1:${personalizedDiscoveryEnabled ? 'personal' : 'general'}:${preferredCategory ?? 'all'}:${nearOn ? 'near' : 'national'}`
+
   // Recommendations use only explicit account signals. Location is attached
   // only while the buyer has actively enabled Near me; the server never stores it.
   const buyerRecommendationsQuery = useQuery({
     queryKey: [
-      'buyer-recommendations',
-      nearOn,
-      nearMe.lat,
-      nearMe.lng,
-      preferredCategory,
-      personalizedDiscoveryEnabled,
+      'buyer-recommendations', nearOn, nearMe.lat, nearMe.lng, preferredCategory,
+      personalizedDiscoveryEnabled, excludedHomeListingIds.join(','), homeHeroSessionKey,
     ],
     enabled: showDiscoverySections,
     staleTime: 120_000,
@@ -344,10 +357,39 @@ export function ListingsBrowse() {
       }
       if (preferredCategory) params.set('category', preferredCategory)
       if (!personalizedDiscoveryEnabled) params.set('personalize', '0')
+      if (excludedHomeListingIds.length) params.set('exclude', excludedHomeListingIds.join(','))
+      try {
+        const selectedHeroId = sessionStorage.getItem(homeHeroSessionKey)
+        if (selectedHeroId) params.set('hero', selectedHeroId)
+      } catch {
+        // Storage may be unavailable; the server still chooses a deterministic hero.
+      }
       params.set('limit', '12')
       return apiGet<BuyerRecommendationsResponse>(`/api/recommendations?${params.toString()}`)
     },
   })
+  useEffect(() => {
+    if (!showDiscoverySections || !buyerRecommendationsQuery.data) return
+    try {
+      const selected = buyerRecommendationsQuery.data.hero?.id
+      if (selected) sessionStorage.setItem(homeHeroSessionKey, selected)
+      else sessionStorage.removeItem(homeHeroSessionKey)
+    } catch {
+      // Rendering still succeeds when browser storage is disabled.
+    }
+  }, [showDiscoverySections, buyerRecommendationsQuery.data, homeHeroSessionKey])
+
+  const heroListing = buyerRecommendationsQuery.data?.hero ?? null
+  const recommendationItems = buyerRecommendationsQuery.data?.items ?? []
+  const homeShelfExcludedIds = useMemo(() => [...new Set([
+    ...excludedHomeListingIds,
+    ...(heroListing ? [heroListing.id] : []),
+    ...recommendationItems.map((listing) => listing.id),
+  ])], [excludedHomeListingIds, heroListing?.id, recommendationItems])
+  const dailyDropExcludedIds = useMemo(
+    () => [...new Set([...homeShelfExcludedIds, ...recentShelfState.ids])],
+    [homeShelfExcludedIds, recentShelfState.ids],
+  )
   const discoveryShops = useMemo(() => {
     const rank = new Map<string, number>()
     orderedCategories.forEach((category, index) => rank.set(category.key, index))
@@ -755,6 +797,14 @@ export function ListingsBrowse() {
             </div>
             {showDiscoverySections ? (
               <>
+                {heroListing ? (
+                  <HomeProductHero
+                    listing={heroListing}
+                    reason={buyerRecommendationsQuery.data?.reasons[heroListing.id]}
+                    onOpen={(id) => navigate({ name: 'listing', id })}
+                    onOpenShop={(shopId) => navigate({ name: 'shop', id })}
+                  />
+                ) : null}
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
                 <ExploreMerchantVideosSection videos={mediaDiscoveryQuery.data?.videos ?? []} loading={mediaDiscoveryQuery.isLoading} />
                 {buyerRecommendationsQuery.data?.items.length ? (
@@ -783,7 +833,7 @@ export function ListingsBrowse() {
                       </Button>
                     </div>
                     <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
-                      {buyerRecommendationsQuery.data.items.map((listing, index) => {
+                      {recommendationItems.filter((listing) => listing.id !== heroListing?.id).map((listing, index) => {
                         return (
                           <ListingBlock
                             key={listing.id}
@@ -814,11 +864,15 @@ export function ListingsBrowse() {
                   onOpen={(id) => navigate({ name: 'listing', id })}
                   onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
                   onAdd={addToBasket}
+                  excludedListingIds={homeShelfExcludedIds}
+                  onVisibleIdsChange={reportRecentShelfIds}
                 />
                 <DailyDropShelf
                   onOpen={(id) => navigate({ name: 'listing', id })}
                   onOpenShop={(shopId) => navigate({ name: 'shop', id: shopId })}
                   onAdd={addToBasket}
+                  excludedListingIds={dailyDropExcludedIds}
+                  exclusionsReady={recentShelfState.ready}
                 />
                 {marketplaceCategoryGroups.map((group, index) => renderCategoryShelf(group, index))}
               </>
@@ -839,10 +893,12 @@ export function ListingsBrowse() {
 }
 
 type BuyerRecommendationsResponse = {
+  hero: ListingsPage['items'][number] | null
   items: ListingsPage['items']
   reasons: Record<string, string>
   personalized: boolean
   hasPersonalSignals: boolean
+  policyVersion: string
 }
 
 type MediaDiscoveryResponse = {

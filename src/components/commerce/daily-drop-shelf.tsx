@@ -1,5 +1,6 @@
 'use client'
 
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet, type RecentListingsResponse } from '@/lib/client'
 import { ListingBlock } from './listing-card'
@@ -18,10 +19,14 @@ export function DailyDropShelf({
   onOpen,
   onOpenShop,
   onAdd,
+  excludedListingIds = [],
+  exclusionsReady = true,
 }: {
   onOpen: (id: string) => void
   onOpenShop: (shopId: string) => void
   onAdd: (listing: RecentListingsResponse['items'][number]) => boolean | void
+  excludedListingIds?: readonly string[]
+  exclusionsReady?: boolean
 }) {
   const query = useQuery({
     queryKey: ['daily-drop'],
@@ -31,8 +36,13 @@ export function DailyDropShelf({
     refetchIntervalInBackground: false,
     retry: 1,
   })
+  const excluded = useMemo(() => new Set(excludedListingIds), [excludedListingIds])
+  const visibleItems = useMemo(
+    () => (query.data?.items ?? []).filter((listing) => !excluded.has(listing.id)),
+    [query.data?.items, excluded],
+  )
 
-  if (query.isLoading) {
+  if (query.isLoading || !exclusionsReady) {
     return (
       <section className="space-y-3" aria-label="Loading Daily Drop" aria-busy="true">
         <div className="space-y-1">
@@ -53,7 +63,7 @@ export function DailyDropShelf({
   }
 
   // A sparse market should not be padded with old or unrelated inventory.
-  if (query.isError || !query.data?.items.length) return null
+  if (query.isError || !visibleItems.length) return null
 
   return (
     <section className="min-w-0 space-y-3" aria-labelledby="daily-drop-heading" data-testid="daily-drop-shelf">
@@ -68,7 +78,7 @@ export function DailyDropShelf({
         data-testid="daily-drop-grid"
         className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4"
       >
-        {query.data.items.map((listing, index) => (
+        {visibleItems.map((listing, index) => (
           <ListingBlock
             key={listing.id}
             listing={listing}
