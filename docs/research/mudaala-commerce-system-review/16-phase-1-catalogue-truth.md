@@ -36,9 +36,9 @@ checkout gate.
 
 - `UNKNOWN` is not converted to `IN_STOCK`.
 - Listing quantity is not treated as remaining stock.
-- BusinessProduct stock is not copied to public Listing availability. The
-  optional listing link is a relationship, not proof that inventory writes
-  already propagate to the public catalogue.
+- A BusinessProduct stock quantity is never copied to the public Listing.
+  Only the availability state is published, and only through its explicit,
+  validated one-to-one link.
 - ListingVariant inventory remains a separate source and is not silently
   merged into BusinessProduct stock.
 - A tracked BusinessProduct updates only its explicitly linked, variantless
@@ -50,13 +50,18 @@ checkout gate.
 - Unlinking, archiving or disabling inventory tracking clears the
   inventory-derived listing state to UNKNOWN. Manual availability edits are
   blocked while tracked inventory is authoritative.
-- Variant availability is derived from that exact variant's stock quantity
-  when tracking is enabled. Variantless BusinessProduct stock can never be
-  attached to a listing that has variants.
+- Variant availability is derived from that exact variant's own stock
+  quantity when tracking is enabled, including through the dedicated variant
+  API. Generic BusinessProduct stock can never be attached to a listing that
+  has variants. Public buyer views show the state, not the numeric variant
+  balance.
 - Stale evidence does not automatically hide a listing from general browsing.
   It is displayed with uncertainty; urgent search and order acceptance need
   stronger evidence in a later stage.
-- No seller data, stock balance, price or order is changed by this policy.
+- No historical BusinessProduct stock, sale, listing or order record is
+  backfilled or rewritten. The pre-existing stock operations still change
+  their own ledger as intended; this new contract updates only the linked
+  listing's availability state in the same transaction.
 
 ## Remaining Phase 1 gates
 
@@ -65,20 +70,19 @@ checkout gate.
 2. Integrate the exact physical-unit helper into category-aware search and
    comparison only where product identity and unit semantics both match.
    Never equate pieces, packs, cartons, sacks or bales.
-3. Run end-to-end database-backed tests for stock-link creation, concurrent
-   listing edits, stock corrections, sale returns/voids and failure rollback.
-   The helper-level and CI regression coverage now exercise the policy and
-   transaction contract, but do not replace a production-like integration run.
-4. Add item-level price observations before describing a seller reference
-   price as a verified historical discount. Category median snapshots are not
-   an item's price history.
-5. Evaluate the freshness windows and buyer-facing language with merchants
-   across more than Kampala before treating them as calibrated.
+3. Complete native-speaker and merchant review of the extracted legacy
+   catalogue vocabulary before assigning Luganda, Swahili or other language
+   tags or promoting any term to reviewed status.
+4. Run the migration-free database-backed API workflow against a staging
+   deployment and observe the linked stock lifecycle before production rollout.
+5. Evaluate the initial freshness windows and buyer-facing language with
+   merchants outside Kampala before treating them as calibrated. The 12-hour,
+   72-hour and 7-day windows are starting hypotheses, not measured truths.
 
 ## Production safety
 
-This implementation requires no database migration. It changes availability
-only inside the same transaction as an explicitly linked stock operation;
-it does not expose stock quantities, rewrite historical sales, or backfill
-legacy links. Merge and deploy only after pull-request CI, code review and
-a production smoke check.
+This implementation requires no database migration. It publishes only
+availability state from explicitly linked tracked stock, never the private
+BusinessProduct quantity. It does not rewrite historical sales or backfill
+legacy links. Merge and deploy only after pull-request CI and review; production
+rollout remains a separate gate with a post-deployment stock/listing smoke test.
