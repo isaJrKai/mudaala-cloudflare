@@ -6,7 +6,7 @@ import Link from 'next/link'
 // pickup), and direct contact. Browsing stays open; sending an enquiry
 // prompts for sign-in so the conversation can be attached to the buyer.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, MapPin, Navigation, Package, Plus, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -45,9 +45,38 @@ import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
 import { ListingFulfilmentSettings } from './listing-fulfilment-settings'
 
+function centeredPhotoIndex(gallery: HTMLDivElement): number {
+  const galleryRect = gallery.getBoundingClientRect()
+  const center = galleryRect.left + gallery.clientLeft + gallery.clientWidth / 2
+  let nearestIndex = 0
+  let nearestDistance = Number.POSITIVE_INFINITY
+
+  Array.from(gallery.children).forEach((slide, index) => {
+    if (!(slide instanceof HTMLElement)) return
+    const rect = slide.getBoundingClientRect()
+    const distance = Math.abs(rect.left + rect.width / 2 - center)
+    if (distance < nearestDistance) {
+      nearestDistance = distance
+      nearestIndex = index
+    }
+  })
+
+  return nearestIndex
+}
+
 function PhotoGallery({ listing, discountPercent, className }: { listing: ListingDetailT; discountPercent: number | null; className?: string }) {
   const galleryRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
+
+  useEffect(() => {
+    const gallery = galleryRef.current
+    if (!gallery) return
+    const previousBehavior = gallery.style.scrollBehavior
+    gallery.style.scrollBehavior = 'auto'
+    gallery.scrollLeft = 0
+    gallery.style.scrollBehavior = previousBehavior
+    setActiveIndex(0)
+  }, [listing.id, listing.photos])
 
   if (listing.photos.length === 0) {
     // PLACEHOLDER RULE - no photo yet: the neutral tile (flat grey, category
@@ -66,14 +95,21 @@ function PhotoGallery({ listing, discountPercent, className }: { listing: Listin
   function movePhoto(direction: -1 | 1) {
     const gallery = galleryRef.current
     if (!gallery) return
-    const nextIndex = Math.min(listing.photos.length - 1, Math.max(0, activeIndex + direction))
+    const currentIndex = centeredPhotoIndex(gallery)
+    const nextIndex = Math.min(listing.photos.length - 1, Math.max(0, currentIndex + direction))
     const nextSlide = gallery.children.item(nextIndex)
     if (!(nextSlide instanceof HTMLElement)) return
     // Use the slide's actual offset rather than assuming every slide is exactly
     // one clientWidth wide. Update the indicator with the requested destination
     // immediately; the scroll event remains responsible for swipe gestures.
     setActiveIndex(nextIndex)
-    gallery.scrollTo({ left: nextSlide.offsetLeft, behavior: 'auto' })
+    const galleryRect = gallery.getBoundingClientRect()
+    const slideRect = nextSlide.getBoundingClientRect()
+    const targetLeft = gallery.scrollLeft + slideRect.left - galleryRect.left - gallery.clientLeft
+    const previousBehavior = gallery.style.scrollBehavior
+    gallery.style.scrollBehavior = 'auto'
+    gallery.scrollLeft = targetLeft
+    gallery.style.scrollBehavior = previousBehavior
   }
 
   return (
@@ -89,7 +125,7 @@ function PhotoGallery({ listing, discountPercent, className }: { listing: Listin
         onScroll={(event) => {
           const gallery = event.currentTarget
           if (gallery.clientWidth > 0) {
-            setActiveIndex(Math.min(listing.photos.length - 1, Math.max(0, Math.round(gallery.scrollLeft / gallery.clientWidth))))
+            setActiveIndex(centeredPhotoIndex(gallery))
           }
         }}
       >
