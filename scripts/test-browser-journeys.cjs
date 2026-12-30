@@ -805,6 +805,8 @@ async function verifyListingLifecycle(browser) {
     const gallery = page.locator('[aria-roledescription="carousel"]');
     const gallerySection = gallery.locator('xpath=..');
     await gallery.waitFor({ state: 'visible', timeout });
+    // The in-app gallery must reset to photo one when navigation changes listings.
+    await gallerySection.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
     await gallerySection.getByRole('button', { name: 'Next product photo' }).click();
     await gallerySection.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible', timeout });
     await gallerySection.getByRole('button', { name: 'Previous product photo' }).click();

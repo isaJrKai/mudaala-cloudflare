@@ -6,10 +6,11 @@ import Link from 'next/link'
 // pickup), and direct contact. Browsing stays open; sending an enquiry
 // prompts for sign-in so the conversation can be attached to the buyer.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, MapPin, Navigation, Package, Plus, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { apiFetch, apiGet } from '@/lib/client'
 import type { ListingDetail as ListingDetailT } from '@/lib/client'
@@ -42,16 +43,46 @@ import { assessListingAvailability, availabilityStatusLabel } from '@/lib/catalo
 import { effectiveVariantAvailabilityStatus } from '@/lib/catalogue-inventory'
 import { useSession } from '@/hooks/use-session'
 import { Camera } from 'lucide-react'
+import { ListingFulfilmentSettings } from './listing-fulfilment-settings'
 
-function PhotoGallery({ listing, discountPercent }: { listing: ListingDetailT; discountPercent: number | null }) {
+function centeredPhotoIndex(gallery: HTMLDivElement): number {
+  const galleryRect = gallery.getBoundingClientRect()
+  const center = galleryRect.left + gallery.clientLeft + gallery.clientWidth / 2
+  let nearestIndex = 0
+  let nearestDistance = Number.POSITIVE_INFINITY
+
+  Array.from(gallery.children).forEach((slide, index) => {
+    if (!(slide instanceof HTMLElement)) return
+    const rect = slide.getBoundingClientRect()
+    const distance = Math.abs(rect.left + rect.width / 2 - center)
+    if (distance < nearestDistance) {
+      nearestDistance = distance
+      nearestIndex = index
+    }
+  })
+
+  return nearestIndex
+}
+
+function PhotoGallery({ listing, discountPercent, className }: { listing: ListingDetailT; discountPercent: number | null; className?: string }) {
   const galleryRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
+
+  useEffect(() => {
+    const gallery = galleryRef.current
+    if (!gallery) return
+    const previousBehavior = gallery.style.scrollBehavior
+    gallery.style.scrollBehavior = 'auto'
+    gallery.scrollLeft = 0
+    gallery.style.scrollBehavior = previousBehavior
+    setActiveIndex(0)
+  }, [listing.id, listing.photos])
 
   if (listing.photos.length === 0) {
     // PLACEHOLDER RULE - no photo yet: the neutral tile (flat grey, category
     // name, small camera icon), never a stock or illustrated stand-in.
     return (
-      <div className="h-56 w-full sm:h-72">
+      <div className={cn("h-56 w-full sm:h-72", className)}>
         <PlaceholderTile
           category={listing.category}
           note={copy.listing.noPhotoNote}
@@ -64,18 +95,25 @@ function PhotoGallery({ listing, discountPercent }: { listing: ListingDetailT; d
   function movePhoto(direction: -1 | 1) {
     const gallery = galleryRef.current
     if (!gallery) return
-    const nextIndex = Math.min(listing.photos.length - 1, Math.max(0, activeIndex + direction))
+    const currentIndex = centeredPhotoIndex(gallery)
+    const nextIndex = Math.min(listing.photos.length - 1, Math.max(0, currentIndex + direction))
     const nextSlide = gallery.children.item(nextIndex)
     if (!(nextSlide instanceof HTMLElement)) return
     // Use the slide's actual offset rather than assuming every slide is exactly
     // one clientWidth wide. Update the indicator with the requested destination
     // immediately; the scroll event remains responsible for swipe gestures.
     setActiveIndex(nextIndex)
-    gallery.scrollTo({ left: nextSlide.offsetLeft, behavior: 'auto' })
+    const galleryRect = gallery.getBoundingClientRect()
+    const slideRect = nextSlide.getBoundingClientRect()
+    const targetLeft = gallery.scrollLeft + slideRect.left - galleryRect.left - gallery.clientLeft
+    const previousBehavior = gallery.style.scrollBehavior
+    gallery.style.scrollBehavior = 'auto'
+    gallery.scrollLeft = targetLeft
+    gallery.style.scrollBehavior = previousBehavior
   }
 
   return (
-    <section className="relative" aria-label={copy.listing.photosOfAria(listing.title)}>
+    <section className={cn("relative min-w-0", className)} aria-label={copy.listing.photosOfAria(listing.title)}>
       {discountPercent !== null ? (
         <SaleSticker percent={discountPercent} className="absolute right-3 top-3 z-20 h-11 w-11 sm:right-4 sm:top-4 sm:h-12 sm:w-12" />
       ) : null}
@@ -87,7 +125,7 @@ function PhotoGallery({ listing, discountPercent }: { listing: ListingDetailT; d
         onScroll={(event) => {
           const gallery = event.currentTarget
           if (gallery.clientWidth > 0) {
-            setActiveIndex(Math.min(listing.photos.length - 1, Math.max(0, Math.round(gallery.scrollLeft / gallery.clientWidth))))
+            setActiveIndex(centeredPhotoIndex(gallery))
           }
         }}
       >
@@ -142,6 +180,7 @@ export function ListingDetail({ id }: { id: string }) {
   const [added, flashAdded] = useAddedFlash()
   const { user } = useSession()
   const [selectedVariantId, setSelectedVariantId] = useState('')
+  const [offerAmount, setOfferAmount] = useState('')
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['listing', id],
@@ -233,14 +272,15 @@ export function ListingDetail({ id }: { id: string }) {
         <ArrowLeft className="size-4" aria-hidden /> {copy.listing.backToBrowse}
       </Button>
 
-      <article className="overflow-hidden rounded-lg border bg-card">
+      <article className="overflow-hidden rounded-lg border bg-card lg:grid lg:grid-cols-2 lg:items-start">
         <PhotoGallery
-          key={selectedVariant?.id ?? 'base'}
+          key={listing.id + ':' + (selectedVariant?.id ?? 'base')}
           listing={selectedVariant?.photos.length ? { ...listing, photos: selectedVariant.photos } : listing}
           discountPercent={listing.status === 'ACTIVE' && priceSummary?.isDiscounted ? priceSummary.discountPercent : null}
+          className="lg:sticky lg:top-4 lg:self-start"
         />
 
-        <div className="p-4 sm:p-5">
+        <div className="min-w-0 p-4 sm:p-5 lg:p-6">
           <div className="flex flex-wrap items-center gap-2">
             {listing.type === 'REQUEST' ? <TypeBadge type="REQUEST" /> : null}
             <StatusBadge status={listing.status} />
@@ -268,6 +308,18 @@ export function ListingDetail({ id }: { id: string }) {
               {hasShopCoordinates ? 'View shop on map' : 'View area on map'}
             </span>
           </a>
+
+          {listing.type === 'OFFER' ? (
+            <section className="mt-4 rounded-xl border bg-secondary/25 p-3 sm:p-4" aria-label="Collection and delivery options">
+              <div className="flex flex-wrap items-center gap-2">
+                {listing.collectionAvailable ? <span className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold">Collection available</span> : null}
+                {listing.sellerDeliveryAvailable ? <span className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold">Seller delivery available</span> : null}
+                {!listing.collectionAvailable && !listing.sellerDeliveryAvailable ? <span className="text-sm font-medium">Collection / delivery to be agreed with the shop</span> : null}
+              </div>
+              {listing.deliveryNotes ? <p className="mt-2 text-sm text-muted-foreground">{listing.deliveryNotes}</p> : null}
+              <p className="mt-2 text-[11px] text-muted-foreground">Confirm stock, delivery fees and timing with the shop before paying.</p>
+            </section>
+          ) : null}
 
           {variants.length > 0 ? (
             <section className="mt-4 rounded-md border bg-secondary/25 p-3" aria-label="Choose product option">
@@ -364,6 +416,32 @@ export function ListingDetail({ id }: { id: string }) {
             </Button>
           ) : null}
 
+          {listing.type === 'OFFER' && listing.status === 'ACTIVE' && listing.priceNegotiable && listing.category !== 'services' && user?.id !== listing.userId ? (
+            <section className="mt-4 rounded-xl border-2 border-primary/25 bg-primary/[0.035] p-3 sm:p-4" aria-label="Make a price offer">
+              <div>
+                <h2 className="text-sm font-semibold">Make an offer</h2>
+                <p className="mt-1 text-xs text-muted-foreground">Suggest your price. The seller can accept or reply in Mudaala Messages.</p>
+              </div>
+              <div className="mt-3 space-y-1.5">
+                <label htmlFor="listing-offer-amount" className="text-xs font-medium">Your offer</label>
+                <Input id="listing-offer-amount" type="number" inputMode="numeric" min={1} max={100000000} step={1} value={offerAmount} onChange={(event) => setOfferAmount(event.target.value)} placeholder="Enter amount" />
+              </div>
+              {Number.isSafeInteger(Number(offerAmount)) && Number(offerAmount) > 0 && Number(offerAmount) <= 100000000 ? (
+                <InAppEnquiryButton
+                  key={listing.id + '-' + (selectedVariant?.id ?? '') + '-' + offerAmount}
+                  listingId={listing.id}
+                  variantId={selectedVariant?.id}
+                  shopName={shopDisplayName}
+                  initialMessage={'I would like to offer ' + formatPrice(Number(offerAmount), listing.unit ? unitLabel(listing.unit) : null, listing.currency) + ' for ' + listing.title + (selectedVariant ? ' (' + selectedVariant.label + ')' : '') + '. Can you accept this price?'}
+                  label="Send offer to shop"
+                  variant="default"
+                  className="mt-3 h-10 w-full"
+                />
+              ) : <Button type="button" disabled className="mt-3 w-full">Enter a valid offer amount</Button>}
+              <p className="mt-2 text-[11px] text-muted-foreground">An offer is a message, not a confirmed order or payment.</p>
+            </section>
+          ) : null}
+
           {/* Who you would be buying from - the seller's own shop name, said
               back to the buyer in plain words. */}
           <div className="mt-3 flex items-center gap-2.5 rounded-md border bg-secondary/40 px-3 py-2.5">
@@ -384,6 +462,18 @@ export function ListingDetail({ id }: { id: string }) {
               </p>
             </div>
           </div>
+          {user?.id === listing.userId && listing.status === 'ACTIVE' && listing.type === 'OFFER' ? (
+            <ListingFulfilmentSettings
+              key={listing.id}
+              listingId={listing.id}
+              availabilityStatus={listing.availabilityStatus ?? 'UNKNOWN'}
+              collectionAvailable={listing.collectionAvailable ?? false}
+              sellerDeliveryAvailable={listing.sellerDeliveryAvailable ?? false}
+              deliveryNotes={listing.deliveryNotes ?? null}
+              hasTrackedInventory={listing.hasTrackedInventory ?? false}
+            />
+          ) : null}
+
           {listing.type === 'OFFER' && listing.status === 'ACTIVE' && user?.id !== listing.userId ? (
             <div className="mt-3">
               <InAppEnquiryButton
@@ -432,14 +522,22 @@ export function ListingDetail({ id }: { id: string }) {
 
           <Separator className="my-4" />
 
-          <h2 className="text-sm font-semibold">{copy.listing.details}</h2>
+          {productAttributes.length > 0 ? (
+            <section className="mt-4 rounded-xl border bg-secondary/25 p-3 sm:p-4" aria-label="Product specifications">
+              <h2 className="text-sm font-semibold">Product specifications</h2>
+              <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {productAttributes.map((attribute) => (
+                  <div key={attribute.key} className="min-w-0 rounded-md border bg-card px-3 py-2">
+                    <dt className="text-[11px] text-muted-foreground">{attribute.label}</dt>
+                    <dd className="mt-0.5 break-words text-sm font-semibold">{attribute.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
+
+          <h2 className="mt-4 text-sm font-semibold">{copy.listing.details}</h2>
           <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-            {productAttributes.map((attribute) => (
-              <div key={attribute.key} className="flex items-center gap-2">
-                <dt className="text-muted-foreground">{attribute.label}:</dt>
-                <dd className="font-medium">{attribute.value}</dd>
-              </div>
-            ))}
             {quantity ? (
               <div className="flex items-center gap-2">
                 <Package className="size-4 text-muted-foreground" aria-hidden />
@@ -470,7 +568,7 @@ export function ListingDetail({ id }: { id: string }) {
 
         {/* Keep safety guidance and directions here; buyer-to-seller contact
             starts in the Mudaala enquiry thread above. */}
-        <div className="border-t bg-secondary/40 p-4 sm:p-5">
+        <div className="border-t bg-secondary/40 p-4 sm:p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold">Before you visit</h2>
           <div className="mt-3">
             <SafetyCard />

@@ -204,6 +204,18 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     }
     const data = parsed.data
 
+    if (data.availabilityStatus !== undefined) {
+      const limit = await hit('listing:availability:user:' + user.id, 30, 60 * 60 * 1000)
+      if (!limit.ok) throw new ApiError(429, 'Availability updates are limited. Please try again later.')
+      const trackedStock = await db.businessProduct.findFirst({
+        where: { listingId: id, userId: user.id, trackInventory: true, archived: false },
+        select: { id: true },
+      })
+      if (trackedStock) {
+        throw new ApiError(409, 'This listing availability is controlled by its linked tracked stock. Update the stock record instead.')
+      }
+    }
+
     // Field edits on a non-active listing would risk contradictory state -
     // the UI asks the owner to reactivate first.
     if (listing.status !== 'ACTIVE') {
@@ -263,6 +275,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       compareAtPrice: 'compareAtPrice' in data ? (data.compareAtPrice ?? null) : listing.compareAtPrice,
       currency: data.currency ?? listing.currency,
       priceNegotiable: data.priceNegotiable ?? listing.priceNegotiable,
+      availabilityStatus: data.availabilityStatus ?? listing.availabilityStatus,
+      availabilityUpdatedAt: data.availabilityStatus !== undefined ? new Date() : listing.availabilityUpdatedAt,
+      collectionAvailable: data.collectionAvailable ?? listing.collectionAvailable,
+      sellerDeliveryAvailable: data.sellerDeliveryAvailable ?? listing.sellerDeliveryAvailable,
+      deliveryNotes: data.deliveryNotes !== undefined ? (data.deliveryNotes?.trim() || null) : listing.deliveryNotes,
       unit: 'unit' in data ? data.unit : listing.unit,
       quantity: 'quantity' in data ? data.quantity : listing.quantity,
       county,
