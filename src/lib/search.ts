@@ -1,17 +1,13 @@
 // Customer-friendly product search helpers.
 // Location names are the values already used by Mudaala seller profiles and listings.
 import { COUNTIES } from './constants'
+import { CATALOGUE_SEARCH_CONCEPTS } from './local-catalogue-terms'
 // Keep matching deterministic, inexpensive, and shared by browse + saved searches.
 
 export interface SearchTermGroup {
   /** Equivalent words/phrases that can satisfy one part of the customer's query. */
   terms: string[]
   /** Category keys that represent the product intent, even when the listing title omits it. */
-  categories: string[]
-}
-
-interface SearchConcept {
-  terms: string[]
   categories: string[]
 }
 
@@ -26,33 +22,7 @@ export function normalizeSearchText(value: string): string {
     .replace(/\s+/g, ' ')
 }
 
-// Start with everyday language customers actually use. These are search-time
-// synonyms only: they do not rewrite seller listings or their chosen categories.
-const CONCEPTS: SearchConcept[] = [
-  { terms: ['perfume', 'perfum', 'perfumes', 'fragrance', 'fragrances', 'cologne', 'colone', 'colognes', 'body spray', 'body sprays', 'aftershave', 'aftershaves', 'scent', 'scents'], categories: ['beauty-personal-care'] },
-  { terms: ['beauty', 'beauty personal care', 'beauty essentials', 'personal care essentials', 'cosmetic', 'cosmetics', 'makeup', 'make up', 'lipstick', 'skincare', 'skin care', 'lotion', 'deodorant', 'shampoo', 'conditioner', 'hair oil', 'wig', 'wigs'], categories: ['beauty-personal-care'] },
-  { terms: ['essimu', 'phone', 'phones', 'mobile', 'mobiles', 'smartphone', 'smartphones', 'iphone', 'iphones', 'samsung', 'tecno', 'itel', 'infinix', 'android'], categories: ['electronics'] },
-  { terms: ['charger', 'chargers', 'earphone', 'earphones', 'headphone', 'headphones', 'laptop', 'laptops', 'television', 'tv', 'radio', 'solar panel', 'solar panels'], categories: ['electronics'] },
-  { terms: ['engatto', 'shoe', 'shoes', 'sneaker', 'sneakers', 'trainer', 'trainers', 'sandal', 'sandals', 'slipper', 'slippers', 'boot', 'boots', 'heel', 'heels'], categories: ['textiles-clothing'] },
-  { terms: ['clothes', 'clothing', 'shirt', 'shirts', 'trousers', 'jeans', 'dress', 'dresses', 'skirt', 'skirts', 'jacket', 'jackets', 'tshirt', 't shirts', 'second hand', 'used clothes'], categories: ['textiles-clothing'] },
-  { terms: ['household essentials', 'home essentials', 'blanket', 'blankets', 'duvet', 'duvets', 'bedsheet', 'bedsheets', 'bed sheet', 'bed sheets', 'pillow', 'pillows', 'mattress', 'mattresses', 'sofa', 'sofas', 'furniture'], categories: ['home-kitchen', 'home-decor'] },
-  { terms: ['home decor', 'home décor', 'decor', 'decoration', 'decorations', 'interior decor', 'interior decoration', 'curtain', 'curtains', 'rug', 'rugs', 'carpet', 'carpets', 'cushion', 'cushions', 'vase', 'vases', 'wall art', 'decorative pieces', 'ornament', 'ornaments', 'centerpiece', 'centerpieces', 'boho decor', 'macrame', 'macramé'], categories: ['home-decor'] },
-  { terms: ['art', 'arts', 'craft', 'crafts', 'handmade', 'handmade gifts', 'handcrafted', 'beadwork', 'beaded', 'crochet', 'knitting', 'woven crafts', 'woven basket', 'woven baskets', 'pottery', 'ceramics', 'sculpture', 'sculptures', 'painting', 'paintings', 'craft supplies', 'artwork', 'artworks'], categories: ['arts-crafts'] },
-  { terms: ['cooker', 'cookers', 'saucepan', 'saucepans', 'pot', 'pots', 'pan', 'pans', 'plate', 'plates', 'cup', 'cups', 'kettle', 'kettles', 'gas cylinder', 'gas cylinders'], categories: ['home-kitchen'] },
-  { terms: ['amatooke', 'matooke', 'matoke', 'banana', 'bananas', 'cassava', 'sweet potato', 'sweet potatoes', 'tomato', 'tomatoes', 'onion', 'onions', 'vegetable', 'vegetables', 'maize', 'beans', 'eggs'], categories: ['farm-produce'] },
-  { terms: ['food essentials', 'grocery essentials', 'rice', 'flour', 'sugar', 'cooking oil', 'salt', 'bread', 'milk', 'posho', 'wheat flour', 'tea', 'coffee', 'spice', 'spices', 'groceries', 'food', 'maize meal', 'maize flour', 'cornmeal', 'ugali', 'fresh milk', 'sour milk', 'yogurt', 'yoghurt', 'juice', 'bottled water', 'water', 'soda', 'soft drinks'], categories: ['food-groceries'] },
-  { terms: ['cement', 'timber', 'steel', 'iron sheets', 'roofing', 'nail', 'nails', 'paint', 'tiles', 'brick', 'bricks', 'plumbing'], categories: ['hardware-building'] },
-  { terms: ['copper', 'brass', 'aluminium', 'aluminum', 'scrap metal', 'plastic bottles', 'cartons', 'recyclables'], categories: ['scrap-recyclables'] },
-  { terms: ['charcoal', 'charcol', 'firewood', 'briquettes', 'cooking fuel'], categories: ['other'] },
-  // Common Ugandan market names and everyday synonyms. These are search-time
-  // equivalents only; seller-entered titles and taxonomy values are unchanged.
-  { terms: ['dodo', 'amaranth', 'amaranth greens', 'african spinach'], categories: ['farm-produce'] },
-  { terms: ['nakati', 'african nightshade', 'nightshade greens'], categories: ['farm-produce'] },
-  { terms: ['sukuma wiki', 'collard greens', 'kale'], categories: ['farm-produce'] },
-  { terms: ['groundnut', 'groundnuts', 'ground nut', 'ground nuts', 'peanut', 'peanuts', 'gnuts', 'g nuts'], categories: ['farm-produce'] },
-  { terms: ['simsim', 'sesame', 'sesame seeds'], categories: ['farm-produce'] },
-  { terms: ['irish potato', 'irish potatoes', 'potato', 'potatoes'], categories: ['farm-produce'] },
-]
+const CONCEPTS = CATALOGUE_SEARCH_CONCEPTS
 
 const GENDER_TERMS: Record<string, string[]> = {
   men: ['men', 'mens', 'male', 'gents', 'gentlemen'],
