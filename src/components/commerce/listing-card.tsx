@@ -208,9 +208,11 @@ interface ListingBlockProps {
   /** Use the original publication timestamp for chronological new-arrival feeds. */
   showPublishedAt?: boolean
   /** Feed surface for privacy-safe impression and open aggregates. */
-  impressionSurface?: 'browse' | 'home' | 'related' | 'shop' | 'daily-drop'
+  impressionSurface?: 'browse' | 'home' | 'related' | 'shop' | 'daily-drop' | 'recommendations'
   /** Zero-based position in the rendered surface. */
   impressionPosition?: number
+  /** Truthful, compact explanation attached to a recommendation. */
+  recommendationReason?: string
 }
 
 // The same listing card serves Browse, shop catalogues, recent listings and
