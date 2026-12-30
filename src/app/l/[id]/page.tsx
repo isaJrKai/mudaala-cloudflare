@@ -317,6 +317,22 @@ export default async function AdPage({ params, searchParams }: PageProps) {
           </div>
         </section>
 
+        {listing.type === 'OFFER' ? (
+          <section className="rounded-lg border bg-card p-4 sm:p-5" aria-label="Availability and fulfilment">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Availability</span>
+              <span className="rounded-full border bg-secondary/40 px-2.5 py-1 text-xs font-semibold">{availabilitySummary}</span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {listing.collectionAvailable ? <span className="rounded-full border px-3 py-1.5 text-xs font-semibold">Collection available</span> : null}
+              {listing.sellerDeliveryAvailable ? <span className="rounded-full border px-3 py-1.5 text-xs font-semibold">Seller delivery available</span> : null}
+              {!listing.collectionAvailable && !listing.sellerDeliveryAvailable ? <span className="text-sm text-muted-foreground">Collection / delivery to be agreed with the shop.</span> : null}
+            </div>
+            {listing.deliveryNotes ? <p className="mt-2 text-sm text-muted-foreground">{listing.deliveryNotes}</p> : null}
+            <p className="mt-2 text-[11px] text-muted-foreground">Confirm stock, delivery fees and timing with the shop before paying.</p>
+          </section>
+        ) : null}
+
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
           <div className="min-w-0 space-y-4">
         {/* Large, uncropped product images with the same arrow-based viewer as the in-app detail page. */}

@@ -269,6 +269,18 @@ export function ListingDetail({ id }: { id: string }) {
             </span>
           </a>
 
+          {listing.type === 'OFFER' ? (
+            <section className="mt-4 rounded-xl border bg-secondary/25 p-3 sm:p-4" aria-label="Collection and delivery options">
+              <div className="flex flex-wrap items-center gap-2">
+                {listing.collectionAvailable ? <span className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold">Collection available</span> : null}
+                {listing.sellerDeliveryAvailable ? <span className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold">Seller delivery available</span> : null}
+                {!listing.collectionAvailable && !listing.sellerDeliveryAvailable ? <span className="text-sm font-medium">Collection / delivery to be agreed with the shop</span> : null}
+              </div>
+              {listing.deliveryNotes ? <p className="mt-2 text-sm text-muted-foreground">{listing.deliveryNotes}</p> : null}
+              <p className="mt-2 text-[11px] text-muted-foreground">Confirm stock, delivery fees and timing with the shop before paying.</p>
+            </section>
+          ) : null}
+
           {variants.length > 0 ? (
             <section className="mt-4 rounded-md border bg-secondary/25 p-3" aria-label="Choose product option">
               <div className="flex items-center justify-between gap-3">
@@ -364,6 +376,32 @@ export function ListingDetail({ id }: { id: string }) {
             </Button>
           ) : null}
 
+          {listing.type === 'OFFER' && listing.status === 'ACTIVE' && listing.priceNegotiable && listing.category !== 'services' && user?.id !== listing.userId ? (
+            <section className="mt-4 rounded-xl border-2 border-primary/25 bg-primary/[0.035] p-3 sm:p-4" aria-label="Make a price offer">
+              <div>
+                <h2 className="text-sm font-semibold">Make an offer</h2>
+                <p className="mt-1 text-xs text-muted-foreground">Suggest your price. The seller can accept or reply in Mudaala Messages.</p>
+              </div>
+              <div className="mt-3 space-y-1.5">
+                <label htmlFor="listing-offer-amount" className="text-xs font-medium">Your offer</label>
+                <Input id="listing-offer-amount" type="number" inputMode="numeric" min={1} max={100000000} step={1} value={offerAmount} onChange={(event) => setOfferAmount(event.target.value)} placeholder="Enter amount" />
+              </div>
+              {Number.isSafeInteger(Number(offerAmount)) && Number(offerAmount) > 0 && Number(offerAmount) <= 100000000 ? (
+                <InAppEnquiryButton
+                  key={listing.id + '-' + (selectedVariant?.id ?? '') + '-' + offerAmount}
+                  listingId={listing.id}
+                  variantId={selectedVariant?.id}
+                  shopName={shopDisplayName}
+                  initialMessage={'I would like to offer ' + formatPrice(Number(offerAmount), listing.unit ? unitLabel(listing.unit) : null, listing.currency) + ' for ' + listing.title + (selectedVariant ? ' (' + selectedVariant.label + ')' : '') + '. Can you accept this price?'}
+                  label="Send offer to shop"
+                  variant="default"
+                  className="mt-3 h-10 w-full"
+                />
+              ) : <Button type="button" disabled className="mt-3 w-full">Enter a valid offer amount</Button>}
+              <p className="mt-2 text-[11px] text-muted-foreground">An offer is a message, not a confirmed order or payment.</p>
+            </section>
+          ) : null}
+
           {/* Who you would be buying from - the seller's own shop name, said
               back to the buyer in plain words. */}
           <div className="mt-3 flex items-center gap-2.5 rounded-md border bg-secondary/40 px-3 py-2.5">
@@ -384,6 +422,18 @@ export function ListingDetail({ id }: { id: string }) {
               </p>
             </div>
           </div>
+          {user?.id === listing.userId && listing.status === 'ACTIVE' && listing.type === 'OFFER' ? (
+            <ListingFulfilmentSettings
+              key={listing.id}
+              listingId={listing.id}
+              availabilityStatus={listing.availabilityStatus ?? 'UNKNOWN'}
+              collectionAvailable={listing.collectionAvailable ?? false}
+              sellerDeliveryAvailable={listing.sellerDeliveryAvailable ?? false}
+              deliveryNotes={listing.deliveryNotes ?? null}
+              hasTrackedInventory={listing.hasTrackedInventory ?? false}
+            />
+          ) : null}
+
           {listing.type === 'OFFER' && listing.status === 'ACTIVE' && user?.id !== listing.userId ? (
             <div className="mt-3">
               <InAppEnquiryButton
@@ -432,14 +482,22 @@ export function ListingDetail({ id }: { id: string }) {
 
           <Separator className="my-4" />
 
-          <h2 className="text-sm font-semibold">{copy.listing.details}</h2>
+          {productAttributes.length > 0 ? (
+            <section className="mt-4 rounded-xl border bg-secondary/25 p-3 sm:p-4" aria-label="Product specifications">
+              <h2 className="text-sm font-semibold">Product specifications</h2>
+              <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {productAttributes.map((attribute) => (
+                  <div key={attribute.key} className="min-w-0 rounded-md border bg-card px-3 py-2">
+                    <dt className="text-[11px] text-muted-foreground">{attribute.label}</dt>
+                    <dd className="mt-0.5 break-words text-sm font-semibold">{attribute.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
+
+          <h2 className="mt-4 text-sm font-semibold">{copy.listing.details}</h2>
           <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-            {productAttributes.map((attribute) => (
-              <div key={attribute.key} className="flex items-center gap-2">
-                <dt className="text-muted-foreground">{attribute.label}:</dt>
-                <dd className="font-medium">{attribute.value}</dd>
-              </div>
-            ))}
             {quantity ? (
               <div className="flex items-center gap-2">
                 <Package className="size-4 text-muted-foreground" aria-hidden />
@@ -470,7 +528,7 @@ export function ListingDetail({ id }: { id: string }) {
 
         {/* Keep safety guidance and directions here; buyer-to-seller contact
             starts in the Mudaala enquiry thread above. */}
-        <div className="border-t bg-secondary/40 p-4 sm:p-5">
+        <div className="border-t bg-secondary/40 p-4 sm:p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold">Before you visit</h2>
           <div className="mt-3">
             <SafetyCard />

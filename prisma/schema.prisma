@@ -269,6 +269,9 @@ model Listing {
   isSeed           Boolean   @default(false)
   availabilityStatus String  @default("UNKNOWN") // UNKNOWN | IN_STOCK | AVAILABLE_ON_ORDER | OUT_OF_STOCK
   availabilityUpdatedAt DateTime?
+  collectionAvailable Boolean @default(false)
+  sellerDeliveryAvailable Boolean @default(false)
+  deliveryNotes String? @db.VarChar(500)
   status           String    @default("ACTIVE") // ACTIVE | FULFILLED | EXPIRED | ARCHIVED | HIDDEN (moderation takedown; owner cannot self-restore)
   viewCount        Int       @default(0)
   publishedAt      DateTime  @default(now())

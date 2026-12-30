@@ -122,6 +122,9 @@ export interface Listing {
   status: ListingStatus
   availabilityStatus?: 'UNKNOWN' | 'IN_STOCK' | 'AVAILABLE_ON_ORDER' | 'OUT_OF_STOCK'
   availabilityUpdatedAt?: string | null
+  collectionAvailable?: boolean
+  sellerDeliveryAvailable?: boolean
+  deliveryNotes?: string | null
   hasTrackedInventory?: boolean
   viewCount: number
   publishedAt: string

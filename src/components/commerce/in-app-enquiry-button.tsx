@@ -7,6 +7,8 @@ const QUICK_PROMPTS = [
   'Is this still available?',
   'Can you share more details?',
   'Can I arrange collection?',
+  'Do you offer delivery, and what does it cost?',
+  'Do you offer instalments or payment arrangements?',
 ] as const
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
