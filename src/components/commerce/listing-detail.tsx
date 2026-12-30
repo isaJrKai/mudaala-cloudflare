@@ -246,7 +246,7 @@ export function ListingDetail({ id }: { id: string }) {
             <MapPin className="size-4 shrink-0" aria-hidden />
             <span className="truncate">{shopLocationLabel || [listing.area, listing.county].filter(Boolean).join(', ')}</span>
             <span className="shrink-0 font-medium text-primary">
-              {hasShopCoordinates ? 'View shop location' : 'View area on map'}
+              {hasShopCoordinates ? 'View shop on map' : 'View area on map'}
             </span>
           </a>
 
