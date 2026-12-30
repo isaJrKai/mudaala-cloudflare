@@ -519,6 +519,29 @@ async function main() {
     createdListingId = created.json.listing.id
     ok('server ignores client-supplied status/ownership', created.json.listing.status === 'ACTIVE' && created.json.listing.userId === alice.user!.id)
 
+    // A same-status owner update is the explicit availability reconfirmation
+    // action. It must refresh the evidence timestamp without changing stock.
+    const oldAvailabilityEvidence = new Date(Date.now() - 48 * 60 * 60 * 1000)
+    await db.listing.update({
+      where: { id: createdListingId },
+      data: { availabilityStatus: 'IN_STOCK', availabilityUpdatedAt: oldAvailabilityEvidence },
+    })
+    const reconfirmed = await call('PATCH', '/api/listings/' + createdListingId, { availabilityStatus: 'IN_STOCK' }, alice)
+    const reconfirmedState = await db.listing.findUnique({
+      where: { id: createdListingId },
+      select: { availabilityStatus: true, availabilityUpdatedAt: true, quantity: true },
+    })
+    ok(
+      'owner can reconfirm the same availability state and refresh its evidence timestamp',
+      reconfirmed.status === 200 &&
+        reconfirmedState?.availabilityStatus === 'IN_STOCK' &&
+        reconfirmedState.availabilityUpdatedAt instanceof Date &&
+        reconfirmedState.availabilityUpdatedAt.getTime() > oldAvailabilityEvidence.getTime() &&
+        reconfirmedState.quantity === validListing.quantity,
+    )
+    const otherSellerReconfirm = await call('PATCH', '/api/listings/' + createdListingId, { availabilityStatus: 'OUT_OF_STOCK' }, bob)
+    ok('another seller cannot reconfirm or alter listing availability', otherSellerReconfirm.status === 404)
+
     const ugListing = await call('POST', '/api/listings', { ...validListing, price: 18000, currency: 'UGX', country: 'UG', county: 'Kampala', contactPhone: '0772123456' }, alice)
     ok('UGX listing in Kampala with local UG phone → 201', ugListing.status === 201 && ugListing.json?.listing?.currency === 'UGX' && ugListing.json?.listing?.contactPhone === '+256772123456')
 
