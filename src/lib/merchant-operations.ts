@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { saleCreateSchema, saleRequestFingerprint, stockMovementSchema } from '@/lib/business-records'
 import { canonicalDecimal, formatScaledInteger, roundLineTotalWhole, toScaledInteger } from '@/lib/exact-decimal'
 import { isQuantityAllowedForUnit } from '@/lib/quantity-policy'
+import { syncLinkedBusinessProductAvailability } from './catalogue-inventory-sync'
 import { z } from 'zod'
 
 type StockInput = z.infer<typeof stockMovementSchema>
@@ -139,6 +140,7 @@ export async function adjustMerchantStock(merchantId: string, productId: string,
       const movement = await tx.stockMovement.create({
         data: { ...operation, idempotencyKey: data.idempotencyKey ?? null },
       })
+      await syncLinkedBusinessProductAvailability(tx, merchantId, productId)
       return { movement, replayed: false }
     })
   } catch (error) {
@@ -293,6 +295,7 @@ export async function recordMerchantSale(merchantId: string, data: SaleInput) {
               note: 'Recorded sale ' + created.id,
             },
           })
+          await syncLinkedBusinessProductAvailability(tx, merchantId, product.id)
         }
       }
       const sale = await tx.sale.findUniqueOrThrow({
