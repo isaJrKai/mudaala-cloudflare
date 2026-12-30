@@ -344,12 +344,14 @@ async function main() {
       'recommendation results never contain the requesting buyer own listings',
       aliceRecommendations.status === 200 && bobRecommendations.status === 200 &&
         !(aliceRecommendations.json?.items ?? []).some((item: any) => item.id === aliceRecommendationId) &&
-        !(bobRecommendations.json?.items ?? []).some((item: any) => item.id === bobRecommendationId),
+        !(bobRecommendations.json?.items ?? []).some((item: any) => item.id === bobRecommendationId) &&
+        aliceRecommendations.json?.hero?.id !== aliceRecommendationId &&
+        bobRecommendations.json?.hero?.id !== bobRecommendationId,
     )
     ok(
       'recommendation response exposes no buyer profile or account-history payload',
       aliceRecommendations.status === 200 &&
-        Object.keys(aliceRecommendations.json ?? {}).sort().join(',') === 'hasPersonalSignals,items,personalized,reasons',
+        Object.keys(aliceRecommendations.json ?? {}).sort().join(',') === 'hasPersonalSignals,hero,items,personalized,policyVersion,reasons',
     )
     ok(
       'signed-in recommendation responses are private and no-store',
