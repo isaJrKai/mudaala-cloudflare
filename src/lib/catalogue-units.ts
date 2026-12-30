@@ -23,18 +23,18 @@ interface UnitMeasure {
  * Length uses micrometres so yards, feet and inches remain exact.
  */
 const MEASURED_UNITS: Readonly<Record<string, UnitMeasure>> = {
-  gram: { dimension: 'mass', baseUnit: 'gram', factor: 1n },
-  kg: { dimension: 'mass', baseUnit: 'gram', factor: 1_000n },
-  tonne: { dimension: 'mass', baseUnit: 'gram', factor: 1_000_000n },
+  gram: { dimension: 'mass', baseUnit: 'gram', factor: BigInt(1) },
+  kg: { dimension: 'mass', baseUnit: 'gram', factor: BigInt(1_000) },
+  tonne: { dimension: 'mass', baseUnit: 'gram', factor: BigInt(1_000_000) },
 
   ml: { dimension: 'volume', baseUnit: 'ml', factor: 1n },
   litre: { dimension: 'volume', baseUnit: 'ml', factor: 1_000n },
   'cubic-metre': { dimension: 'volume', baseUnit: 'ml', factor: 1_000_000n },
 
   metre: { dimension: 'length', baseUnit: 'micrometre', factor: 1_000_000n },
-  yard: { dimension: 'length', baseUnit: 'micrometre', factor: 914_400n },
-  foot: { dimension: 'length', baseUnit: 'micrometre', factor: 304_800n },
-  inch: { dimension: 'length', baseUnit: 'micrometre', factor: 25_400n },
+  yard: { dimension: 'length', baseUnit: 'micrometre', factor: BigInt(914_400) },
+  foot: { dimension: 'length', baseUnit: 'micrometre', factor: BigInt(304_800) },
+  inch: { dimension: 'length', baseUnit: 'micrometre', factor: BigInt(25_400) },
 
   'square-metre': { dimension: 'area', baseUnit: 'square-metre', factor: 1n },
 }
@@ -60,7 +60,7 @@ export function normalizeMeasuredQuantityToBase(
   if (!definition || !isQuantityAllowedForUnit(quantity, key)) return null
 
   const scaledQuantity = toScaledInteger(quantity, 3)
-  if (scaledQuantity === null || scaledQuantity <= 0n) return null
+  if (scaledQuantity === null || scaledQuantity <= BigInt(0)) return null
 
   return {
     dimension: definition.dimension,
@@ -90,5 +90,5 @@ export function compareMeasuredQuantities(
 
 /** Exposes whether a unit has a reviewed physical conversion definition. */
 export function isExplicitlyMeasuredUnit(unit: string | null | undefined): boolean {
-  return Boolean(unit && Object.hasOwn(MEASURED_UNITS, unit.trim().toLowerCase()))
+  return Boolean(unit && Object.prototype.hasOwnProperty.call(MEASURED_UNITS, unit.trim().toLowerCase()))
 }
