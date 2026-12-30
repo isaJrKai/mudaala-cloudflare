@@ -360,7 +360,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         where: { listingId: id, userId: user.id },
         select: { id: true, unit: true, currency: true },
       })
-      if (linkedStock && merged.type !== 'OFFER') {
+      if (linkedStock && current.type !== 'OFFER') {
         throw new ApiError(409, 'This listing is linked to tracked stock. Unlink the stock record before changing it from a product offer.')
       }
       if (linkedStock && (
