@@ -54,6 +54,7 @@ import { categoryLabel, countryDef, unitLabel, type ListingStatus } from '@/lib/
 import { getListingPriceSummary } from '@/lib/listing-pricing'
 import { displayTaxonomyAttributes } from '@/lib/product-taxonomy'
 import { assessListingAvailability, availabilityStatusLabel } from '@/lib/catalogue-truth'
+import { effectiveVariantAvailabilityStatus } from '@/lib/catalogue-inventory'
 
 export const dynamic = 'force-dynamic'
 
@@ -343,15 +344,20 @@ export default async function AdPage({ params, searchParams }: PageProps) {
                     <div className="text-right">
                       <p className="text-sm font-semibold tabular-nums">{formatPrice(variant.price ?? listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}</p>
                       <p className="text-xs text-muted-foreground">
-                        {variant.availabilityStatus === 'OUT_OF_STOCK' || (variant.trackInventory && (variant.stockQuantity ?? 0) <= 0)
-                          ? 'Out of stock'
-                          : variant.trackInventory
-                            ? `${variant.stockQuantity} in stock · seller reported`
-                            : variant.availabilityStatus === 'UNKNOWN'
-                              ? 'Availability not confirmed'
-                              : variant.availabilityStatus === 'AVAILABLE_ON_ORDER'
-                                ? 'Available on order · seller reported'
-                                : 'In stock · seller reported'}
+                        {(() => {
+                          const status = effectiveVariantAvailabilityStatus({
+                            trackInventory: variant.trackInventory,
+                            stockQuantity: variant.stockQuantity,
+                            reportedStatus: variant.availabilityStatus,
+                          })
+                          return status === 'UNKNOWN'
+                            ? 'Availability not confirmed'
+                            : status === 'OUT_OF_STOCK'
+                              ? 'Out of stock · shop-reported'
+                              : status === 'AVAILABLE_ON_ORDER'
+                                ? 'Available on order · shop-reported'
+                                : 'In stock · shop-reported'
+                        })()}
                       </p>
                     </div>
                   </div>
