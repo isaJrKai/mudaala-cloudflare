@@ -188,6 +188,11 @@ export function MyListings() {
                     <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-foreground">{priceLabel}</p>
                     <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                       {listing.status === 'ACTIVE' ? (
+                        listing.hasTrackedInventory ? (
+                          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            Availability managed by tracked stock
+                          </span>
+                        ) : (
                         <label className="flex items-center gap-1.5">
                           Availability
                           <select
@@ -213,6 +218,7 @@ export function MyListings() {
                             <option value="OUT_OF_STOCK">Out of stock</option>
                           </select>
                         </label>
+                        )
                       ) : null}
                       <span
                         key={expiryFlash?.id === listing.id ? `flash-${expiryFlash.tick}` : 'static'}
