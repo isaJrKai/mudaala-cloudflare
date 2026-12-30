@@ -147,6 +147,9 @@ jobs:
       - name: Test catalogue availability evidence and freshness
         run: npm run test:catalogue-truth
 
+      - name: Test exact catalogue unit comparability
+        run: npm run test:catalogue-units
+
       - name: Test MVP reward money precision
         run: bun test src/lib/mvp-affiliates.test.mjs
 
