@@ -4363,6 +4363,7 @@ async function main() {
       data: {
         userId: seller.user!.id,
         type: 'OFFER',
+        unit: 'piece',
         title: 'Attribution listing ' + RUN_TAG,
         description: 'Listing fixture for seller-to-enquiry trade attribution.',
         category: 'scrap-recyclables',
