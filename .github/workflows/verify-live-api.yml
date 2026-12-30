@@ -72,6 +72,34 @@ jobs:
             fail('Anonymous auth response is not marked no-store', { cacheControl });
           }
 
+          const recommendations = await get('/api/recommendations?limit=5');
+          const recommendationPayload = await recommendations.json().catch(() => null);
+          const recommendationCache = recommendations.headers.get('cache-control') || '';
+          const recommendationCdnCache = recommendations.headers.get('cdn-cache-control') || '';
+          if (
+            !recommendationPayload ||
+            !Array.isArray(recommendationPayload.items) ||
+            !recommendationPayload.reasons ||
+            typeof recommendationPayload.personalized !== 'boolean' ||
+            typeof recommendationPayload.hasPersonalSignals !== 'boolean' ||
+            Object.keys(recommendationPayload).sort().join(',') !== 'hasPersonalSignals,items,personalized,reasons'
+          ) {
+            fail('Live recommendation endpoint returned an unexpected or private response shape', {
+              keys: recommendationPayload && typeof recommendationPayload === 'object'
+                ? Object.keys(recommendationPayload).sort()
+                : [],
+            });
+          }
+          if (!/no-store/i.test(recommendationCache) || !/no-store/i.test(recommendationCdnCache)) {
+            fail('Live recommendation response is not marked private and no-store', {
+              cacheControl: recommendationCache,
+              cdnCacheControl: recommendationCdnCache,
+            });
+          }
+          if (recommendationPayload.personalized !== false || recommendationPayload.hasPersonalSignals !== false) {
+            fail('Anonymous recommendation request unexpectedly received buyer personalisation');
+          }
+
           const assets = [
             '/logo.svg',
             '/favicon.svg',
@@ -92,6 +120,7 @@ jobs:
             robots: 'text',
             sitemap: 'XML',
             anonymousAuth: 'user=null and no-store',
+            anonymousRecommendations: 'public response, exact schema, private/no-store, no buyer personalisation',
             staticAssets: assets.length,
             productionRequests: 'GET only; no account creation, uploads, search, analytics or deletion',
           }));
