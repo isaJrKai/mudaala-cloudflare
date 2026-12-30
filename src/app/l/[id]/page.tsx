@@ -241,7 +241,7 @@ export default async function AdPage({ params, searchParams }: PageProps) {
       : null
 
   return (
-    <div className="mx-auto min-h-dvh max-w-6xl bg-background">
+    <div className="mx-auto min-h-dvh max-w-6xl bg-background pb-20 sm:pb-0">
       {tagCode ? <TagSourceAttribution tagCode={tagCode} /> : null}
       <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-3">
         <a href={`/#/shop/${owner.id}`} className="flex min-w-0 items-center gap-2.5" aria-label={`Visit ${shopDisplayName}`}>
