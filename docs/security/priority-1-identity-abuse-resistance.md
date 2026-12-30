@@ -5,6 +5,9 @@
 **Scope:** Registration, login, password reset, sessions, administrator authorization, shared rate limits, browser request integrity  
 **Production changes:** None made during this audit
 
+
+> **Implementation update — 2026-12-31:** This October architecture review is a historical risk assessment. Several findings in section 2 have since been addressed in source: production Durable Object rate limiting with fail-closed behavior, atomic reset-code attempt/consumption transitions, hashed session-token storage with legacy-session upgrade, production SameSite=Lax cookie defaults and same-origin/exact-preview Origin enforcement, and stable-ID admin authorization with fresh-password plus MFA session gates. Do not treat the old findings below as the current code state. Current qualification and remaining owner/production gates are recorded in the dated addendum at the end of this document.
+
 ## 1. Objective and acceptance standard
 
 Treat identity and abuse resistance as one security boundary, not six independent endpoints. The system must preserve account isolation and availability while making security guarantees explicit, testable, observable, and safe to operate on Cloudflare Workers + Supabase/Postgres.
@@ -125,3 +128,15 @@ Before choosing, implement a minimal disposable prototype with the same consume(
 - What is the authoritative admin bootstrap/recovery mechanism and who may approve changes?
 - Does any supported production experience require cross-site iframe authentication?
 - What session lifetime and revocation UX best balances account safety with intermittent connectivity and shared/low-cost devices?
+
+
+## 8. Implementation verification addendum — 2026-12-31
+
+The following points were rechecked against the current `main` source during the Phase 3 implementation review:
+
+- **Shared rate limiting:** `src/lib/rate-limit.ts` selects the Cloudflare Durable Object authority in production. The Worker binds `MUDAALA_RATE_LIMITER` to bounded SQLite-backed shards. Logical keys are hashed before storage; missing/unavailable shared authority is treated as unavailable, and the proxy returns a controlled 503 for protected requests rather than claiming per-isolate memory is a global limiter.
+- **Password reset:** `src/app/api/auth/reset-password/route.ts` rate-limits submission by phone and IP; invalid attempts use conditional updates; successful consumption is a compare-and-set inside a transaction with the password update and deletion of all user sessions. Reset responses avoid account enumeration.
+- **Session storage:** `src/lib/auth.ts` stores a versioned SHA-256 digest as the session ID and lazily upgrades legacy raw 64-hex IDs. Production defaults to cookie auth; a raw Bearer token is included only when an explicit Bearer flag is enabled. The effective production flag value must be verified through safe configuration metadata, not by exposing secrets.
+- **Cookie / CSRF boundary:** production host cookies default to HttpOnly, Secure and SameSite=Lax. SameSite=None is limited to exact configured preview hosts. `src/proxy.ts` checks Origin against the current deployment or exact trusted hosts and uses Fetch Metadata as a second signal; selected privileged mutation routes require Origin explicitly.
+- **Administrator identity:** `src/lib/admin.ts` uses stable `ADMIN_USER_IDS` when configured and fails closed in production when absent. Privileged admin operations require a recent password session and MFA verification. This code-level MFA is separate from Cloudflare account-wide MFA enforcement, which remains an owner-level production gate.
+- **Still open:** verify effective production admin allowlist and MFA posture without reading secret values; complete exhaustive actor/capability/object/field route matrix and background-job/export/search review; evaluate phone verification and session inventory/idle timeout only against an explicit threat/product requirement; exercise rate-limit and recovery alerting; complete a current encrypted database + Storage backup and isolated restore; run physical-device acceptance; and commission independent assessment. This addendum is code review evidence, not independent assurance or approval to deploy.
