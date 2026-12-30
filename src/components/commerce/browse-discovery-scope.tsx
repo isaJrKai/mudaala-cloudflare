@@ -2,7 +2,7 @@
 
 import { Store } from 'lucide-react'
 import { matchesSearchLocation } from '@/lib/search'
-import { getShopShuffleSeed, groupShopsByCategory, sampleShops } from '@/lib/shop-sampling'
+import { groupShopsByCategory } from '@/lib/shop-sampling'
 import type { SearchLocationIntent } from '@/lib/search'
 
 export type BrowseDiscoveryScopeValue = 'all' | 'products' | 'shops'
@@ -62,8 +62,6 @@ export interface PublicShopDirectoryEntry {
   county: string | null
 }
 
-const SHOP_DIRECTORY_SAMPLE_SIZE = 4
-
 export function ShopBlock({
   shop,
   onOpenShop,
@@ -78,15 +76,15 @@ export function ShopBlock({
       type="button"
       onClick={() => onOpenShop(shop.id)}
       aria-label={`Open shop ${shop.name}`}
-      className="group block w-full min-w-0 overflow-hidden rounded-xl border bg-card text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="group flex w-full min-w-0 max-w-full flex-col items-center gap-1.5 overflow-hidden rounded-lg px-1 py-2 text-center transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
-      <span className="block aspect-[5/3] w-full overflow-hidden bg-muted/40">
+      <span className="block size-14 shrink-0 overflow-hidden rounded-full border bg-muted/40 ring-1 ring-border/50 transition-transform duration-200 group-hover:scale-[1.04] sm:size-16">
         {shop.photoUrl ? (
           <img
             src={shop.photoUrl}
             alt=""
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="h-full w-full object-cover"
           />
         ) : (
           <span className="flex h-full w-full items-center justify-center text-muted-foreground">
@@ -94,9 +92,9 @@ export function ShopBlock({
           </span>
         )}
       </span>
-      <span className="block min-w-0 px-3 py-2.5">
-        <span className="block truncate text-sm font-semibold">{shop.name}</span>
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+      <span className="block w-full min-w-0">
+        <span className="block truncate text-xs font-semibold leading-tight">{shop.name}</span>
+        <span className="mt-0.5 block truncate text-[10px] leading-tight text-muted-foreground">
           {[shop.area, shop.county].filter(Boolean).join(' · ') || fallbackLabel || 'Shop on Mudaala'}
         </span>
       </span>
@@ -122,11 +120,7 @@ export function ShopDirectoryResults({
   const visibleShops = location
     ? shops.filter((shop) => matchesSearchLocation({ area: shop.area, county: shop.county }, location))
     : shops
-  const shuffleSeed = getShopShuffleSeed()
-  const groups = groupShopsByCategory(visibleShops).map((group) => ({
-    ...group,
-    sample: sampleShops(group.shops, SHOP_DIRECTORY_SAMPLE_SIZE, shuffleSeed),
-  }))
+  const groups = groupShopsByCategory(visibleShops)
 
   return (
     <section className="space-y-5" aria-labelledby="shop-directory-heading">
@@ -158,8 +152,8 @@ export function ShopDirectoryResults({
                 <h2 id={`shop-category-${group.key}`} className="text-base font-semibold tracking-tight">{group.label}</h2>
                 <span className="shrink-0 text-xs text-muted-foreground">{group.shops.length} {group.shops.length === 1 ? 'shop' : 'shops'}</span>
               </div>
-              <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" role="list" aria-label={`${group.label} shops`}>
-                {group.sample.map((shop) => (
+              <div className="grid min-w-0 grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8" role="list" aria-label={`${group.label} shops`}>
+                {group.shops.map((shop) => (
                   <div key={shop.id} role="listitem" className="w-full min-w-0">
                     <ShopBlock shop={shop} onOpenShop={onOpenShop} fallbackLabel={group.label} />
                   </div>

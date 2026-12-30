@@ -850,7 +850,7 @@ function ExploreShopsSection({
             <h3 id={`explore-shops-${group.key}`} className="text-sm font-semibold">{group.label}</h3>
             <span className="shrink-0 text-xs text-muted-foreground">{group.shops.length} {group.shops.length === 1 ? 'shop' : 'shops'}</span>
           </div>
-          <div className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3" role="list" aria-label={`${group.label} shops on Mudaala`}>
+          <div className="grid min-w-0 grid-cols-4 gap-x-1.5 gap-y-2 sm:grid-cols-6 lg:grid-cols-8" role="list" aria-label={`${group.label} shops on Mudaala`}>
             {group.sample.map((shop) => (
               <div key={shop.id} role="listitem" className="w-full min-w-0">
                 <ShopBlock shop={shop} onOpenShop={onOpenShop} fallbackLabel={group.label} />
@@ -860,7 +860,7 @@ function ExploreShopsSection({
         </section>
       ))}
       {groups.length === 0 && loading ? (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" aria-label="Loading shop categories" aria-busy="true">
+        <div className="grid grid-cols-4 gap-x-1.5 gap-y-2 sm:grid-cols-6 lg:grid-cols-8" aria-label="Loading shop categories" aria-busy="true">
           {[0, 1, 2, 3].map((key) => <span key={key} className="aspect-[5/4] animate-pulse rounded-xl border bg-muted/40" />)}
         </div>
       ) : null}
