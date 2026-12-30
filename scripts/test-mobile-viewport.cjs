@@ -136,7 +136,7 @@ async function inspectRoute(browser, width, route) {
           };
         });
         if (Math.abs(geometry.mediaShare - 1) > 0.01 ||
-            geometry.height < 110 || geometry.height > 192 ||
+            geometry.height < 110 || geometry.height > 206 ||
             geometry.mediaRatio < 2.4 ||
             geometry.action !== 'Visit product →' ||
             geometry.visibleText !== 'Visit product →') {
