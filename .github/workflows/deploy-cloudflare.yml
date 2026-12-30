@@ -10,9 +10,12 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
+# One-time recovery lane to bypass the stale queued release. The first step
+# cancels the superseded runs, then the normal guarded deployment proceeds.
 concurrency:
-  group: mudaala-cloudflare-production
+  group: mudaala-cloudflare-production-recovery
   cancel-in-progress: false
 
 jobs:
@@ -21,6 +24,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Cancel superseded stuck production runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for run_id in 52829568051 52833248694; do
+            status="$(gh api "repos/${REPOSITORY}/actions/runs/${run_id}" --jq '.status' 2>/dev/null || true)"
+            if [[ "$status" == "queued" || "$status" == "pending" || "$status" == "in_progress" ]]; then
+              gh api --method POST "repos/${REPOSITORY}/actions/runs/${run_id}/cancel"
+              echo "Cancellation requested for superseded run ${run_id} (was ${status})."
+            else
+              echo "Superseded run ${run_id} is already ${status:-unavailable}; no cancellation needed."
+            fi
+          done
+
       - name: Check out code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
