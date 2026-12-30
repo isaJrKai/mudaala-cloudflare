@@ -196,7 +196,19 @@ export default async function AdPage({ params, searchParams }: PageProps) {
   const shopDisplayName = owner.profile?.businessName?.trim() || owner.name
   const shopPhoto = owner.profile?.photoUrl ?? owner.profile?.coverPhotoUrl ?? null
   const activeSince = owner.profile?.createdAt ?? owner.createdAt
-  const directionsUrl = mapsSearchUrl({ area: listing.area, county: listing.county, country: countryDef(listing.country ?? 'UG').name })
+  const shopLocationArea = owner.profile?.area || listing.area
+  const shopLocationCounty = owner.profile?.county || listing.county
+  const hasShopCoordinates =
+    typeof owner.profile?.lat === 'number' && Number.isFinite(owner.profile.lat) &&
+    typeof owner.profile?.lng === 'number' && Number.isFinite(owner.profile.lng)
+  const shopLocationLabel = [shopLocationArea, shopLocationCounty].filter(Boolean).join(', ')
+  const directionsUrl = mapsSearchUrl({
+    area: shopLocationArea,
+    county: shopLocationCounty,
+    country: countryDef(listing.country ?? 'UG').name,
+    lat: owner.profile?.lat,
+    lng: owner.profile?.lng,
+  })
   const market = await marketContext(listing)
   // Same fire-and-forget counter the API detail uses; crawlers included,
   // because a view is a view whoever asked.
@@ -229,7 +241,7 @@ export default async function AdPage({ params, searchParams }: PageProps) {
       : null
 
   return (
-    <div className="mx-auto min-h-dvh max-w-2xl bg-background">
+    <div className="mx-auto min-h-dvh max-w-6xl bg-background pb-20 sm:pb-0">
       {tagCode ? <TagSourceAttribution tagCode={tagCode} /> : null}
       <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-3">
         <a href={`/#/shop/${owner.id}`} className="flex min-w-0 items-center gap-2.5" aria-label={`Visit ${shopDisplayName}`}>
@@ -251,12 +263,49 @@ export default async function AdPage({ params, searchParams }: PageProps) {
         </a>
       </header>
 
-      <main className="space-y-4 px-4 py-4">
+      <main className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4">
         {cameFromMvp ? (
           <aside className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm leading-relaxed text-foreground">
             Recommended by a Mudaala Most Valuable Partner. The person who shared this product may earn a reward if you complete a purchase. You buy directly from the shop. <a href="/mvp-terms" className="font-medium underline underline-offset-2">Read the programme terms</a>.
           </aside>
         ) : null}
+        <section className="rounded-lg border bg-card p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {listing.type === 'REQUEST' ? <TypeBadge type="REQUEST" /> : null}
+                <StatusBadge status={listing.status as ListingStatus} />
+                <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
+              </div>
+              <h1 className="mt-2.5 text-2xl font-bold tracking-tight">{listing.title}</h1>
+              <a
+                href={directionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
+                aria-label={copy.listing.directionsAria(shopLocationLabel || placeOf(listing))}
+              >
+                <MapPin className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{shopLocationLabel || placeOf(listing)}</span>
+                <span className="shrink-0 font-medium text-primary">
+                  {hasShopCoordinates ? 'View shop on map' : 'View area on map'}
+                </span>
+              </a>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <p className="text-2xl font-bold text-primary tabular-nums">{priceLabel ?? 'Ask seller'}</p>
+              {priceSummary.isDiscounted && listing.compareAtPrice !== null ? (
+                <span className="text-sm text-muted-foreground line-through">
+                  was {formatPrice(listing.compareAtPrice, null, listing.currency)}
+                </span>
+              ) : null}
+              {listing.priceNegotiable ? <span className="text-sm text-muted-foreground">Negotiable</span> : null}
+            </div>
+          </div>
+        </section>
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+          <div className="min-w-0 space-y-4">
         {/* Large, uncropped product images with the same arrow-based viewer as the in-app detail page. */}
         {photos.length > 0 ? (
           <div className="relative overflow-hidden rounded-lg border border-border/80 bg-secondary/55 p-2 sm:p-3">
@@ -282,26 +331,6 @@ export default async function AdPage({ params, searchParams }: PageProps) {
         )}
 
         <article className="rounded-lg border bg-card p-4 sm:p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            {listing.type === 'REQUEST' ? <TypeBadge type="REQUEST" /> : null}
-            <StatusBadge status={listing.status as ListingStatus} />
-            <span className="text-xs text-muted-foreground">{categoryLabel(listing.category)}</span>
-          </div>
-
-          <h1 className="mt-2.5 text-2xl font-bold tracking-tight">{listing.title}</h1>
-
-          <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <p className="text-2xl font-bold text-primary">{priceLabel ?? 'Ask seller'}</p>
-            {priceSummary.isDiscounted && listing.compareAtPrice !== null ? (
-              <>
-                <span className="text-sm text-muted-foreground line-through">
-                  was {formatPrice(listing.compareAtPrice, null, listing.currency)}
-                </span>
-              </>
-            ) : null}
-            {listing.priceNegotiable ? <span className="text-sm text-muted-foreground">Negotiable</span> : null}
-          </div>
-
           {market ? (
             <div
               className="mt-3 flex items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-2"
@@ -413,7 +442,9 @@ export default async function AdPage({ params, searchParams }: PageProps) {
           <h2 className="text-sm font-semibold">Description</h2>
           <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-foreground/90">{listing.description}</p>
         </article>
+          </div>
 
+          <aside className="space-y-4 lg:sticky lg:top-4">
         {/* The seller - real account facts only: named shop, real code, real
             start date. No badges, no ratings, nothing Mudaala cannot prove. */}
         <section className="rounded-lg border bg-card p-4 sm:p-5" aria-label={copy.listing.aboutSeller}>
@@ -488,6 +519,8 @@ export default async function AdPage({ params, searchParams }: PageProps) {
             </Link>
           </div>
         </section>
+          </aside>
+        </div>
 
         <section className="rounded-lg border bg-card p-4 sm:p-5" aria-label={copy.listing.shareAria}>
           <ShareAdRow title={listing.title} url={canonicalUrl} priceLabel={priceLabel} />
@@ -495,7 +528,26 @@ export default async function AdPage({ params, searchParams }: PageProps) {
         {listing.type === 'OFFER' ? <RelatedListings listingId={listing.id} linkPrefix="/l/" /> : null}
       </main>
 
-      <footer className="border-t px-4 py-4 text-center text-xs text-muted-foreground">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 py-3 shadow-lg backdrop-blur sm:hidden">
+        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <a
+            href={`/#/listing/${encodeURIComponent(listing.id)}`}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground"
+          >
+            <MessageCircle className="size-4" aria-hidden /> Ask the shop
+          </a>
+          <a
+            href={directionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-md border bg-card px-4 text-sm font-semibold"
+          >
+            <Navigation className="size-4" aria-hidden /> Map
+          </a>
+        </div>
+      </div>
+
+      <footer className="border-t px-4 py-4 pb-20 text-center text-xs text-muted-foreground sm:pb-4">
         <p>
           {copy.listing.footerHint}{' '}
           <a href="/#/browse" className="font-medium text-primary underline-offset-2 hover:underline">

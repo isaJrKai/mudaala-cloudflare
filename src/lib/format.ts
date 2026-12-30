@@ -71,11 +71,26 @@ export function telLink(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, '')}`
 }
 
-// Google Maps search for the listing's area - lets a buyer decide "can I pick
-// this up myself?" No API key, no fabricated coordinates: we search by place
-// name (area → district → country), which is exactly what the seller typed.
-export function mapsSearchUrl(parts: { area?: string | null; county: string; country?: string | null }): string {
-  const query = [parts.area, parts.county, parts.country].filter(Boolean).join(', ')
+// Open the seller's deliberately approximate shop pin when one was shared;
+// otherwise fall back to the listing's named area. BusinessProfile coordinates
+// are rounded before storage, so this link never exposes a precise home address.
+export function mapsSearchUrl(parts: {
+  area?: string | null
+  county: string
+  country?: string | null
+  lat?: number | null
+  lng?: number | null
+}): string {
+  const hasShopPin =
+    typeof parts.lat === 'number' &&
+    Number.isFinite(parts.lat) &&
+    typeof parts.lng === 'number' &&
+    Number.isFinite(parts.lng)
+
+  const query = hasShopPin
+    ? `${parts.lat},${parts.lng}`
+    : [parts.area, parts.county, parts.country].filter(Boolean).join(', ')
+
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }
 

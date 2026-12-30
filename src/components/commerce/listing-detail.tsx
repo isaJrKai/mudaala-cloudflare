@@ -194,10 +194,18 @@ export function ListingDetail({ id }: { id: string }) {
     : null
   const shopDisplayName = listing.user.profile?.businessName?.trim() || listing.user.name
   const shopPhoto = listing.user.profile?.photoUrl ?? listing.user.profile?.coverPhotoUrl ?? null
+  const shopLocationArea = listing.user.profile?.area || listing.area
+  const shopLocationCounty = listing.user.profile?.county || listing.county
+  const hasShopCoordinates =
+    typeof listing.user.profile?.lat === 'number' && Number.isFinite(listing.user.profile.lat) &&
+    typeof listing.user.profile?.lng === 'number' && Number.isFinite(listing.user.profile.lng)
+  const shopLocationLabel = [shopLocationArea, shopLocationCounty].filter(Boolean).join(', ')
   const directionsUrl = mapsSearchUrl({
-    area: listing.area,
-    county: listing.county,
+    area: shopLocationArea,
+    county: shopLocationCounty,
     country: countryDef(listing.country ?? 'UG').name,
+    lat: listing.user.profile?.lat,
+    lng: listing.user.profile?.lng,
   })
 
   return (
@@ -227,6 +235,20 @@ export function ListingDetail({ id }: { id: string }) {
           </div>
 
           <h1 className="mt-2.5 text-xl font-bold tracking-tight">{listing.title}</h1>
+
+          <a
+            href={directionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
+            aria-label={copy.listing.directionsAria(shopLocationLabel || [listing.area, listing.county].filter(Boolean).join(', '))}
+          >
+            <MapPin className="size-4 shrink-0" aria-hidden />
+            <span className="truncate">{shopLocationLabel || [listing.area, listing.county].filter(Boolean).join(', ')}</span>
+            <span className="shrink-0 font-medium text-primary">
+              {hasShopCoordinates ? 'View shop on map' : 'View area on map'}
+            </span>
+          </a>
 
           {variants.length > 0 ? (
             <section className="mt-4 rounded-md border bg-secondary/25 p-3" aria-label="Choose product option">
