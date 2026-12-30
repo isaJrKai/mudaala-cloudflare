@@ -539,8 +539,12 @@ async function main() {
         reconfirmedState.availabilityUpdatedAt.getTime() > oldAvailabilityEvidence.getTime() &&
         reconfirmedState.quantity === validListing.quantity,
     )
-    const otherSellerReconfirm = await call('PATCH', '/api/listings/' + createdListingId, { availabilityStatus: 'OUT_OF_STOCK' }, bob)
-    ok('another seller cannot reconfirm or alter listing availability', otherSellerReconfirm.status === 404)
+    const availabilityStranger: Jar = { cookie: '' }
+    const availabilityStrangerReg = await register(availabilityStranger, uniquePhone(), 'Availability Stranger', 'password456')
+    const otherSellerReconfirm = availabilityStrangerReg.status === 201
+      ? await call('PATCH', '/api/listings/' + createdListingId, { availabilityStatus: 'OUT_OF_STOCK' }, availabilityStranger)
+      : { status: 0 }
+    ok('another seller cannot reconfirm or alter listing availability', availabilityStrangerReg.status === 201 && otherSellerReconfirm.status === 404)
 
     const ugListing = await call('POST', '/api/listings', { ...validListing, price: 18000, currency: 'UGX', country: 'UG', county: 'Kampala', contactPhone: '0772123456' }, alice)
     ok('UGX listing in Kampala with local UG phone → 201', ugListing.status === 201 && ugListing.json?.listing?.currency === 'UGX' && ugListing.json?.listing?.contactPhone === '+256772123456')
