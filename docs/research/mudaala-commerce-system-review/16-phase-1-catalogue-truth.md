@@ -11,7 +11,7 @@ release record. CI and review are still required before merge or deployment.
 - Food/grocery, prepared-food-drinks and farm-produce offers use a 12-hour initial freshness window.
 - Electronics use a 7-day initial freshness window.
 - Other categories use a 72-hour initial freshness window.
-- Old reports remain visible as historical seller evidence, but are labelled
+- Old reports remain visible as historical shop evidence, but are labelled
   stale and accompanied by a request to reconfirm with the shop.
 - Materially future-dated and invalid timestamps are not accepted as freshness
   evidence. A five-minute clock-skew allowance is clamped to zero.
@@ -41,6 +41,18 @@ checkout gate.
   already propagate to the public catalogue.
 - ListingVariant inventory remains a separate source and is not silently
   merged into BusinessProduct stock.
+- A tracked BusinessProduct updates only its explicitly linked, variantless
+  public offer. Only the state is published; its exact stock quantity remains
+  private. Ownership, offer type, unit, currency and variant absence are checked
+  in the same transaction.
+- Stock adjustments, tracked sales, returns (through the shared adjustment
+  path) and sale void reversals refresh the linked listing atomically.
+- Unlinking, archiving or disabling inventory tracking clears the
+  inventory-derived listing state to UNKNOWN. Manual availability edits are
+  blocked while tracked inventory is authoritative.
+- Variant availability is derived from that exact variant's stock quantity
+  when tracking is enabled. Variantless BusinessProduct stock can never be
+  attached to a listing that has variants.
 - Stale evidence does not automatically hide a listing from general browsing.
   It is displayed with uncertainty; urgent search and order acceptance need
   stronger evidence in a later stage.
@@ -53,11 +65,10 @@ checkout gate.
 2. Integrate the exact physical-unit helper into category-aware search and
    comparison only where product identity and unit semantics both match.
    Never equate pieces, packs, cartons, sacks or bales.
-3. Decide and test an explicit, auditable Listing-to-BusinessProduct stock
-   synchronization contract, including unlinking, voids, corrections,
-   concurrent edits and historical behavior. The current live data audit found
-   no existing linked BusinessProduct rows, so a blanket stock sync is not
-   justified.
+3. Run end-to-end database-backed tests for stock-link creation, concurrent
+   listing edits, stock corrections, sale returns/voids and failure rollback.
+   The helper-level and CI regression coverage now exercise the policy and
+   transaction contract, but do not replace a production-like integration run.
 4. Add item-level price observations before describing a seller reference
    price as a verified historical discount. Category median snapshots are not
    an item's price history.
@@ -66,6 +77,8 @@ checkout gate.
 
 ## Production safety
 
-This slice requires no database migration and makes no database writes. It
-does not alter seller-entered availability or private inventory. Merge and
-deploy only after pull-request CI, code review and a production smoke check.
+This implementation requires no database migration. It changes availability
+only inside the same transaction as an explicitly linked stock operation;
+it does not expose stock quantities, rewrite historical sales, or backfill
+legacy links. Merge and deploy only after pull-request CI, code review and
+a production smoke check.
