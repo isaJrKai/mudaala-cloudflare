@@ -53,7 +53,7 @@ export function ShareAdRow({ title, url, priceLabel, label = copy.listing.shareA
   }, [])
 
   const shareText = `Check this ${noun} on Mudaala: ${title}${priceLabel ? ` (${priceLabel})` : ''}`
-  const waHref = `https://wa.me/?text=${encodeURIComponent(`${shareText}\\n${url}`)}`
+  const waHref = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${url}`)}`
 
   async function copyLink(track = true) {
     if (track) onShare?.()
@@ -145,7 +145,7 @@ export function ShareAdRow({ title, url, priceLabel, label = copy.listing.shareA
           <PinterestBrandIcon />
         </a>
         <a
-          href={`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${shareText}\\n${url}`)}`}
+          href={`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${shareText}\n${url}`)}`}
           onClick={onShare}
           className={iconButtonClass}
           aria-label={`Share ${title} by email`}
