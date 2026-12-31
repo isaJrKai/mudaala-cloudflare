@@ -45,7 +45,7 @@ type BusinessAnalytics = {
     contactClicks: number
   }
   shopSearch: {
-    terms: Array<{ term: string; searches: number; zeroResultSearches: number }>
+    terms: Array<{ term: string; searches: number; zeroResultSearches: number; contactClicks: number }>
   }
   conversationSales: {
     productConversations: number
@@ -202,7 +202,7 @@ export function BusinessInsightsPanel() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 className="font-semibold">What buyers search for</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">Repeated words entered in this shop's product search over the selected period.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Repeated searches in this shop's catalogue over the selected period.</p>
                 </div>
                 <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium">Shop demand</span>
               </div>
@@ -214,6 +214,7 @@ export function BusinessInsightsPanel() {
                       <span className="flex items-center gap-3 text-xs text-muted-foreground">
                         <span>{number(item.searches)} searches</span>
                         {item.zeroResultSearches > 0 ? <span className="font-semibold text-amber-700 dark:text-amber-300">{number(item.zeroResultSearches)} no matches</span> : null}
+                        {item.contactClicks > 0 ? <span>{number(item.contactClicks)} contact taps</span> : null}
                       </span>
                     </li>
                   ))}
@@ -221,7 +222,7 @@ export function BusinessInsightsPanel() {
               ) : (
                 <p className="mt-4 rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">As buyers search this shop, repeated words will appear here. Search words seen only once are hidden.</p>
               )}
-              <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Mudaala stores word-level totals only, not full search phrases, buyer identities or contact details. A no-match count means no currently published product in this shop matched the entered search text.</p>
+              <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Mudaala stores privacy-screened search phrases as daily totals for this shop only, not buyer identities or contact details. No-match counts reflect the full search against this shop's active catalogue. Contact taps are not confirmed messages.</p>
             </section>
 
             <section className="grid gap-4 lg:grid-cols-2">
