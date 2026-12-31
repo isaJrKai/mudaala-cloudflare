@@ -50,7 +50,8 @@ const loadShop = cache(async (raw: string) => {
           id: true,
           name: true,
           createdAt: true,
-          listings: { where: { status: 'ACTIVE', ...activeListingExpiryFilter() }, orderBy: { refreshedAt: 'desc' }, take: 200 },
+          // Search and render the complete active shop catalogue, not an arbitrary first 200 products.
+          listings: { where: { status: 'ACTIVE', ...activeListingExpiryFilter() }, orderBy: { refreshedAt: 'desc' } },
         },
       },
     },
@@ -267,7 +268,7 @@ export default async function ShopPage({ params, searchParams }: PageProps) {
             <h2 className="text-sm font-semibold">Products ({listings.length})</h2>
             <span className="text-xs text-muted-foreground">{groupedListings.length} product types</span>
           </div>
-          <ShopProductBrowser shopCode={shop.shopCode} products={listings.map((ad): ShopBrowserProduct => {
+          <ShopProductBrowser shopCode={shop.shopCode} canContactShop={Boolean(shop.whatsapp || shop.phone)} products={listings.map((ad): ShopBrowserProduct => {
             const node = ad.taxonomyId ? findTaxonomyNode(ad.taxonomyId) : undefined
             const photo = photosOf(ad.photos).find((p) => !p.includes('/uploads/seed/'))
             return {
