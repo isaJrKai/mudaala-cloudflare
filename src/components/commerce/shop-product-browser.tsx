@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { shopProductMatchesQuery, shopProductMatchScore } from '@/lib/shop-search-terms'
+import { normalizeShopSearchQuery, shopProductMatchesQuery, shopProductMatchScore } from '@/lib/shop-search-terms'
 import { DiscoveryProductCard } from './discovery-product-card'
 
 export type ShopBrowserProduct = {
@@ -145,8 +145,9 @@ export function ShopProductBrowser({ products, shopCode, canContactShop = false 
     setAttributes({})
   }
 
-  const contactHref = shopCode && searchTerm.trim().length >= 2
-    ? '/api/shop-search-contact?shopCode=' + encodeURIComponent(shopCode) + '&query=' + encodeURIComponent(searchTerm.trim())
+  const contactQuery = normalizeShopSearchQuery(searchTerm)
+  const contactHref = shopCode && contactQuery
+    ? '/api/shop-search-contact?shopCode=' + encodeURIComponent(shopCode) + '&query=' + encodeURIComponent(contactQuery)
     : null
 
   return (
