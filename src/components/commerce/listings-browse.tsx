@@ -821,7 +821,6 @@ export function ListingsBrowse() {
                 {spotlight.length ? (
                   <HomeProductHero
                     listings={spotlight}
-                    explorationListingId={buyerRecommendationsQuery.data?.exploration.listingId ?? null}
                     explorationVariant={buyerRecommendationsQuery.data?.exploration.variant ?? 'control'}
                     onOpen={(id) => navigate({ name: 'listing', id })}
                   />
