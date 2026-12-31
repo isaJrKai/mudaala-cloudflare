@@ -15,12 +15,10 @@ export const SPOTLIGHT_SIZE = 5
 
 export function HomeProductHero({
   listings,
-  explorationListingId,
   explorationVariant,
   onOpen,
 }: {
   listings: HeroListing[]
-  explorationListingId: string | null
   explorationVariant: 'control' | 'explore'
   onOpen: (id: string) => void
 }) {
@@ -34,7 +32,6 @@ export function HomeProductHero({
             key={listing.id}
             listing={listing}
             position={index}
-            isExploration={listing.id === explorationListingId}
             explorationVariant={explorationVariant}
             onOpen={onOpen}
           />
@@ -47,13 +44,11 @@ export function HomeProductHero({
 function SpotlightCard({
   listing,
   position,
-  isExploration,
   explorationVariant,
   onOpen,
 }: {
   listing: HeroListing
   position: number
-  isExploration: boolean
   explorationVariant: 'control' | 'explore'
   onOpen: (id: string) => void
 }) {
@@ -61,11 +56,11 @@ function SpotlightCard({
   const photo = listing.photos[0] ?? null
   const shopName = listing.user?.profile?.businessName?.trim() || listing.user?.name
   const posBucket = Math.min(position, 3)
-  const surface: 'hero' | 'spotlight-control' | 'spotlight-explore' = isExploration
-    ? 'spotlight-explore'
-    : explorationVariant === 'control' && position === 4
-      ? 'spotlight-control'
-      : 'hero'
+  // Attribute every fifth-card impression to its assigned experiment arm,
+  // including treatment sessions where no eligible alternative was available.
+  const surface: 'hero' | 'spotlight-control' | 'spotlight-explore' = position === 4
+    ? explorationVariant === 'explore' ? 'spotlight-explore' : 'spotlight-control'
+    : 'hero'
 
   useEffect(() => {
     const node = ref.current
