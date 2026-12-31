@@ -1,0 +1,33 @@
+name: Resolve candidate dependency lock
+
+on:
+  push:
+    branches:
+      - phase3-feedback-freshness-outcomes-20261231
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.0
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Resolve security-patched package lock
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Re-run dependency audit
+        run: npm audit --include=dev --audit-level=high --json > dependency-audit.json || true
+      - name: Upload resolved lock and audit evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: phase3-dependency-lock
+          path: |
+            package-lock.json
+            dependency-audit.json
+          if-no-files-found: error
+          retention-days: 2
