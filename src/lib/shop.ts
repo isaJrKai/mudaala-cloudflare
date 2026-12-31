@@ -12,7 +12,6 @@ import { activeListingExpiryFilter } from '@/lib/listing-visibility'
 import type { ListingWithShop } from '@/lib/listings'
 import { normalizeShopCode } from '@/lib/format'
 import { categoryLabel } from '@/lib/constants'
-import { placeOf } from '@/lib/ad-page'
 import { findTaxonomyNode } from '@/lib/product-taxonomy'
 import { normalizeShopSearchQuery, shopProductMatchesQuery, shopSearchAttributes } from '@/lib/shop-search-terms'
 import { isAdminUser } from '@/lib/admin'
@@ -201,7 +200,7 @@ export async function getShopPage(userId: string, page = 1, rawSearchQuery = '')
       const taxonomy = candidate.taxonomyId ? findTaxonomyNode(candidate.taxonomyId) : undefined
       return shopProductMatchesQuery({
         title: candidate.title,
-        place: placeOf(candidate),
+        place: candidate.area ? `${candidate.area}, ${candidate.county}` : candidate.county,
         group: taxonomy?.label ?? categoryLabel(candidate.category),
         brand: candidate.brand,
         model: candidate.model,
