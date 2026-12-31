@@ -8,7 +8,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Heart, Plus, Store } from 'lucide-react'
+import { Check, Heart, Plus, Store, Truck } from 'lucide-react'
 import { queueListingExposure } from '@/lib/listing-exposure-client'
 import { formatPrice, formatQuantity, timeAgo } from '@/lib/format'
 import { unitLabel } from '@/lib/constants'
@@ -322,6 +322,22 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
             {/* Two-line title clamp keeps price and metadata aligned in every row. */}
             <h3 className="line-clamp-2 min-h-[2.75em] text-[12px] font-semibold leading-snug sm:text-[13px]">{listing.title}</h3>
             <PriceLead listing={listing} compact />
+            {listing.type === 'OFFER' && (listing.collectionAvailable === true || listing.sellerDeliveryAvailable === true) ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Shop-reported fulfilment options">
+                {listing.collectionAvailable === true ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-[11px] font-semibold leading-none text-foreground">
+                    <Store className="size-3" aria-hidden />
+                    Collection
+                  </span>
+                ) : null}
+                {listing.sellerDeliveryAvailable === true ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-[11px] font-semibold leading-none text-foreground">
+                    <Truck className="size-3" aria-hidden />
+                    Seller delivery
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             <MetaLine listing={listing} quantity={quantity} distanceLabel={distanceLabel} showPublishedAt={showPublishedAt} />
           </div>
         </button>
