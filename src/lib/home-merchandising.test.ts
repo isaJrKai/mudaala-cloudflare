@@ -17,7 +17,7 @@ function candidate(overrides: Record<string, unknown> = {}) {
 }
 function ranked(id: string, userId: string, overrides: Partial<HomeRankedCandidate<{id:string;userId:string;productKey?:string|null}>> = {}) {
   return {
-    candidate: { id, userId }, baseScore: 1, homeScore: 0.7, heroScore: 0.7, heroEligible: false,
+    candidate: { id, userId }, baseScore: 1, homeScore: 0.7, heroScore: 0.7, explorationScore: 0.75, heroEligible: false,
     opportunityDeficit: 0.5, availabilityKind: 'UNKNOWN' as const, availabilityStatus: 'UNKNOWN' as const,
     features: { intentFit: 0.5, preferenceFit: 0.5, availabilityConfidence: 0.4, fulfilmentSuitability: 0.5,
       valueClarity: 0.7, informationQuality: 0.6, merchantEvidence: 0.5, freshness: 0.8, novelty: 0.7 },
@@ -73,6 +73,37 @@ describe('African-aware home and hero merchandising', () => {
     expect(composeHomeMerchandising([best,preferred],{preferredHeroId:'preferred-hero'}).hero?.candidate.id).toBe('preferred-hero')
     expect(composeHomeMerchandising([best,preferred],{preferredHeroId:'missing'}).hero?.candidate.id).toBe('best-hero')
   })
+  it('reserves the fifth visible Spotlight card for a qualified exploration item', () => {
+    const candidates = [
+      ranked('hero', 'shop-a', { heroEligible: true, heroScore: 0.99, candidate: { id: 'hero', userId: 'shop-a', hasPhoto: true } }),
+      ranked('best-1', 'shop-b', { homeScore: 0.94, candidate: { id: 'best-1', userId: 'shop-b', hasPhoto: true } }),
+      ranked('best-2', 'shop-c', { homeScore: 0.92, candidate: { id: 'best-2', userId: 'shop-c', hasPhoto: true } }),
+      ranked('best-3', 'shop-d', { homeScore: 0.90, candidate: { id: 'best-3', userId: 'shop-d', hasPhoto: true } }),
+      ranked('best-4', 'shop-e', { homeScore: 0.86, explorationScore: 0.86, heroEligible: true, candidate: { id: 'best-4', userId: 'shop-e', hasPhoto: true } }),
+      ranked('under-seen', 'shop-f', { homeScore: 0.84, explorationScore: 0.93, heroEligible: true, candidate: { id: 'under-seen', userId: 'shop-f', hasPhoto: true } }),
+      ranked('irrelevant', 'shop-g', { homeScore: 0.60, explorationScore: 0.99, heroEligible: true, candidate: { id: 'irrelevant', userId: 'shop-g', hasPhoto: true } }),
+      ranked('no-photo', 'shop-h', { homeScore: 0.83, explorationScore: 0.98, heroEligible: true, candidate: { id: 'no-photo', userId: 'shop-h', hasPhoto: false } }),
+    ]
+    const result = composeHomeMerchandising(candidates, { limit: 6, explorationEnabled: true })
+    expect(result.items[3]?.candidate.id).toBe('under-seen')
+    expect(result.exploration?.candidate.id).toBe('under-seen')
+    expect(result.items[3]?.candidate.id).not.toBe('irrelevant')
+  })
+
+  it('does not allocate an exploration slot in the control variant', () => {
+    const candidates = [
+      ranked('hero', 'shop-a', { heroEligible: true, heroScore: 0.99, candidate: { id: 'hero', userId: 'shop-a', hasPhoto: true } }),
+      ranked('best-1', 'shop-b', { homeScore: 0.94 }),
+      ranked('best-2', 'shop-c', { homeScore: 0.92 }),
+      ranked('best-3', 'shop-d', { homeScore: 0.90 }),
+      ranked('best-4', 'shop-e', { homeScore: 0.86, heroEligible: true }),
+      ranked('under-seen', 'shop-f', { homeScore: 0.84, explorationScore: 0.99, heroEligible: true, candidate: { id: 'under-seen', userId: 'shop-f', hasPhoto: true } }),
+    ]
+    const result = composeHomeMerchandising(candidates, { limit: 5, explorationEnabled: false })
+    expect(result.items[3]?.candidate.id).toBe('best-4')
+    expect(result.exploration).toBeNull()
+  })
+
   it('deduplicates canonical products only when an explicit product key exists', () => {
     const first = ranked('listing-a','shop-a',{candidate:{id:'listing-a',userId:'shop-a',productKey:'product-1'}})
     const duplicate = ranked('listing-b','shop-b',{candidate:{id:'listing-b',userId:'shop-b',productKey:'product-1'}})
