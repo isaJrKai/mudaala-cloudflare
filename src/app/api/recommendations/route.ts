@@ -320,8 +320,6 @@ export async function GET(request: NextRequest) {
         refreshedAt: row.refreshedAt,
         distanceMeters,
         sellerImpressions7d: exposureBySeller.get(row.userId) ?? 0,
-        spotlightImpressions7d: spotlightExposureByListing.get(row.id)?.impressions ?? 0,
-        spotlightOpens7d: spotlightExposureByListing.get(row.id)?.opens ?? 0,
         sellerAgeDays: Math.max(0, (now.getTime() - sellerCreatedAt.getTime()) / 86_400_000),
         buyerConfirmedSales90d: confirmedSalesBySeller.get(row.userId) ?? 0,
       }
@@ -361,6 +359,8 @@ export async function GET(request: NextRequest) {
         publishedAt: row.publishedAt,
         sellerAgeDays: Math.max(0, (now.getTime() - sellerCreatedAt.getTime()) / 86_400_000),
         sellerImpressions7d: exposureBySeller.get(row.userId) ?? 0,
+        spotlightImpressions7d: spotlightExposureByListing.get(row.id)?.impressions ?? 0,
+        spotlightOpens7d: spotlightExposureByListing.get(row.id)?.opens ?? 0,
         buyerConfirmedSales90d: confirmedSalesBySeller.get(row.userId) ?? 0,
         buyerIntentScore: relevance.scoreBreakdown.buyerIntent,
         relationshipScore: relevance.scoreBreakdown.relationships,
@@ -368,7 +368,7 @@ export async function GET(request: NextRequest) {
         fulfilmentSuitability: null,
       }
       return [{
-        candidate: { id: row.id, userId: row.userId },
+        candidate: { id: row.id, userId: row.userId, hasPhoto: homeCandidate.hasPhoto },
         baseScore: relevance.score,
         ...scoreHomeMerchandising(homeCandidate, { now, personalization: personalization && hasPersonalSignals }),
       }]
