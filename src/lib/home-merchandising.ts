@@ -182,7 +182,7 @@ export function scoreHomeMerchandising(candidate: HomeMerchandisingCandidate, co
   }
 }
 
-/** Score first; exposure deficit is used only as a tie-break during slate allocation. */
+/** Exploitation stays relevance-ranked; only the reserved exploration slot uses bounded uncertainty and seller opportunity. */
 export function composeHomeMerchandising<T extends { id: string; userId: string; productKey?: string | null }>(
   candidates: readonly HomeRankedCandidate<T>[],
   options: { limit?: number; preferredHeroId?: string | null; excludedIds?: readonly string[]; explorationEnabled?: boolean } = {},
