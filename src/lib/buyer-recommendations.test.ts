@@ -128,6 +128,8 @@ describe('buyer-aware recommendations', () => {
     expect(newRelevant.score).toBe(oldRelevant.score)
     expect(newRelevant.scoreBreakdown.exposureFairness).toBeLessThanOrEqual(7)
     expect(newRelevant.scoreBreakdown.exposureFairness).toBeGreaterThan(oldRelevant.scoreBreakdown.exposureFairness)
+    expect(newRelevant.reasons).toContain('New')
+    expect(newRelevant.reasons).not.toContain('A newer shop to discover')
     expect(newIrrelevant.score).toBeLessThan(newRelevant.score)
   })
 
