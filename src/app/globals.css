@@ -52,7 +52,7 @@
  * Mudaala design system
  * - Warm neutral background, readable dark text, muted secondary text
  * - Dark green primary actions
- * - Small spacing scale, restrained radii, flat surfaces (1px borders, no glow)
+ * - Small spacing scale, restrained radii, borderless tonal surfaces; outlines only where functional
  */
 :root {
   /* Geometry contract: Tailwind spacing is built on a 4px (0.25rem) unit. */
@@ -658,4 +658,74 @@ svg.mango-stroke { stroke: currentColor; }
    the two controls beyond the narrowest supported viewport. */
 @media (max-width: 360px) {
   .feedback-label { display: none; }
+}
+
+
+/*
+ * Platform-wide borderless surface philosophy.
+ *
+ * Ordinary content containers should read as softly differentiated surfaces,
+ * not as boxes traced with a visible stroke. Structure comes from spacing,
+ * tonal contrast, typography and restrained elevation. This is global so the
+ * storefront, discovery, product details, merchant workspace, dialogs and
+ * account areas share one visual language.
+ *
+ * Do not remove boundaries from controls: inputs, selects, textareas, toggles,
+ * focus indicators, selected states, separators with semantic purpose and
+ * status indicators retain the affordances needed to use them confidently.
+ */
+:root {
+  --mudaala-surface: color-mix(in oklab, var(--card) 84%, var(--background));
+  --mudaala-surface-raised: color-mix(in oklab, var(--card) 92%, white);
+  --mudaala-surface-hover: color-mix(in oklab, var(--card) 72%, var(--background));
+  --mudaala-content-outline: transparent;
+}
+
+/* Content cards: remove the perimeter stroke, preserve a quiet surface. */
+:where(div, section, article, aside, li)[class~="border"][class~="bg-card"],
+:where(div, section, article, aside, li)[class~="border"][class~="bg-background"].rounded-lg,
+:where(div, section, article, aside, li)[class~="border"][class~="bg-background"].rounded-xl {
+  border-color: var(--mudaala-content-outline) !important;
+  background-color: var(--mudaala-surface);
+  box-shadow: none;
+}
+
+/* Common card compositions used by shared UI primitives and page layouts. */
+:where(div, section, article, aside, li).rounded-lg.border.bg-card,
+:where(div, section, article, aside, li).rounded-xl.border.bg-card,
+:where(div, section, article, aside, li).rounded-2xl.border.bg-card {
+  border-color: transparent !important;
+  background-color: var(--mudaala-surface);
+}
+
+/* Hover may gently shift the surface tone; it must not redraw the perimeter. */
+@media (hover: hover) and (pointer: fine) {
+  :where(div, section, article, aside, li).rounded-lg.border.bg-card:hover,
+  :where(div, section, article, aside, li).rounded-xl.border.bg-card:hover,
+  :where(div, section, article, aside, li).rounded-2xl.border.bg-card:hover {
+    border-color: transparent !important;
+    background-color: var(--mudaala-surface-hover);
+  }
+}
+
+/* Keep actual controls legible and tactile; their boundaries are functional. */
+:where(input, textarea, select, [role="combobox"]) {
+  border-color: var(--input);
+}
+:where(input, textarea, select, [role="combobox"]):focus-visible {
+  border-color: var(--ring);
+}
+
+/* Functional outlines and keyboard focus are not decorative card borders. */
+:where(button, a, input, textarea, select, [role="button"], [role="combobox"]):focus-visible {
+  outline-offset: 3px;
+}
+
+/* Reduced-motion users get the same surface states without transitions. */
+@media (prefers-reduced-motion: reduce) {
+  :where(div, section, article, aside, li).rounded-lg.border.bg-card,
+  :where(div, section, article, aside, li).rounded-xl.border.bg-card,
+  :where(div, section, article, aside, li).rounded-2xl.border.bg-card {
+    transition: none;
+  }
 }
