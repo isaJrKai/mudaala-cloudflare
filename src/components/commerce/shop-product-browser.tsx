@@ -72,7 +72,7 @@ export function ShopProductBrowser({ products, shopCode, canContactShop = false 
   const groups = useMemo(() => [...new Set(products.map((p) => p.group))].sort((a, b) => a.localeCompare(b)), [products])
 
   const filtered = products.filter((product) => {
-    if (searchTerm.trim() && !shopProductMatchesQuery(product, searchTerm)) return false
+    if (searchTerm.trim().length >= 2 && !shopProductMatchesQuery(product, searchTerm)) return false
     if (group && product.group !== group) return false
     if (brand && product.brand !== brand) return false
     if (priceActive && (product.price === null || product.price < minPrice || product.price > maxPrice)) return false
