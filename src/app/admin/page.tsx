@@ -9,6 +9,7 @@ import { hasFreshAdminPasswordAndMfaSession } from '@/lib/admin-security'
 import { isMediaTestAdmin, mediaTestingModeEnabled } from '@/lib/merchant-media'
 import { withRequestDb, db } from '@/lib/db'
 import { AdminAnalytics } from './analytics-dashboard'
+import { DiscoveryExperimentPanel } from './discovery-experiment-panel'
 import { ReportsDashboard } from './reports-dashboard'
 import { FeedbackDashboard } from './feedback-dashboard'
 import { AppealsDashboard } from './appeals-dashboard'
@@ -82,6 +83,7 @@ export default async function AdminPage() {
         A privacy-respecting view of platform growth, followed by the tools for reviewing reports.
       </p>
       <AdminAnalytics />
+      <DiscoveryExperimentPanel />
 
       <nav aria-label="Admin work areas" className="sticky top-0 z-20 -mx-4 mt-5 flex gap-2 overflow-x-auto border-y bg-background/95 px-4 py-2 backdrop-blur">
         <a href="#directory-heading" className="shrink-0 rounded-full border px-3 py-2 text-xs font-medium hover:bg-accent">Directory</a>
