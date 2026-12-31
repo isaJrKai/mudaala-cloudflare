@@ -2071,6 +2071,16 @@ jobs:
         run: node scripts/test-mobile-viewport.cjs
         env:
           APP_URL: http://localhost:3000
+          SPOTLIGHT_SCREENSHOT_DIR: artifacts/spotlight
+
+      - name: Upload Browse Spotlight viewport screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browse-spotlight-viewport-screenshots
+          path: artifacts/spotlight/
+          if-no-files-found: warn
+          retention-days: 7
 
       # Audit all runtime and development dependencies. No high-severity
       # advisory may pass silently into the main branch.

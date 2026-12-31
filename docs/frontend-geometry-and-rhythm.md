@@ -88,15 +88,10 @@ Before a screen or component is considered visually complete, verify:
 
 The design system is a measured framework, not a reason to make every screen identical. Preserve intentional differences in content density and hierarchy while keeping the underlying geometry predictable.
 
-## 7. Featured Browse Product Spotlight
+## 7. Browse Product Spotlight
 
-The Product Spotlight is a featured listing inside the Browse main column, not a full-page billboard or a repeating product tile. It inherits the Browse column width and must remain aligned with the discovery sections below it.
+A row of up to five featured listings, not a single wide banner.
 
-- The component is an inline-size container. Its composition changes at **680px of actual card width**, not at a hard-coded viewport breakpoint.
-- Below 680px, stack the media above the product information. Keep the media at 16:9 with a maximum height of 240px so the feature does not dominate the first screen.
-- At 680px and above, use a 42/58 media-to-information split. The media frame is 3:2 and capped at 280px high; the whole feature has a 280px minimum height.
-- Keep the product title to two lines, use a compact one-line description on narrow cards and at most two lines on wider cards, and keep secondary recommendation rationale out of the narrow layout.
-- Preserve the shop identity, location when known, and truthful availability message. Do not remove essential seller or availability information merely to force a fixed card height.
-- Use 16px internal padding, the existing card border/surface/radius, and the standard 40px action height. The card height may grow naturally when essential content needs it; never clip the seller or availability information to meet a decorative height target.
-
-The mobile viewport regression checks the container breakpoint, desktop 42/58 split and 3:2 media frame, desktop height budget, and compact-layout media/height caps whenever an eligible hero is present.
+- Every photo sits in a square frame and is shown whole (`object-contain`) over a blurred copy of itself. Do not return to a short, full-width crop.
+- Phone: horizontal swipe with the next card peeking in. Desktop: five columns.
+- Each card shows price, title and shop name. The whole card opens the product.

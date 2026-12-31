@@ -1,6 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type SyntheticEvent } from 'react'
+import { unitLabel } from '@/lib/constants'
+import { copy } from '@/lib/copy'
+import { formatPrice } from '@/lib/format'
 import { listingThumbnailUrl } from '@/lib/image'
 import { queueListingExposure } from '@/lib/listing-exposure-client'
 import type { Listing, ListingShopOwner } from '@/lib/client'
@@ -8,18 +11,44 @@ import { PlaceholderTile } from './placeholder-tile'
 
 type HeroListing = Listing & { user?: ListingShopOwner }
 
+export const SPOTLIGHT_SIZE = 5
+
 export function HomeProductHero({
+  listings,
+  onOpen,
+}: {
+  listings: HeroListing[]
+  onOpen: (id: string) => void
+}) {
+  return (
+    <section className="min-w-0 space-y-2" aria-labelledby="spotlight-heading" data-testid="home-product-hero">
+      <h2 id="spotlight-heading" className="text-base font-semibold tracking-tight">Spotlight</h2>
+      {/* Phone: swipe, with the next card peeking in. Desktop: all five in a row. */}
+      <ul className="flex snap-x snap-mandatory gap-3 overflow-x-auto p-0.5 pb-2 lg:grid lg:grid-cols-5 lg:overflow-visible">
+        {listings.map((listing, index) => (
+          <SpotlightCard key={listing.id} listing={listing} position={index} onOpen={onOpen} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function SpotlightCard({
   listing,
+  position,
   onOpen,
 }: {
   listing: HeroListing
+  position: number
   onOpen: (id: string) => void
 }) {
-  const rootRef = useRef<HTMLElement>(null)
+  const ref = useRef<HTMLLIElement>(null)
   const photo = listing.photos[0] ?? null
+  const shopName = listing.user?.profile?.businessName?.trim() || listing.user?.name
+  const posBucket = Math.min(position, 3)
 
   useEffect(() => {
-    const node = rootRef.current
+    const node = ref.current
     if (!node || typeof IntersectionObserver === 'undefined') return
     let timer: ReturnType<typeof setTimeout> | null = null
     let sent = false
@@ -36,7 +65,7 @@ export function HomeProductHero({
         timer = null
         if (sent) return
         sent = true
-        queueListingExposure({ listingId: listing.id, surface: 'hero', posBucket: 0, kind: 'IMPRESSION' })
+        queueListingExposure({ listingId: listing.id, surface: 'hero', posBucket, kind: 'IMPRESSION' })
       }, 1000)
     }, { threshold: [0, 0.5] })
     observer.observe(node)
@@ -44,45 +73,43 @@ export function HomeProductHero({
       observer.disconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [listing.id])
+  }, [listing.id, posBucket])
 
   function openProduct() {
-    queueListingExposure({ listingId: listing.id, surface: 'hero', posBucket: 0, kind: 'OPEN' })
+    queueListingExposure({ listingId: listing.id, surface: 'hero', posBucket, kind: 'OPEN' })
     onOpen(listing.id)
   }
 
+  function loadOriginal(event: SyntheticEvent<HTMLImageElement>) {
+    if (photo && event.currentTarget.getAttribute('src') !== photo) event.currentTarget.src = photo
+  }
+
   return (
-    <section
-      ref={rootRef}
-      className="min-w-0 overflow-hidden rounded-xl border bg-card"
-      aria-label="Featured product"
-      data-testid="home-product-hero"
-    >
+    <li ref={ref} className="w-[44%] shrink-0 snap-start sm:w-[200px] lg:w-auto">
       <button
         type="button"
         onClick={openProduct}
-        data-testid="home-product-hero-media"
-        className="group relative block h-[clamp(124px,19vw,204px)] w-full overflow-hidden bg-secondary text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-        aria-label={`Visit product: ${listing.title}`}
+        className="press block w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        {photo ? (
-          <img
-            src={listingThumbnailUrl(photo)}
-            alt=""
-            loading="eager"
-            decoding="async"
-            className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.015]"
-            onError={(event) => {
-              if (event.currentTarget.src !== photo) event.currentTarget.src = photo
-            }}
-          />
-        ) : (
-          <PlaceholderTile className="absolute inset-0 size-full" />
-        )}
-        <span className="absolute bottom-3 left-3 inline-flex min-h-8 items-center rounded-md bg-background/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition-colors group-hover:bg-background">
-          Visit product →
+        <span className="relative block aspect-square overflow-hidden rounded-xl bg-secondary" data-testid="home-product-hero-media">
+          {photo ? (
+            <>
+              {/* A soft copy of the photo fills the frame, so the real one can
+                  be shown whole: no zoom, no empty bars. */}
+              <img src={listingThumbnailUrl(photo)} alt="" aria-hidden onError={loadOriginal} className="absolute inset-0 size-full scale-125 object-cover opacity-60 blur-xl" />
+              <img src={listingThumbnailUrl(photo)} alt="" onError={loadOriginal} className="absolute inset-0 size-full object-contain" />
+            </>
+          ) : (
+            <PlaceholderTile category={listing.category} className="size-full" />
+          )}
         </span>
+        <span className="mt-2 block text-base font-bold tabular-nums">
+          {formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
+        </span>
+        {listing.priceNegotiable ? <span className="block text-xs text-muted-foreground">{copy.common.negotiableShort}</span> : null}
+        <span className="line-clamp-2 text-sm leading-snug">{listing.title}</span>
+        {shopName ? <span className="block truncate text-xs text-muted-foreground">{shopName}</span> : null}
       </button>
-    </section>
+    </li>
   )
 }

@@ -23,7 +23,7 @@ import { useAddToBasket } from './basket-hooks'
 import { ListingBlock, HeartButton } from './listing-card'
 import { RecentlyAddedShelf } from './recently-added-shelf'
 import { DailyDropShelf } from './daily-drop-shelf'
-import { HomeProductHero } from './home-product-hero'
+import { HomeProductHero, SPOTLIGHT_SIZE } from './home-product-hero'
 import { BuyerBoards } from './buyer-boards'
 import { ListingGridSkeleton } from './skeletons'
 import { EmptyState } from './empty-state'
@@ -364,7 +364,7 @@ export function ListingsBrowse() {
       } catch {
         // Storage may be unavailable; the server still chooses a deterministic hero.
       }
-      params.set('limit', '12')
+      params.set('limit', '17')
       return apiGet<BuyerRecommendationsResponse>(`/api/recommendations?${params.toString()}`)
     },
   })
@@ -381,6 +381,10 @@ export function ListingsBrowse() {
 
   const heroListing = buyerRecommendationsQuery.data?.hero ?? null
   const recommendationItems = buyerRecommendationsQuery.data?.items ?? []
+  const spotlight = [...(heroListing ? [heroListing] : []), ...recommendationItems.filter((listing) => listing.id !== heroListing?.id)]
+    .filter((listing) => listing.photos.length > 0)
+    .slice(0, SPOTLIGHT_SIZE)
+  const gridItems = recommendationItems.filter((listing) => !spotlight.some((featured) => featured.id === listing.id))
   const homeShelfExcludedIds = useMemo(() => [...new Set([
     ...excludedHomeListingIds,
     ...(heroListing ? [heroListing.id] : []),
@@ -797,15 +801,15 @@ export function ListingsBrowse() {
             </div>
             {showDiscoverySections ? (
               <>
-                {heroListing ? (
+                {spotlight.length ? (
                   <HomeProductHero
-                    listing={heroListing}
+                    listings={spotlight}
                     onOpen={(id) => navigate({ name: 'listing', id })}
                   />
                 ) : null}
                 <ExploreStandaloneShowroomsSection showrooms={discoveryQuery.data?.showrooms ?? []} />
                 <ExploreMerchantVideosSection videos={mediaDiscoveryQuery.data?.videos ?? []} loading={mediaDiscoveryQuery.isLoading} />
-                {buyerRecommendationsQuery.data?.items.length ? (
+                {buyerRecommendationsQuery.data && gridItems.length ? (
                   <section className="min-w-0 space-y-3" aria-labelledby="buyer-recommendations-heading">
                     <div className="flex min-w-0 items-center justify-between gap-3">
                       <div className="min-w-0">
@@ -831,7 +835,7 @@ export function ListingsBrowse() {
                       </Button>
                     </div>
                     <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
-                      {recommendationItems.filter((listing) => listing.id !== heroListing?.id).map((listing, index) => {
+                      {gridItems.map((listing, index) => {
                         return (
                           <ListingBlock
                             key={listing.id}
