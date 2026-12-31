@@ -97,7 +97,7 @@ export function rankDiscoveryCandidates(
       if (context.query && overlap > 0) reasons.push('Matches your search')
       if (context.category === candidate.category) reasons.push('In your selected category')
       if (locality > 0) reasons.push('Available near you')
-      if (candidate.isNewShop) reasons.push('Discover a newer shop')
+      if (candidate.isNewShop) reasons.push('New')
       if (contacts > 0) reasons.push('Buyers are contacting this seller')
       return {
         candidate,
