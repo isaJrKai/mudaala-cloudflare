@@ -788,12 +788,16 @@ async function verifyListingLifecycle(browser) {
     if (!(await fallbackAvatar.evaluate((image) => image.complete && image.naturalWidth > 0))) {
       throw new Error('Public MU-CODE page did not render the cover image as its profile-photo fallback');
     }
-    const shopSearch = page.getByRole('searchbox', { name: 'Search this shop' });
+    // Native datalist suggestions expose the input as a labelled combobox in
+    // browser accessibility trees; locate by its stable visible label instead
+    // of assuming the old searchbox role.
+    const shopSearch = page.getByLabel('Search this shop');
     await shopSearch.fill(title);
     await page.getByText('1 of 1', { exact: true }).waitFor({ state: 'visible', timeout });
     await page.getByText(title, { exact: true }).waitFor({ state: 'visible', timeout });
     await shopSearch.fill('no matching browser product');
-    await page.getByText('No products match that search. Try another word or clear the filters.', { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByText('No exact match in this shop.', { exact: true }).waitFor({ state: 'visible', timeout });
+    await page.getByRole('link', { name: /Ask this shop about/ }).waitFor({ state: 'visible', timeout });
     const publicMobileViewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
     if (publicMobileViewport.scrollWidth > publicMobileViewport.width + 1) {
       throw new Error('Public MU-CODE shop page overflows mobile viewport: ' + JSON.stringify(publicMobileViewport));
