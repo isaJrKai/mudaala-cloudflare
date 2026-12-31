@@ -50,6 +50,13 @@ describe('African-aware home and hero merchandising', () => {
     const high = scoreHomeMerchandising(candidate({ price:900000 }), { now })
     expect(low.features.valueClarity).toBe(high.features.valueClarity)
   })
+  it('gives under-observed fifth-slot products a bounded uncertainty bonus', () => {
+    const unseen = scoreHomeMerchandising(candidate({ spotlightImpressions7d: 0, spotlightOpens7d: 0 }), { now })
+    const observed = scoreHomeMerchandising(candidate({ spotlightImpressions7d: 120, spotlightOpens7d: 6 }), { now })
+    expect(unseen.homeScore).toBeCloseTo(observed.homeScore)
+    expect(unseen.explorationScore).toBeGreaterThan(observed.explorationScore)
+    expect(unseen.explorationScore - unseen.homeScore).toBeLessThanOrEqual(0.085)
+  })
   it('keeps fulfilment neutral without explicit serviceability evidence', () => {
     const score = scoreHomeMerchandising(candidate(), { now })
     expect(score.features.fulfilmentSuitability).toBe(0.5)
@@ -82,12 +89,13 @@ describe('African-aware home and hero merchandising', () => {
       ranked('best-4', 'shop-e', { homeScore: 0.86, explorationScore: 0.86, heroEligible: true, candidate: { id: 'best-4', userId: 'shop-e', hasPhoto: true } }),
       ranked('under-seen', 'shop-f', { homeScore: 0.84, explorationScore: 0.93, heroEligible: true, candidate: { id: 'under-seen', userId: 'shop-f', hasPhoto: true } }),
       ranked('irrelevant', 'shop-g', { homeScore: 0.60, explorationScore: 0.99, heroEligible: true, candidate: { id: 'irrelevant', userId: 'shop-g', hasPhoto: true } }),
-      ranked('no-photo', 'shop-h', { homeScore: 0.83, explorationScore: 0.98, heroEligible: true, candidate: { id: 'no-photo', userId: 'shop-h', hasPhoto: false } }),
+      ranked('no-photo', 'shop-h', { homeScore: 0.89, explorationScore: 0.99, heroEligible: true, candidate: { id: 'no-photo', userId: 'shop-h', hasPhoto: false } }),
     ]
     const result = composeHomeMerchandising(candidates, { limit: 6, explorationEnabled: true })
     expect(result.items[3]?.candidate.id).toBe('under-seen')
     expect(result.exploration?.candidate.id).toBe('under-seen')
     expect(result.items[3]?.candidate.id).not.toBe('irrelevant')
+    expect([result.hero, ...result.items].filter((entry) => entry && entry.candidate.hasPhoto)[4]?.candidate.id).toBe('under-seen')
   })
 
   it('does not allocate an exploration slot in the control variant', () => {
