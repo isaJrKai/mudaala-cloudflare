@@ -204,8 +204,8 @@ export function composeHomeMerchandising<T extends { id: string; userId: string;
   const sellerCounts = new Map<string, number>()
   if (hero) sellerCounts.set(hero.candidate.userId, 1)
   const sellerCount = new Set(sorted.map((item) => item.candidate.userId)).size
+  const hasPhoto = (item: HomeRankedCandidate<T>) => Boolean((item.candidate as T & { hasPhoto?: boolean }).hasPhoto)
   const items: HomeRankedCandidate<T>[] = []
-  const explorationPosition = hero && Boolean((hero.candidate as T & { hasPhoto?: boolean }).hasPhoto) ? 3 : 4
   let exploration: HomeRankedCandidate<T> | null = null
   while (items.length < limit) {
     const position = items.length + (hero ? 1 : 0)
@@ -216,17 +216,16 @@ export function composeHomeMerchandising<T extends { id: string; userId: string;
       return (sellerCounts.get(item.candidate.userId) ?? 0) < cap
     })
     let next = eligible[0]
-    if (options.explorationEnabled && items.length === explorationPosition && eligible.length > 1) {
-      const strongestRemainingScore = eligible[0]!.homeScore
-      const relevanceFloor = Math.max(0.42, strongestRemainingScore - 0.14)
-      const exploratory = eligible.slice(1).filter((item) =>
-        item.heroEligible
-        && Boolean((item.candidate as T & { hasPhoto?: boolean }).hasPhoto)
-        && item.homeScore >= relevanceFloor,
-      ).sort((a, b) => b.explorationScore - a.explorationScore
-        || b.opportunityDeficit - a.opportunityDeficit
-        || b.baseScore - a.baseScore
-        || a.candidate.id.localeCompare(b.candidate.id))[0]
+    const visibleCardCount = (hero && hasPhoto(hero) ? 1 : 0) + items.filter(hasPhoto).length
+    if (options.explorationEnabled && !exploration && visibleCardCount === 4 && eligible.length > 1) {
+      const visibleEligible = eligible.filter((item) => item.heroEligible && hasPhoto(item))
+      const strongestVisible = visibleEligible[0]
+      const relevanceFloor = strongestVisible ? Math.max(0.42, strongestVisible.homeScore - 0.14) : 1
+      const exploratory = visibleEligible.slice(1).filter((item) => item.homeScore >= relevanceFloor)
+        .sort((a, b) => b.explorationScore - a.explorationScore
+          || b.opportunityDeficit - a.opportunityDeficit
+          || b.baseScore - a.baseScore
+          || a.candidate.id.localeCompare(b.candidate.id))[0]
       if (exploratory) {
         next = exploratory
         exploration = exploratory
