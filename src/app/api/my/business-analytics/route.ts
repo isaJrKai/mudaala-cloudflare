@@ -86,7 +86,7 @@ export async function GET(request: Request) {
       db.shopSearchTermDaily.groupBy({
         by: ['term'],
         where: { ownerId: user.id, day: { gte: sinceDay } },
-        _sum: { searches: true, zeroResultSearches: true },
+        _sum: { searches: true, zeroResultSearches: true, contactClicks: true },
         orderBy: [{ _sum: { searches: 'desc' } }, { term: 'asc' }],
         take: 40,
       }),
@@ -225,6 +225,7 @@ export async function GET(request: Request) {
             term: row.term,
             searches: row._sum.searches ?? 0,
             zeroResultSearches: row._sum.zeroResultSearches ?? 0,
+            contactClicks: row._sum.contactClicks ?? 0,
           })),
       },
       activeBusinessProducts: productCount,
