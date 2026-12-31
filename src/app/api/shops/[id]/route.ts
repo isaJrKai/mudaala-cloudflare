@@ -17,7 +17,9 @@ export async function GET(request: NextRequest, { params }: Params) {
     if (!Number.isSafeInteger(page) || page < 1 || page > 10_000 || (rawPage !== null && !/^[1-9]\d*$/.test(rawPage))) {
       throw new ApiError(400, 'Page must be a positive whole number.')
     }
-    const data = await getShopPage(id, page)
+    const rawSearchQuery = request.nextUrl.searchParams.get('q') ?? ''
+    if (rawSearchQuery.length > 120) throw new ApiError(400, 'Search is limited to 120 characters.')
+    const data = await getShopPage(id, page, rawSearchQuery)
     if (!data) throw new ApiError(404, 'This shop does not exist')
 
     const viewer = await getSessionUser()
