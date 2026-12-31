@@ -88,15 +88,18 @@ export function ShopProductBrowser({ products, shopCode, canContactShop = false 
       .slice(0, 8)
   }, [products, searchTerm])
 
+  const hasExactShopMatch = searchTerm.trim().length >= 2 && products.some((product) => shopProductMatchesQuery(product, searchTerm))
+  const noExactShopMatch = searchTerm.trim().length >= 2 && !hasExactShopMatch
+
   const alternatives = useMemo(() => {
-    if (filtered.length > 0 || searchTerm.trim().length < 2) return []
+    if (filtered.length > 0 || !noExactShopMatch) return []
     return products
       .map((product) => ({ product, score: shopProductMatchScore(product, searchTerm) }))
       .filter((item) => item.score > 0)
       .sort((a, b) => b.score - a.score || a.product.title.localeCompare(b.product.title))
       .slice(0, 4)
       .map((item) => item.product)
-  }, [products, filtered.length, searchTerm])
+  }, [products, filtered.length, searchTerm, noExactShopMatch])
 
   // Record one debounced, privacy-screened phrase for this shop only.
   const lastTrackedSearch = useRef('')
@@ -263,7 +266,7 @@ export function ShopProductBrowser({ products, shopCode, canContactShop = false 
         ))
       ) : (
         <div className="space-y-3 py-4">
-          <p className="text-sm text-muted-foreground">{searchTerm.trim() ? 'No exact match in this shop.' : 'No products match these filters.'}</p>
+          <p className="text-sm text-muted-foreground">{noExactShopMatch ? 'No exact match in this shop.' : searchTerm.trim() ? 'No products match these filters.' : 'No products match these filters.'}</p>
           {alternatives.length ? (
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">Similar products in this shop</h3>
@@ -283,7 +286,7 @@ export function ShopProductBrowser({ products, shopCode, canContactShop = false 
               </div>
             </section>
           ) : null}
-          {contactHref && canContactShop ? (
+          {contactHref && canContactShop && noExactShopMatch ? (
             <a href={contactHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
               Ask this shop about “{searchTerm.trim().slice(0, 80)}”
             </a>
