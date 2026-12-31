@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { shopProductMatchesQuery } from '@/lib/shop-search-terms'
+import { normalizeShopSearchQuery, shopProductMatchesQuery, shopProductMatchScore } from '@/lib/shop-search-terms'
 import { DiscoveryProductCard } from './discovery-product-card'
 
 export type ShopBrowserProduct = {
@@ -19,7 +19,7 @@ export type ShopBrowserProduct = {
   attributes: Record<string, string | number | boolean>
 }
 
-type Props = { products: ShopBrowserProduct[]; shopCode?: string | null }
+type Props = { products: ShopBrowserProduct[]; shopCode?: string | null; canContactShop?: boolean }
 
 const ATTRIBUTE_LABELS: Record<string, string> = {
   condition: 'Condition',
@@ -47,7 +47,7 @@ function money(value: number, currency: string): string {
   }
 }
 
-export function ShopProductBrowser({ products, shopCode }: Props) {
+export function ShopProductBrowser({ products, shopCode, canContactShop = false }: Props) {
   const priced = products.map((product) => product.price).filter((price): price is number => typeof price === 'number' && Number.isFinite(price))
   const floor = priced.length ? Math.min(...priced) : 0
   const ceiling = priced.length ? Math.max(...priced) : 0
@@ -72,15 +72,36 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
   const groups = useMemo(() => [...new Set(products.map((p) => p.group))].sort((a, b) => a.localeCompare(b)), [products])
 
   const filtered = products.filter((product) => {
-    const query = searchTerm.trim().toLocaleLowerCase()
-    if (query && !shopProductMatchesQuery(product, query)) return false
+    if (searchTerm.trim().length >= 2 && !shopProductMatchesQuery(product, searchTerm)) return false
     if (group && product.group !== group) return false
     if (brand && product.brand !== brand) return false
     if (priceActive && (product.price === null || product.price < minPrice || product.price > maxPrice)) return false
     return Object.entries(attributes).every(([key, value]) => !value || String(product.attributes?.[key] ?? '') === value)
   })
-  // Record one debounced aggregate for each distinct buyer-entered shop query.
-  // The telemetry never blocks local filtering or stores the original phrase.
+
+  const searchSuggestions = useMemo(() => {
+    if (searchTerm.trim().length < 2) return []
+    return products
+      .map((product) => ({ product, score: shopProductMatchScore(product, searchTerm) }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score || a.product.title.localeCompare(b.product.title))
+      .slice(0, 8)
+  }, [products, searchTerm])
+
+  const hasExactShopMatch = searchTerm.trim().length >= 2 && products.some((product) => shopProductMatchesQuery(product, searchTerm))
+  const noExactShopMatch = searchTerm.trim().length >= 2 && !hasExactShopMatch
+
+  const alternatives = useMemo(() => {
+    if (filtered.length > 0 || !noExactShopMatch) return []
+    return products
+      .map((product) => ({ product, score: shopProductMatchScore(product, searchTerm) }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score || a.product.title.localeCompare(b.product.title))
+      .slice(0, 4)
+      .map((item) => item.product)
+  }, [products, filtered.length, searchTerm, noExactShopMatch])
+
+  // Record one debounced, privacy-screened phrase for this shop only.
   const lastTrackedSearch = useRef('')
   useEffect(() => {
     const query = searchTerm.trim()
@@ -88,7 +109,7 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
       lastTrackedSearch.current = ''
       return
     }
-    const signature = `${shopCode}:${query.toLocaleLowerCase()}`
+    const signature = shopCode + ':' + query.toLocaleLowerCase()
     const timeout = window.setTimeout(() => {
       if (lastTrackedSearch.current === signature) return
       lastTrackedSearch.current = signature
@@ -124,6 +145,11 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
     setAttributes({})
   }
 
+  const contactQuery = normalizeShopSearchQuery(searchTerm)
+  const contactHref = shopCode && contactQuery
+    ? '/api/shop-search-contact?shopCode=' + encodeURIComponent(shopCode) + '&query=' + encodeURIComponent(contactQuery)
+    : null
+
   return (
     <div className="space-y-3">
       <div className="space-y-3">
@@ -134,11 +160,16 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
         <input
           id="shop-product-search"
           type="search"
+          list="shop-product-search-suggestions"
           value={searchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
           placeholder="Product name, type or detail"
+          autoComplete="off"
           className="min-h-10 w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
+        <datalist id="shop-product-search-suggestions">
+          {searchSuggestions.map(({ product }) => <option key={product.id} value={product.title} />)}
+        </datalist>
         {hasUsefulFilters ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {groups.length > 1 ? (
@@ -213,7 +244,7 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
                       .slice(0, 2)
                     const details = [
                       product.model,
-                      ...highlights.map(([key, value]) => `${key.replace(/([A-Z])/g, ' $1')}: ${String(value)}`),
+                      ...highlights.map(([key, value]) => key.replace(/([A-Z])/g, ' $1') + ': ' + String(value)),
                     ].filter(Boolean).join(' · ')
                     return (
                       <DiscoveryProductCard
@@ -235,7 +266,33 @@ export function ShopProductBrowser({ products, shopCode }: Props) {
           </section>
         ))
       ) : (
-        <p className="py-4 text-sm text-muted-foreground">No products match that search. Try another word or clear the filters.</p>
+        <div className="space-y-3 py-4">
+          <p className="text-sm text-muted-foreground">{noExactShopMatch ? 'No exact match in this shop.' : searchTerm.trim() ? 'No products match these filters.' : 'No products match these filters.'}</p>
+          {alternatives.length ? (
+            <section className="space-y-2">
+              <h3 className="text-sm font-semibold">Similar products in this shop</h3>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {alternatives.map((product) => (
+                  <DiscoveryProductCard
+                    key={product.id}
+                    href={product.href}
+                    title={product.title}
+                    category="other"
+                    placeholderTitle={product.group}
+                    photo={product.photo}
+                    price={product.priceLabel}
+                    meta={product.place}
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
+          {contactHref && canContactShop && noExactShopMatch ? (
+            <a href={contactHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+              Ask this shop about “{searchTerm.trim().slice(0, 80)}”
+            </a>
+          ) : null}
+        </div>
       )}
     </div>
   )

@@ -89,15 +89,14 @@ export function BusinessDashboard() {
     queryFn: () => apiGet<{ conversations: Array<{ id: string; kind: string }>; nextCursor: string | null }>('/api/conversations?filter=needs_reply&limit=40'),
     staleTime: 20_000,
   })
-  const marketDemandQuery = useQuery({
-    queryKey: ['marketplace-demand', userId],
+  const shopSearchDemandQuery = useQuery({
+    queryKey: ['shop-search-demand', userId],
     enabled: Boolean(user) && Boolean(profileQuery.data?.profile),
     queryFn: () => apiGet<{
       days: number
-      minimumSearches: number
-      terms: Array<{ term: string; searches: number; zeroResultSearches: number; activeShopsWithOffer: number; activeShopsCountCapped: boolean }>
-    }>('/api/my/marketplace-demand'),
-    staleTime: 5 * 60_000,
+      terms: Array<{ term: string; searches: number; zeroResultSearches: number; contactClicks: number }>
+    }>('/api/my/shop-search-demand'),
+    staleTime: 60_000,
     retry: false,
   })
 
@@ -245,27 +244,25 @@ export function BusinessDashboard() {
             <div className="flex items-start gap-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><Search className="size-4" aria-hidden /></span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">What buyers are searching for</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">Last 7 days · search events, not unique people</p>
-                {marketDemandQuery.isLoading ? (
-                  <p className="mt-2 text-xs text-muted-foreground">Checking market searches…</p>
-                ) : marketDemandQuery.isError ? (
-                  <p className="mt-2 text-xs text-muted-foreground">Market demand is temporarily unavailable.</p>
-                ) : !profileQuery.data?.profile ? (
-                  <p className="mt-2 text-xs text-muted-foreground">Set up your shop to see aggregated market demand.</p>
-                ) : (marketDemandQuery.data?.terms.length ?? 0) === 0 ? (
-                  <p className="mt-2 text-xs text-muted-foreground">No search term has reached {marketDemandQuery.data?.minimumSearches ?? 5} searches this week yet.</p>
+                <p className="text-sm font-semibold">What customers search for in your shop</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">Last 7 days · this shop only</p>
+                {shopSearchDemandQuery.isLoading ? (
+                  <p className="mt-2 text-xs text-muted-foreground">Checking shop searches…</p>
+                ) : shopSearchDemandQuery.isError ? (
+                  <p className="mt-2 text-xs text-muted-foreground">Shop searches are temporarily unavailable.</p>
+                ) : (shopSearchDemandQuery.data?.terms.length ?? 0) === 0 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">Repeated searches will appear here.</p>
                 ) : (
                   <ul className="mt-2 space-y-2">
-                    {marketDemandQuery.data!.terms.slice(0, 3).map((term) => (
+                    {shopSearchDemandQuery.data!.terms.slice(0, 3).map((term) => (
                       <li key={term.term} className="min-w-0 border-t border-border/50 pt-2 first:border-0 first:pt-0">
                         <div className="flex min-w-0 items-baseline justify-between gap-2">
                           <span className="truncate text-sm font-semibold">{term.term}</span>
                           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{term.searches.toLocaleString()} searches</span>
                         </div>
                         <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          {term.activeShopsCountCapped ? '100+' : term.activeShopsWithOffer} active {term.activeShopsWithOffer === 1 && !term.activeShopsCountCapped ? 'shop' : 'shops'} with a matching offer
-                          {term.zeroResultSearches > 0 ? ` · ${term.zeroResultSearches.toLocaleString()} searches found no match` : ''}
+                          {term.zeroResultSearches > 0 ? term.zeroResultSearches.toLocaleString() + ' no matches' : 'Found in this shop'}
+                          {term.contactClicks > 0 ? ' · ' + term.contactClicks.toLocaleString() + ' contact taps' : ''}
                         </p>
                       </li>
                     ))}

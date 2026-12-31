@@ -1,32 +1,35 @@
 import { describe, expect, it } from 'bun:test'
-import { extractShopSearchTerms, shopProductMatchesQuery, shopProductSearchableText } from './shop-search-terms'
+import {
+  normalizeShopSearchQuery,
+  shopProductMatchesQuery,
+  shopProductMatchScore,
+  shopProductSearchableText,
+} from './shop-search-terms'
 
-describe('shop search demand terms', () => {
-  it('normalises case, punctuation and duplicate words', () => {
-    expect(extractShopSearchTerms('  Samsung, SAMSUNG S24!  ')).toEqual(['samsung', 's24'])
+describe('shop search query privacy and normalization', () => {
+  it('keeps the normalized phrase while removing punctuation and duplicate words', () => {
+    expect(normalizeShopSearchQuery('  Samsung, SAMSUNG S24!  ')).toBe('samsung s24')
   })
 
-  it('keeps useful product/model words and local product names', () => {
-    expect(extractShopSearchTerms('iPhone 15 Pro Max matooke')).toEqual(['iphone', 'pro', 'max', 'matooke'])
+  it('preserves useful local product names and removes accents for matching', () => {
+    expect(normalizeShopSearchQuery('iPhone 15 Pro Max matooke')).toBe('iphone pro max matooke')
+    expect(normalizeShopSearchQuery('matooké café')).toBe('matooke cafe')
   })
 
-  it('removes generic words and numeric-only tokens', () => {
-    expect(extractShopSearchTerms('the best product for 256')).toEqual([])
+  it('omits generic-only, numeric-only and very short searches', () => {
+    expect(normalizeShopSearchQuery('the best product for 256')).toBeNull()
+    expect(normalizeShopSearchQuery('123456')).toBeNull()
+    expect(normalizeShopSearchQuery('x')).toBeNull()
   })
 
-  it('never extracts part of a query containing contact details or a URL', () => {
-    expect(extractShopSearchTerms('call +256 700 123 456 for rice')).toEqual([])
-    expect(extractShopSearchTerms('seller@example.com rice')).toEqual([])
-    expect(extractShopSearchTerms('https://example.com rice')).toEqual([])
+  it('never stores a query containing contact details or a URL', () => {
+    expect(normalizeShopSearchQuery('call +256 700 123 456 for rice')).toBeNull()
+    expect(normalizeShopSearchQuery('seller@example.com rice')).toBeNull()
+    expect(normalizeShopSearchQuery('https://example.com rice')).toBeNull()
   })
 
-  it('bounds the number and length of saved terms', () => {
-    expect(extractShopSearchTerms('alpha bravo charlie delta echo foxtrot golf')).toHaveLength(5)
-    expect(extractShopSearchTerms('x'.repeat(121))).toEqual([])
-  })
-
-  it('handles unicode words', () => {
-    expect(extractShopSearchTerms('matooké café')).toEqual(['matooké', 'café'])
+  it('bounds phrase length', () => {
+    expect(normalizeShopSearchQuery('samsung '.repeat(20))).toBeNull()
   })
 })
 
@@ -40,14 +43,26 @@ describe('shop product search matching', () => {
     attributes: { storage: '256GB', colour: 'Black' },
   }
 
-  it('matches the same searchable fields used by the public shop browser', () => {
+  it('matches words across title, location, category, brand, model and attributes', () => {
     for (const query of ['galaxy', 'KAMPALA', 'phones and tablets', 'samsung', 's24 ultra', 'storage 256gb', 'colour black']) {
       expect(shopProductMatchesQuery(product, query)).toBe(true)
     }
   })
 
-  it('does not match a word absent from the full searchable catalogue record', () => {
-    expect(shopProductMatchesQuery(product, 'mattress')).toBe(false)
+  it('matches the same product when query words are in a different order', () => {
+    expect(shopProductMatchesQuery(product, 'black galaxy s24 samsung')).toBe(true)
+  })
+
+  it('requires every meaningful word to match the same product', () => {
+    expect(shopProductMatchesQuery(product, 'galaxy mattress')).toBe(false)
+  })
+
+  it('scores partial alternatives without claiming they are exact matches', () => {
+    expect(shopProductMatchScore(product, 'black mattress')).toBe(1)
+    expect(shopProductMatchScore(product, 'mattress wardrobe')).toBe(0)
+  })
+
+  it('uses normalized text for search', () => {
     expect(shopProductSearchableText(product)).toContain('samsung')
   })
 })

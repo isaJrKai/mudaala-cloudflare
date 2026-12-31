@@ -380,9 +380,10 @@ model ShopSearchTermDaily {
   ownerId            String
   owner              User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   day                String   // local Uganda calendar date: YYYY-MM-DD
-  term               String   @db.VarChar(32)
+  term               String   @db.VarChar(120)
   searches           Int      @default(0)
   zeroResultSearches Int      @default(0)
+  contactClicks      Int      @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
