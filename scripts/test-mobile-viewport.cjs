@@ -8,6 +8,11 @@ const widths = [320, 360, 375, 390, 414, 430, 640, 768, 1024, 1280, 1536];
 const routes = ['home', 'browse', 'basket', 'publish', 'my-listings', 'saved', 'notifications', 'account', 'settings', 'following', 'business'];
 const height = 844;
 const tolerance = 1;
+const spotlightScreenshotDir = process.env.SPOTLIGHT_SCREENSHOT_DIR;
+const spotlightTestPhotos = {
+  tall: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=720&h=960&q=80',
+  wide: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=960&h=640&q=80',
+};
 
 async function inspectRoute(browser, width, route) {
   const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
@@ -23,6 +28,32 @@ async function inspectRoute(browser, width, route) {
           score: 12,
           lastSelectedAt: new Date().toISOString(),
         }]));
+      });
+    }
+    if (route === 'browse' && spotlightScreenshotDir && [360, 390, 768, 1280].includes(width)) {
+      // The CI seed deliberately contains no photos. Inject two controlled,
+      // public test photos into this isolated browser response so the screenshots
+      // prove that both portrait and landscape photos remain fully visible.
+      await page.route('**/api/recommendations?**', async requestRoute => {
+        const response = await requestRoute.fetch();
+        if (!response.ok) {
+          await requestRoute.fulfill({ response });
+          return;
+        }
+        const payload = await response.json();
+        if (Array.isArray(payload.items) && payload.items.length) {
+          const [topPick, ...recommendations] = payload.items;
+          payload.hero = { ...topPick, photos: [spotlightTestPhotos.tall] };
+          payload.items = recommendations.map((listing, index) => ({
+            ...listing,
+            photos: [index % 2 === 0 ? spotlightTestPhotos.wide : spotlightTestPhotos.tall],
+          }));
+        }
+        await requestRoute.fulfill({
+          response,
+          headers: { ...response.headers(), 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
       });
     }
     await page.goto(base + '/#/' + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -125,6 +156,25 @@ async function inspectRoute(browser, width, route) {
           throw new Error('Spotlight photos should sit in square frames: ' + JSON.stringify({ viewport: width, ratios }));
         }
         console.log(JSON.stringify({ viewport: width, spotlight: 'pass', ratios }));
+        if (spotlightScreenshotDir && [360, 390, 768, 1280].includes(width)) {
+          const fs = await import('node:fs/promises');
+          const path = await import('node:path');
+          await fs.mkdir(spotlightScreenshotDir, { recursive: true });
+          const photoShapes = await spotlight.locator('img:not([aria-hidden="true"])').evaluateAll(images => images.map(image => ({
+            width: image.naturalWidth,
+            height: image.naturalHeight,
+            ratio: image.naturalWidth / Math.max(1, image.naturalHeight),
+          })).filter(photo => photo.width > 0 && photo.height > 0));
+          if (!photoShapes.some(photo => photo.ratio < 0.9) || !photoShapes.some(photo => photo.ratio > 1.1)) {
+            throw new Error('Spotlight screenshot fixture must contain both a tall and a wide loaded photo: ' + JSON.stringify({ viewport: width, photoShapes }));
+          }
+          await page.screenshot({
+            path: path.join(spotlightScreenshotDir, `browse-spotlight-${width}.png`),
+            fullPage: false,
+            animations: 'disabled',
+          });
+          console.log(JSON.stringify({ viewport: width, spotlightScreenshot: 'saved', photoShapes }));
+        }
       } else {
         console.log(JSON.stringify({ viewport: width, spotlight: 'skipped-no-eligible-hero' }));
       }
