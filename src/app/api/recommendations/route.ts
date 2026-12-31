@@ -251,13 +251,14 @@ export async function GET(request: NextRequest) {
         where: { listingId: { in: ids }, day: { gte: sinceDay } },
         _sum: { impressions: true },
       }),
-      // Compare candidates only at the fifth Spotlight position (bucket 1),
-      // keeping the exposure and open-rate estimate position-comparable.
+      // Compare only the fifth Spotlight card in each experiment arm.
+      // Its zero-based position is 4 and is safely clamped to the final bucket (3).
+      // Excluding the ordinary 'hero' surface avoids mixing fourth-card data.
       db.listingExposureDaily.groupBy({
         by: ['listingId'],
         where: {
-          listingId: { in: ids }, day: { gte: sinceDay }, posBucket: 1,
-          surface: { in: ['hero', 'spotlight-control', 'spotlight-explore'] },
+          listingId: { in: ids }, day: { gte: sinceDay }, posBucket: 3,
+          surface: { in: ['spotlight-control', 'spotlight-explore'] },
         },
         _sum: { impressions: true, opens: true },
       }),
