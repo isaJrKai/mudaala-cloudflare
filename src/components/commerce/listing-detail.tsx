@@ -8,7 +8,7 @@ import Link from 'next/link'
 
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, MapPin, Navigation, Package, Plus, Store } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, MapPin, Navigation, Package, Plus, Store, Truck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -309,18 +309,6 @@ export function ListingDetail({ id }: { id: string }) {
             </span>
           </a>
 
-          {listing.type === 'OFFER' ? (
-            <section className="mt-4 rounded-xl border bg-secondary/25 p-3 sm:p-4" aria-label="Collection and delivery options">
-              <div className="flex flex-wrap items-center gap-2">
-                {listing.collectionAvailable ? <span className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold">Collection available</span> : null}
-                {listing.sellerDeliveryAvailable ? <span className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold">Seller delivery available</span> : null}
-                {!listing.collectionAvailable && !listing.sellerDeliveryAvailable ? <span className="text-sm font-medium">Collection / delivery to be agreed with the shop</span> : null}
-              </div>
-              {listing.deliveryNotes ? <p className="mt-2 text-sm text-muted-foreground">{listing.deliveryNotes}</p> : null}
-              <p className="mt-2 text-[11px] text-muted-foreground">Confirm stock, delivery fees and timing with the shop before paying.</p>
-            </section>
-          ) : null}
-
           {variants.length > 0 ? (
             <section className="mt-4 rounded-md border bg-secondary/25 p-3" aria-label="Choose product option">
               <div className="flex items-center justify-between gap-3">
@@ -388,6 +376,30 @@ export function ListingDetail({ id }: { id: string }) {
               />
             ) : null}
           </div>
+
+          {listing.type === 'OFFER' ? (
+            <section className="mt-2 space-y-1.5" aria-label="Collection and delivery">
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Shop-reported fulfilment options">
+                {listing.collectionAvailable === true ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground">
+                    <Store className="size-3.5" aria-hidden />
+                    Collection
+                  </span>
+                ) : null}
+                {listing.sellerDeliveryAvailable === true ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground">
+                    <Truck className="size-3.5" aria-hidden />
+                    Seller delivery
+                  </span>
+                ) : null}
+                {listing.collectionAvailable !== true && listing.sellerDeliveryAvailable !== true ? (
+                  <span className="text-xs font-semibold text-foreground">Ask the shop</span>
+                ) : null}
+              </div>
+              {listing.deliveryNotes ? <p className="text-sm text-muted-foreground">{listing.deliveryNotes}</p> : null}
+              <p className="text-[11px] text-muted-foreground">Confirm stock, delivery fees and timing with the shop before paying.</p>
+            </section>
+          ) : null}
 
           {/* The buy action, next to the price where buy intent lives.
               OFFERs only: a REQUEST is someone offering to sell to YOU.
