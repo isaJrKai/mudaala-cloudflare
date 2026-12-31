@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, MapPin, Play, Pencil, Phone, Printer, QrCode, Share2 } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, MapPin, Play, Pencil, Phone, Printer, QrCode, Search, Share2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/commerce/brand-icons'
 import { ReportButton } from './report-button'
 import QRCode from 'react-qr-code'
@@ -32,6 +32,7 @@ import { ErrorState } from './listings-browse'
 import { EmptyState } from './empty-state'
 import { copy } from '@/lib/copy'
 import { categoryLabel } from '@/lib/constants'
+import { normalizeShopSearchQuery } from '@/lib/shop-search-terms'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 async function posterImageData(url: string | null | undefined): Promise<string | null> {
@@ -115,6 +116,8 @@ export function ShopView({ id }: { id: string }) {
   const isOwner = !sessionLoading && user?.id === id
   const addToBasket = useAddToBasket()
   const [listingPage, setListingPage] = useState(1)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
   const [posterOpen, setPosterOpen] = useState(false)
   const posterRef = useRef<HTMLDivElement>(null)
   const [posterSharing, setPosterSharing] = useState(false)
@@ -135,10 +138,34 @@ export function ShopView({ id }: { id: string }) {
     [origin, id],
   )
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearchTerm(searchTerm.trim()), 350)
+    return () => window.clearTimeout(timeout)
+  }, [searchTerm])
+
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ['shop', id, listingPage],
-    queryFn: () => apiGet<ShopPageT>(`/api/shops/${encodeURIComponent(id)}?page=${listingPage}`),
+    queryKey: ['shop', id, listingPage, debouncedSearchTerm],
+    queryFn: () => apiGet<ShopPageT>(
+      `/api/shops/${encodeURIComponent(id)}?page=${listingPage}${debouncedSearchTerm ? '&q=' + encodeURIComponent(debouncedSearchTerm) : ''}`,
+    ),
+    // Keep the search input mounted while the next result set is loading.
+    placeholderData: (previousData) => previousData,
   })
+
+  // Only buyer searches contribute to the shop's aggregate demand insights.
+  useEffect(() => {
+    const shopCode = data?.shop.shopCode
+    const query = searchTerm.trim()
+    if (sessionLoading || isOwner || !shopCode || query.length < 2) return
+    const timeout = window.setTimeout(() => {
+      void apiFetch('/api/shop-search-analytics', {
+        method: 'POST',
+        body: JSON.stringify({ shopCode, query }),
+        keepalive: true,
+      }).catch(() => undefined)
+    }, 900)
+    return () => window.clearTimeout(timeout)
+  }, [searchTerm, data?.shop.shopCode, isOwner, sessionLoading])
 
   useEffect(() => {
     const currentShop = data?.shop
@@ -202,6 +229,10 @@ export function ShopView({ id }: { id: string }) {
   }
 
   const { shop, listings, showroomItems, listingPagination, media } = data
+  const normalizedShopSearch = normalizeShopSearchQuery(debouncedSearchTerm)
+  const shopSearchContactHref = normalizedShopSearch && shop.shopCode && (shop.whatsapp || shop.phone)
+    ? '/api/shop-search-contact?shopCode=' + encodeURIComponent(shop.shopCode) + '&query=' + encodeURIComponent(normalizedShopSearch)
+    : null
   const trackShopEngagement = (event: 'CALL_CLICK' | 'WHATSAPP_CLICK' | 'SHARE_CLICK') => {
     void apiFetch(`/api/shops/${encodeURIComponent(shop.id)}/engagement`, {
       method: 'POST',
@@ -333,14 +364,43 @@ export function ShopView({ id }: { id: string }) {
       {/* Products lead the shopfront; secondary shop content follows below. */}
       <section id="shop-catalogue" aria-label="Shop catalogue" className="space-y-3">
         <div>
-          <h2 className="text-lg font-semibold">Products <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{shop.activeCount}</span></h2>
+          <h2 className="text-lg font-semibold">Products <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{normalizedShopSearch ? `${listingPagination.total} ${listingPagination.total === 1 ? 'match' : 'matches'}` : shop.activeCount}</span></h2>
           <p className="mt-1 text-sm text-muted-foreground">Open a product to contact the shop.</p>
-          {/* The platform's position, in one line: we host, we never set the
-              price. It reads as trust in the seller. */}
-          
         </div>
 
-        {listings.length === 0 ? (
+        <div className="space-y-1.5">
+          <label htmlFor="in-app-shop-search" className="text-sm font-semibold">Search this shop</label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input
+              id="in-app-shop-search"
+              type="search"
+              value={searchTerm}
+              onChange={(event) => { setListingPage(1); setSearchTerm(event.target.value) }}
+              placeholder="Product, brand or detail"
+              maxLength={120}
+              autoComplete="off"
+              className="min-h-11 w-full rounded-md border bg-background py-2 pl-9 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
+          {isFetching && debouncedSearchTerm ? <p className="text-xs text-muted-foreground" role="status">Searching this shop…</p> : null}
+        </div>
+
+        {normalizedShopSearch && listingPagination.total === 0 ? (
+          <div className="space-y-2 rounded-lg border bg-card p-4">
+            <p className="text-sm text-muted-foreground">No exact match in this shop.</p>
+            {!isOwner && shopSearchContactHref ? (
+              <a href={shopSearchContactHref} className="inline-flex min-h-10 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+                Ask this shop about “{debouncedSearchTerm.slice(0, 80)}”
+              </a>
+            ) : null}
+            {isOwner ? (
+              <button type="button" onClick={() => { setSearchTerm(''); setDebouncedSearchTerm(''); setListingPage(1) }} className="text-xs font-medium text-primary underline underline-offset-2">
+                Clear search
+              </button>
+            ) : null}
+          </div>
+        ) : listings.length === 0 ? (
           <EmptyState
             title={copy.shop.emptyOwnerTitle}
             description={isOwner ? copy.shop.emptyOwnerSub : copy.shop.emptyBuyerSub}

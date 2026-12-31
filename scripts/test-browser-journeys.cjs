@@ -1711,6 +1711,43 @@ async function verifyProductCollections(browser) {
     if (!followResponse.ok()) throw new Error('Owner follow state failed to load: HTTP ' + followResponse.status());
     await page.getByText('Your shop', { exact: true }).waitFor({ state: 'visible', timeout });
 
+    // The in-app shop catalogue must expose its own search bar and search the
+    // complete catalogue, not only the current 24-item page.
+    const inAppShopSearch = page.getByLabel('Search this shop');
+    await inAppShopSearch.waitFor({ state: 'visible', timeout });
+    const matchingShopSearch = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/shops/' + encodeURIComponent(userId) &&
+        url.searchParams.get('q') === listingTitle;
+    }, { timeout });
+    await inAppShopSearch.fill(listingTitle);
+    const matchingSearchResponse = await matchingShopSearch;
+    if (!matchingSearchResponse.ok()) throw new Error('In-app shop search failed: HTTP ' + matchingSearchResponse.status());
+    const matchingSearchPayload = await matchingSearchResponse.json();
+    if (matchingSearchPayload?.listingPagination?.total !== 1 ||
+        matchingSearchPayload?.listings?.[0]?.title !== listingTitle) {
+      throw new Error('In-app shop search did not return its exact shop product: ' + JSON.stringify({
+        total: matchingSearchPayload?.listingPagination?.total,
+        titles: matchingSearchPayload?.listings?.map((item) => item.title),
+      }));
+    }
+    await page.getByText(listingTitle, { exact: true }).waitFor({ state: 'visible', timeout });
+
+    const noMatchShopSearch = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/shops/' + encodeURIComponent(userId) &&
+        url.searchParams.get('q') === 'no matching shop product';
+    }, { timeout });
+    await inAppShopSearch.fill('no matching shop product');
+    const noMatchSearchResponse = await noMatchShopSearch;
+    if (!noMatchSearchResponse.ok()) throw new Error('In-app shop no-match search failed: HTTP ' + noMatchSearchResponse.status());
+    const noMatchPayload = await noMatchSearchResponse.json();
+    if (noMatchPayload?.listingPagination?.total !== 0) {
+      throw new Error('In-app shop search should return zero for a missing product');
+    }
+    await page.getByText('No exact match in this shop.', { exact: true }).waitFor({ state: 'visible', timeout });
+    await inAppShopSearch.fill('');
+
     const publicCollection = page.getByRole('region', { name: 'Shop product collections' }).getByRole('button', { name: new RegExp(collectionTitle) });
     await publicCollection.waitFor({ state: 'visible', timeout });
     await publicCollection.click();
