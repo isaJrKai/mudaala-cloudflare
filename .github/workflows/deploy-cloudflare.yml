@@ -146,6 +146,21 @@ jobs:
             });
           '
 
+      - name: Apply backward-compatible shop search schema migration
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL"
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261231120000_shop_search_intent_phrases/migration.sql
+          term_length="$(psql "$SUPABASE_DB_URL" -Atc "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='public' AND table_name='ShopSearchTermDaily' AND column_name='term'")"
+          contact_column="$(psql "$SUPABASE_DB_URL" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='ShopSearchTermDaily' AND column_name='contactClicks' AND data_type='integer' AND column_default='0'")"
+          if [ "$term_length" != "120" ] || [ "$contact_column" != "1" ]; then
+            echo "Shop search schema migration did not verify: term_length=$term_length contact_column=$contact_column"
+            exit 1
+          fi
+          echo "Shop search phrase and contact-tap columns verified."
+
       # Capture the active version only after the build succeeds. If deployment
       # or the read-only health check fails, traffic is routed back to this version.
       - name: Capture currently active Worker version
