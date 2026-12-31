@@ -163,8 +163,8 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
   )
 }
 
-// One plain meta line: "Nakasero · 20 min ago" (+ quantity and distance when
-// they exist). Text, no icons - the words carry it.
+// Compact icon-led metadata keeps location, stock and freshness readable
+// without allowing a long time label to push past narrow card edges.
 function MetaLine({
   listing,
   quantity,
@@ -183,8 +183,13 @@ function MetaLine({
   const place = [listing.area, listing.county].filter(Boolean).join(', ')
   const timestamp = showPublishedAt ? listing.publishedAt : listing.refreshedAt
   const age = timeAgo(timestamp)
+    .replace(/^just now$/, 'now')
+    .replace(/^(\d+) min ago$/, '$1m')
+    .replace(/^(\d+) hours? ago$/, '$1h')
+    .replace(/^(\d+) days? ago$/, '$1d')
+    .replace(/^(\d+) months? ago$/, '$1mo')
   return (
-    <p className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[10px] leading-tight text-muted-foreground tabular-nums">
+    <p className="mt-0.5 flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap text-[10px] leading-tight text-muted-foreground tabular-nums">
       {place ? (
         <span className="inline-flex min-w-0 items-center gap-0.5 truncate">
           <MapPin className="size-2.5 shrink-0" aria-hidden />
@@ -212,9 +217,9 @@ function MetaLine({
       {age ? (
         <>
           {place || quantity || distanceLabel ? <span className="shrink-0 text-muted-foreground/60" aria-hidden>·</span> : null}
-          <span className="inline-flex shrink-0 items-center gap-0.5">
-            <Clock3 className="size-2.5" aria-hidden />
-            {age}
+          <span className="inline-flex min-w-0 shrink items-center gap-0.5 truncate">
+            <Clock3 className="size-2.5 shrink-0" aria-hidden />
+            <span className="truncate">{age}</span>
           </span>
         </>
       ) : null}
