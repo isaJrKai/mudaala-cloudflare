@@ -220,7 +220,7 @@ export function composeHomeMerchandising<T extends { id: string; userId: string;
       if (item.candidate.productKey && selectedProducts.has(item.candidate.productKey)) return false
       return (sellerCounts.get(item.candidate.userId) ?? 0) < cap
     })
-    let next = eligible[0]
+    let next: HomeRankedCandidate<T> | undefined = eligible[0]
     const visibleCardCount = (hero && hasPhoto(hero) ? 1 : 0) + items.filter(hasPhoto).length
     if (options.explorationEnabled && !exploration && visibleCardCount === 4 && eligible.length > 1) {
       const visibleEligible = eligible.filter((item) => item.heroEligible && hasPhoto(item))
