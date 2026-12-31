@@ -117,7 +117,31 @@
     "deepmerge-ts": "^8.0.0",
     "effect": "3.22.1",
     "@opennextjs/cloudflare": {
-      "glob": "14.0.6"
-    }
+      "glob": "14.0.9"
+    },
+    "js-yaml": "4.3.3",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.31"
+    },
+    "glob": {
+      "minimatch": "11.0.31"
+    },
+    "semver": "7.8.6",
+    "@babel/core": {
+      "semver": "6.3.2"
+    },
+    "@babel/helper-compilation-targets": {
+      "semver": "6.3.2"
+    },
+    "eslint-plugin-import": {
+      "semver": "6.3.2"
+    },
+    "eslint-plugin-react": {
+      "semver": "6.3.2"
+    },
+    "@node-minify/terser": {
+      "terser": "5.51.4"
+    },
+    "ws": "8.23.2"
   }
 }
