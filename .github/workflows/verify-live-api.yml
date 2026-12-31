@@ -89,7 +89,10 @@ jobs:
             typeof recommendationPayload.hasPersonalSignals !== 'boolean' ||
             !(recommendationPayload.hero === null || (typeof recommendationPayload.hero === 'object' && typeof recommendationPayload.hero.id === 'string')) ||
             typeof recommendationPayload.policyVersion !== 'string' ||
-            Object.keys(recommendationPayload).sort().join(',') !== 'hasPersonalSignals,hero,items,personalized,policyVersion,reasons'
+            !recommendationPayload.exploration || typeof recommendationPayload.exploration.enabled !== 'boolean' ||
+            !['control', 'explore'].includes(recommendationPayload.exploration.variant) ||
+            !(recommendationPayload.exploration.listingId === null || typeof recommendationPayload.exploration.listingId === 'string') ||
+            Object.keys(recommendationPayload).sort().join(',') !== 'exploration,hasPersonalSignals,hero,items,personalized,policyVersion,reasons'
           ) {
             fail('Live recommendation endpoint returned an unexpected or private response shape', {
               keys: recommendationPayload && typeof recommendationPayload === 'object'

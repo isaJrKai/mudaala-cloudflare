@@ -9,6 +9,7 @@ import { assessListingAvailability, type ListingAvailabilityStatus } from './cat
 
 export const HOME_MERCHANDISING_POLICY_VERSION = 'african-home-v1'
 export const HERO_MERCHANDISING_POLICY_VERSION = 'african-hero-v1'
+export const HOME_EXPLORATION_POLICY_VERSION = 'controlled-exploration-v1'
 
 export const HOME_SURFACE_WEIGHTS = Object.freeze({
   intentFit: 0.28, preferenceFit: 0.10, availabilityConfidence: 0.15,
@@ -41,6 +42,9 @@ export interface HomeMerchandisingCandidate {
   publishedAt?: Date | string
   sellerAgeDays?: number
   sellerImpressions7d?: number
+  /** Fifth-slot Spotlight exposure only; the comparison uses a consistent position bucket. */
+  spotlightImpressions7d?: number
+  spotlightOpens7d?: number
   buyerConfirmedSales90d?: number
   buyerIntentScore?: number
   relationshipScore?: number
@@ -56,7 +60,7 @@ export interface HomeMerchandisingFeatures {
   merchantEvidence: number; freshness: number; novelty: number
 }
 export interface HomeMerchandisingScore {
-  homeScore: number; heroScore: number; heroEligible: boolean
+  homeScore: number; heroScore: number; explorationScore: number; heroEligible: boolean
   opportunityDeficit: number
   availabilityKind: 'UNKNOWN' | 'FRESH' | 'STALE'
   availabilityStatus: ListingAvailabilityStatus
@@ -69,6 +73,7 @@ export interface HomeRankedCandidate<T extends { id: string; userId: string; pro
 export interface HomeMerchandisingComposition<T extends { id: string; userId: string; productKey?: string | null }> {
   hero: HomeRankedCandidate<T> | null
   items: HomeRankedCandidate<T>[]
+  exploration: HomeRankedCandidate<T> | null
 }
 
 function clamp(value: number, minimum = 0, maximum = 1): number {
@@ -160,17 +165,32 @@ export function scoreHomeMerchandising(candidate: HomeMerchandisingCandidate, co
     sum + features[key as keyof HomeMerchandisingFeatures] * weight, 0)
   const heroScore = Object.entries(HERO_SURFACE_WEIGHTS).reduce((sum, [key, weight]) =>
     sum + features[key as keyof HomeMerchandisingFeatures] * weight, 0)
+  // Beta(1, 19) is a conservative 5% starting prior, not a learned Mudaala CTR.
+  // Its posterior uncertainty gives genuinely under-observed items a bounded UCB lift.
+  const recordedImpressions = Math.max(0, candidate.spotlightImpressions7d ?? 0)
+  const spotlightOpens = Math.max(0, candidate.spotlightOpens7d ?? 0)
+  // A fast card open can arrive before the one-second impression beacon; count it as an implied view.
+  const spotlightImpressions = Math.max(recordedImpressions, spotlightOpens)
+  const posteriorMean = (spotlightOpens + 1) / (spotlightImpressions + 20)
+  const posteriorDeviation = Math.sqrt(posteriorMean * (1 - posteriorMean) / (spotlightImpressions + 21))
+  const uncertaintyBonus = Math.min(0.045, 1.5 * posteriorDeviation)
+  const observedResponseLift = clamp((posteriorMean - 0.05) * 0.25, -0.025, 0.025)
+  const explorationScore = homeScore
+    + uncertaintyBonus
+    + observedResponseLift
+    + 0.015 * clamp(1 / (1 + Math.log1p(impressions)))
+    + 0.01 * features.novelty
   return {
-    homeScore, heroScore, heroEligible: isHomeHeroEligible(candidate, now),
+    homeScore, heroScore, explorationScore, heroEligible: isHomeHeroEligible(candidate, now),
     opportunityDeficit: clamp(1 / (1 + Math.log1p(impressions))),
     availabilityKind: evidence.kind, availabilityStatus: evidence.status, features,
   }
 }
 
-/** Score first; exposure deficit is used only as a tie-break during slate allocation. */
+/** Exploitation stays relevance-ranked; only the reserved exploration slot uses bounded uncertainty and seller opportunity. */
 export function composeHomeMerchandising<T extends { id: string; userId: string; productKey?: string | null }>(
   candidates: readonly HomeRankedCandidate<T>[],
-  options: { limit?: number; preferredHeroId?: string | null; excludedIds?: readonly string[] } = {},
+  options: { limit?: number; preferredHeroId?: string | null; excludedIds?: readonly string[]; explorationEnabled?: boolean } = {},
 ): HomeMerchandisingComposition<T> {
   const limit = Math.max(1, Math.min(18, Math.trunc(options.limit ?? 12)))
   const excluded = new Set(options.excludedIds ?? [])
@@ -189,7 +209,9 @@ export function composeHomeMerchandising<T extends { id: string; userId: string;
   const sellerCounts = new Map<string, number>()
   if (hero) sellerCounts.set(hero.candidate.userId, 1)
   const sellerCount = new Set(sorted.map((item) => item.candidate.userId)).size
+  const hasPhoto = (item: HomeRankedCandidate<T>) => Boolean((item.candidate as T & { hasPhoto?: boolean }).hasPhoto)
   const items: HomeRankedCandidate<T>[] = []
+  let exploration: HomeRankedCandidate<T> | null = null
   while (items.length < limit) {
     const position = items.length + (hero ? 1 : 0)
     const cap = position < 4 && sellerCount >= 4 ? 1 : position < 12 && sellerCount >= 6 ? 2 : Number.POSITIVE_INFINITY
@@ -198,7 +220,23 @@ export function composeHomeMerchandising<T extends { id: string; userId: string;
       if (item.candidate.productKey && selectedProducts.has(item.candidate.productKey)) return false
       return (sellerCounts.get(item.candidate.userId) ?? 0) < cap
     })
-    const next = eligible[0] ?? sorted.find((item) => !selectedIds.has(item.candidate.id)
+    let next: HomeRankedCandidate<T> | undefined = eligible[0]
+    const visibleCardCount = (hero && hasPhoto(hero) ? 1 : 0) + items.filter(hasPhoto).length
+    if (options.explorationEnabled && !exploration && visibleCardCount === 4 && eligible.length > 1) {
+      const visibleEligible = eligible.filter((item) => item.heroEligible && hasPhoto(item))
+      const strongestVisible = visibleEligible[0]
+      const relevanceFloor = strongestVisible ? Math.max(0.42, strongestVisible.homeScore - 0.14) : 1
+      const exploratory = visibleEligible.slice(1).filter((item) => item.homeScore >= relevanceFloor)
+        .sort((a, b) => b.explorationScore - a.explorationScore
+          || b.opportunityDeficit - a.opportunityDeficit
+          || b.baseScore - a.baseScore
+          || a.candidate.id.localeCompare(b.candidate.id))[0]
+      if (exploratory) {
+        next = exploratory
+        exploration = exploratory
+      }
+    }
+    next ??= sorted.find((item) => !selectedIds.has(item.candidate.id)
       && (!item.candidate.productKey || !selectedProducts.has(item.candidate.productKey)))
     if (!next) break
     selectedIds.add(next.candidate.id)
@@ -206,5 +244,5 @@ export function composeHomeMerchandising<T extends { id: string; userId: string;
     sellerCounts.set(next.candidate.userId, (sellerCounts.get(next.candidate.userId) ?? 0) + 1)
     items.push(next)
   }
-  return { hero, items }
+  return { hero, items, exploration }
 }

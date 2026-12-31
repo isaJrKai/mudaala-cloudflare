@@ -1,4 +1,4 @@
-type ExposureSurface = 'browse' | 'home' | 'hero' | 'related' | 'shop' | 'daily-drop' | 'recommendations'
+type ExposureSurface = 'browse' | 'home' | 'hero' | 'spotlight-control' | 'spotlight-explore' | 'related' | 'shop' | 'daily-drop' | 'recommendations'
 type ExposureKind = 'IMPRESSION' | 'OPEN'
 type ExposureEvent = { listingId: string; surface: ExposureSurface; posBucket: number; kind: ExposureKind }
 

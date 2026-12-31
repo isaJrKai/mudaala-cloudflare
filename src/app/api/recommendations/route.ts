@@ -13,6 +13,7 @@ import { rankBuyerRecommendations, type BuyerRecommendationProfile, type Recomme
 import {
   composeHomeMerchandising,
   HOME_MERCHANDISING_POLICY_VERSION,
+  HOME_EXPLORATION_POLICY_VERSION,
   isHomeHeroEligible,
   scoreHomeMerchandising,
   type HomeMerchandisingCandidate,
@@ -107,6 +108,8 @@ export async function GET(request: NextRequest) {
     const preferredCategory = requestedCategory && CATEGORY_KEYS.includes(requestedCategory as typeof CATEGORY_KEYS[number]) ? requestedCategory : null
     const excludedIds = parseListingIds(params.get('exclude'))
     const preferredHeroId = parseListingIds(params.get('hero'))[0] ?? null
+    const explorationEnabled = params.get('explore') === '1'
+    const explorationVariant = explorationEnabled ? 'explore' : 'control'
     const viewer = await getSessionUser()
     const now = new Date()
 
@@ -232,17 +235,32 @@ export async function GET(request: NextRequest) {
     })
 
     if (candidateRows.length === 0) {
-      return jsonOk({ hero: null, items: [], reasons: {}, personalized: false, hasPersonalSignals: false, policyVersion: HOME_MERCHANDISING_POLICY_VERSION })
+      return jsonOk({
+        hero: null, items: [], reasons: {}, personalized: false, hasPersonalSignals: false,
+        policyVersion: HOME_MERCHANDISING_POLICY_VERSION,
+        exploration: { enabled: explorationEnabled, variant: explorationVariant, listingId: null, slot: null, policyVersion: HOME_EXPLORATION_POLICY_VERSION },
+      })
     }
 
     const ids = candidateRows.map((row) => row.id)
     const sellerIds = [...new Set(candidateRows.map((row) => row.userId))]
     const sinceDay = ugandaCalendarDayOffset(6, now)
-    const [exposureRows, confirmedSaleRows] = await Promise.all([
+    const [exposureRows, spotlightExposureRows, confirmedSaleRows] = await Promise.all([
       db.listingExposureDaily.groupBy({
         by: ['listingId'],
         where: { listingId: { in: ids }, day: { gte: sinceDay } },
         _sum: { impressions: true },
+      }),
+      // Compare only the fifth Spotlight card in each experiment arm.
+      // Its zero-based position is 4 and is safely clamped to the final bucket (3).
+      // Excluding the ordinary 'hero' surface avoids mixing fourth-card data.
+      db.listingExposureDaily.groupBy({
+        by: ['listingId'],
+        where: {
+          listingId: { in: ids }, day: { gte: sinceDay }, posBucket: 3,
+          surface: { in: ['spotlight-control', 'spotlight-explore'] },
+        },
+        _sum: { impressions: true, opens: true },
       }),
       db.sale.groupBy({
         by: ['userId'],
@@ -258,6 +276,12 @@ export async function GET(request: NextRequest) {
 
     const exposureByListing = new Map(exposureRows.flatMap((row) =>
       row.listingId ? [[row.listingId, row._sum.impressions ?? 0] as const] : [],
+    ))
+    const spotlightExposureByListing = new Map(spotlightExposureRows.flatMap((row) =>
+      row.listingId ? [[row.listingId, {
+        impressions: row._sum.impressions ?? 0,
+        opens: row._sum.opens ?? 0,
+      }] as const] : [],
     ))
     const exposureBySeller = new Map<string, number>()
     for (const row of candidateRows) {
@@ -336,6 +360,8 @@ export async function GET(request: NextRequest) {
         publishedAt: row.publishedAt,
         sellerAgeDays: Math.max(0, (now.getTime() - sellerCreatedAt.getTime()) / 86_400_000),
         sellerImpressions7d: exposureBySeller.get(row.userId) ?? 0,
+        spotlightImpressions7d: spotlightExposureByListing.get(row.id)?.impressions ?? 0,
+        spotlightOpens7d: spotlightExposureByListing.get(row.id)?.opens ?? 0,
         buyerConfirmedSales90d: confirmedSalesBySeller.get(row.userId) ?? 0,
         buyerIntentScore: relevance.scoreBreakdown.buyerIntent,
         relationshipScore: relevance.scoreBreakdown.relationships,
@@ -343,13 +369,13 @@ export async function GET(request: NextRequest) {
         fulfilmentSuitability: null,
       }
       return [{
-        candidate: { id: row.id, userId: row.userId },
+        candidate: { id: row.id, userId: row.userId, hasPhoto: homeCandidate.hasPhoto },
         baseScore: relevance.score,
         ...scoreHomeMerchandising(homeCandidate, { now, personalization: personalization && hasPersonalSignals }),
       }]
     })
 
-    const composition = composeHomeMerchandising(homeCandidates, { limit, preferredHeroId, excludedIds })
+    const composition = composeHomeMerchandising(homeCandidates, { limit, preferredHeroId, excludedIds, explorationEnabled })
     const requestedIds = [
       ...(composition.hero ? [composition.hero.candidate.id] : []),
       ...composition.items.map((item) => item.candidate.id),
@@ -378,9 +404,15 @@ export async function GET(request: NextRequest) {
       const row = byId.get(item.candidate.id)
       return row ? [serializeListing(row)] : []
     })
+    const explorationListingId = composition.exploration
+      && items.some((item) => item.id === composition.exploration!.candidate.id)
+      ? composition.exploration.candidate.id
+      : null
     const reasons = Object.fromEntries([
       ...(hero ? [[hero.id, rankingById.get(hero.id)?.reasons[0] ?? 'Clear product details from an active shop'] as const] : []),
-      ...items.map((item) => [item.id, rankingById.get(item.id)?.reasons[0] ?? 'A fresh option from Mudaala'] as const),
+      ...items.map((item) => [item.id, explorationListingId === item.id
+        ? 'A less-seen product selected for controlled discovery'
+        : rankingById.get(item.id)?.reasons[0] ?? 'A fresh option from Mudaala'] as const),
     ])
 
     return jsonOk({
@@ -390,6 +422,13 @@ export async function GET(request: NextRequest) {
       personalized: Boolean(personalization && hasPersonalSignals),
       hasPersonalSignals,
       policyVersion: HOME_MERCHANDISING_POLICY_VERSION,
+      exploration: {
+        enabled: explorationEnabled,
+        variant: explorationVariant,
+        listingId: explorationListingId,
+        slot: explorationListingId ? 5 : null,
+        policyVersion: HOME_EXPLORATION_POLICY_VERSION,
+      },
     })
   })
 }

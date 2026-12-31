@@ -364,6 +364,23 @@ export function ListingsBrowse() {
       } catch {
         // Storage may be unavailable; the server still chooses a deterministic hero.
       }
+      // Randomize a privacy-safe 50/50 tab-session cohort. Half of sessions
+      // receive one qualified exploration slot (one of five cards = ~10% of
+      // all Spotlight placements); the other half retain the ranked control.
+      let explorationVariant: 'control' | 'explore' = 'control'
+      try {
+        const experimentKey = 'mudaala:spotlight-exploration:v1'
+        const storedVariant = sessionStorage.getItem(experimentKey)
+        if (storedVariant === 'control' || storedVariant === 'explore') {
+          explorationVariant = storedVariant
+        } else {
+          explorationVariant = Math.random() < 0.5 ? 'explore' : 'control'
+          sessionStorage.setItem(experimentKey, explorationVariant)
+        }
+      } catch {
+        // If session storage is unavailable, fail closed to the control ranking.
+      }
+      if (explorationVariant === 'explore') params.set('explore', '1')
       params.set('limit', '17')
       return apiGet<BuyerRecommendationsResponse>(`/api/recommendations?${params.toString()}`)
     },
@@ -804,6 +821,7 @@ export function ListingsBrowse() {
                 {spotlight.length ? (
                   <HomeProductHero
                     listings={spotlight}
+                    explorationVariant={buyerRecommendationsQuery.data?.exploration.variant ?? 'control'}
                     onOpen={(id) => navigate({ name: 'listing', id })}
                   />
                 ) : null}
@@ -901,6 +919,13 @@ type BuyerRecommendationsResponse = {
   personalized: boolean
   hasPersonalSignals: boolean
   policyVersion: string
+  exploration: {
+    enabled: boolean
+    variant: 'control' | 'explore'
+    listingId: string | null
+    slot: number | null
+    policyVersion: string
+  }
 }
 
 type MediaDiscoveryResponse = {
