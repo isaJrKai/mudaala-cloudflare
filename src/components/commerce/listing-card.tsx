@@ -8,7 +8,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Heart, Plus, Store, Truck } from 'lucide-react'
+import { Check, Clock3, Heart, MapPin, Navigation, Package, Plus, Store, Truck } from 'lucide-react'
 import { queueListingExposure } from '@/lib/listing-exposure-client'
 import { formatPrice, formatQuantity, timeAgo } from '@/lib/format'
 import { unitLabel } from '@/lib/constants'
@@ -133,12 +133,12 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
   if (listing.type === 'OFFER') {
     const priceSummary = getListingPriceSummary(listing.price, listing.compareAtPrice)
     return (
-      <div className="mt-1.5 min-w-0 space-y-0.5">
-        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-sm' : 'text-sm')}>
+      <div className="mt-1 min-w-0 space-y-0.5">
+        <p className={cn('max-w-full truncate font-bold leading-tight text-foreground tabular-nums', compact ? 'text-[13px] leading-tight' : 'text-sm')}>
           {formatPrice(listing.price, listing.unit ? unitLabel(listing.unit) : null, listing.currency)}
         </p>
         {priceSummary.isDiscounted || listing.priceNegotiable ? (
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px]">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[10px]">
             {priceSummary.isDiscounted ? (
               <>
                 <span className="text-muted-foreground line-through tabular-nums">
@@ -163,8 +163,8 @@ function PriceLead({ listing, compact }: { listing: Listing; compact?: boolean }
   )
 }
 
-// One plain meta line: "Nakasero · 20 min ago" (+ quantity and distance when
-// they exist). Text, no icons - the words carry it.
+// Compact icon-led metadata keeps location, stock and freshness readable
+// without allowing a long time label to push past narrow card edges.
 function MetaLine({
   listing,
   quantity,
@@ -182,10 +182,47 @@ function MetaLine({
 }) {
   const place = [listing.area, listing.county].filter(Boolean).join(', ')
   const timestamp = showPublishedAt ? listing.publishedAt : listing.refreshedAt
-  const parts = [place, quantity, distanceLabel, timeAgo(timestamp)].filter(Boolean)
+  const age = timeAgo(timestamp)
+    .replace(/^just now$/, 'now')
+    .replace(/^(\d+) min ago$/, '$1m')
+    .replace(/^(\d+) hours? ago$/, '$1h')
+    .replace(/^(\d+) days? ago$/, '$1d')
+    .replace(/^(\d+) months? ago$/, '$1mo')
   return (
-    <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[11px] text-muted-foreground tabular-nums">
-      <span className="truncate">{parts.join(' · ')}</span>
+    <p className="mt-0.5 flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap text-[10px] leading-tight text-muted-foreground tabular-nums">
+      {place ? (
+        <span className="inline-flex min-w-0 items-center gap-0.5 truncate">
+          <MapPin className="size-2.5 shrink-0" aria-hidden />
+          <span className="truncate">{place}</span>
+        </span>
+      ) : null}
+      {quantity ? (
+        <>
+          {place ? <span className="shrink-0 text-muted-foreground/60" aria-hidden>·</span> : null}
+          <span className="inline-flex shrink-0 items-center gap-0.5">
+            <Package className="size-2.5" aria-hidden />
+            {quantity}
+          </span>
+        </>
+      ) : null}
+      {distanceLabel ? (
+        <>
+          {place || quantity ? <span className="shrink-0 text-muted-foreground/60" aria-hidden>·</span> : null}
+          <span className="inline-flex shrink-0 items-center gap-0.5">
+            <Navigation className="size-2.5" aria-hidden />
+            {distanceLabel}
+          </span>
+        </>
+      ) : null}
+      {age ? (
+        <>
+          {place || quantity || distanceLabel ? <span className="shrink-0 text-muted-foreground/60" aria-hidden>·</span> : null}
+          <span className="inline-flex min-w-0 shrink items-center gap-0.5 truncate">
+            <Clock3 className="size-2.5 shrink-0" aria-hidden />
+            <span className="truncate">{age}</span>
+          </span>
+        </>
+      ) : null}
       <FreshnessDot refreshedAt={timestamp} />
     </p>
   )
@@ -325,21 +362,21 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
 
         <button type="button" onClick={openListing} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={listingOpenAriaLabel}>
           {/* Shared inset keeps title, price and metadata aligned across cards. */}
-          <div className="min-w-0 px-0.5 pb-1 pt-2 sm:px-1">
+          <div className="min-w-0 px-0.5 pb-0.5 pt-1.5 sm:px-1">
             {/* Two-line title clamp keeps price and metadata aligned in every row. */}
-            <h3 className="line-clamp-2 min-h-[2.75em] text-[12px] font-semibold leading-snug sm:text-[13px]">{listing.title}</h3>
+            <h3 className="line-clamp-2 min-h-[2.35em] text-[11px] font-semibold leading-[1.2] tracking-tight sm:text-xs">{listing.title}</h3>
             <PriceLead listing={listing} compact />
             {listing.type === 'OFFER' && (listing.collectionAvailable === true || listing.sellerDeliveryAvailable === true) ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <div className="mt-1 flex flex-wrap items-center gap-1">
                 {listing.collectionAvailable === true ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-[11px] font-semibold leading-none text-foreground">
-                    <Store className="size-3" aria-hidden />
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-1.5 py-0.5 text-[10px] font-semibold leading-none text-foreground">
+                    <Store className="size-2.5" aria-hidden />
                     Collection
                   </span>
                 ) : null}
                 {listing.sellerDeliveryAvailable === true ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-[11px] font-semibold leading-none text-foreground">
-                    <Truck className="size-3" aria-hidden />
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-1.5 py-0.5 text-[10px] font-semibold leading-none text-foreground">
+                    <Truck className="size-2.5" aria-hidden />
                     Seller delivery
                   </span>
                 ) : null}
@@ -352,7 +389,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
 
       {onOpenShop && shop && shopDisplayName ? (
         // Buyer bar identifies the seller without exposing an off-platform contact shortcut.
-        <div className="mt-auto px-0.5 py-1 sm:px-1">
+        <div className="mt-auto px-0.5 py-0.5 sm:px-1">
           <button
             type="button"
             onClick={() => onOpenShop(shop.id)}
@@ -366,13 +403,13 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
                 {shopDisplayName.charAt(0).toUpperCase()}
               </span>
             )}
-            <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-foreground/80">{shopDisplayName}</span>
-            <Store className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-[9px] font-medium text-foreground/80">{shopDisplayName}</span>
+            <Store className="size-2.5 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         </div>
       ) : null}
       {recommendationReason ? (
-        <p className="mt-1 px-0.5 text-[10px] leading-snug text-muted-foreground sm:px-1" title={recommendationReason}>{recommendationReason}</p>
+        <p className="mt-0.5 px-0.5 text-[9px] leading-tight text-muted-foreground sm:px-1" title={recommendationReason}>{recommendationReason}</p>
       ) : null}
     </div>
   )

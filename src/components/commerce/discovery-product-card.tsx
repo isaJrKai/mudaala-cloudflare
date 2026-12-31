@@ -66,22 +66,22 @@ export function DiscoveryProductCard({
           <PlaceholderTile category={placeholderTitle ? undefined : category} title={placeholderTitle} className="size-full" />
         )}
       </div>
-      <div className="min-w-0 px-0.5 pb-1 pt-2">
-        <h3 className="line-clamp-2 min-h-[2.75em] text-[12px] font-semibold leading-snug sm:text-[13px]">
+      <div className="min-w-0 px-0.5 pb-0.5 pt-1.5">
+        <h3 className="line-clamp-2 min-h-[2.35em] text-[11px] font-semibold leading-[1.2] tracking-tight sm:text-xs">
           {title}
         </h3>
         {details ? (
-          <div className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground">{details}</div>
+          <div className="mt-0.5 line-clamp-1 text-[10px] leading-tight text-muted-foreground">{details}</div>
         ) : null}
         {price ? (
-          <div className="mt-1.5 max-w-full truncate text-sm font-semibold leading-tight text-foreground tabular-nums">
+          <div className="mt-1 max-w-full truncate text-[13px] font-semibold leading-tight text-foreground tabular-nums">
             {price}
           </div>
         ) : null}
         {meta ? (
-          <div className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{meta}</div>
+          <div className="mt-0.5 line-clamp-1 text-[10px] leading-tight text-muted-foreground">{meta}</div>
         ) : null}
-        {footer ? <div className="mt-1.5 text-[11px] text-muted-foreground">{footer}</div> : null}
+        {footer ? <div className="mt-1 text-[10px] text-muted-foreground">{footer}</div> : null}
       </div>
     </Link>
   )

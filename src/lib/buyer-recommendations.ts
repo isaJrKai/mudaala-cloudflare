@@ -209,7 +209,7 @@ export function rankBuyerRecommendations(
       // rich-get-richer effect without promoting an irrelevant product.
       const exposureFairness = clamp(6 - Math.log1p(impressions) * 1.25 + (newShop ? 1.5 : 0), 0, 7)
       const confirmedOutcomes = Math.min(2.5, Math.log1p(Math.max(0, candidate.buyerConfirmedSales90d ?? 0)) * 0.9)
-      if (newShop) reasons.push('A newer shop to discover')
+      if (newShop) reasons.push('New')
       if (near.reason) reasons.push(near.reason)
       if (freshness >= 5.5) reasons.push('Recently updated')
 
