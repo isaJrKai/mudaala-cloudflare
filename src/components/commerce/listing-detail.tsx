@@ -396,7 +396,7 @@ export function ListingDetail({ id }: { id: string }) {
                   <span className="text-xs font-semibold text-foreground">Ask the shop</span>
                 ) : null}
               </div>
-              {listing.deliveryNotes ? <p className="text-xs text-muted-foreground">{listing.deliveryNotes}</p> : null}
+              {listing.deliveryNotes ? <p className="text-sm text-muted-foreground">{listing.deliveryNotes}</p> : null}
               <p className="text-[11px] text-muted-foreground">Confirm stock, delivery fees and timing with the shop before paying.</p>
             </section>
           ) : null}
