@@ -266,6 +266,13 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
   const discountPercent = listing.status === 'ACTIVE' && listing.photos.length > 0 && discountSummary?.isDiscounted
     ? discountSummary.discountPercent
     : null
+  const fulfilmentAccessLabel = [
+    listing.collectionAvailable === true ? 'collection' : null,
+    listing.sellerDeliveryAvailable === true ? 'seller delivery' : null,
+  ].filter((option): option is string => option !== null)
+  const listingOpenAriaLabel = fulfilmentAccessLabel.length > 0
+    ? `${copy.card.openAria(listing.title)}. Shop-reported options: ${fulfilmentAccessLabel.join(' and ')}.`
+    : copy.card.openAria(listing.title)
   const [added, flashAdded] = useAddedFlash()
 
   return (
@@ -274,7 +281,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
         {/* Consistent landscape image height keeps cards compact and aligned. */}
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-secondary">
           <ListingPhoto listing={listing} />
-          <button type="button" onClick={openListing} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)} />
+          <button type="button" onClick={openListing} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={listingOpenAriaLabel} />
           <span className="pointer-events-none absolute left-1 top-1 z-10 sm:left-1.5 sm:top-1.5">
             {discountPercent !== null ? (
               <SaleSticker percent={discountPercent} className="h-9 w-9 sm:h-10 sm:w-10" />
@@ -316,14 +323,14 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
           ) : null}
         </div>
 
-        <button type="button" onClick={openListing} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={copy.card.openAria(listing.title)}>
+        <button type="button" onClick={openListing} className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" aria-label={listingOpenAriaLabel}>
           {/* Shared inset keeps title, price and metadata aligned across cards. */}
           <div className="min-w-0 px-0.5 pb-1 pt-2 sm:px-1">
             {/* Two-line title clamp keeps price and metadata aligned in every row. */}
             <h3 className="line-clamp-2 min-h-[2.75em] text-[12px] font-semibold leading-snug sm:text-[13px]">{listing.title}</h3>
             <PriceLead listing={listing} compact />
             {listing.type === 'OFFER' && (listing.collectionAvailable === true || listing.sellerDeliveryAvailable === true) ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Shop-reported fulfilment options">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 {listing.collectionAvailable === true ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-[11px] font-semibold leading-none text-foreground">
                     <Store className="size-3" aria-hidden />
