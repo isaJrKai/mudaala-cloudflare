@@ -114,35 +114,17 @@ async function inspectRoute(browser, width, route) {
           }));
         }
       }
-      // The featured Product Spotlight follows its own container width, not the
-      // browser width. Verify both responsive compositions and image geometry
-      // whenever the public feed has an eligible hero listing.
+      // Spotlight photos sit in square frames so no product is cropped to a banner.
       const spotlight = page.locator('[data-testid="home-product-hero"]');
       if (await spotlight.count()) {
-        const geometry = await spotlight.evaluate(root => {
-          const media = root.querySelector('[data-testid="home-product-hero-media"]');
-          const action = media?.querySelector('span');
-          if (!media || !action) throw new Error('Spotlight must contain one photo surface and one product action');
-          const rootRect = root.getBoundingClientRect();
-          const mediaRect = media.getBoundingClientRect();
-          return {
-            width: rootRect.width,
-            height: rootRect.height,
-            mediaShare: mediaRect.width / rootRect.width,
-            mediaHeight: mediaRect.height,
-            mediaRatio: mediaRect.width / Math.max(1, mediaRect.height),
-            action: (action.textContent || '').trim(),
-            visibleText: (root.innerText || '').trim(),
-          };
-        });
-        if (Math.abs(geometry.mediaShare - 1) > 0.01 ||
-            geometry.height < 110 || geometry.height > 206 ||
-            geometry.mediaRatio < 2.4 ||
-            geometry.action !== 'Visit product →' ||
-            geometry.visibleText !== 'Visit product →') {
-          throw new Error('Spotlight should be a compact, full-width photo with one action: ' + JSON.stringify({ viewport: width, geometry }));
+        const ratios = await spotlight.locator('[data-testid="home-product-hero-media"]').evaluateAll(nodes => nodes.map(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.width / Math.max(1, rect.height);
+        }));
+        if (!ratios.length || ratios.some(ratio => Math.abs(ratio - 1) > 0.02)) {
+          throw new Error('Spotlight photos should sit in square frames: ' + JSON.stringify({ viewport: width, ratios }));
         }
-        console.log(JSON.stringify({ viewport: width, spotlight: 'pass', geometry }));
+        console.log(JSON.stringify({ viewport: width, spotlight: 'pass', ratios }));
       } else {
         console.log(JSON.stringify({ viewport: width, spotlight: 'skipped-no-eligible-hero' }));
       }
