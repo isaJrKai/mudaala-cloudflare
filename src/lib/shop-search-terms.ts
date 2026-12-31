@@ -50,6 +50,17 @@ export function normalizeShopSearchQuery(input: string): string | null {
   return words.join(' ').slice(0, 120)
 }
 
+/**
+ * Preserve the marketplace-wide word aggregation contract. Shop analytics
+ * stores full phrases; marketplace analytics deliberately keeps bounded words.
+ */
+export function extractShopSearchTerms(input: string): string[] {
+  if (typeof input !== 'string') return []
+  const query = input.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()
+  if (query.length < 2 || query.length > 120 || EMAIL_OR_URL.test(query) || PHONE_LIKE.test(query)) return []
+  return tokens(query).slice(0, 5)
+}
+
 /** Keep matching semantics identical between the public browser and analytics. */
 export function shopProductSearchableText(product: ShopSearchableProduct): string {
   return [
