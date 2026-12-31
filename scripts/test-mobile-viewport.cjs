@@ -163,6 +163,16 @@ async function inspectRoute(browser, width, route) {
       }
       // Spotlight photos sit in square frames so no product is cropped to a banner.
       const spotlight = page.locator('[data-testid="home-product-hero"]');
+      const captureSpotlight = Boolean(spotlightScreenshotDir && [360, 390, 768, 1280].includes(width));
+      if (captureSpotlight) {
+        await spotlight.waitFor({ state: 'visible', timeout: 20000 });
+        await page.waitForFunction(() => {
+          const root = document.querySelector('[data-testid="home-product-hero"]');
+          if (!root) return false;
+          const images = [...root.querySelectorAll('img:not([aria-hidden="true"])')];
+          return images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0);
+        }, null, { timeout: 30000 });
+      }
       if (await spotlight.count()) {
         const ratios = await spotlight.locator('[data-testid="home-product-hero-media"]').evaluateAll(nodes => nodes.map(node => {
           const rect = node.getBoundingClientRect();
