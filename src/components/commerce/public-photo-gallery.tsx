@@ -18,8 +18,17 @@ export function PublicPhotoGallery({ photos, title }: PublicPhotoGalleryProps) {
     const nextIndex = Math.min(photos.length - 1, Math.max(0, activeIndex + direction))
     const nextSlide = gallery.children.item(nextIndex)
     if (!(nextSlide instanceof HTMLElement)) return
+    // Measure the slide inside the actual gallery viewport. offsetLeft is
+    // relative to the nearest positioned ancestor, which may be the padded
+    // public-page wrapper rather than the scroll container itself.
+    const galleryRect = gallery.getBoundingClientRect()
+    const slideRect = nextSlide.getBoundingClientRect()
+    const targetLeft = gallery.scrollLeft + slideRect.left - galleryRect.left - gallery.clientLeft
     setActiveIndex(nextIndex)
-    gallery.scrollTo({ left: nextSlide.offsetLeft, behavior: 'auto' })
+    const previousBehavior = gallery.style.scrollBehavior
+    gallery.style.scrollBehavior = 'auto'
+    gallery.scrollLeft = targetLeft
+    gallery.style.scrollBehavior = previousBehavior
   }
 
   if (photos.length === 0) return null

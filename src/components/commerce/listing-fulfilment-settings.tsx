@@ -134,7 +134,7 @@ export function ListingFulfilmentSettings({
               </Select>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] text-muted-foreground">
-                  {availabilityUpdatedAt && Number.isFinite(new Date(availabilityUpdatedAt).getTime())
+                  {availability !== 'UNKNOWN' && availabilityUpdatedAt && Number.isFinite(new Date(availabilityUpdatedAt).getTime())
                     ? 'Last confirmed ' + new Date(availabilityUpdatedAt).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' })
                     : 'Not confirmed yet'}
                 </p>
