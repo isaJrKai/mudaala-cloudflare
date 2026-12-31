@@ -167,12 +167,17 @@ export function scoreHomeMerchandising(candidate: HomeMerchandisingCandidate, co
     sum + features[key as keyof HomeMerchandisingFeatures] * weight, 0)
   // Beta(1, 19) is a conservative 5% starting prior, not a learned Mudaala CTR.
   // Its posterior uncertainty gives genuinely under-observed items a bounded UCB lift.
-  const spotlightImpressions = Math.max(0, candidate.spotlightImpressions7d ?? 0)
-  const spotlightOpens = clamp(candidate.spotlightOpens7d ?? 0, 0, spotlightImpressions)
+  const recordedImpressions = Math.max(0, candidate.spotlightImpressions7d ?? 0)
+  const spotlightOpens = Math.max(0, candidate.spotlightOpens7d ?? 0)
+  // A fast card open can arrive before the one-second impression beacon; count it as an implied view.
+  const spotlightImpressions = Math.max(recordedImpressions, spotlightOpens)
   const posteriorMean = (spotlightOpens + 1) / (spotlightImpressions + 20)
   const posteriorDeviation = Math.sqrt(posteriorMean * (1 - posteriorMean) / (spotlightImpressions + 21))
+  const uncertaintyBonus = Math.min(0.045, 1.5 * posteriorDeviation)
+  const observedResponseLift = clamp((posteriorMean - 0.05) * 0.25, -0.025, 0.025)
   const explorationScore = homeScore
-    + Math.min(0.06, 1.5 * posteriorDeviation)
+    + uncertaintyBonus
+    + observedResponseLift
     + 0.015 * clamp(1 / (1 + Math.log1p(impressions)))
     + 0.01 * features.novelty
   return {
