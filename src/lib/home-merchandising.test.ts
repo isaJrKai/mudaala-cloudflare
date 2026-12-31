@@ -50,12 +50,16 @@ describe('African-aware home and hero merchandising', () => {
     const high = scoreHomeMerchandising(candidate({ price:900000 }), { now })
     expect(low.features.valueClarity).toBe(high.features.valueClarity)
   })
-  it('gives under-observed fifth-slot products a bounded uncertainty bonus', () => {
+  it('uses fifth-slot opens and uncertainty as a bounded exploration signal', () => {
     const unseen = scoreHomeMerchandising(candidate({ spotlightImpressions7d: 0, spotlightOpens7d: 0 }), { now })
-    const observed = scoreHomeMerchandising(candidate({ spotlightImpressions7d: 120, spotlightOpens7d: 6 }), { now })
-    expect(unseen.homeScore).toBeCloseTo(observed.homeScore)
-    expect(unseen.explorationScore).toBeGreaterThan(observed.explorationScore)
-    expect(unseen.explorationScore - unseen.homeScore).toBeLessThanOrEqual(0.085)
+    const clickedBeforeImpression = scoreHomeMerchandising(candidate({ spotlightImpressions7d: 0, spotlightOpens7d: 1 }), { now })
+    const establishedAverage = scoreHomeMerchandising(candidate({ spotlightImpressions7d: 120, spotlightOpens7d: 6 }), { now })
+    const manyViewsFewOpens = scoreHomeMerchandising(candidate({ spotlightImpressions7d: 120, spotlightOpens7d: 1 }), { now })
+    expect(unseen.homeScore).toBeCloseTo(establishedAverage.homeScore)
+    expect(clickedBeforeImpression.explorationScore).toBeGreaterThan(unseen.explorationScore)
+    expect(unseen.explorationScore).toBeGreaterThan(establishedAverage.explorationScore)
+    expect(establishedAverage.explorationScore).toBeGreaterThan(manyViewsFewOpens.explorationScore)
+    expect(clickedBeforeImpression.explorationScore - clickedBeforeImpression.homeScore).toBeLessThanOrEqual(0.095)
   })
   it('keeps fulfilment neutral without explicit serviceability evidence', () => {
     const score = scoreHomeMerchandising(candidate(), { now })
