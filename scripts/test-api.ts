@@ -351,7 +351,10 @@ async function main() {
     ok(
       'recommendation response exposes no buyer profile or account-history payload',
       aliceRecommendations.status === 200 &&
-        Object.keys(aliceRecommendations.json ?? {}).sort().join(',') === 'hasPersonalSignals,hero,items,personalized,policyVersion,reasons',
+        Object.keys(aliceRecommendations.json ?? {}).sort().join(',') === 'exploration,hasPersonalSignals,hero,items,personalized,policyVersion,reasons' &&
+        typeof aliceRecommendations.json?.exploration?.enabled === 'boolean' &&
+        ['control', 'explore'].includes(aliceRecommendations.json?.exploration?.variant) &&
+        (aliceRecommendations.json?.exploration?.listingId === null || typeof aliceRecommendations.json?.exploration?.listingId === 'string'),
     )
     ok(
       'signed-in recommendation responses are private and no-store',
