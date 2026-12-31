@@ -11,6 +11,10 @@ import { SHOP_OWNER_INCLUDE, serializeListing } from '@/lib/listings'
 import { activeListingExpiryFilter } from '@/lib/listing-visibility'
 import type { ListingWithShop } from '@/lib/listings'
 import { normalizeShopCode } from '@/lib/format'
+import { categoryLabel } from '@/lib/constants'
+import { placeOf } from '@/lib/ad-page'
+import { findTaxonomyNode } from '@/lib/product-taxonomy'
+import { normalizeShopSearchQuery, shopProductMatchesQuery, shopSearchAttributes } from '@/lib/shop-search-terms'
 import { isAdminUser } from '@/lib/admin'
 import { publicShopOwnerWhere } from '@/lib/shop-visibility'
 
@@ -147,7 +151,7 @@ export async function lookupShopByCode(raw: string): Promise<ShopLookupResult | 
 
 // Load a shop page by the owner's user id. Public - buyers never sign in.
 // Overdue listings are expired first so the catalogue only shows real stock.
-export async function getShopPage(userId: string, page = 1): Promise<ShopPageData | null> {
+export async function getShopPage(userId: string, page = 1, rawSearchQuery = ''): Promise<ShopPageData | null> {
   const safePage = Math.max(1, Math.min(10_000, Math.trunc(page) || 1))
   const skip = (safePage - 1) * SHOP_LISTING_PAGE_SIZE
   const user = await db.user.findUnique({
@@ -173,9 +177,44 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
 
   const now = new Date()
   const activeListingsWhere = { userId, status: 'ACTIVE' as const, ...activeListingExpiryFilter(now) }
+  // Search the complete active catalogue using the same word-matching rules as
+  // the public shop-code page. Only lightweight fields are loaded for matching;
+  // full listing records are fetched only for the current result page.
+  const searchQuery = normalizeShopSearchQuery(rawSearchQuery)
+  let matchedListingIds: string[] | null = null
+  if (searchQuery) {
+    const candidates = await db.listing.findMany({
+      where: activeListingsWhere,
+      select: {
+        id: true,
+        title: true,
+        area: true,
+        county: true,
+        category: true,
+        taxonomyId: true,
+        brand: true,
+        model: true,
+        attributes: true,
+      },
+    })
+    matchedListingIds = candidates.filter((candidate) => {
+      const taxonomy = candidate.taxonomyId ? findTaxonomyNode(candidate.taxonomyId) : undefined
+      return shopProductMatchesQuery({
+        title: candidate.title,
+        place: placeOf(candidate),
+        group: taxonomy?.label ?? categoryLabel(candidate.category),
+        brand: candidate.brand,
+        model: candidate.model,
+        attributes: shopSearchAttributes(candidate.attributes),
+      }, searchQuery)
+    }).map((candidate) => candidate.id)
+  }
+  const pageListingsWhere = matchedListingIds === null
+    ? activeListingsWhere
+    : { ...activeListingsWhere, id: { in: matchedListingIds } }
   const [listings, activeCount, showroomItems, standaloneShowrooms, media] = await Promise.all([
     db.listing.findMany({
-      where: activeListingsWhere,
+      where: pageListingsWhere,
       orderBy: [{ refreshedAt: 'desc' }, { id: 'desc' }],
       skip,
       take: SHOP_LISTING_PAGE_SIZE,
@@ -257,8 +296,8 @@ export async function getShopPage(userId: string, page = 1): Promise<ShopPageDat
     listingPagination: {
       page: safePage,
       pageSize: SHOP_LISTING_PAGE_SIZE,
-      pageCount: Math.max(1, Math.ceil(activeCount / SHOP_LISTING_PAGE_SIZE)),
-      total: activeCount,
+      pageCount: Math.max(1, Math.ceil((matchedListingIds === null ? activeCount : matchedListingIds.length) / SHOP_LISTING_PAGE_SIZE)),
+      total: matchedListingIds === null ? activeCount : matchedListingIds.length,
     },
   }
 }
