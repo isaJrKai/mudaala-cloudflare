@@ -85,7 +85,7 @@ export function ShareAdRow({ title, url, priceLabel, label = copy.listing.shareA
   return (
     <div>
       <p className="text-sm font-semibold">{label}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Share product">
+      <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Share product">
         <a
           href={waHref}
           onClick={onShare}
@@ -104,7 +104,7 @@ export function ShareAdRow({ title, url, priceLabel, label = copy.listing.shareA
           aria-label={copied ? 'Product link copied' : 'Copy product link'}
           title={copied ? 'Copied' : 'Copy link'}
         >
-          {copied ? <Check className="size-[18px] text-emerald-700" aria-hidden /> : <Link2 className="size-[18px]" aria-hidden />}
+          {copied ? <Check className="size-[18px] text-foreground" aria-hidden /> : <Link2 className="size-[18px]" aria-hidden />}
         </button>
         {hasNativeShare ? (
           <button type="button" onClick={nativeShare} className={iconButtonClass} aria-label="More share options" title="More share options">
