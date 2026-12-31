@@ -204,6 +204,13 @@ jobs:
           table_count="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
             -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('CommerceOrder', 'CommerceOrderItem', 'CommerceOrderEvent')")"
           test "$table_count" = "3"
+          search_phrase_length="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke -c "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='public' AND table_name='ShopSearchTermDaily' AND column_name='term'")"
+          contact_tap_column="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='ShopSearchTermDaily' AND column_name='contactClicks' AND data_type='integer' AND column_default='0'")"
+          if [ "$search_phrase_length" != "120" ] || [ "$contact_tap_column" != "1" ]; then
+            echo "Shop search migration failed: term_length=$search_phrase_length contact_clicks=$contact_tap_column"
+            exit 1
+          fi
+          echo "Shop search phrase and contact-click schema verified in the migration-first database."
           trigger_count="$(psql -v ON_ERROR_STOP=1 -tA -h 127.0.0.1 -U postgres -d mudaala_migration_smoke \
             -c "SELECT COUNT(*) FROM pg_trigger WHERE tgname = 'CommerceOrderEvent_append_only' AND NOT tgisinternal")"
           test "$trigger_count" = "1"
