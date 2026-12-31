@@ -403,9 +403,13 @@ export async function GET(request: NextRequest) {
       const row = byId.get(item.candidate.id)
       return row ? [serializeListing(row)] : []
     })
+    const explorationListingId = composition.exploration
+      && items.some((item) => item.id === composition.exploration!.candidate.id)
+      ? composition.exploration.candidate.id
+      : null
     const reasons = Object.fromEntries([
       ...(hero ? [[hero.id, rankingById.get(hero.id)?.reasons[0] ?? 'Clear product details from an active shop'] as const] : []),
-      ...items.map((item) => [item.id, composition.exploration?.candidate.id === item.id
+      ...items.map((item) => [item.id, explorationListingId === item.id
         ? 'A less-seen product selected for controlled discovery'
         : rankingById.get(item.id)?.reasons[0] ?? 'A fresh option from Mudaala'] as const),
     ])
@@ -420,8 +424,8 @@ export async function GET(request: NextRequest) {
       exploration: {
         enabled: explorationEnabled,
         variant: explorationVariant,
-        listingId: composition.exploration?.candidate.id ?? null,
-        slot: composition.exploration ? 5 : null,
+        listingId: explorationListingId,
+        slot: explorationListingId ? 5 : null,
         policyVersion: HOME_EXPLORATION_POLICY_VERSION,
       },
     })
