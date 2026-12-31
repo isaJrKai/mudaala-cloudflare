@@ -22,7 +22,7 @@ function number(value: number) {
   return value.toLocaleString()
 }
 function rate(value: number | null) {
-  return value === null ? '—' : `${(value * 100).toFixed(1)}%`
+  return value === null ? '-' : `${(value * 100).toFixed(1)}%`
 }
 
 function ArmSummary({ label, arm }: { label: string; arm: Arm }) {
@@ -84,7 +84,7 @@ export function DiscoveryExperimentPanel() {
 
       {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
       {loading && !snapshot ? (
-        <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden /> Loading experiment data…</p>
+        <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden /> Loading experiment data...</p>
       ) : experiment && week ? (
         <>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -123,7 +123,7 @@ export function DiscoveryExperimentPanel() {
           <p className="mt-3 max-w-3xl text-xs leading-relaxed text-muted-foreground">
             {snapshot?.interpretation} Open rates are directional until each arm has a meaningful sample; compare qualified opens and downstream buyer connections before changing the policy.
           </p>
-          <p className="mt-2 text-[11px] text-muted-foreground">Updated {snapshot?.generatedAt ? new Date(snapshot.generatedAt).toLocaleString() : '—'} · Kampala time</p>
+          <p className="mt-2 text-[11px] text-muted-foreground">Updated {snapshot?.generatedAt ? new Date(snapshot.generatedAt).toLocaleString() : '-'} · Kampala time</p>
         </>
       ) : null}
     </section>
