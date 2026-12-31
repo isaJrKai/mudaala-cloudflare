@@ -370,7 +370,7 @@ export function ListingBlock({ listing, onOpen, onOpenShop, onAdd, shopLabel, di
                   </span>
                 ) : null}
                 {listing.sellerDeliveryAvailable === true ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-[11px] font-semibold leading-none text-foreground">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-1.5 py-0.5 text-[10px] font-semibold leading-none text-foreground">
                     <Truck className="size-2.5" aria-hidden />
                     Seller delivery
                   </span>
