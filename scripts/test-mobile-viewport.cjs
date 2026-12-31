@@ -31,9 +31,23 @@ async function inspectRoute(browser, width, route) {
       });
     }
     if (route === 'browse' && spotlightScreenshotDir && [360, 390, 768, 1280].includes(width)) {
-      // The CI seed deliberately contains no photos. Inject two controlled,
-      // public test photos into this isolated browser response so the screenshots
-      // prove that both portrait and landscape photos remain fully visible.
+      // The CI seed deliberately contains no photos. Capture its real Browse
+      // listings, then inject controlled portrait/landscape fixtures into only
+      // this isolated browser response for deterministic visual verification.
+      let spotlightFixtureListings = [];
+      await page.route('**/api/listings?**', async listingsRoute => {
+        const response = await listingsRoute.fetch();
+        if (!response.ok) {
+          await listingsRoute.fulfill({ response });
+          return;
+        }
+        const payload = await response.json();
+        spotlightFixtureListings = Array.isArray(payload.items) ? payload.items : [];
+        const headers = { ...response.headers() };
+        delete headers['content-length'];
+        delete headers['content-encoding'];
+        await listingsRoute.fulfill({ response, headers, body: JSON.stringify(payload) });
+      });
       await page.route('**/api/recommendations?**', async requestRoute => {
         const response = await requestRoute.fetch();
         if (!response.ok) {
@@ -41,19 +55,21 @@ async function inspectRoute(browser, width, route) {
           return;
         }
         const payload = await response.json();
-        if (Array.isArray(payload.items) && payload.items.length) {
-          const [topPick, ...recommendations] = payload.items;
+        const sourceItems = Array.isArray(payload.items) && payload.items.length
+          ? payload.items
+          : spotlightFixtureListings;
+        if (sourceItems.length) {
+          const [topPick, ...recommendations] = sourceItems;
           payload.hero = { ...topPick, photos: [spotlightTestPhotos.tall] };
           payload.items = recommendations.map((listing, index) => ({
             ...listing,
             photos: [index % 2 === 0 ? spotlightTestPhotos.wide : spotlightTestPhotos.tall],
           }));
         }
-        await requestRoute.fulfill({
-          response,
-          headers: { ...response.headers(), 'content-type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        const headers = { ...response.headers() };
+        delete headers['content-length'];
+        delete headers['content-encoding'];
+        await requestRoute.fulfill({ response, headers, body: JSON.stringify(payload) });
       });
     }
     await page.goto(base + '/#/' + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
