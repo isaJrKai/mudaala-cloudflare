@@ -15,9 +15,13 @@ export const SPOTLIGHT_SIZE = 5
 
 export function HomeProductHero({
   listings,
+  explorationListingId,
+  explorationVariant,
   onOpen,
 }: {
   listings: HeroListing[]
+  explorationListingId: string | null
+  explorationVariant: 'control' | 'explore'
   onOpen: (id: string) => void
 }) {
   return (
@@ -26,7 +30,14 @@ export function HomeProductHero({
       {/* Phone: swipe, with the next card peeking in. Desktop: all five in a row. */}
       <ul className="flex snap-x snap-mandatory gap-3 overflow-x-auto p-0.5 pb-2 lg:grid lg:grid-cols-5 lg:overflow-visible">
         {listings.map((listing, index) => (
-          <SpotlightCard key={listing.id} listing={listing} position={index} onOpen={onOpen} />
+          <SpotlightCard
+            key={listing.id}
+            listing={listing}
+            position={index}
+            isExploration={listing.id === explorationListingId}
+            explorationVariant={explorationVariant}
+            onOpen={onOpen}
+          />
         ))}
       </ul>
     </section>
@@ -36,16 +47,25 @@ export function HomeProductHero({
 function SpotlightCard({
   listing,
   position,
+  isExploration,
+  explorationVariant,
   onOpen,
 }: {
   listing: HeroListing
   position: number
+  isExploration: boolean
+  explorationVariant: 'control' | 'explore'
   onOpen: (id: string) => void
 }) {
   const ref = useRef<HTMLLIElement>(null)
   const photo = listing.photos[0] ?? null
   const shopName = listing.user?.profile?.businessName?.trim() || listing.user?.name
   const posBucket = Math.min(position, 3)
+  const surface: 'hero' | 'spotlight-control' | 'spotlight-explore' = isExploration
+    ? 'spotlight-explore'
+    : explorationVariant === 'control' && position === 4
+      ? 'spotlight-control'
+      : 'hero'
 
   useEffect(() => {
     const node = ref.current
@@ -65,7 +85,7 @@ function SpotlightCard({
         timer = null
         if (sent) return
         sent = true
-        queueListingExposure({ listingId: listing.id, surface: 'hero', posBucket, kind: 'IMPRESSION' })
+        queueListingExposure({ listingId: listing.id, surface, posBucket, kind: 'IMPRESSION' })
       }, 1000)
     }, { threshold: [0, 0.5] })
     observer.observe(node)
@@ -73,10 +93,10 @@ function SpotlightCard({
       observer.disconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [listing.id, posBucket])
+  }, [listing.id, posBucket, surface])
 
   function openProduct() {
-    queueListingExposure({ listingId: listing.id, surface: 'hero', posBucket, kind: 'OPEN' })
+    queueListingExposure({ listingId: listing.id, surface, posBucket, kind: 'OPEN' })
     onOpen(listing.id)
   }
 
